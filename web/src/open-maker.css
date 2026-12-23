@@ -88,7 +88,7 @@ fieldset { min-width: 0; padding: 0; border: 0; }
 :is(.one-line, .answer, .anywhere form, .filaments, .own-end) input, .picker-hex, .rename, .search { height: var(--press); min-width: 0; padding: 0 var(--x12); border: 0; border-radius: var(--r); background: var(--tile); color: inherit; }
 :is(.one-line, .anywhere form) input { flex: 1; }
 input::placeholder, textarea::placeholder { color: var(--soft); }
-:is(:is(.one-line, .answer, .anywhere form, .filaments, .own-end) input, .picker-hex, .rename, .code, .sheet textarea):focus, .search:focus-within { outline: 0; background: var(--write); box-shadow: var(--under-write); }
+:is(:is(.one-line, .answer, .anywhere form, .filaments, .own-end) input, .picker-hex, .rename, .code, .sheet textarea):focus, .search:focus-within { outline: 0; background: var(--write); box-shadow: 0 0 0 3px var(--halo); }
 /* to look for something: a sign, the words, and what came of it */
 .search { display: flex; flex: 1; align-items: center; gap: var(--x8); height: var(--row); border-radius: calc(var(--r) + var(--x4)); color: var(--soft); cursor: text; }
 .search:hover { background: var(--tile-over); }
@@ -108,7 +108,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 /* A small list that belongs to a button (Pop.tsx). It stands where its nearest positioned parent puts it. */
 .group { position: relative; display: flex; }
 /* Every menu has the same air: 8 around, 12 beside the words, rows that never get squashed. */
-.pop { position: absolute; z-index: 8; display: grid; align-content: start; gap: var(--x2); padding: var(--x8); border-radius: var(--r-card); box-shadow: var(--lifted); font-weight: 400; white-space: normal; }
+.pop { position: absolute; z-index: 8; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--x2); padding: var(--x8); border-radius: var(--r-card); box-shadow: var(--lifted); font-weight: 400; white-space: normal; }
 .pop button { display: flex; flex: none; align-items: center; gap: var(--x8); width: 100%; min-height: var(--row); padding: var(--x8) var(--x12); border-radius: var(--r); text-align: left; }
 .pop button:hover:enabled, .pop button:focus-visible { background: var(--over); outline: none; }
 .pop button:is([aria-pressed="true"], [aria-current="true"]) { background: var(--on); }
@@ -343,7 +343,7 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .mark.good { background: var(--on); color: #4b4a27; }
 .programs { display: grid; gap: 8px; justify-items: start; padding: 12px; border-radius: var(--r-tile); background: var(--tile); }
 .programs code { width: 100%; background: var(--paper); }
-.one-line { display: flex; align-items: center; gap: 8px; }
+.one-line { display: flex; align-items: end; gap: var(--x8); } /* the buttons stand beside the field, not beside its name */
 .one-line label { display: grid; flex: 1; gap: 3px; font-size: var(--text-small); }
 .its-model { position: relative; }
 .its-model .pick { padding-right: 6px; }

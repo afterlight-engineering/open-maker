@@ -5,6 +5,7 @@
   --float: 0 16px 38px -14px rgb(27 25 18 / 0.24), 0 2px 6px rgb(27 25 18 / 0.05); /* under a panel on it */
   --on-forest: #fff;
   --write: var(--paper); /* what one writes in turns white, and a shadow lifts it */
+  --halo: rgb(46 84 255 / 0.2); /* around a small field, while one writes in it */
   --under-write: 0 10px 30px -10px rgb(74 58 30 / 0.28), 0 1px 6px rgb(74 58 30 / 0.09);
   --headline: var(--forest); /* the one large line */
   --mark: #ffe39a; /* chosen text */

@@ -101,9 +101,9 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--picture-least), 1fr)); gap: var(--x24) var(--x16); }
 .tiles li { position: relative; min-width: 0; }
 .tile { display: grid; width: 100%; border-radius: var(--r-tile); text-align: left; }
-.tiles b { margin-top: var(--x6); overflow: hidden; font-size: var(--text-small); font-weight: 500; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
-.tiles small { color: var(--soft); font-size: var(--text-tiny); }
-.tiles .state { margin-right: var(--x4); }
+.tile b { margin-top: var(--x6); overflow: hidden; font-size: var(--text-small); font-weight: 500; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.tile small { color: var(--soft); font-size: var(--text-tiny); }
+.tile .state { margin-right: var(--x4); }
 .tile:hover .thumb { background: var(--tile-over); }
 .tiles [aria-current] .thumb { box-shadow: 0 0 0 2px var(--olive); }
 .group-of { display: grid; gap: var(--x12); margin: 0 calc(-1 * var(--x8)); padding: var(--x8); border-radius: var(--r-tile); }

@@ -106,7 +106,7 @@ describe("the names of the colours", () => {
 
   // Whoever gives the page a new colour in one of these files, has to work it out for the themes, too: in work-out.ts.
   it("are all worked out", () => {
-    const unused = ["--line", "--halo"]; // no line at all, and a name that no rule asks for
+    const unused = ["--line"]; // no line at all
     for (const look of LOOKS) {
       const { vars } = workOut(READY.morning![look], look);
       expect(Object.keys(today[look]).length).toBeGreaterThan(20);

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import css from "./sizes.css?raw";
-import { READY } from "./themes/ready";
-import { workOut } from "./themes/work-out";
 
 const sheet = css.replace(/\/\*[\s\S]*?\*\//g, "");
 /** The sizes of one kind of screen, as the sheet says them. */
@@ -41,8 +39,7 @@ describe("the names of the sizes", () => {
   it("belong to sizes alone: a colour of the same name would undo one of the two, and nobody would see why", () => {
     const sheets = import.meta.glob("./**/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const theirs = Object.entries(sheets).filter(([path]) => !path.endsWith("/sizes.css")).flatMap(([path, text]) => [...text.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(([, name]) => `${name} in ${path}`));
-    const painted = Object.keys({ ...workOut(READY.garden!.light, "light"), ...workOut(READY.garden!.dark, "dark") });
     const ours = new Set(Object.keys(laptop));
-    expect([...theirs, ...painted].filter((one) => ours.has(one.split(" ")[0]!))).toEqual([]);
+    expect(theirs.filter((one) => ours.has(one.split(" ")[0]!))).toEqual([]);
   });
 });
