@@ -1,14 +1,13 @@
 /* The design lead's changes of 24 December, on commit 565893b. Loaded last. */
 
 /* 1. The pieces: larger, as many as fit, each in one frame with its shadow behind it */
-.start { padding-top: 44px; } /* the print head and its rail stand 40 above the line */
 .start h1 { margin-bottom: clamp(48px, 10.5cqh, 116px); }
-.pieces { --pieces: 8; gap: 0; width: min(100%, calc(var(--pieces) * 226px)); margin-top: clamp(28px, 6cqh, 76px); }
-.pieces button { padding: 0 0 6px; justify-items: center; }
+.pieces { --pieces: 8; gap: 0; width: min(100%, calc(var(--pieces) * (var(--picture-least) + var(--x16)))); margin-top: clamp(28px, 6cqh, 76px); }
+.pieces button { justify-items: center; }
 .pieces .stands { position: relative; display: block; width: min(100%, calc(34cqh * 860 / 1040)); aspect-ratio: 860 / 1040; }
 .pieces .stands img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pieces .stands .shade { right: auto; width: auto; max-width: none; pointer-events: none; }
-.pieces b { position: relative; margin-top: 4px; }
+.pieces b { position: relative; }
 :root[data-look="dark"] .pieces .shade { filter: brightness(0); opacity: 0.9; }
 @media (prefers-reduced-motion: no-preference) { .pieces button:hover img { translate: none; } .stands img:last-child { transform-origin: 50% 96%; transition: scale 0.16s; } .pieces button:hover .stands img:last-child { scale: 1.04; } }
 @container (max-width: 1560px) { .pieces { --pieces: 7; } .pieces button:nth-child(n + 8) { display: none; } }

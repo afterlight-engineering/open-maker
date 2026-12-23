@@ -44,7 +44,7 @@
 .look-settings { position: relative; display: grid; gap: var(--x16); }
 .look-settings > :is(.hint, .red):empty { display: none; }
 
-.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(0.8 * var(--picture-least)), 1fr)); gap: var(--x16); }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--theme-least), 1fr)); gap: var(--x16); }
 .theme { position: relative; min-width: 0; }
 .theme label, .theme.make { display: grid; gap: 1px; width: 100%; cursor: pointer; text-align: left; }
 .theme input { position: absolute; opacity: 0; pointer-events: none; }

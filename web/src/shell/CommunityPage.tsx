@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Health } from "../api/types";
-import { fullRows, useRoom } from "../lib/rows";
+import { evenColumns, useRoom } from "../lib/rows";
 import { OnShow } from "../start/OnShow";
 import { Page } from "./Page";
 import { ON_START, WALL } from "./places";
@@ -11,13 +11,12 @@ export function CommunityPage({ examples, onExample, onClose }: { examples: Heal
   // those that don't stand on the start page come first
   const ours = [...examples.slice(ON_START), ...examples.slice(0, ON_START)];
   const [measure, room] = useRoom("--picture-least");
-  const { grid, one } = fullRows(ours.length, room);
   return (
     <Page title="Community" name="community" mark={<Soon />} action={ours.length ? <p className="lead">Until then, start from one of ours.</p> : null} onClose={onClose}>
       <p className="lead">Designs by other people, free and paid. Change them, then print them.</p>
-      <div className="wall" ref={measure} style={grid}>
+      <div className="wall" ref={measure} style={evenColumns(ours.length, room)}>
         {ours.map(({ name, title, pictures }, at) => (
-          <button key={name} type="button" style={{ ...one(at), "--day": WALL[at % WALL.length] } as CSSProperties} onClick={() => onExample(name)}>
+          <button key={name} type="button" style={{ "--day": WALL[at % WALL.length] } as CSSProperties} onClick={() => onExample(name)}>
             <OnShow pictures={pictures} />
             <b>{title}</b>
           </button>

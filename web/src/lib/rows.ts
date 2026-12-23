@@ -50,4 +50,14 @@ export function fullRows(count: number, { most, fewest }: Room): { grid: CSSProp
   };
 }
 
+/** For pictures, which have to be of one size: as many columns as leave the smallest hole. Nine where four would fit become three times three. */
+export function evenColumns(count: number, { most, fewest }: Room): CSSProperties {
+  if (!most || !count) return {};
+  const least = Math.max(fewest, Math.ceil(most * 0.6));
+  const holes = (columns: number) => (columns - (count % columns)) % columns;
+  let best = Math.max(most, least);
+  for (let columns = best - 1; columns >= least; columns -= 1) if (count > columns && holes(columns) < holes(best)) best = columns;
+  return { gridTemplateColumns: `repeat(${best}, minmax(0, 1fr))` };
+}
+
 const common = (a: number, b: number): number => (b ? common(b, a % b) : a);

@@ -4,6 +4,8 @@
   --stage: #eeebe2; /* the ground of the 3D view, under everything that floats */
   --float: 0 16px 38px -14px rgb(27 25 18 / 0.24), 0 2px 6px rgb(27 25 18 / 0.05); /* under a panel on it */
   --on-forest: #fff;
+  --write: var(--paper); /* what one writes in turns white, and a shadow lifts it */
+  --under-write: 0 10px 30px -10px rgb(74 58 30 / 0.28), 0 1px 6px rgb(74 58 30 / 0.09);
   --headline: var(--forest); /* the one large line */
   --mark: #ffe39a; /* chosen text */
   --pen: #6b5a48; /* of the two drawings */
@@ -13,16 +15,16 @@
 .go { color: var(--on-forest); }
 
 /* the start page: the line, the box in the lamp's light, and the pieces */
-.start { container-type: size; justify-content: center; gap: 0; padding: 24px 40px 20px; background: none; }
+.start { container-type: size; justify-content: center; gap: 0; padding: calc(2 * var(--x24)) calc(2 * var(--x24)) var(--x24); background: none; } /* the print head and its rail stand above the line */
 .start > * { z-index: 1; }
 .start > .lit { z-index: 5; } /* its menus open over the pieces */
 .start .lit > .box { z-index: auto; width: auto; } /* so that the light falls on it, and not behind it */
 .start h1 { color: var(--headline); margin: 0 0 clamp(52px, 12cqh, 120px); font-size: clamp(34px, 4.6cqw, 78px); font-weight: 600; letter-spacing: -0.035em; line-height: 1.02; text-align: center; text-wrap: balance; }
 .start .box textarea { min-height: calc(var(--row) + var(--x12)); font-size: clamp(17px, 1.3cqw, 21px); }
-.pieces { display: grid; --pieces: 6; grid-template-columns: repeat(var(--pieces), minmax(0, 1fr)); gap: 0 14px; width: min(84cqw, 1420px); margin-top: clamp(30px, 7.5cqh, 92px); }
-.pieces button { display: grid; grid-template-rows: auto 1fr; min-width: 0; padding: 0 4px 6px; border-radius: 12px; text-align: center; }
+.pieces { display: grid; --pieces: 6; grid-template-columns: repeat(var(--pieces), minmax(0, 1fr)); gap: 0; width: min(84cqw, 1420px); margin-top: clamp(30px, 7.5cqh, 92px); }
+.pieces button { display: grid; grid-template-rows: auto 1fr; min-width: 0; padding: 0 0 var(--x6); border-radius: var(--r-tile); text-align: center; }
 .pieces img { width: 100%; height: clamp(96px, 23cqh, 310px); object-fit: contain; object-position: 50% 100%; }
-.pieces b { margin-top: 12px; color: var(--body); font-weight: 500; text-wrap: balance; }
+.pieces b { margin-top: var(--x4); color: var(--body); font-weight: 500; text-wrap: balance; }
 .pieces button:hover b { color: var(--forest); }
 @container (min-width: 1060px) { .lamp { display: block; } }
 @container (max-width: 1059px) { .pieces { width: 100%; } }

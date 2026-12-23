@@ -37,7 +37,7 @@
 @media (prefers-reduced-motion: no-preference) { .tile[data-reading] { animation: dot 1.4s infinite; } }
 
 /* With cards the box of the start page is taller, and the lamp would hang in front of them. So it steps aside and shines on them. */
-.lit:has(.brought) > .lamp { translate: -128px 0; }
+.lit:has(.brought) > .lamp { translate: calc(-0.63 * var(--lamp-width)) 0; }
 @media (prefers-reduced-motion: no-preference) { .lamp { transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1); } }
 
 /* something is dragged over the window */
