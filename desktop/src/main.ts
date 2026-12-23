@@ -1,0 +1,387 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { app, BrowserWindow, dialog, nativeTheme, net, screen, session, shell } from "electron";
+import { Core, ofThePerson, SECRET_HEADER, TooNew, type Places, type Running } from "./core.ts";
+import { Installed } from "./installed.ts";
+import { Kept } from "./kept.ts";
+import { whereTo } from "./links.ts";
+import { setMenu, type Asked } from "./menu.ts";
+import { afterSwap, bring, hindered, itself, look, ours, PAGE, REFUSED, swapWhenEnded, type NewApp } from "./new-app.ts";
+
+// The app is a window and nothing else. It installs Open Maker the way everybody does, starts it, and shows its page. Everything one
+// sees and does in there is Open Maker's own, the same as in a browser. So are its new versions.
+
+/** The day it was built, unless it is a release. A preview has no number of its own. Set by scripts/build.mjs. */
+declare const PREVIEW: string;
+/** The number of this window. It goes up when people with an older one need the new one: see package.json. */
+declare const WINDOW: number;
+
+const MAC = process.platform === "darwin";
+const HERE = import.meta.dirname;
+/** With no window open and nothing at work, Open Maker rests after this long. */
+const REST = Number(process.env["OPEN_MAKER_REST"]) || 10 * 60_000;
+/** For tests on a computer that somebody is working on: no window is shown, and none takes the keyboard from them. */
+const UNSEEN = process.env["OPEN_MAKER_UNSEEN"] === "1";
+/** Nor does a question wait for somebody there: this is the answer to all of them. */
+const ANSWER = UNSEEN ? process.env["OPEN_MAKER_ANSWER"] : undefined;
+/** For tests: a folder of their own for everything. */
+const TRIAL = process.env["OPEN_MAKER_TRIAL"];
+
+/** For the app before this one, which asks whether this one starts here at all. */
+const ONLY_TRY = process.env["OPEN_MAKER_ONLY_TRY"] === "1";
+
+if ((UNSEEN || ONLY_TRY) && MAC) app.setActivationPolicy("accessory");
+const folder = ONLY_TRY ? mkdtempSync(join(tmpdir(), "open-maker-try-")) : TRIAL ? join(TRIAL, "window") : join(app.getPath("appData"), "Open Maker", "window");
+mkdirSync(folder, { recursive: true, mode: 0o700 });
+app.setPath("userData", folder);
+if (!app.requestSingleInstanceLock()) process.exit(); // `app.exit()` would let the rest run
+
+const kept = new Kept(join(folder, "settings.json"));
+const log = join(TRIAL ?? app.getPath("logs"), "open-maker.log");
+/** Open Maker as the installer puts it on this computer. Without it, while one works on it, it is the one of this folder. */
+const brings = app.isPackaged ? join(process.resourcesPath, "open-maker") : process.env["OPEN_MAKER_BRINGS"];
+const home = TRIAL ? join(TRIAL, "home") : homedir();
+const installed = brings ? new Installed(home, brings, ofThePerson(process.env), log) : null;
+const core = new Core(places(), kept.now.port, { gone: () => show("ended"), again: () => void begin(), taken: () => installed?.notItsFault() }, Number(process.env["OPEN_MAKER_PATIENCE"]) || undefined);
+if (installed) installed.unfit = kept.now.unfit;
+
+let win: BrowserWindow | null = null;
+let at: Running | null = null;
+/** What a menu asked for before the page was there. */
+let waiting: Asked | null = null;
+
+function places(): Places {
+  const own = TRIAL ? { designs: join(TRIAL, "designs"), settings: join(TRIAL, "settings") } : {};
+  if (installed) return { command: "/bin/sh", before: [installed.command], surroundings: { HOME: home }, log, ...own };
+  const root = join(HERE, "..", "..");
+  return { command: join(process.env["OPEN_MAKER_VENV"] ?? join(root, ".venv"), "bin", "python"), before: ["-m", "open_maker"], folder: root, surroundings: { PYTHONPATH: root }, log, ...own };
+}
+
+// What the window shows ------------------------------------------------------------------------------------------------
+
+/** The page while Open Maker isn't there: it comes for the "first" time, it "failed" to start, it "ended", or it is too new for this app. */
+async function show(why?: "first" | "failed" | "ended" | "too-new", because = "") {
+  at = null;
+  await win?.loadFile(join(HERE, "start.html"), why ? { hash: why } : {}).catch(() => undefined);
+  if (because) await win?.webContents.executeJavaScript(`document.getElementById("because").textContent = ${JSON.stringify(because)}`).catch(() => undefined);
+}
+
+let turn = 0;
+
+async function begin() {
+  const mine = ++turn;
+  void show(installed && !installed.now ? "first" : undefined);
+  let found: Running;
+  try {
+    await installed?.ready();
+    if (installed && installed.unfit !== kept.now.unfit) kept.set({ unfit: installed.unfit });
+    if (mine !== turn || ending) return;
+    found = await start();
+  } catch (error) {
+    if (mine !== turn || ending) return;
+    console.error(String(error));
+    if (!(error instanceof TooNew)) return void show("failed", error instanceof Error ? error.message : "");
+    await show("too-new");
+    return lookForApp(true);
+  }
+  if (mine !== turn || ending) return;
+  at = found;
+  if (core.port !== kept.now.port) kept.set({ port: core.port });
+  await win?.loadURL(at.url).catch(() => undefined);
+  if (waiting) await tell(waiting);
+  const back = core.words.find((line) => / did not start on this Mac\./.test(line));
+  if (back) void say({ message: back.split(". ")[0]!, detail: `${core.words.find((line) => line.startsWith("Back at"))?.replace("Back at", "Open Maker is back at") ?? ""} Your designs are as they were.`.trim(), buttons: ["OK"] });
+}
+
+/** A version that came as an update and doesn't start gives way to the one before it, at once. */
+async function start(): Promise<Running> {
+  try {
+    return await core.start();
+  } catch (error) {
+    if (error instanceof TooNew || ending || !installed?.failed) throw error;
+    return core.start();
+  }
+}
+
+/** A question, or something to know, at the window if there is one. */
+async function say(what: { message: string; detail: string; buttons: string[] }): Promise<number> {
+  if (ANSWER !== undefined) return Number(ANSWER);
+  const box = { type: "none" as const, defaultId: 0, cancelId: what.buttons.length - 1, ...what };
+  return (await (win ? dialog.showMessageBox(win, box) : dialog.showMessageBox(box))).response;
+}
+
+// A new app --------------------------------------------------------------------------------------------------------------
+
+/** Where a new one lies until it takes the place of this one. */
+const coming = join(folder, "new-app");
+const LOOK = Number(process.env["OPEN_MAKER_LOOK"]) || 6 * 60 * 60_000;
+const LATER = 3 * 24 * 60 * 60_000;
+let looking = false;
+/** A new one that was tried and takes this one's place at the end, and whether it is started then. */
+let next: { place: string; start: boolean } | null = null;
+
+/** Now and then by itself, unless they switched that off in the settings, and whenever they ask: `asked`. */
+async function lookForApp(asked = false): Promise<void> {
+  const from = brings ? ours(readFileSync(join(brings, "install.sh"), "utf8")) : null;
+  if (!from || looking || next) return;
+  looking = true;
+  try {
+    if (!asked && (await core.ask<{ update?: { on?: boolean } }>("health").catch(() => null))?.update?.on === false) return;
+    const where = process.env["OPEN_MAKER_FROM"] ?? from.from;
+    const get = (url: string) => net.fetch(url, { cache: "no-store" });
+    const found = await look(get, where, from.signer, process.arch);
+    if (!found || found.window <= WINDOW) return void (asked && (await say({ message: "You have the newest app.", detail: "New versions of Open Maker itself come in its settings, under Updates.", buttons: ["OK"] })));
+    if (!asked && Math.abs(Date.now() - kept.now.asked) < LATER) return;
+    kept.set({ asked: Date.now() });
+    await offer(found, where, get, asked);
+  } catch (error) {
+    console.error(String(error));
+    if (asked) await say({ message: "It could not be found out whether there is a new app.", detail: error instanceof Error ? error.message : "", buttons: ["OK"] });
+  } finally {
+    looking = false;
+    win?.setProgressBar(-1);
+  }
+}
+
+async function offer(found: NewApp, from: string, get: Parameters<typeof bring>[0], asked: boolean) {
+  const message = `There is a new app, with Open Maker ${found.version}.`;
+  const same = "Your designs and settings stay as they are.";
+  const me = app.isPackaged ? itself(app.getPath("exe")) : null;
+  const why = !me ? "This one was not packed." : kept.now.refused === WINDOW && !asked ? REFUSED : hindered(me, folder);
+  if (!me || why) {
+    if ((await say({ message, detail: `${why} ${same}`, buttons: ["Open the page", "Later"] })) === 0) void shell.openExternal(PAGE);
+    return;
+  }
+  if ((await say({ message, detail: `It has a few hundred megabytes. It is checked and tried before it takes the place of this one. ${same}`, buttons: ["Get it", "Later"] })) !== 0) return;
+  try {
+    const place = await bring(get, from, found, coming, (part) => win?.setProgressBar(part));
+    next = { place, start: false }; // also if they quit without an answer
+    if ((await say({ message: "The new app is ready.", detail: "It starts here. It takes the place of this one when you quit.", buttons: ["Restart now", "When I quit"] })) !== 0) return;
+    next.start = true;
+    await end();
+  } catch (error) {
+    rmSync(coming, { recursive: true, force: true });
+    if ((await say({ message: "The new app could not be brought.", detail: `${error instanceof Error ? error.message : ""} You still have the one before.`, buttons: ["Open the page", "OK"] })) === 0) void shell.openExternal(PAGE);
+  }
+}
+
+/** It was swapped at the last end. If that didn't work, they hear it, and get the download from now on. */
+async function sayHowItWent() {
+  const went = afterSwap(coming);
+  if (!went) return;
+  await wait(5000); // whoever swapped them still looks whether this one runs
+  rmSync(coming, { recursive: true, force: true });
+  if (went === "swapped") return kept.set({ asked: 0 });
+  if (went === "refused") kept.set({ refused: WINDOW });
+  const detail = went === "back" ? "It did not start after all, so the one before it is back." : REFUSED;
+  if ((await say({ message: "You still have the old app.", detail, buttons: ["Open the page", "OK"] })) === 0) void shell.openExternal(PAGE);
+}
+
+/** The page hears it as an event (`web/src/shell/Window.tsx`). */
+async function tell(asked: Asked) {
+  waiting = null;
+  await win?.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent("open-maker", { detail: ${JSON.stringify(asked)} }))`).catch(() => undefined);
+}
+
+/** A menu was used: the page does it. */
+async function ask(asked: Asked) {
+  if (!win) openWindow();
+  if (win?.isMinimized()) win.restore();
+  if (at && !win?.webContents.isLoading()) return tell(asked);
+  waiting = asked;
+}
+
+/** The page asks for another folder for the designs (`web/src/shell/FolderChoice.tsx`). It hears the answer as an event, and `null` when nobody chose one. */
+async function chooseFolder() {
+  if (!win || !at) return;
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: "Where should Open Maker keep your designs?", buttonLabel: "Choose", properties: ["openDirectory", "createDirectory"] });
+  await win?.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent("open-maker-folder", { detail: ${JSON.stringify(canceled ? null : (filePaths[0] ?? null))} }))`).catch(() => undefined);
+}
+
+function follow(link: string) {
+  if (link === "open-maker:again") void begin();
+  else if (link === "open-maker:folder") void chooseFolder();
+  else if (link === "open-maker:log") shell.showItemInFolder(log);
+  else if (link === "open-maker:new-app") void lookForApp(true);
+  else if (whereTo(link, at?.url ?? null) === "browser") void shell.openExternal(link);
+}
+
+/** The menus, with a new version in them as soon as one only waits for a new start: the same as the card in the page. */
+let inMenu: string | null = null;
+
+function menus(ready: string | null) {
+  inMenu = ready;
+  setMenu(
+    {
+      page: (asked) => void ask(asked),
+      reload: () => (at ? win?.webContents.reload() : void begin()),
+      folder: () => void core.ask("folder", {}),
+      log: () => shell.showItemInFolder(log),
+      newApp: () => void lookForApp(true),
+    },
+    MAC,
+    ready,
+  );
+}
+
+async function lookAtUpdate() {
+  if (!at || !win) return; // nobody sees a menu then, and Open Maker may rest
+  const health = await core.ask<{ update?: { state?: string; version?: string | null } }>("health").catch(() => null);
+  const ready = health?.update?.state === "ready" ? (health.update.version ?? null) : null;
+  if (health && ready !== inMenu) menus(ready);
+}
+
+// The window -------------------------------------------------------------------------------------------------------------
+
+function openWindow() {
+  const size = kept.now.window;
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  const seen = screen.getAllDisplays().some(({ workArea: on }) => {
+    const { x = on.x, y = on.y } = size;
+    return x >= on.x - 20 && y >= on.y - 20 && x < on.x + on.width - 200 && y < on.y + on.height - 200;
+  });
+  win = new BrowserWindow({
+    width: Math.min(size.width, width),
+    height: Math.min(size.height, height),
+    ...(seen && size.x !== undefined && size.y !== undefined ? { x: size.x, y: size.y } : {}),
+    minWidth: 1000,
+    minHeight: 640,
+    show: !UNSEEN,
+    title: "Open Maker",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#060b18" : "#f3f1ea", // as start.html
+    // The page's own bar is the title bar, and leaves room for the window's buttons (`data-app` in web/src/shell/shell.css).
+    titleBarStyle: MAC ? "hiddenInset" : "hidden",
+    ...(MAC ? { trafficLightPosition: { x: 14, y: 15 } } : { titleBarOverlay: { color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#f7f8fc" : "#232321", height: 44 }, autoHideMenuBar: true }),
+    // An ordinary web page: it reaches nothing of this computer but what Open Maker gives it.
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  const { webContents } = win;
+  // The number, too: a page that is newer than this window can tell that there is a new app, should this one ever fail to find it.
+  webContents.setUserAgent(`${webContents.getUserAgent()} OpenMakerApp/${app.getVersion()} OpenMakerWindow/${WINDOW}`);
+  webContents.on("will-navigate", (event) => {
+    if (whereTo(event.url, at?.url ?? null) === "here") return;
+    event.preventDefault();
+    follow(event.url);
+  });
+  webContents.setWindowOpenHandler(({ url }) => {
+    follow(url);
+    return { action: "deny" };
+  });
+  let crashed = 0;
+  webContents.on("render-process-gone", () => {
+    crashed += 1;
+    if (crashed > 3) void show("failed"); // a page that can't live is not loaded for ever
+    else webContents.reload();
+  });
+  win.on("close", (event) => {
+    kept.set({ window: win!.getNormalBounds() });
+    if (MAC || ending) return;
+    // on Windows the app ends with its window, so it asks while the window is still there
+    event.preventDefault();
+    void end();
+  });
+  win.on("closed", () => {
+    win = null;
+    restLater();
+  });
+  void begin();
+}
+
+let resting: NodeJS.Timeout | undefined;
+
+/** A Mac app stays when its window is closed. What was begun goes on; once nothing is at work, Open Maker rests. */
+function restLater() {
+  clearTimeout(resting);
+  resting = setTimeout(async () => {
+    if (win || ending) return;
+    if ((await core.atWork()) !== null) return restLater();
+    if (!win) await core.stop();
+  }, REST);
+}
+
+function setUpPage() {
+  const page = session.defaultSession;
+  // Open Maker answers only to this app. The secret goes to its own address, and nowhere else.
+  page.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1:*/*"] }, ({ url, requestHeaders }, done) =>
+    done({ requestHeaders: at && whereTo(url, at.url) === "here" ? { ...requestHeaders, [SECRET_HEADER]: at.secret } : requestHeaders }),
+  );
+  // Notices only come when the person switched them on, under "Your AI".
+  const may = new Set(["clipboard-sanitized-write", "fullscreen", "notifications"]);
+  page.setPermissionRequestHandler((_page, wanted, done) => done(may.has(wanted)));
+  page.setPermissionCheckHandler((_page, wanted) => may.has(wanted));
+  page.on("will-download", (_event, file) => file.setSaveDialogOptions({ defaultPath: join(app.getPath("downloads"), file.getFilename()) }));
+}
+
+// The end ----------------------------------------------------------------------------------------------------------------
+
+let ending = false;
+let asking = false;
+
+/** Ends the app, and what it started with it. Asks first when something is still being drawn. */
+async function end() {
+  if (asking || ending) return;
+  asking = true;
+  const what = await core.atWork();
+  if (what !== null) {
+    const question = { type: "question" as const, message: what ? `“${what}” isn’t finished.` : "Something is still being drawn.", detail: "If you quit now, it stops. Every finished version stays.", buttons: ["Keep going", "Stop and quit"], defaultId: 0, cancelId: 0 };
+    const { response } = await (win ? dialog.showMessageBox(win, question) : dialog.showMessageBox(question));
+    if (response === 0) {
+      asking = false;
+      if (next) next.start = false; // it takes its place whenever they quit
+      return;
+    }
+  }
+  ending = true;
+  win?.hide(); // what is still at work gets a few seconds to end
+  installed?.stop();
+  if (!at) installed?.notItsFault();
+  await core.stop();
+  const me = itself(app.getPath("exe"));
+  try {
+    if (next && me) swapWhenEnded(me, next.place, coming, next.start ? (UNSEEN ? "run" : "open") : "");
+  } catch (error) {
+    console.error(String(error)); // a full disk: then it stays the old one, and it is asked again
+  }
+  app.quit();
+}
+
+app.on("before-quit", (event) => {
+  if (ending) return;
+  event.preventDefault();
+  void end();
+});
+app.on("window-all-closed", () => {
+  if (!MAC) app.quit();
+});
+app.on("activate", () => {
+  if (!win && !ending) openWindow();
+});
+app.on("second-instance", () => {
+  if (!win) return openWindow();
+  if (win.isMinimized()) win.restore();
+  return win.focus();
+});
+
+/** Whether this app starts here at all, with a window and with what it brings along. */
+async function onlyTry() {
+  const trial = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+  const fine = await trial.loadFile(join(HERE, "start.html")).then(() => Boolean(installed?.brought), () => false);
+  rmSync(folder, { recursive: true, force: true });
+  app.exit(fine ? 0 : 1);
+}
+
+void app.whenReady().then(() => {
+  if (ONLY_TRY) return onlyTry();
+  menus(null);
+  setInterval(() => void lookAtUpdate(), 10_000);
+  app.setAboutPanelOptions({ applicationName: "Open Maker", applicationVersion: PREVIEW ? `Preview of ${PREVIEW}` : app.getVersion(), version: "", copyright: "By Afterlight Engineering. Free, with open code." });
+  setUpPage();
+  openWindow();
+  void sayHowItWent();
+  const now = () => void (win && at && lookForApp());
+  setTimeout(now, Math.min(LOOK, 60_000)); // once the page is there and has looked for itself
+  setInterval(now, LOOK);
+  return undefined;
+});

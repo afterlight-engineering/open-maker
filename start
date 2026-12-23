@@ -1,0 +1,83 @@
+#!/bin/sh
+# Start Open Maker from the folder of its code:
+#
+#     ./start              what somebody types who works on it
+#     ./start --prepare    only fetch what it needs
+#
+# `install.sh` uses it as well, once for each version. The first time it fetches Python and the drawing library, about
+# 170 MB, into this folder, or into the one that the installer shares between versions. After that it needs no internet.
+# Like the installer, this script deletes nothing.
+set -eu
+cd "$(dirname "$0")"
+here=$(pwd -P) # the real place, also when a link led here: what is prepared remembers it
+shared="${OPEN_MAKER_SHARED:-$here/.open-maker}"
+offline="Open Maker needs the internet once, to fetch Python and the drawing library, and can't reach it right now. Try again when you are online: what is here already is kept."
+
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "Open Maker runs on a Mac for now. It runs programs that an AI wrote, and only does that inside" >&2
+  echo "a locked box, which it has for macOS so far." >&2
+  exit 1
+fi
+if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 12 ]; then
+  echo "Open Maker needs macOS 12 or newer. This Mac has macOS $(sw_vers -productVersion)." >&2
+  exit 1
+fi
+
+# A Terminal that runs as if this were an Intel Mac: the locked box doesn't start there, so go on as what it is.
+if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then exec arch -arm64 /bin/sh "$here/start" "$@"; fi
+
+# What was put in place once needs neither uv nor the internet. The app starts this as well, and sees no uv of the person's own.
+UV_VERSION=0.13.5
+in_place="$(cat uv.lock 2>/dev/null | cksum) $here"
+prepare() {
+  # uv fetches Python and the libraries, each compared with its checksum in uv.lock. Yours is used if you have a recent one.
+  case "$(uname -m)" in
+    arm64) uv_for=aarch64 uv_sum=743f85035a1996ecb350659e01cd9faea9709829be09b1b4b03c73eaf3c9cd73 ;;
+    x86_64) uv_for=x86_64 uv_sum=b0f52b0e3945b4107d89024ea38e625683011fbfc05a0d98f9fa2d6dcee28c66 ;;
+    *) echo "Open Maker does not know this Mac: $(uname -m)." >&2; exit 1 ;;
+  esac
+
+  mkdir -p "$shared"
+  export UV_PYTHON_INSTALL_DIR="$shared/python"
+  ours=
+  if command -v uv >/dev/null 2>&1 && uv --version | awk '{ split($2, v, "."); exit !(v[1] > 0 || v[2] >= 9) }'; then
+    uv=uv
+  else
+    ours=yes
+    uv="$shared/uv-$UV_VERSION/uv"
+    export UV_CACHE_DIR="$shared/cache"
+    if [ ! -x "$uv" ]; then
+      echo "Fetching uv $UV_VERSION, which fetches the rest."
+      curl --proto '=https' -fsL "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$uv_for-apple-darwin.tar.gz" -o "$shared/uv.tar.gz" ||
+        { echo "$offline" >&2; exit 1; }
+      echo "$uv_sum  $shared/uv.tar.gz" | shasum -a 256 -c - >/dev/null || { echo "What was fetched is not uv $UV_VERSION. Nothing was started." >&2; exit 1; }
+      tar -xzf "$shared/uv.tar.gz" -C "$shared"
+      mv "$shared/uv-$uv_for-apple-darwin" "$shared/uv-$UV_VERSION"
+      : > "$shared/uv.tar.gz"
+    fi
+  fi
+
+  if [ ! -x .venv/bin/open-maker ]; then
+    echo "Fetching Python and the drawing library. This happens once and takes a minute or two."
+  fi
+  if ! "$uv" sync --frozen --quiet 2> "$shared/said"; then
+    if grep -qiE 'connect|dns|resolve|timed out|sending request' "$shared/said"; then
+      echo "$offline" >&2
+    else
+      cat "$shared/said" >&2
+      echo "Python or the drawing library could not be put in place. What stands above says why. It needs 2 GB of room on your disk." >&2
+    fi
+    exit 1
+  fi
+  if [ -n "$ours" ]; then
+    if [ -n "${OPEN_MAKER_SHARED:-}" ]; then
+      "$uv" cache prune --quiet # the next version takes from here what has not changed, and shares its room on the disk
+    else
+      "$uv" cache clean --quiet # everything is in place now, and this would only take room
+    fi
+  fi
+  echo "$in_place" > .venv/.in-place
+}
+if [ "${1:-}" = "--prepare" ] || [ ! -x .venv/bin/python ] || [ "$(cat .venv/.in-place 2>/dev/null)" != "$in_place" ]; then prepare; fi
+if [ "${1:-}" = "--prepare" ]; then exit 0; fi
+exec .venv/bin/open-maker "$@"

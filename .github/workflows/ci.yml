@@ -1,0 +1,143 @@
+# What is looked at before a change becomes part of Open Maker.
+#
+# All of this runs on Linux and answers within minutes. What needs a Mac stands in mac.yml: there something is drawn, and the
+# locked box is tried. The rule for `main` (tools/protect-main.sh) asks for "Linux checks".
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV: "0.13.5" # the same as in `start`
+
+jobs:
+  python:
+    name: Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true # its makers say that fetching finished packages anew is faster, and then each is compared with uv.lock again
+      - run: uv sync --locked --group dev
+      - run: uv run --no-sync ruff check .
+      - name: The tests that need no drawing
+        run: uv run --no-sync pytest -q
+
+  page:
+    name: Page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: The built page is the one of this source
+        run: |
+          changed=$(git status --porcelain -- ../open_maker/page)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::The built page in open_maker/page is not the one of this source. Run \"npm run build\" in web, and commit what it wrote."
+            exit 1
+          fi
+
+  licences:
+    name: Licences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: uv sync --locked
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - run: uv run --no-sync python tools/third_party.py
+      - name: The list of licences is complete
+        run: |
+          if ! git diff --exit-code -- THIRD_PARTY.md web/public/licences.txt; then
+            echo "::error::The list of licences is not the one of these libraries. Run \"uv run python tools/third_party.py\", build the page, and commit what they wrote."
+            exit 1
+          fi
+          if grep -n "see its page" THIRD_PARTY.md; then
+            echo "::error::These libraries don't say their licence in a way that can be read. Look it up, and write it into KNOWN in tools/third_party.py."
+            exit 1
+          fi
+
+  commits:
+    name: Commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GITLEAKS: 8.30.1 # by hand: Dependabot doesn't see it. MIT, https://github.com/gitleaks/gitleaks
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      # GitHub hands over the pull request as if it were merged: HEAD^1 is `main`, HEAD^2 is the last commit of the request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: No AI as an author, and our whole name
+        run: python3 tools/commits.py HEAD^1 HEAD^2
+      - name: No keys and no passwords
+        if: ${{ !cancelled() }}
+        run: |
+          curl --proto '=https' -fsSL --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS/gitleaks_${GITLEAKS}_linux_x64.tar.gz" -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --quiet
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose --log-opts="HEAD^1..HEAD^2" .
+
+  linux:
+    name: Linux checks
+    needs: [python, page, licences, commits]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Everything above is green
+        env:
+          CAME: ${{ join(needs.*.result, ' ') }} # "skipped" is right for the commits, when it is not a pull request
+        run: |
+          echo "$CAME"
+          case "$CAME" in *failure* | *cancelled*) exit 1 ;; esac

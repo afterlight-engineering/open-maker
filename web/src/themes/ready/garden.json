@@ -1,0 +1,6 @@
+{
+  "name": "Garden",
+  "by": "Afterlight Engineering",
+  "light": { "ground": "#e9f0df", "paper": "#fcfef8", "text": "#142017", "accent": "#196537", "light": "#ffc62e", "grid": "#cdd8c2" },
+  "dark": { "ground": "#07130c", "paper": "#0c1d14", "text": "#f5f6ec", "accent": "#c1e588", "light": "#ffc62e", "grid": "#2d4a39" }
+}

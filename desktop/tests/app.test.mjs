@@ -1,0 +1,173 @@
+// The app with the real Open Maker behind it. OPEN_MAKER_APP=<the packed program> tries that one.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
+import { folder, launch, menu, PACKED, PICTURES, start, until } from "./stand-ins/app.mjs";
+
+/** Another program on this computer, which writes down what it is told. */
+const other = async () => {
+  const heard = [];
+  const server = http.createServer(({ headers }, answer) => {
+    heard.push(headers);
+    answer.end("other");
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  after(() => server.close());
+  return { heard, port: server.address().port };
+};
+const all = () => execFileSync("/bin/ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").map((one) => one.trim().split(/\s+/)).map(([id, parent, ...command]) => ({ id, parent, command: command.join(" ") }));
+/** Whether Open Maker is still running for this folder. */
+const left = (trial) => execFileSync("/bin/ps", ["-axo", "command"], { encoding: "utf8" }).includes(join(trial, "designs"));
+const post = (page, path, body) => page.evaluate(async ([path, body]) => (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(), [path, body]);
+
+test("one window shows Open Maker's own page, and everything opens in it", async () => {
+  const { app, page, trial } = await start();
+  await menu(app, "Settings…");
+  await page.getByRole("dialog", { name: "Settings" }).waitFor();
+  await page.keyboard.press("Escape");
+  await menu(app, "My designs");
+  await page.getByRole("region", { name: "My designs" }).waitFor();
+  await menu(app, "Show or fold the list");
+  await page.getByRole("button", { name: "Show the list" }).waitFor();
+  await page.getByRole("button", { name: "Show the list" }).click();
+  assert.equal(app.windows().length, 1);
+  await page.screenshot({ path: join(PICTURES, "1-window.png") });
+
+  await page.getByRole("link", { name: "Shop" }).click();
+  await until("the shop, in the browser", () => app.evaluate(() => globalThis.opened.includes("https://afterlight.engineering/") || globalThis.opened.includes("https://afterlight.engineering")));
+  assert.match(page.url(), /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  const { port, heard } = await other();
+  await page.evaluate((port) => void (window.location.href = `http://127.0.0.1:${port}/`), port).catch(() => undefined);
+  await wait(300);
+  assert.match(page.url(), /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  assert.equal(app.windows().length, 1);
+  assert.deepEqual(heard, []);
+  await app.close();
+  await until("Open Maker's end", () => !left(trial));
+});
+
+test("Open Maker answers this app and nobody else, and the page finds what it kept", async () => {
+  const { app, page, trial } = await start();
+  const address = page.url();
+  assert.equal((await fetch(address)).status, 403);
+  assert.equal((await fetch(`${address}api/health`)).status, 403);
+  assert.equal(await page.evaluate(() => typeof window.require), "undefined");
+  assert.match(await page.evaluate(() => navigator.userAgent), /OpenMakerApp\/\d+\.\d+\.\d+ OpenMakerWindow\/\d+$/);
+  const { port: strange, heard } = await other();
+  await app.evaluate(({ session }, port) => session.defaultSession.fetch(`http://127.0.0.1:${port}/`), strange);
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0]["x-afterlight-app"], undefined, "the secret went to another program");
+  await page.evaluate(() => window.localStorage.setItem("kept", "yes"));
+  await app.close();
+  const again = await start(trial);
+  assert.equal(again.page.url(), address);
+  assert.equal(await again.page.evaluate(() => window.localStorage.getItem("kept")), "yes");
+  const { port } = JSON.parse(readFileSync(join(trial, "window", "settings.json"), "utf8"));
+  assert.equal(new URL(address).port, String(port));
+  await again.app.close();
+});
+
+test("when Open Maker stops, the window says so and starts it again", async () => {
+  const { app, page, trial } = await start();
+  const ids = execFileSync("/bin/ps", ["-axo", "pid=,command="], { encoding: "utf8" }).split("\n").filter((one) => one.includes(join(trial, "designs"))).map((one) => Number.parseInt(one, 10));
+  assert.ok(ids.length >= 1);
+  ids.forEach((id) => process.kill(id, "SIGKILL"));
+  await page.getByText("Open Maker stopped.").waitFor();
+  await page.screenshot({ path: join(PICTURES, "2-stopped.png") });
+  await page.getByRole("link", { name: "Start it again" }).click();
+  await page.getByRole("navigation", { name: "Open Maker" }).waitFor();
+  await app.close();
+});
+
+test("another folder is chosen with the app's own window", async () => {
+  const { app, page, trial } = await start();
+  drawnBefore(trial, "Tray");
+  mkdirSync(join(trial, "elsewhere"));
+  await app.evaluate(({ dialog }, folder) => {
+    const answers = [{ canceled: true, filePaths: [] }, { canceled: false, filePaths: [folder] }];
+    dialog.showOpenDialog = async () => answers.shift();
+  }, join(trial, "elsewhere"));
+  await menu(app, "Settings…");
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Folder", exact: true }).click();
+  const choose = page.getByRole("button", { name: "Choose another folder" });
+  await choose.click(); // and closed again
+  await choose.click();
+  await page.getByRole("button", { name: "Leave it where it is" }).click();
+  await page.getByText(/New designs are kept in/).waitFor();
+  const { designs } = await page.evaluate(async () => (await (await fetch("/api/health")).json()).data);
+  assert.ok(designs.folder.endsWith("/elsewhere") && designs.count === 0);
+  await app.close();
+});
+
+test("a port that somebody else has now is no trouble", async () => {
+  const { port } = await other();
+  const trial = folder();
+  mkdirSync(join(trial, "window"));
+  writeFileSync(join(trial, "window", "settings.json"), JSON.stringify({ port }));
+  const { app, page } = await start(trial);
+  assert.notEqual(new URL(page.url()).port, String(port));
+  await app.close();
+});
+
+test("it can be quit while Open Maker is still starting", { skip: PACKED !== undefined }, async () => {
+  const never = folder();
+  mkdirSync(join(never, "bin"));
+  writeFileSync(join(never, "bin", "python"), "#!/bin/sh\nexec sleep 60\n");
+  chmodSync(join(never, "bin", "python"), 0o755);
+  const { app } = await launch(folder(), { OPEN_MAKER_VENV: never });
+  const ended = new Promise((done) => app.process().once("exit", done));
+  await app.evaluate(({ app }) => app.quit()).catch(() => undefined);
+  assert.ok(await Promise.race([ended.then(() => true), wait(15_000)]), "it did not end");
+});
+
+/** A design from the last time, as an AI would have left it. */
+function drawnBefore(trial, title) {
+  const root = join(import.meta.dirname, "..", "..");
+  const code = "import sys; from pathlib import Path; from open_maker.__main__ import TRIAL; from open_maker.server import Maker; maker = Maker(Path(sys.argv[1]), Path(sys.argv[2])); one = maker.designs.new(sys.argv[3]); maker.designs.add(one, maker.engine.draw(TRIAL), 'First'); maker.engine.close(); print(one.id)";
+  return execFileSync(join(process.env.OPEN_MAKER_VENV ?? join(root, ".venv"), "bin", "python"), ["-c", code, join(trial, "designs"), join(trial, "settings"), title], { cwd: root, encoding: "utf8" }).trim();
+}
+
+test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== undefined }, async () => {
+  const trial = folder();
+  const design = drawnBefore(trial, "Name tag for a bag");
+  const { app, page } = await start(trial);
+  const draw = (side) => post(page, "/api/resize", { design, number: 1, sizes: { side } }).catch(() => undefined);
+  const drawing = draw(30);
+  await until("the drawing", () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data.busy));
+  await app.evaluate(({ app }) => app.quit());
+  await until("the question", () => app.evaluate(() => globalThis.asked.length === 1));
+  assert.equal(await drawing.then((answer) => answer?.ok), true); // "Keep going"
+  await page.reload();
+  await page.getByRole("list", { name: "Recent" }).getByRole("button", { name: /^Name tag for a bag/ }).click();
+  await page.getByRole("button", { name: "Version 2" }).first().waitFor();
+  await page.getByRole("button", { name: "Show the list" }).waitFor();
+  await wait(1200);
+  await page.screenshot({ path: join(PICTURES, "3-design.png") });
+
+  void draw(35);
+  const core = all().find(({ command }) => command.includes(join(trial, "designs")));
+  await until("the drawing", () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data.busy));
+  const boxes = all().filter(({ parent }) => parent === core.id).map(({ id }) => id);
+  assert.ok(boxes.length > 0);
+  await app.evaluate(() => void (globalThis.answer = 1)); // "Stop and quit"
+  const ended = new Promise((done) => app.process().once("exit", done));
+  await app.evaluate(({ app }) => app.quit()).catch(() => undefined);
+  await ended;
+  await until("the end of everything it started", () => !left(trial) && !all().some(({ id }) => boxes.includes(id)), 5000);
+});
+
+test("without a window it rests, and comes back with one", { skip: process.platform !== "darwin" }, async () => {
+  const { app, page, trial } = await start(folder(), { OPEN_MAKER_REST: "2000" });
+  await page.close();
+  await wait(700);
+  assert.ok(left(trial), "it ended with its window");
+  await until("its rest", () => !left(trial));
+  await menu(app, "My designs");
+  const next = await until("the new window", () => app.windows()[0]);
+  await next.getByRole("region", { name: "My designs" }).waitFor({ timeout: 25_000 });
+  await app.close();
+});

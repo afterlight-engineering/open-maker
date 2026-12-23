@@ -1,0 +1,3 @@
+/* The words under it. They stand on the ground of the 3D view: no card, no dots, nothing that looks like a machine that waits. */
+.at-work { position: absolute; z-index: 2; bottom: 9%; width: fit-content; max-width: min(37em, calc(100% - 2 * var(--x24))); margin-inline: auto; color: var(--body); text-align: center; text-wrap: balance; pointer-events: none; }
+.at-work small { display: block; margin-top: var(--x2); color: var(--soft); font-variant-numeric: tabular-nums; }

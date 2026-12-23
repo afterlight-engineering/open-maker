@@ -1,0 +1,212 @@
+/* Every size of the window, in one place. The colours stand in open-maker.css.
+
+   There are four kinds of screen: a small window, a laptop, a large screen and a very large one. Letters, signs, what one presses and
+   the air between them grow together from one to the next. So nothing else in the page has a size of its own, or a rule for a wide window.
+   An --x is air, called after what it is on a laptop: --x8 is 8 there, and 10 on a very large screen.
+   The page reads the widths of the panels from here too (lib/sizes.ts). */
+:root {
+  /* letters */
+  --text-tiny: 12px; /* one word beside something: Soon, New, Recent */
+  --text-small: 13px;
+  --text: 14px; /* in panels, lists and menus */
+  --text-box: 15px; /* where one types */
+  --text-head: 15px; /* the name of a panel or a card */
+  --text-page: 20px; /* the name of a page */
+  --text-title: 34px;
+  --text-code: 12.5px;
+
+  /* Signs: one size in lists, menus and buttons, a small one for what only adds to a word, a large one where a picture is missing.
+     The line is as strong as the letters beside it: 1.5 on a laptop, in each size. It is counted in the drawing, which is 24 wide. */
+  --icon: 18px;
+  --icon-small: 14px;
+  --icon-large: 32px;
+  --stroke: 2;
+  --stroke-small: 2.5;
+  --stroke-large: 1.4;
+
+  /* what one presses */
+  --press: 34px;
+  --tool: 32px; /* a button that is only a sign, and all of the bar */
+  --press-small: 28px;
+  --row: 40px; /* a line of the list or of a menu */
+  --thumb: 28px; /* the small picture in it */
+  --slider: 28px; /* as high as a slider can be caught */
+  --knob-size: 18px;
+  --entry: 28px; /* a small field with a number */
+
+  /* the window */
+  --bar: 44px;
+  --head: 46px; /* the top of a panel */
+  --gap: 10px; /* around the card, and around what floats on a design */
+  --column: 24px; /* here the signs begin: in the bar, and in the list below */
+  --side: 264px; /* the list, and Adjust */
+  --side-least: 236px;
+  --adjust-least: 264px; /* narrower, and Adjust would cut off its own rows */
+  --side-most: 440px;
+  --chat: 364px;
+  --chat-least: 312px;
+  --chat-most: 680px;
+  --menu: 280px;
+
+  /* air */
+  --x2: 2px;
+  --x4: 4px;
+  --x6: 6px;
+  --x8: 8px;
+  --x12: 12px;
+  --x16: 16px;
+  --x24: 24px;
+
+  /* corners */
+  --r-card: 14px;
+  --r-tile: 10px; /* a picture or a row in it */
+  --r: 8px;
+  --in: 5px;
+  --hair: 1px;
+}
+
+/* A line is one point of the screen, also where the points are finer. */
+@media (min-resolution: 2dppx) {
+  :root { --hair: 0.5px; }
+}
+
+/* A small window: letters and signs stay, the air gives way. */
+@media (max-width: 1100px) {
+  :root {
+    --row: 36px;
+    --bar: 42px;
+    --head: 42px;
+    --gap: 8px;
+    --column: 20px;
+    --side: 248px;
+    --side-least: 232px;
+    --chat: 340px;
+    --x16: 14px;
+    --x24: 20px;
+    --r-card: 12px;
+  }
+}
+@media (max-height: 700px) {
+  :root { --row: 36px; --x24: 18px; }
+}
+
+/* A large screen is looked at from further away: everything 8 : 7. Not in the app: there it has the sizes of other apps, and Cmd and + makes it larger. */
+@media (min-width: 1800px) {
+  :root:not([data-app]) {
+    --text-tiny: 14px;
+    --text-small: 15px;
+    --text: 16px;
+    --text-box: 17px;
+    --text-head: 17px;
+    --text-page: 23px;
+    --text-title: 44px;
+    --text-code: 14px;
+
+    --icon: 20px;
+    --icon-small: 16px;
+    --icon-large: 36px;
+
+    --press: 38px;
+    --tool: 36px;
+    --press-small: 32px;
+    --row: 46px;
+    --thumb: 32px;
+    --slider: 32px;
+    --knob-size: 20px;
+    --entry: 32px;
+
+    --bar: 50px;
+    --head: 52px;
+    --gap: 12px;
+    --column: 28px;
+    --side: 304px;
+    --side-least: 272px;
+    --adjust-least: 312px;
+    --side-most: 500px;
+    --chat: 424px;
+    --chat-least: 356px;
+    --chat-most: 780px;
+    --menu: 320px;
+
+    --x2: 2px;
+    --x4: 5px;
+    --x6: 7px;
+    --x8: 9px;
+    --x12: 14px;
+    --x16: 18px;
+    --x24: 28px;
+
+    --r-card: 16px;
+    --r-tile: 12px;
+    --r: 9px;
+    --in: 6px;
+  }
+}
+
+/* A very large one: everything 9 : 7. */
+@media (min-width: 2560px) {
+  :root:not([data-app]) {
+    --text-tiny: 15px;
+    --text-small: 16.5px;
+    --text: 18px;
+    --text-box: 19px;
+    --text-head: 19px;
+    --text-page: 26px;
+    --text-title: 52px;
+    --text-code: 16px;
+
+    --icon: 22px;
+    --icon-small: 18px;
+    --icon-large: 42px;
+
+    --press: 44px;
+    --tool: 40px;
+    --press-small: 36px;
+    --row: 52px;
+    --thumb: 36px;
+    --slider: 36px;
+    --knob-size: 24px;
+    --entry: 36px;
+
+    --bar: 56px;
+    --head: 58px;
+    --gap: 14px;
+    --column: 32px;
+    --side: 344px;
+    --side-least: 304px;
+    --adjust-least: 344px;
+    --side-most: 560px;
+    --chat: 480px;
+    --chat-least: 400px;
+    --chat-most: 880px;
+    --menu: 360px;
+
+    --x2: 3px;
+    --x4: 5px;
+    --x6: 8px;
+    --x8: 10px;
+    --x12: 16px;
+    --x16: 20px;
+    --x24: 32px;
+
+    --r-card: 18px;
+    --r-tile: 13px;
+    --r: 10px;
+    --in: 7px;
+  }
+}
+
+/* Fingers need more room than a pointer. */
+@media (pointer: coarse) {
+  :root {
+    --press: 44px;
+    --tool: 44px;
+    --press-small: 44px;
+    --row: 48px;
+    --bar: 52px;
+    --head: 52px;
+    --slider: 44px;
+    --knob-size: 24px;
+    --entry: 40px;
+  }
+}

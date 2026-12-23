@@ -1,0 +1,290 @@
+"""Your AI, whichever it is. Open Maker brings none.
+
+Which ones it knows stands in ``agents``, one small file each. How it talks to them:
+
+* ``claude_code``  starts the Claude Code that you installed and signed in to yourself
+* ``codex``        the same for Codex
+* ``agent``        starts any other agent that speaks the Agent Client Protocol
+* ``api_key``      asks Anthropic with a key of your own
+
+All of them get the same short instructions (``instructions.md``) and the same tools (``..turn``).
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Protocol
+
+from ..designs import Designs
+from ..engine import Engine
+from ..engine.errors import MakerError
+from ..plugins import Plugins
+from ..settings import Settings
+from ..turn import Turn
+from .known import Known, agents
+from .models import How, model, usual_level
+from .tools import ToolDoor
+
+INSTRUCTIONS = Path(__file__).with_name("instructions.md")
+ONLY_OURS = "Use only the tools of the MCP server “maker” for this. Don't read or write files, and don't run commands."
+TEST = "This only tests whether we understand each other. Use `draw` once: a cube with sides of 10 mm, with one size called “side”. Then say “ready” and nothing else. Don't ask, look or check."
+TEST_SECONDS = 150
+ASK_AGAIN = 600  # seconds after which an AI is asked for its models once more
+# What says that an AI itself does not work, and not only this one message.
+BROKEN = {"missing", "not_signed_in", "agent_failed", "agent_silent", "agent_ended", "claude_code_failed", "key_refused"}
+# Named in the list, so that nobody has to wonder. They can't be chosen.
+LOCAL = {
+    "id": "local", "name": "A model on this computer", "state": "elsewhere", "get": "https://opencode.ai/docs/providers/",
+    "says": "Works through OpenCode: set the model up there, then choose OpenCode here. Small models often can't do it.",
+}  # fmt: skip
+LATER = {"id": "afterlight", "name": "Afterlight Studio's AI", "state": "soon", "says": "Planned for January 2027. With credits, for people who have no AI of their own."}
+
+
+class AI(Protocol):
+    id: str
+
+    def work(self, turn: Turn, how: How) -> None:
+        """Answer one message. Returns when the AI has finished, or raises ``MakerError``."""
+
+
+def instructions(plugins: Plugins, knows: str = "") -> str:
+    """``knows``: what the person wrote in the settings, for every design."""
+
+    return INSTRUCTIONS.read_text(encoding="utf-8") + plugins.for_the_ai() + always(knows)
+
+
+def always(knows: str) -> str:
+    return f"\n\n# What this person always wants you to know\n\nIt counts for every design, unless they say something else about this one.\n\n{knows}\n" if knows else ""
+
+
+class AIs:
+    """All of them, which one is chosen, and the true state of each:
+
+    ``missing`` not on this computer, ``no_key``, ``signed_out``, ``untested`` it is here and nobody has tried it,
+    ``testing``, ``ready`` it has drawn something here, ``failed`` the last try went wrong.
+    """
+
+    def __init__(self, settings: Settings, plugins: Plugins, door: ToolDoor, engine: Engine) -> None:
+        from .agent import AcpAgent, OwnAgent
+        from .api_key import ApiKey
+        from .claude_code import ClaudeCode
+        from .codex import Codex
+
+        self.settings, self.plugins, self.engine = settings, plugins, engine
+        self.known: dict[str, Known] = agents()
+        own_way = {"claude-code": ClaudeCode, "codex": Codex}
+        self.key, self.own = ApiKey(settings, plugins), OwnAgent(settings, plugins, door)
+        self.all: dict[str, AI] = {id_: own_way.get(id_, AcpAgent)(known, settings, plugins, door) for id_, known in self.known.items()}
+        self.all |= {"api-key": self.key, "agent": self.own}
+        self._signed_in: dict[str, bool | None] = {}
+        self._versions: dict[str, str] = {}
+        self._asked: dict[str, float] = {}
+        self._asking: set[str] = set()  # asked for its models for the first time, and not answered yet
+        self._testing: dict[str, Turn] = {}
+        self._lock = threading.Lock()
+
+    # What the page shows
+
+    def describe(self) -> list[dict[str, Any]]:
+        chosen = self.chosen()
+        return [*({**self._about(id_), "chosen": id_ == chosen} for id_ in self.all), {**LOCAL, "chosen": False}, {**LATER, "chosen": False}]
+
+    def _about(self, id_: str) -> dict[str, Any]:
+        state, says = self._state(id_)
+        known, how = self.known.get(id_), self._how(id_)
+        about = {
+            "id": id_, "state": state, "says": says, "version": self._versions.get(id_, ""), "tried": known.tried if known else False,
+            "models": self._models(id_), "asking": id_ in self._asking, "model": how.model, "thinking": how.thinking, "worked_at": (self._tested(id_) or {}).get("at"),
+        }  # fmt: skip
+        if known:
+            return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in}
+        if id_ == "api-key":
+            return {**about, "name": "Your own API key", "get": "https://platform.claude.com/settings/keys", "can_forget": bool(self.settings.get("api_key"))}
+        return {**about, "name": "Another agent", "get": self.own.known.get, "command": self.settings.get("agent_command", "")}
+
+    def _state(self, id_: str) -> tuple[str, str]:
+        name = self.known[id_].name if id_ in self.known else ""
+        if id_ in self._testing:
+            return "testing", "Testing it: it draws a small cube."
+        if id_ == "api-key" and not self.key.key():
+            return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you."
+        if id_ == "agent" and not self.own.command():
+            command = self.settings.get("agent_command")
+            return "missing", f"“{command}” was not found on this computer." if command else "Any other one that speaks the Agent Client Protocol. Write the command that starts it."
+        if name and not self.known[id_].command():
+            return "missing", "Not on this computer."
+        if self._signed_in.get(id_) is False:
+            return "signed_out", self.known[id_].how_to_sign_in()
+        test = self._tested(id_)
+        if test is None:
+            return "untested", "On this computer, and not tested here yet."
+        if test.get("failed"):
+            return "failed", test["failed"]
+        return "ready", "It has drawn something here, so it works."
+
+    def _tested(self, id_: str) -> dict[str, Any] | None:
+        test = (self.settings.get("tests") or {}).get(id_)
+        return test if isinstance(test, dict) and test.get("with") == self._with(id_) else None
+
+    def _with(self, id_: str) -> str:
+        """What was tested. With another key or command it has to show again that it works."""
+
+        return self.settings.get("agent_command", "") if id_ == "agent" else (self.key.key() or "")[-4:] if id_ == "api-key" else ""
+
+    def _how(self, id_: str) -> How:
+        """What the person chose. How hard it thinks counts only where this model has that step."""
+
+        chosen, thinking = ((self.settings.get(name) or {}).get(id_, "") for name in ("ai_models", "ai_thinking"))
+        its = next((one for one in self._models(id_) if one["id"] == chosen), None)
+        steps = its["thinking"] if its else []
+        return How(chosen, thinking if thinking in steps else usual_level(steps))
+
+    def _models(self, id_: str) -> list[dict[str, Any]]:
+        """Those that it told us. The one that was typed by hand is among them, too."""
+
+        told, chosen = (self.settings.get("models") or {}).get(id_) or [], (self.settings.get("ai_models") or {}).get(id_, "")
+        told = [one for one in told if isinstance(one, dict) and {"id", "name", "thinking"} <= one.keys()] or [model("", "")]
+        return told if any(one["id"] == chosen for one in told) else [*told, model(chosen, chosen)]
+
+    # Choosing
+
+    def chosen(self) -> str | None:
+        """The one that the person picked. Before that, the first that is here and can answer, and rather one that we have tried.
+        It stays the one as long as it can. When none can, it is one that only has to be signed in to: then the page says how."""
+
+        picked = self.settings.get("ai")
+        if picked in self.all:
+            return picked
+        states = {id_: self._state(id_)[0] for id_ in self.all}
+        able = [id_ for id_, state in states.items() if state not in ("missing", "no_key", "signed_out")]
+        found = self.settings.get("ai_found")
+        tried = [id_ for id_ in able if id_ in self.known and self.known[id_].tried]
+        # Some are found a moment later than others. One that nobody has tried makes room then, unless it has drawn here already.
+        if able and (found not in able or (tried and found not in tried and states[found] == "untested")):
+            found = (tried or able)[0]
+            self.settings.set(ai_found=found)
+        return found if able else next((id_ for id_, state in states.items() if state == "signed_out"), None)
+
+    def change(self, given: dict[str, Any]) -> None:
+        """Any of: which AI, its model, how hard it thinks, a key, the command of another agent. An empty one is forgotten."""
+
+        id_ = given.get("id") or self.chosen()
+        if id_ not in self.all:
+            raise MakerError(422, "unknown_ai", "Open Maker does not know this AI.")
+        for name in ("model", "thinking", "api_key", "command"):
+            value = given.get(name)
+            if value is not None and (not isinstance(value, str) or len(value) > 400 or any(not letter.isprintable() for letter in value)):
+                raise MakerError(422, "bad_setting", "This can't be saved. It has to be one line.")
+        for name, kept in (("model", "ai_models"), ("thinking", "ai_thinking")):
+            if name in given:
+                self.settings.set(**{kept: {**(self.settings.get(kept) or {}), id_: str(given[name]).strip()}})
+        if "api_key" in given:
+            self.settings.set(api_key=given["api_key"].strip() or None)
+            self._asked.pop("api-key", None)
+        if "command" in given:
+            self.settings.set(agent_command=given["command"].strip() or None)
+        if given.get("id"):
+            self.settings.set(ai=id_)
+
+    def for_a_turn(self) -> tuple[AI, How]:
+        id_ = self.chosen()
+        if id_ is None:
+            raise MakerError(409, "no_ai", "Choose an AI first: an agent on this computer, or a key of yours.")
+        if self._signed_in.get(id_) is False:
+            self._signed_in[id_] = self.known[id_].is_signed_in()  # perhaps they did it meanwhile
+        state, says = self._state(id_)
+        if state in ("missing", "no_key", "signed_out"):
+            raise MakerError(409, "ai_not_ready", says if state == "signed_out" else f"{self._about(id_)['name']}: {says}")
+        return self.all[id_], self._how(id_)
+
+    # Finding out
+
+    def look(self) -> None:
+        """Ask those that can be asked whether somebody is signed in, and which models they have. That sends no message to any AI."""
+
+        here, now = [known for known in self.known.values() if known.command()], time.monotonic()
+        due = [id_ for id_ in [*(known.id for known in here), *(["api-key"] if self.key.key() else [])] if now - self._asked.get(id_, -ASK_AGAIN) >= ASK_AGAIN]
+        self._asking.update(id_ for id_ in due if id_ not in (self.settings.get("models") or {}))
+        with ThreadPoolExecutor(max_workers=8) as asking:
+            versions = {id_: asking.submit(self.known[id_].version) for id_ in due if id_ in self.known}
+            models = {id_: asking.submit(self.all[id_].models) for id_ in due if hasattr(self.all[id_], "models")}
+            self._signed_in.update(zip([known.id for known in here], asking.map(Known.is_signed_in, here), strict=True))
+            self._versions.update({id_: answer.result() for id_, answer in versions.items()})
+            whose = {answer: id_ for id_, answer in models.items()}
+            for answer in as_completed(whose):  # each is kept as it comes, and one that fails is no harm to the others
+                id_ = whose[answer]
+                try:
+                    if found := answer.result():
+                        with self._lock:
+                            self.settings.set(models={**(self.settings.get("models") or {}), id_: found})
+                except Exception as exc:  # noqa: BLE001 - another maker's program, and whatever it does
+                    print(f"[open-maker] {id_} did not say which models it has: {type(exc).__name__}", file=sys.stderr)
+                self._asking.discard(id_)
+        self._asked.update(dict.fromkeys(due, now))
+        self._asking.difference_update(due)
+
+    def test(self, id_: Any) -> None:
+        """Let it draw a small cube, somewhere where nobody sees it. Only then is it called ready."""
+
+        if id_ not in self.all:
+            raise MakerError(422, "unknown_ai", "Open Maker does not know this AI.")
+        held = tempfile.TemporaryDirectory(prefix="open-maker-")
+        designs = Designs(Path(held.name).resolve(), b"only for this test")
+        turn = Turn(self.engine, designs, designs.new("Test"), self.plugins, TEST, watched=False)
+        with self._lock:
+            if id_ in self._testing:
+                held.cleanup()
+                return
+            self._testing[id_] = turn
+        threading.Thread(target=self._test, args=(id_, turn, held), name="maker-test", daemon=True).start()
+
+    def _test(self, id_: str, turn: Turn, held: tempfile.TemporaryDirectory[str]) -> None:
+        ends = threading.Timer(TEST_SECONDS, turn.stop)
+        ends.daemon = True
+        ends.start()
+        try:
+            known = self.known.get(id_)
+            if known and known.signed_in:
+                self._signed_in[id_] = known.is_signed_in()
+            if self._signed_in.get(id_) is not False:
+                self.work(self.all[id_], self._how(id_), turn)
+        except MakerError:
+            pass  # `work` has kept it
+        finally:
+            ends.cancel()
+            with self._lock:
+                self._testing.pop(id_, None)
+            held.cleanup()
+
+    def work(self, ai: AI, how: How, turn: Turn) -> None:
+        """One message to this AI. What comes of it says whether the AI works here."""
+
+        tested, start = self._with(ai.id), time.monotonic()
+        try:
+            ai.work(turn, how)
+        except MakerError as exc:
+            if exc.code == "not_signed_in" and ai.id in self.known and self.known[ai.id].signed_in:
+                self._signed_in[ai.id] = False
+            elif exc.code in BROKEN or not turn.watched:
+                self._keep(ai.id, {"with": tested, "failed": str(exc)})
+            raise
+        if turn.made:
+            self._signed_in.pop(ai.id, None)
+            self._keep(ai.id, {"with": tested, "seconds": round(time.monotonic() - start), "at": datetime.now(UTC).isoformat(timespec="seconds")})
+        elif not turn.watched:
+            late = f"It did not finish within {TEST_SECONDS} seconds." if turn.stopped else "It answered, but it did not draw. It may not reach Open Maker's tools."
+            self._keep(ai.id, {"with": tested, "failed": late})
+
+    def _keep(self, id_: str, test: dict[str, Any]) -> None:
+        with self._lock:
+            self.settings.set(tests={**(self.settings.get("tests") or {}), id_: test})
+
+    def close(self) -> None:
+        for turn in list(self._testing.values()):
+            turn.stop()

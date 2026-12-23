@@ -1,0 +1,45 @@
+/* The lamp and the print head of the start page (Lamp.tsx, Title.tsx). One brown pen, the colours of our website's drawings. */
+.lamp, .rail, .print-head { color: var(--pen); }
+.pen { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.lit { position: relative; z-index: 2; display: flex; justify-content: center; width: min(100%, clamp(640px, 39cqw, 900px)); }
+.lit > .box { flex: 1; }
+/* Its base stands on the bottom line of the box, 28 px beside it. In the drawing the base ends at 48 of 120 and at 110.7 of 112. */
+.lamp { position: absolute; left: calc(-28px - 204px * 48.7 / 120); bottom: calc(-204px * 1.3 / 120); display: none; width: 204px; height: auto; pointer-events: none; }
+.breath { animation: breathe 4.5s ease-in-out infinite alternate; }
+.shoulder, .elbow, .head { transition: transform 0.9s cubic-bezier(0.34, 1.35, 0.64, 1); }
+.head { transition-delay: 0.1s; }
+.light { mix-blend-mode: multiply; opacity: 0.5; transform-box: fill-box; transform-origin: 50% 0; transition: opacity 0.5s, transform 0.9s cubic-bezier(0.34, 1.35, 0.64, 1); }
+.lamp[data-looks="up"] .shoulder { transform: rotate(-17deg); }
+.lamp[data-looks="up"] .elbow { transform: rotate(3deg); }
+.lamp[data-looks="up"] .head { transform: rotate(-58deg); }
+.lamp[data-looks="up"] .light { opacity: 0.38; transform: scaleY(2.2); }
+.lamp[data-looks="along"] .elbow { transform: rotate(-5deg); }
+.lamp[data-looks="along"] .head { transform: rotate(-22deg); }
+.lamp[data-typing] .shoulder { transform: rotate(-2deg); }
+.lamp[data-typing] .elbow { transform: none; }
+.lamp[data-typing] .head { transform: rotate(8deg); }
+.lamp[data-typing] .light { opacity: 1; transform: none; }
+.lamp[data-nod] .head { animation: nod 0.34s ease-out; }
+@keyframes breathe { from { transform: rotate(-1.5deg); } to { transform: rotate(1.2deg); } }
+@keyframes nod { from, to { transform: rotate(8deg); } 45% { transform: rotate(15deg); } }
+
+/* The print head over the line that it prints. Its sizes hang on the line's own type. */
+.line-printed { position: relative; display: inline-block; }
+.words { display: block; }
+.gantry { position: absolute; right: -0.24em; bottom: calc(100% + 0.02em); left: -0.24em; height: 0.72em; pointer-events: none; }
+.rail { position: absolute; top: 0.06em; right: 0; width: 1.3em; height: max(4px, 0.08em); border: solid currentColor; border-width: 1.5px 0; }
+.rail::before, .rail::after { content: ""; position: absolute; top: max(-5px, -0.08em); width: max(6px, 0.12em); height: max(12px, 0.24em); border: 1.5px solid currentColor; border-radius: 1px; background: var(--paper); }
+.rail::before { left: -2px; }
+.rail::after { right: -2px; }
+.print-head { position: absolute; top: 0; right: 0.24em; height: 100%; aspect-ratio: 64 / 56; cursor: pointer; pointer-events: auto; }
+.print-head svg { display: block; width: 100%; height: 100%; transition: transform 0.2s; }
+.print-head:hover svg { transform: translateY(-2px) rotate(-4deg); }
+.eyes { transform-box: fill-box; transform-origin: center; transition: transform 0.3s; animation: blink 4.6s infinite; }
+.tip, .tip-glow { opacity: 0; transition: opacity 0.3s; }
+.gantry[data-printing] .eyes { animation: none; transform: translateY(16%) scaleY(0.66); }
+.gantry[data-printing] .tip { opacity: 1; }
+.gantry[data-printing] .tip-glow { opacity: 0.4; }
+@keyframes blink { 0%, 90%, 96%, 100% { transform: scaleY(1); } 93% { transform: scaleY(0.08); } }
+
+@media (prefers-reduced-motion: reduce) { .breath, .eyes, .lamp[data-nod] .head { animation: none; } .shoulder, .elbow, .head, .light { transition: none; } }

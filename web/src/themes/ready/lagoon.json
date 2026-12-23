@@ -1,0 +1,6 @@
+{
+  "name": "Lagoon",
+  "by": "Afterlight Engineering",
+  "light": { "ground": "#def1ef", "paper": "#f8fefd", "text": "#052325", "accent": "#00686e", "light": "#ffbe4d", "grid": "#bfdad8" },
+  "dark": { "ground": "#021317", "paper": "#011d22", "text": "#edf8f7", "accent": "#7ee7d9", "light": "#ffc45c", "grid": "#184c54" }
+}

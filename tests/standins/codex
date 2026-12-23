@@ -1,0 +1,39 @@
+#!PYTHON
+"""Stands in for Codex: `login status`, and `exec --json` with Open Maker's tools as Codex is told of them on its command line."""
+
+import json
+import os
+import subprocess
+import sys
+
+given = sys.argv[1:]
+if given[:2] == ["login", "status"]:
+    print("Not logged in" if os.path.exists(os.environ["STANDIN_NOTES"] + ".out") else "Logged in using ChatGPT", file=sys.stderr)
+    sys.exit(0)
+if given == ["debug", "models"]:
+    print(json.dumps({"models": [{"slug": "fast", "display_name": "Fast one", "description": "For small things.", "visibility": "list", "supported_reasoning_levels": [{"effort": "low"}, {"effort": "high"}]}, {"slug": "old", "display_name": "Old one", "description": "Legacy model.", "visibility": "list", "supported_reasoning_levels": [{"effort": "high"}]}, {"slug": "x", "display_name": "X", "visibility": "hide"}]}))
+    sys.exit(0)
+words = sys.stdin.read()
+config = dict(given[at + 1].split("=", 1) for at, one in enumerate(given) if one == "--config")
+with open(os.environ["STANDIN_NOTES"], "a", encoding="utf-8") as notes:
+    notes.write(json.dumps({"options": given, "config": config, "words": words}) + "\n")
+
+
+def say(**line):
+    print(json.dumps(line), flush=True)
+
+
+say(type="thread.started", thread_id="one")
+if "fail" in words.rsplit("The person says:", 1)[-1]:
+    say(type="turn.failed", error={"message": "The model is overloaded."})
+    sys.exit(1)
+server = {key.rsplit(".", 1)[-1]: json.loads(value) for key, value in config.items() if key.startswith("mcp_servers.maker.")}
+allowed = {name: os.environ[name] for name in server["env_vars"]}
+tools = subprocess.Popen([server["command"], *server["args"]], env=allowed, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "draw", "arguments": {"title": "Codex tray", "program": os.environ["STANDIN_PROGRAM"], "change": "First", "next": ["Make it wider", "", "Round it"]}}}
+tools.stdin.write(json.dumps(call) + "\n")
+tools.stdin.flush()
+said = json.loads(tools.stdout.readline())["result"]
+say(type="item.completed", item={"type": "agent_message", "text": "Not drawn." if said["isError"] else "Drawn."})
+say(type="turn.completed", usage={})
+tools.stdin.close()

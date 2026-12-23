@@ -1,0 +1,269 @@
+"""Make a release of everything, ready to be published:
+
+    uv run python tools/release.py 0.2.0 --what "Corners can be rounded" --what "Starts twice as fast"
+
+One version number for Open Maker and its app, which `desktop/release.sh` makes when it is there. The app carries the signed
+release inside, so the list is signed twice: without the app for what is in it, and then with it for everybody. The files end up
+in `dist/0.2.0`. Nothing is published: the last lines say how that is done, and fit what is on GitHub at that moment. To read them again: `uv run python tools/release.py 0.2.0 --lines`
+
+The list of versions is signed, so that nobody else can hand out an update. The key is made once, by whoever answers for
+the releases, and stays with them. Its passphrase is asked for once, at the beginning:
+
+    ssh-keygen -t ed25519 -f ~/.ssh/open-maker-release -C open-maker-release
+
+Its public half stands in `install.sh`, at `signed_by`. The first release puts it there. No other one can change it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+REPO = "afterlight-engineering/open-maker"
+PRIVATE = f"{REPO}-private"  # where everybody works on it. The public one gets only what is released
+ROOT = Path(__file__).resolve().parents[1]
+NUMBER = Path("open_maker/__init__.py")  # the one place where the number of the version stands
+VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
+SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Make a release, ready to be published.")
+    parser.add_argument("version", help="its number, like 0.2.0")
+    parser.add_argument("--what", action="append", help="something new, in one plain sentence; may be given several times")
+    parser.add_argument("--lines", action="store_true", help="only say once more how a version that was made is published")
+    parser.add_argument("--key", type=Path, default=Path.home() / ".ssh" / "open-maker-release", help="the key that signs the list of versions")
+    given = parser.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)  # its own words stay in order with those of the programs that it starts
+    out = ROOT / "dist" / given.version
+
+    if not VERSION.match(given.version):
+        raise SystemExit("The number of a release has three parts, like 0.2.0.")
+    if given.lines:
+        if not out.is_dir() or not run("git", "tag", "--list", f"v{given.version}"):
+            raise SystemExit(f"Version {given.version} was not made in this folder.")
+        return say_how(given.version)
+    if not given.what:
+        raise SystemExit('Say what is new, for the people who get it: --what "Corners can be rounded"')
+    if out.exists() or run("git", "tag", "--list", f"v{given.version}"):
+        raise SystemExit(f"Version {given.version} was made already.")
+    if run("git", "status", "--porcelain"):
+        raise SystemExit("Commit your changes first: a release is made of what is committed.")
+    first = not run("git", "tag")
+    signed_by = fits(ROOT, given.key, first)
+    with unlocked(given.key) as opened:
+        make(given.version, given.what, out, first, signed_by, given.key, opened)
+
+    print(f"\nVersion {given.version} is in {out.relative_to(ROOT)}. Nothing is published yet.\n")
+    say_how(given.version)
+
+
+def say_how(version: str) -> None:
+    steps = publishing(version, ROOT, on_github(REPO), on_github(PRIVATE))
+    for number, (why, *commands) in enumerate(steps, 1):
+        print(f"{f'{number}. ' if len(steps) > 1 else ''}{why}\n")
+        if commands:
+            print(f"    cd {ROOT} && {' && '.join(commands)}\n")
+
+
+def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, key: Path, opened: dict[str, str]) -> None:
+    """Nothing in the repository changes before everything is tested. So one can always begin again."""
+
+    print("Testing")
+    show("uv", "run", "--group", "dev", "pytest", "-q")
+    show("uv", "run", "--group", "dev", "ruff", "check", ".")
+    show("npm", "ci", "--no-audit", "--no-fund", "--loglevel=error", folder=ROOT / "web")
+    show("npm", "run", "--silent", "lint", folder=ROOT / "web")
+    show("npm", "test", "--silent", folder=ROOT / "web")
+    show("npm", "run", "--silent", "build", folder=ROOT / "web")
+
+    installer = ROOT / "install.sh"
+    installer.write_text(SIGNED_BY.sub(f"  signed_by='{signed_by}'", installer.read_text(encoding="utf-8")), encoding="utf-8")
+    set_number(ROOT, version)
+    if run("git", "status", "--porcelain"):  # nothing, when an attempt before this one came as far
+        show("git", "add", "-A")
+        alone = first and run("git", "rev-list", "--count", "HEAD") == "1"  # then it stays the one first commit
+        show("git", "commit", "--quiet", *(["--amend", "--no-edit"] if alone else ["--message", f"Open Maker {version}"]))
+
+    with tempfile.TemporaryDirectory(prefix="open-maker-release-") as held:
+        made = Path(held) / version
+        made.mkdir()
+        public, at = key.with_name(f"{key.name}.pub"), time.gmtime()
+        pack(ROOT, version, what, public, made, at, opened)
+        if (ROOT / "desktop" / "release.sh").is_file():
+            print("Making the app")
+            show("sh", "desktop/release.sh", str(made))
+            sign_list(version, what, public, made, at, opened, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
+        print("Installing it once, in a folder of its own")
+        try_it(made, Path(held) / "home")
+        out.parent.mkdir(exist_ok=True)
+        shutil.move(made, out)
+    show("git", "tag", f"v{version}")
+
+
+def on_github(name: str) -> str:
+    """"PUBLIC" or "PRIVATE", "" when there is no such repository, and "?" when GitHub can't be asked. It only reads."""
+
+    try:
+        asked = subprocess.run(["gh", "repo", "view", name, "--json", "nameWithOwner,visibility"], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return "?"
+    if asked.returncode:
+        return "" if "Could not resolve to a Repository" in asked.stderr else "?"
+    found = json.loads(asked.stdout)
+    return found["visibility"] if found["nameWithOwner"].lower() == name.lower() else ""  # a renamed one still answers to its old name
+
+
+def publishing(version: str, root: Path, here: str, private: str) -> list[tuple[str, ...]]:
+    """What is left to do: each step with its reason, and then its commands. This program starts none of them.
+
+    ``here`` and ``private`` say what GitHub has under the two names.
+    """
+
+    release = [
+        f"git push https://github.com/{REPO}.git HEAD:refs/heads/main refs/tags/v{version}",
+        # Not as a "pre-release": GitHub would leave it out of `latest`, where everybody's Open Maker looks.
+        f'gh release create v{version} dist/{version}/* --repo {REPO} --verify-tag --title "Open Maker {version}" --notes-file CHANGELOG.md',
+    ]
+    if here == "PUBLIC":
+        return [(f"This publishes version {version}, for everybody who has Open Maker:", *release)]
+    if "?" in (here, private):
+        return [(f"GitHub could not be asked what is there already, so no line stands here. Look whether you are online and signed in (gh auth status), and then: uv run python tools/release.py {version} --lines",)]
+    if here and private:
+        return [(f"{REPO} and {PRIVATE} are both there, and neither is public. That was not planned, so no line stands here. Look at the two first.",)]
+    about = "Design real things with your own AI. A free alternative to Claude's 3D Builds, on your own computer."
+    topics = "text-to-cad,ai-cad,cad,3d-printing,3d-modeling,3d-builds-alternative,parametric-design,build123d,stl,3mf,step,claude-code,codex,local-first,macos"
+    made = (
+        f"This makes the public repository, with only `main` and version {version} in it, and publishes that version:",
+        f'gh repo create {REPO} --public --homepage https://afterlight.engineering --description "{about}"', *release, f"gh repo edit {REPO} --enable-discussions --enable-wiki=false --add-topic {topics}",
+    )  # fmt: skip
+    if not here:
+        return [made]
+    follow = [f"git remote set-url {name} https://github.com/{PRIVATE}.git" for name in pointing_at(root)]
+    return [
+        (f"This gives the private repository its new name, {PRIVATE}, and leaves everything in it as it is:", f"gh repo rename {PRIVATE.split('/')[1]} --repo {REPO} --yes", *follow),
+        (f"Wait here. From the next step on the old address is the public one, so whoever still pushes to it, like a session in the cloud or another folder, would publish that work. Point each of them at https://github.com/{PRIVATE}.git, or end it.",),
+        made,
+    ]
+
+
+def pointing_at(root: Path) -> list[str]:
+    """The names under which this folder knows the repository."""
+
+    ours = re.compile(rf"(https://github\.com/|(ssh://)?git@github\.com[:/]){re.escape(REPO)}(\.git)?/?\Z", re.IGNORECASE)
+    return [name for name in run("git", "remote", folder=root).split() if ours.match(run("git", "remote", "get-url", name, folder=root))]
+
+
+def fits(root: Path, key: Path, first: bool = False) -> str:
+    """The installer has to know the key that signs, or nobody could install what is released."""
+
+    known = SIGNED_BY.search((root / "install.sh").read_text(encoding="utf-8"))
+    public = key.with_name(f"{key.name}.pub")
+    if not key.is_file() or not public.is_file():
+        raise SystemExit(f"There is no key at {key}, so nothing was done. It is made once, with: ssh-keygen -t ed25519 -f {key} -C open-maker-release")
+    kind, letters = public.read_text(encoding="utf-8").split()[:2]
+    ours = f"open-maker {kind} {letters}"
+    if not known or known[1] != ours and not (first and known[1] == ""):
+        raise SystemExit(f"install.sh doesn't know the key at {key}, so nobody could install what it signs. Nothing was done.")
+    return ours
+
+
+@contextlib.contextmanager
+def unlocked(key: Path) -> Iterator[dict[str, str]]:
+    """Ask for the passphrase now, not after minutes of tests. The open key lies in memory only, and only until the end.
+
+    It is held by an agent of its own, which lives as long as the small program that it started. That one waits for this
+    program, so both are gone when this one ends, also when it is killed.
+    """
+
+    with tempfile.TemporaryDirectory(prefix="om-") as held:
+        door = Path(held) / "agent"
+        opened = {**os.environ, "SSH_AUTH_SOCK": str(door)}
+        held_by = subprocess.Popen(["/usr/bin/ssh-agent", "-a", str(door), "/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        try:
+            while not door.exists() and held_by.poll() is None:
+                time.sleep(0.02)
+            if subprocess.run(["/usr/bin/ssh-add", "-q", str(key)], env=opened, check=False).returncode:
+                raise SystemExit("The key did not open: that was not its passphrase. Nothing was done, and you can start again.")
+            yield opened
+        finally:
+            subprocess.run(["/usr/bin/ssh-add", "-q", "-D"], env=opened, check=False)  # forgotten at once
+            held_by.communicate()
+
+
+def set_number(root: Path, version: str) -> None:
+    file = root / NUMBER
+    file.write_text(re.sub(r'__version__ = "[^"]*"', f'__version__ = "{version}"', file.read_text(encoding="utf-8")), encoding="utf-8")
+    app = root / "desktop" / "package.json"
+    if app.is_file():
+        about = json.loads(app.read_text(encoding="utf-8"))
+        app.write_text(json.dumps({**about, "version": version}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def pack(root: Path, version: str, what: list[str], key: Path, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None) -> None:
+    """What `install.sh` fetches: the code as it is committed, and the list that names it."""
+
+    out.mkdir(parents=True, exist_ok=True)
+    archive = out / f"open-maker-{version}.tar.gz"
+    # The apps have their own files. Whoever installs this doesn't need their code.
+    run("git", "archive", "--format=tar.gz", f"--prefix=open-maker-{version}/", f"--output={archive}", "HEAD", "--", ".", ":(exclude)desktop", folder=root)
+    shutil.copy(root / "install.sh", out / "install.sh")
+    sign_list(version, what, key, out, at or time.gmtime(), opened)
+
+
+def sign_list(version: str, what: list[str], key: Path, out: Path, at: time.struct_time, opened: dict[str, str] | None = None, window: int = 0) -> None:
+    """The list names every file that lies there by now, so the app can trust it as well.
+
+    ``window``: the number of the app's window (desktop/package.json). Only when that is higher does somebody's app fetch the new one.
+    """
+
+    for signed in (out / "latest", out / "latest.sig"):
+        signed.unlink(missing_ok=True)
+    archive = out / f"open-maker-{version}.tar.gz"
+    lines = [
+        f"version {version}",
+        f"number {time.strftime('%Y%m%d%H%M%S', at)}",  # which of two is newer
+        f"date {time.strftime('%Y-%m-%d', at)}",
+        f"sha256 {checksum(archive)}",
+        *([f"window {window}"] if window else []),
+        *(f"file {checksum(file)} {file.name}" for file in sorted(out.iterdir())),
+        *(f"what {' '.join(one.split())}" for one in what),
+    ]
+    (out / "latest").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    subprocess.run(["/usr/bin/ssh-keygen", "-q", "-Y", "sign", "-f", str(key), "-n", "open-maker-release", str(out / "latest")], env=opened, check=True)
+
+
+def checksum(file: Path) -> str:
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def try_it(made: Path, home: Path) -> None:
+    """The way anybody does, but from these files and into an empty home folder."""
+
+    home.mkdir()
+    cache = run("uv", "cache", "dir")  # what this computer has already isn't fetched again
+    subprocess.run(["/bin/sh", str(made / "install.sh"), "--quiet"], env={**os.environ, "HOME": str(home), "UV_CACHE_DIR": cache, "OPEN_MAKER_FROM": made.as_uri()}, check=True)
+
+
+def run(*command: str, folder: Path = ROOT) -> str:
+    return subprocess.run(command, cwd=folder, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def show(*command: str, folder: Path = ROOT) -> None:
+    if subprocess.run(command, cwd=folder, check=False).returncode:
+        raise SystemExit(f"{' '.join(command)} did not work. No release was made.")
+
+
+if __name__ == "__main__":
+    main()

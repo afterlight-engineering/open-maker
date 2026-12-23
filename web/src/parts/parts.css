@@ -1,0 +1,38 @@
+/* The parts of a design: a card that floats beside it, like Adjust and the chat. */
+.stage > .parts { position: absolute; z-index: 3; top: var(--bar); display: flex; flex-direction: column; width: var(--side-least); max-height: calc(100% - 3 * var(--bar)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+.stage > .parts-pill { z-index: 3; top: calc(var(--bar) + var(--x12)); }
+.stage > :is(.parts, .parts-pill)[data-below] { top: calc(2 * var(--bar) + var(--x16)); } /* there "Adjust" is folded, and stands above */
+.stage > .parts[data-below] { max-height: calc(100% - 4 * var(--bar) - var(--x16)); }
+.parts > .head { flex: none; height: var(--head); padding: 0 var(--x8) 0 var(--x16); }
+.parts ul { display: grid; flex: 0 1 auto; gap: var(--x2); min-height: calc(2 * var(--row)); padding: 0 var(--x8); overflow-y: auto; scrollbar-width: thin; }
+.parts li { display: flex; align-items: center; }
+.parts .its-name { display: grid; flex: 1; min-width: 0; padding: var(--x4) var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }
+.parts .its-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts .its-name b { font-weight: 500; }
+.parts .its-name span { color: var(--soft); font-size: var(--text-small); }
+.parts .its-name:hover { background: var(--over); }
+.parts .its-name[aria-pressed="true"] { background: var(--on); }
+.parts li .text-button { height: var(--press-small); padding: 0 var(--x8); color: var(--blue); }
+.parts li .icon-button { width: var(--press-small); height: var(--press-small); }
+.parts li .icon-button:not(:hover) { background: none; }
+.parts li[data-hidden] :is(.its-name b, .icon-button) { color: var(--soft); }
+.pull { display: flex; flex: none; align-items: center; gap: var(--x12); padding: var(--x8) var(--x16) 0; color: var(--body); font-size: var(--text-small); }
+.pull .slide { flex: 1; min-width: 0; }
+.bend { display: grid; flex: none; gap: var(--x2); padding: var(--x8) var(--x16) 0; font-size: var(--text-small); }
+.bend p { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--x4); }
+.bend p b { font-size: var(--text); font-weight: 500; }
+.joint { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; color: var(--body); }
+.joint b { font-weight: 500; }
+.parts[data-many] .its-name span { display: none; }
+.fit { display: grid; flex: 0 1 auto; align-content: start; gap: var(--x6); min-height: 0; padding: var(--x8) var(--x16) var(--x16); overflow-y: auto; scrollbar-width: thin; color: var(--soft); font-size: var(--text-small); line-height: 1.45; }
+.fit:empty { padding: 0 0 var(--x8); }
+.fit p { display: grid; grid-template-columns: var(--icon-small) minmax(0, 1fr); gap: var(--x8); }
+.fit .icon { margin-top: var(--x2); color: var(--olive); }
+.fit b { font-weight: 500; }
+.fit [data-look], .fit [data-look] .icon { color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) { .stage > .parts { animation: comes 0.12s ease-out; } }
+
+/* in the menu "Download": one of the parts alone */
+.save-menu .too-much { padding-bottom: var(--x8); color: var(--ink); }
+.only-one { display: grid; max-height: calc(6 * var(--row)); overflow-y: auto; scrollbar-width: thin; }
+.save-menu .only-one a { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

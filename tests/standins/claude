@@ -1,0 +1,91 @@
+#!PYTHON
+"""Stands in for Claude Code: takes the same options, speaks the same lines, and really starts Open Maker's tools."""
+
+import json
+import os
+import subprocess
+import sys
+
+options, given = {}, sys.argv[1:]
+if given == ["--version"]:
+    print("2.1.7 (Claude Code)")
+    sys.exit(0)
+if given == ["auth", "status"]:
+    print(json.dumps({"loggedIn": True}))
+    sys.exit(0)
+while given:
+    name = given.pop(0)
+    options[name] = given.pop(0) if given and not given[0].startswith("--") else ""
+first = json.loads(sys.stdin.readline())
+if first["type"] == "control_request":  # asked for its models, before anything is said
+    levels = ["low", "high"]
+    models = [
+        {"value": "default", "resolvedModel": "big-2-1", "displayName": "Default (recommended)", "supportedEffortLevels": levels},
+        {"value": "big", "resolvedModel": "big-2-1", "displayName": "Big 2.1", "description": "For complex work", "supportedEffortLevels": levels},
+        {"value": "small-1", "resolvedModel": "small-1", "displayName": "Small 1", "description": "Fast", "overflow": True},
+    ]
+    print(json.dumps({"type": "system", "subtype": "something"}))
+    print(json.dumps({"type": "control_response", "response": {"response": {"models": models, "account": {"email": "somebody@example.com"}}}}))
+    sys.exit(0)
+message = first["message"]["content"]
+words = message[-1]["text"]
+with open(os.environ["STANDIN_NOTES"], "a", encoding="utf-8") as notes:
+    told = open(options["--system-prompt-file"], encoding="utf-8").read()
+    notes.write(json.dumps({"options": options, "message": message, "told": told, "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
+
+
+def say(**line):
+    print(json.dumps(line), flush=True)
+
+
+def text(piece):
+    say(type="stream_event", event={"type": "content_block_start", "content_block": {"type": "text"}})
+    say(type="stream_event", event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": piece}})
+
+
+if options.get("--resume") == "gone":
+    print("No conversation found with session ID: gone", file=sys.stderr)
+    sys.exit(1)
+if "signed out" in words and ("--setting-sources" in options or "for good" in words):
+    say(type="result", is_error=True, result="Not logged in · Please run /login")
+    sys.exit(1)
+if "limit" in words:
+    say(type="result", is_error=True, result="You've hit your limit · resets 5pm")
+    sys.exit(1)
+
+say(type="system", subtype="init", session_id=options.get("--resume") or "talk-1", tools=[])
+server = json.load(open(options["--mcp-config"], encoding="utf-8"))["mcpServers"]["maker"]
+tools = subprocess.Popen([server["command"], *server["args"]], env={**os.environ, **server["env"]}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+number = 0
+
+
+def ask(method, **params):
+    global number
+    number += 1
+    tools.stdin.write(json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params}) + "\n")
+    tools.stdin.flush()
+    return json.loads(tools.stdout.readline())["result"]
+
+
+ask("initialize", protocolVersion="2025-06-18")
+tools.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+names = [tool["name"] for tool in ask("tools/list")["tools"]]
+if "wait" in words:
+    text("Waiting.")
+    import time
+
+    time.sleep(60)
+if "ask me" in words:
+    ask("tools/call", name="ask", arguments={"questions": [{"question": "How thick is your desk?", "unit": "mm", "suggestion": "25"}]})
+    late = ask("tools/call", name="draw", arguments={"title": "Too early", "program": os.environ["STANDIN_PROGRAM"], "change": "x"})
+    text("Not heard." if late["isError"] else "It drew without an answer!")
+elif "break it" in words:
+    said = [ask("tools/call", name="draw", arguments={"title": "Bad", "program": "PARAMS = 1", "change": "x"}) for _ in range(5)]
+    text(said[-1]["content"][0]["text"])
+else:
+    drawn = ask("tools/call", name="draw", arguments={"title": "Desk tray", "program": os.environ["STANDIN_PROGRAM"], "change": "First version"})
+    seen = ask("tools/call", name="look", arguments={})
+    checked = ask("tools/call", name="check", arguments={})
+    text(f"Here it is. {len(names)} tools, {seen['content'][1]['mimeType']}, {len(json.loads(checked['content'][0]['text']))} checks.")
+say(type="result", is_error=False, result="done", session_id="talk-1")
+tools.stdin.close()

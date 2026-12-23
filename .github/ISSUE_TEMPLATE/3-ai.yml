@@ -1,0 +1,56 @@
+name: An AI doesn't work
+description: Open Maker doesn't find it, says that it is not signed in, or gets no answer from it.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read what you write here. **Never paste a key,** not even an old one.
+  - type: dropdown
+    id: ai
+    attributes:
+      label: Which AI?
+      options:
+        - Claude Code
+        - Codex
+        - Copilot CLI
+        - Cursor
+        - Gemini CLI
+        - Qwen Code
+        - OpenCode
+        - A key from Anthropic
+        - Another agent, named below
+    validations:
+      required: true
+  - type: input
+    id: which
+    attributes:
+      label: Its version, and the model
+      description: Most tell you when you type their name and --version in the Terminal. If you gave Open Maker the command of another agent, write that, too.
+      placeholder: claude 2.1.0, Opus
+  - type: textarea
+    id: says
+    attributes:
+      label: What does Open Maker say?
+      description: The words in the chat, and those beside this AI in Settings, under Your AI.
+    validations:
+      required: true
+  - type: dropdown
+    id: alone
+    attributes:
+      label: Does it answer you in the Terminal, without Open Maker?
+      options: ["Yes", "No", "I didn't try"]
+    validations:
+      required: true
+  - type: textarea
+    id: terminal
+    attributes:
+      label: What does the Terminal say in which Open Maker runs?
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Your version of Open Maker, and your Mac
+      description: The version stands in Settings, under About.
+      placeholder: 0.1.0, Apple M2, macOS 26.1
+    validations:
+      required: true

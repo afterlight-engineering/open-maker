@@ -1,0 +1,71 @@
+import { useEffect, useState } from "react";
+import { api } from "../api/client";
+import type { Health } from "../api/types";
+import { keepTyped } from "../lib/typed";
+import { said } from "../state";
+import { Sign } from "./signs";
+
+/** Longer than a start takes. Then something went wrong, and the next start brings the version before back. */
+const LONG = 40_000;
+
+export interface NewVersion {
+  version: string;
+  what: string[];
+}
+
+export interface Relaunches {
+  /** A new version that has been tried, and that the next start takes. */
+  ready: NewVersion | null;
+  /** Somebody asked for it, and what it does since then. */
+  says: string | null;
+  go: () => void;
+}
+
+/**
+ * A new version comes from two sides. Open Maker puts its own in place, and starts again by itself. The app brings Open Maker
+ * along, so it tells the page with the event `open-maker-update` when a new app is ready, and hears `open-maker:relaunch`.
+ */
+export function useRelaunch(health: Health | null, busy: boolean, onChanged: () => void): Relaunches {
+  const [app, setApp] = useState<NewVersion | null>(null);
+  const [asked, setAsked] = useState(false);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const [late, setLate] = useState(false);
+  const update = health?.update;
+  const going = asked || update?.state === "relaunching";
+  useEffect(() => {
+    const told = (event: Event) => setApp((event as CustomEvent<NewVersion | null>).detail);
+    window.addEventListener("open-maker-update", told);
+    return () => window.removeEventListener("open-maker-update", told);
+  }, []);
+  useEffect(() => {
+    if (!app || !asked || busy) return; // an app would end what it is at, so the page waits
+    keepTyped();
+    window.open("open-maker:relaunch");
+  }, [app, asked, busy]);
+  useEffect(() => {
+    if (!going || busy) return;
+    const timer = window.setTimeout(() => setLate(true), LONG);
+    return () => window.clearTimeout(timer);
+  }, [going, busy]);
+  const go = () => {
+    setAsked(true);
+    setWrong(null);
+    if (!app) api.relaunch().then(onChanged, (error: unknown) => { setAsked(false); setWrong(said(error)); });
+  };
+  return {
+    ready: app ?? (update?.version && (update.state === "ready" || update.state === "relaunching") ? { version: update.version, what: update.what } : null),
+    says: wrong ?? (!going ? null : busy ? "As soon as your AI is done" : late ? "Please start Open Maker once more" : "Starting again"),
+    go,
+  };
+}
+
+/** The quiet card at the end of the list. */
+export function Relaunch({ of: { ready, says, go } }: { of: Relaunches }) {
+  if (!ready) return null;
+  return (
+    <button type="button" className="relaunch" title={ready.what.join("\n") || undefined} disabled={says === "Starting again" || says === "As soon as your AI is done"} onClick={go}>
+      <span><b>Relaunch to update</b><small role="status">{says ?? `Version ${ready.version} is ready`}</small></span>
+      <Sign name="go" />
+    </button>
+  );
+}

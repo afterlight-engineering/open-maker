@@ -1,0 +1,30 @@
+# Once a week, one pull request for each of the three, with everything new in it that is at least a week old: most packages
+# that somebody has tampered with are found within days. Mended holes come at once, whatever stands here.
+#
+# Dependabot can't finish two things, so "Page" or "Licences" will often be red. Then do this on its branch, and commit it:
+#
+#     uv sync && cd web && npm ci && cd .. && uv run python tools/third_party.py && cd web && npm run build
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      page: { patterns: ["*"] }
+
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      python: { patterns: ["*"] }
+    ignore:
+      - dependency-name: build123d # draws some shapes differently when it is newer, so it is changed on purpose (pyproject.toml)

@@ -1,0 +1,178 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { AreaSelection, Design, Health, Permission, Question, Said } from "../api/types";
+import { Sent } from "../bring";
+import { useTyped } from "../lib/typed";
+import { Thumb } from "../shell/Thumb";
+import type { Maker } from "../state";
+import { Box } from "./Box";
+import { Icon, IconButton } from "./Icon";
+import { RichText } from "./RichText";
+
+const CHANGES = ["Rounder edges", "A bit bigger", "Add my name to it"]; // where nobody knows better
+const LONG = 300; // seconds, after which it is asked whether to go on
+
+interface ChatProps {
+  health: Health | null;
+  does: Maker["ai"];
+  design: Design | null;
+  talk: Said[];
+  /** What fits this very design, while nobody has said anything yet. */
+  ideas: string[];
+  working: boolean;
+  shown: number | null;
+  permission: Permission | null;
+  spot: AreaSelection | null;
+  onSpot: (spot: null) => void;
+  onSettings: () => void;
+  onSend: (message: string) => Promise<boolean>;
+  onStop: () => void;
+  onAnswer: (option: string | null) => void;
+  onShow: (version: number) => void;
+  onFold: () => void;
+}
+
+/** What one says in words. It is a conversation and nothing else: no slider, no colour, no tool. */
+export function Chat({ health, does, design, talk, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, onStop, onAnswer, onShow, onFold }: ChatProps) {
+  const list = useRef<HTMLDivElement>(null);
+  const follows = useRef(true); // it stays at the end, but nobody who reads further up is pulled away
+  const last = talk.at(-1);
+  const long = talk.length;
+  useLayoutEffect(() => {
+    follows.current = true;
+  }, [long, design?.id]);
+  useLayoutEffect(() => {
+    if (follows.current) list.current?.scrollTo?.({ top: list.current.scrollHeight });
+  }, [last, permission, long, working, design]);
+
+  return (
+    <section className="card chat" aria-label="Chat" data-quiet={talk.length === 0 || undefined}>
+      <div className="head">
+        <b>Chat</b>
+        <IconButton icon="fold" label="Fold the chat away" onClick={onFold} />
+      </div>
+      <div className="talk" ref={list} aria-live="polite" onScroll={({ currentTarget: box }) => { follows.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40; }}>
+        {talk.length === 0 ? (
+          <div className="empty">
+            <p>Move a slider, or say what should change.</p>
+            <div className="next">{(ideas.length ? ideas : CHANGES).map((idea) => <button key={idea} type="button" onClick={() => void onSend(idea)}>{idea}</button>)}</div>
+          </div>
+        ) : null}
+        {talk.map((one, at) =>
+          one.who === "you" ? (
+            <p key={at} className="you"><span className="unseen">You: </span><Sent files={one.files} design={design?.id ?? null} />{one.text}</p>
+          ) : (
+            <Answer key={at} one={one} design={design} now={working && at === talk.length - 1} last={at === talk.length - 1 && !working} shown={shown} onShow={onShow} onSend={(text) => void onSend(text)} onStop={onStop} />
+          ),
+        )}
+        {permission ? (
+          <div className="permission" role="alertdialog" aria-label="Your agent asks for a permission">
+            <p>Your agent wants to do something of its own on this computer:</p>
+            <code>{permission.wants}</code>
+            <div>
+              {permission.options.map((option) => (
+                <button key={option.id} type="button" className={option.kind.startsWith("allow") ? "done" : "strong"} onClick={() => onAnswer(option.id)}>{option.says}</button>
+              ))}
+              {permission.options.some((option) => option.kind.startsWith("reject")) ? null : <button type="button" className="strong" onClick={() => onAnswer(null)}>Don’t allow it</button>}
+            </div>
+          </div>
+        ) : null}
+      </div>
+      <Box of={design?.id ?? "new"} health={health} does={does} working={working} placeholder={spot ? "What should change here?" : "What should change?"} spot={spot} onSpot={onSpot} onSettings={onSettings} onSend={onSend} onStop={onStop} />
+    </section>
+  );
+}
+
+interface AnswerProps {
+  one: Said;
+  design: Design | null;
+  now: boolean;
+  last: boolean;
+  shown: number | null;
+  onShow: (version: number) => void;
+  onSend: (text: string) => void;
+  onStop: () => void;
+}
+
+function Answer({ one, design, now, last, shown, onShow, onSend, onStop }: AnswerProps) {
+  const steps = one.lines?.filter((line) => line.status !== "now") ?? [];
+  const made = one.versions?.at(-1);
+  const about = design?.versions.find((version) => version.number === made);
+  const before = design?.versions.findLast((version) => version.number < (one.versions?.[0] ?? 0))?.number;
+  return (
+    <div className="ai">
+      <span className="unseen">Your AI: </span>
+      {one.text.trim() ? <RichText text={one.text.trim()} className="text" /> : null}
+      {now ? <Working says={one.lines?.at(-1)?.says ?? "Thinking"} begun={one.seconds ?? 0} onStop={onStop} /> : null}
+      {made && design && !now ? (
+        <button type="button" className="made" aria-current={made === shown} onClick={() => onShow(made)}>
+          <Thumb design={design.id} number={made} />
+          <span>
+            <b>Version {made}</b>
+            {about?.why ? <em>{about.why}</em> : null}
+            {one.seconds ? <small>Drawn in {time(one.seconds)}</small> : null}
+          </span>
+        </button>
+      ) : null}
+      {!now && (steps.length || (one.versions?.length ?? 0) > 1) ? (
+        <div className="how">
+          <details>
+            <summary>How it got there</summary>
+            <ul>{steps.map((line, at) => <li key={at} className={line.status === "failed" ? "failed" : undefined}>{line.says}</li>)}</ul>
+            <p className="versions">{one.versions?.slice(0, -1).map((version) => <button key={version} type="button" className="link" aria-current={version === shown} onClick={() => onShow(version)}>Version {version}</button>)}</p>
+          </details>
+        </div>
+      ) : null}
+      {one.questions?.length ? <Questions questions={one.questions} open={last} onSend={onSend} /> : null}
+      {one.trouble ? <p className="red" role="alert">{one.trouble}</p> : null}
+      {last && (one.next?.length || (made && before)) ? (
+        <div className="next" role="group" aria-label="What next">
+          {made && before ? (
+            shown === before ? <button type="button" className="undo" onClick={() => onShow(made)}><Icon name="redo" size="small" /> Put it back</button> : <button type="button" className="undo" title={`Back to version ${before}`} onClick={() => onShow(before)}><Icon name="undo" size="small" /> Undo</button>
+          ) : null}
+          {one.next?.map((idea) => <button key={idea} type="button" onClick={() => onSend(idea)}>{idea}</button>)}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const time = (seconds: number) => (seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`);
+
+/** What it does right now, and for how long already. */
+function Working({ says, begun, onStop }: { says: string; begun: number; onStop: () => void }) {
+  const [since] = useState(() => Date.now() - begun * 1000);
+  const [seconds, setSeconds] = useState(begun);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds(Math.round((Date.now() - since) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [since]);
+  return (
+    <>
+      <p className="doing"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{says}{seconds >= 5 ? <small aria-hidden="true">{seconds} s</small> : null}</p>
+      {seconds >= LONG ? <p className="hint">This takes long. You can let it go on, or <button type="button" className="link" onClick={onStop}>stop it</button> and ask for a simpler shape.</p> : null}
+    </>
+  );
+}
+
+function Questions({ questions, open, onSend }: { questions: Question[]; open: boolean; onSend: (text: string) => void }) {
+  const [answers, setAnswers] = useState<string[]>(() => questions.map((question) => question.suggestion ?? ""));
+  const [usual] = useState(() => JSON.stringify(answers));
+  useTyped(open ? `answers:${questions.map((question) => question.question).join(" ")}` : "answers", open ? JSON.stringify(answers) : usual, (kept) => setAnswers(JSON.parse(kept) as string[]), usual);
+  const unit = (question: Question) => question.unit && !(question.suggestion ?? "").includes(question.unit) ? question.unit : "";
+  const text = questions.map((question, at) => `${question.question} ${answers[at]?.trim()}${/^[\d.,]+$/.test(answers[at]?.trim() ?? "") && unit(question) ? ` ${unit(question)}` : ""}`).join("\n");
+  return (
+    <form className="questions" onSubmit={(event) => { event.preventDefault(); onSend(text); }}>
+      {questions.map((question, at) => (
+        <label key={at}>
+          {question.question}
+          {question.why ? <span className="hint">{question.why}</span> : null}
+          <span className="answer">
+            <input value={answers[at]} disabled={!open} onChange={(event) => setAnswers(answers.map((answer, other) => (other === at ? event.target.value : answer)))} />
+            {unit(question)}
+          </span>
+        </label>
+      ))}
+      {open ? <button type="submit" className="strong" disabled={answers.some((answer) => !answer.trim())}>Send the answers</button> : null}
+    </form>
+  );
+}

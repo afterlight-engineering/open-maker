@@ -1,0 +1,7 @@
+name = "Codex"
+program = "codex"
+get = "https://github.com/openai/codex"
+sign_in = "codex login"
+signed_in = ["login", "status"]
+signed_in_when = '(?i)^\s*logged in'
+tried = true

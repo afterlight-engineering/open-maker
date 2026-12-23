@@ -1,0 +1,5 @@
+name = "Gemini CLI"
+program = "gemini"
+start = ["--acp"]
+get = "https://geminicli.com/docs/get-started/"
+sign_in = "gemini"

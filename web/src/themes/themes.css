@@ -1,0 +1,123 @@
+/* Two things stand here: what the page needs beyond the names of its colours when a theme is on, and the part "Themes" of the settings.
+   `data-theme` is only there when the theme is another one than the usual two (on.ts). Those are the stylesheets as they stand. */
+
+/* A few colours were written straight into the rules. With a theme they come from it, too. The names are worked out in work-out.ts. */
+:root[data-theme][data-look] :is(textarea, input) { caret-color: var(--caret); }
+:root[data-theme][data-look] .window[data-design] { --paper: var(--on-stage); }
+:root[data-theme][data-look="dark"] :is(.pop, .foot .card, .pill, .list[data-over]) { --paper: var(--pop); --tile: var(--pop-tile); background: var(--pop); }
+:root[data-theme][data-look] .pill:hover { background: var(--pop-tile); }
+:root[data-theme][data-look="dark"] .thinking > div button[aria-pressed="true"] { background: var(--forest); color: var(--on-forest); }
+:root[data-theme][data-look="dark"] .wall button { background: radial-gradient(75% 60% at 50% 52%, var(--wall), var(--pop)); }
+:root[data-theme][data-look="dark"] .wall button:hover { background: radial-gradient(75% 60% at 50% 52%, var(--wall-over), var(--pop-tile)); }
+:root[data-theme][data-look="dark"] .box form { background: var(--box-ground); }
+:root[data-theme][data-look] .box form:focus-within { background: var(--write); box-shadow: var(--under-write); }
+:root[data-theme][data-look] :is(.title, .code, .one-line input, .answer input):focus { background: var(--write); }
+:root[data-theme][data-look] .box textarea::placeholder { color: var(--soft); }
+:root[data-theme][data-look="dark"] :is(.side, .over) > .chat :is(.box form, .next button, .made) { background: var(--chat-ground); }
+:root[data-theme][data-look="dark"] :is(.side, .over) > .chat .box form:focus-within { background: var(--chat-write); }
+:root[data-theme][data-look="dark"] :is(.side, .over) > .chat .next button:hover { background: var(--chat-over); }
+:root[data-theme][data-look="dark"] .last .thumb { background: var(--under-thumb); }
+:root[data-theme][data-look] .go:hover:enabled { background: var(--forest-over); }
+:root[data-theme][data-look] .go:disabled { background: var(--deep); color: var(--soft); }
+:root[data-theme][data-look="dark"] .strong:hover:not(:disabled) { background: var(--forest-over); }
+:root[data-theme][data-look] .pieces button:hover b { color: var(--ink); }
+:root[data-theme][data-look] .soon { background: var(--deep); color: var(--soft); }
+:root[data-theme][data-look] :is(.state[data-new], em[data-new]) { color: var(--blue); }
+:root[data-theme][data-look] .mark.good { color: var(--ink); }
+:root[data-theme][data-look] .behind { background: var(--behind); }
+:root[data-theme][data-look] .size-mark { background: var(--on-stage); }
+:root[data-theme][data-look] .list[data-over] { box-shadow: var(--lifted); }
+:root[data-theme][data-look] :is(.thumb, .picture) { color: var(--faint); }
+:root[data-theme][data-look] .tiles button:hover .thumb { background: var(--tile-over); }
+:root[data-theme][data-look] .brand circle:first-child { fill: var(--sun-halo); opacity: 1; }
+:root[data-theme] .sun-and-moon .disc { fill: var(--sun); }
+:root[data-theme] .sun-and-moon .rays { stroke: var(--sun); }
+:root[data-theme] .sun-and-moon .stars, :root[data-theme] .sun-and-moon[data-night] .disc { fill: var(--moon); }
+
+/* Two places that every dark look needs, the usual one as well: the light words of a field, and the ring around the chosen plastic was gone. */
+:root[data-look="dark"] :is(.title, .code, .one-line input, .answer input):focus { background: #15213f; }
+
+/* One look melts into the other: on.ts, `soften`. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease-out; }
+
+/* The part "Themes" of the settings */
+.settings section:has(> .look-settings) { max-width: 860px; }
+.look-settings { position: relative; display: grid; gap: 16px; padding-top: 6px; }
+.look-settings > :is(.hint, .red):empty { display: none; }
+.look-choices { display: flex; justify-self: start; gap: 2px; padding: 3px; border-radius: 12px; background: var(--tile); }
+.look-choices button { height: 32px; padding: 0 16px; border-radius: 9px; font-weight: 500; }
+.look-choices button:hover { background: var(--over); }
+.look-choices [aria-pressed="true"], .look-choices [aria-pressed="true"]:hover { background: var(--paper); box-shadow: var(--low); }
+:root[data-look="dark"] .look-choices [aria-pressed="true"] { background: var(--tile-over); }
+
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px 16px; }
+.theme { position: relative; min-width: 0; }
+.theme label, .theme.make { display: grid; gap: 1px; width: 100%; cursor: pointer; text-align: left; }
+.theme input { position: absolute; opacity: 0; pointer-events: none; }
+.theme-picture { display: block; width: 100%; height: auto; margin-bottom: 8px; border-radius: 14px; background: var(--ground); box-shadow: 0 6px 18px -10px rgb(0 0 0 / 0.35), 0 1px 4px rgb(0 0 0 / 0.08); }
+.theme b { overflow: hidden; padding-left: 3px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.theme small { overflow: hidden; padding-left: 3px; text-overflow: ellipsis; white-space: nowrap; }
+.theme[data-on] b { font-weight: 600; }
+.theme input:focus-visible ~ .theme-picture { outline: 2px solid var(--forest); outline-offset: 3px; }
+.theme-tick { position: absolute; top: 8px; right: 8px; }
+.theme-tick circle { fill: var(--forest); }
+.theme-tick path { fill: none; stroke: var(--on-forest); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.theme-picture .glow { opacity: 0.5; mix-blend-mode: multiply; }
+.theme-picture[data-night] .glow { opacity: 0.34; mix-blend-mode: screen; }
+.theme-throw { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; opacity: 0; }
+.theme-throw:hover { background: var(--on); }
+.theme:has(.theme-throw) b { padding-right: 28px; }
+.theme-throw path { stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; }
+.theme:hover .theme-throw, .theme-throw:focus-visible { opacity: 1; }
+@media (hover: none) { .theme-throw { opacity: 1; } }
+.theme.make { align-content: start; }
+.ring { display: grid; place-items: center; width: 100%; margin-bottom: 8px; border-radius: 14px; background: var(--tile); aspect-ratio: 200 / 128; }
+.ring::before { content: ""; width: 34%; border-radius: 50%; background: conic-gradient(in oklch longer hue, oklch(0.8 0.115 40), oklch(0.8 0.115 40)); aspect-ratio: 1; mask: radial-gradient(closest-side, transparent 58%, #000 60%); }
+.theme.make:hover .ring { background: var(--tile-over); }
+@media (prefers-reduced-motion: no-preference) {
+  .theme-picture { transition: translate 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+  .theme:hover .theme-picture { translate: 0 -2px; }
+  .theme-picture .glow { transition: opacity 0.35s; }
+  .theme:hover .glow { opacity: 1; }
+  .theme:hover [data-night] .glow { opacity: 0.62; }
+  .theme-picture .so-far, .theme-picture .knob { transition: transform 0.5s cubic-bezier(0.34, 1.35, 0.64, 1); }
+  .theme-picture .so-far { transform-origin: 84px 0; }
+  .theme:hover .so-far { transform: scaleX(1.293); }
+  .theme:hover .knob { transform: translateX(17px); }
+  .ring::before { transition: rotate 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+  .theme.make:hover .ring::before { rotate: 90deg; }
+}
+
+.look-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; }
+.look-files { display: flex; gap: 18px; }
+.look-settings .hint .link { font-size: inherit; }
+.drop-a-theme { position: absolute; z-index: 3; inset: -10px; display: grid; place-items: center; border-radius: 18px; background: var(--paper); font-weight: 500; opacity: 0.94; pointer-events: none; }
+
+/* one's own */
+.settings .own { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px 24px; max-width: none; padding: 16px; border-radius: 18px; background: var(--tile); }
+.own-colours { display: grid; align-content: start; gap: 4px; }
+.own-colours button { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; text-align: left; }
+.own-colours button:hover { background: var(--over); }
+.own-colours [aria-pressed="true"], .own-colours [aria-pressed="true"]:hover { background: var(--on); }
+.own-colours i { flex: none; width: 30px; height: 30px; border-radius: 50%; box-shadow: 0 2px 6px rgb(0 0 0 / 0.22); }
+.own-colours span { display: grid; line-height: 1.35; }
+.own-colours b { font-weight: 500; }
+.own-colours .hint { padding: 6px 10px 0; }
+.own > .moved { grid-column: 1 / -1; padding: 0 10px; }
+.own > .moved:empty { display: none; }
+.own-end { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; gap: 6px; }
+.own-end .text-button:disabled { color: var(--soft); }
+.own-end input { width: 200px; height: var(--press); padding: 0 12px; border: 0; border-radius: var(--r); background: var(--paper); }
+.own-end input::placeholder { color: var(--soft); opacity: 1; }
+
+.picker { display: grid; gap: 14px; }
+.picker-area { position: relative; height: 176px; border-radius: 14px; background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, var(--hue)); cursor: crosshair; touch-action: none; }
+.picker-knob { position: absolute; width: 24px; height: 24px; margin: -12px; border: 3px solid #fff; border-radius: 50%; background: var(--colour); box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
+.picker input.picker-hue[type="range"] { height: 18px; border-radius: 9px; background: linear-gradient(90deg, #f00, #ff0 16.7%, #0f0 33.3%, #0ff 50%, #00f 66.7%, #f0f 83.3%, #f00); }
+.picker input.picker-hue[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; border: 3px solid #fff; background: var(--hue); box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
+.picker input.picker-hue[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid #fff; background: var(--hue); box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
+.picker-row { display: flex; align-items: center; gap: 6px; }
+.picker-hex { width: 112px; height: var(--press); padding: 0 12px; border: 0; border-radius: var(--r); background: var(--paper); font-variant-numeric: tabular-nums; }
+:is(.picker-hex, .own-end input):focus-visible { outline-offset: 0; }
+@media (max-width: 699px) { .settings .own { grid-template-columns: minmax(0, 1fr); } .themes { grid-template-columns: 1fr 1fr; } .own-end input { flex: 1 1 100%; order: -1; } }

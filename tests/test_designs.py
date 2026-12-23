@@ -1,0 +1,285 @@
+"""Designs, files, checks and the few addresses of the server."""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+import re
+import stat
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree
+
+import pytest
+from conftest import TRAY, Ask, draws
+
+from open_maker import checks
+from open_maker.designs import Designs
+from open_maker.engine.errors import MakerError
+from open_maker.engine.native import Native
+from open_maker.engine.program import validate_source
+from open_maker.engine.stl import read_stl_bytes
+from open_maker.files import file_name
+from open_maker.server import Maker
+from open_maker.spot import spot
+
+
+def box_of(low: tuple[float, float, float], high: tuple[float, float, float]) -> list:
+    (a, b, c), (x, y, z) = low, high
+    corners = [(a, b, c), (x, b, c), (x, y, c), (a, y, c), (a, b, z), (x, b, z), (x, y, z), (a, y, z)]
+    faces = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
+    return [tuple(corners[at] for at in face) for face in faces]
+
+
+def found(triangles: list) -> dict[str, str]:
+    return {row["id"]: row["status"] for row in checks.look(triangles)}
+
+
+def test_a_block_on_the_bed_has_nothing_against_it() -> None:
+    assert set(found(box_of((0, 0, 0), (40, 20, 10))).values()) == {"good"}
+
+
+def test_an_edge_at_45_degrees_needs_no_supports() -> None:
+    def leaning(degrees: float) -> list:
+        out = 20 * math.tan(math.radians(degrees))
+        return [((0, 0, 1), (out, 40, 21), (out, 0, 21)), ((0, 0, 1), (0, 40, 1), (out, 40, 21)), *box_of((-30, 0, 0), (0, 40, 1))]
+
+    assert [found(leaning(degrees))["hangs"] for degrees in (45, 45.8, 47)] == ["good", "good", "look"]
+
+
+def test_each_check_says_the_number_that_it_measured() -> None:
+    says = {row["id"]: row["says"] for row in checks.look([*box_of((0, 0, 0), (40, 20, 10)), *box_of((10, 10, 10), (10.5, 30, 12))])}
+    assert says["solid"] == "None of its 36 edges is open."
+    assert says["fits"] == "40 × 30 × 12 mm, in a printer of 256 × 256 × 256 mm."
+    assert says["stands"] == "8.0 cm² lie on the bed."
+    assert says["hangs"] == "0.1 cm² hang in the air, which a printer bridges."
+    torn = checks.look(box_of((0, 0, 0), (40, 20, 10))[:-1])[0]  # one triangle is missing
+    assert torn["status"] == "look" and torn["says"].startswith("3 of its 16 edges are open")
+
+
+def test_a_pressed_edge_is_told_as_an_edge_and_a_box_as_a_box() -> None:
+    raw = {"min": [0, 0, 10], "max": [34, 0, 10], "facing": "mixed"}
+    pressed = spot({**raw, "what": "edge of 34 mm\n from (0, 0, 10) to (34, 0, 10)" + "x" * 999}).in_words()
+    assert "it is this one: edge of 34 mm from (0, 0, 10) to (34, 0, 10)" in pressed and "x from 0 to 34" in pressed and len(pressed) < 500
+    assert spot(raw).in_words().startswith("They drew a box around one spot of the design: x from 0 to 34")
+    assert spot({**raw, "what": 7}) == spot(raw)
+
+
+def test_a_file_is_named_like_its_design() -> None:
+    assert file_name("Jonas’ tag / Größe 1", 2, "stl") == "Jonas-tag-Grosse-1-v2.stl"
+    assert file_name("名札", 1, "3mf") == "design-v1.3mf"
+
+
+def test_what_the_first_look_finds() -> None:
+    table = [*box_of((0, 0, 0), (10, 10, 30)), *box_of((60, 0, 0), (70, 10, 30))]
+    assert found(table)["pieces"] == "good"  # two that stand beside each other
+    assert found(box_of((0, 0, 0), (300, 20, 10)))["fits"] == "look"
+    assert found(box_of((0, 0, 0), (20, 250, 250)))["fits"] == "good"
+    mushroom = [*box_of((-3, -3, 0), (3, 3, 20)), *box_of((-30, -30, 20), (30, 30, 24))]
+    assert found(mushroom)["hangs"] == "look" and found(mushroom)["stands"] == "look"
+
+
+@pytest.mark.parametrize(
+    ("code", "says"),
+    [
+        ("import os\n" + TRAY, "os"),
+        ("import subprocess\n" + TRAY, "subprocess"),
+        (TRAY + "\nopen('x')\n", "open"),
+        (TRAY + "\n().__class__\n", "Dunder"),
+        (TRAY.replace("PARAMS =", "SIZES ="), "PARAMS"),
+        (TRAY.replace("def build(p)", "def make(p)"), "build"),
+        (TRAY.replace('"min": 20', '"min": 60'), "bounds"),
+    ],
+)
+def test_the_first_filter_says_what_is_wrong(code: str, says: str) -> None:
+    with pytest.raises(MakerError, match=says):
+        validate_source(code)
+
+
+@draws
+def test_a_design_from_its_program_to_its_files(ask: Ask, maker: Maker) -> None:
+    drawn = maker.engine.draw(TRAY)
+    design = maker.designs.new("Tray for “clips” & co")
+    maker.designs.add(design, drawn, "First")
+
+    status, said = ask("/api/resize", {"design": design.id, "number": 1, "sizes": {"width": 60}})
+    assert status == 200 and said["data"]["version"]["size_mm"] == [60, 20, 10]
+    assert said["data"]["version"]["why"] == "Width 40 to 60"
+    status, said = ask("/api/resize", {"design": design.id, "number": 1, "sizes": {"width": 600}})
+    assert status == 422 and "20 to 80" in said["error"]["fields"]["width"]
+
+    status, stl = ask(f"/api/designs/{design.id}/2.stl")
+    assert status == 200 and stl.startswith(b"Open Maker\0") and len(read_stl_bytes(stl)[1]) == 12
+    status, packed = ask(f"/api/designs/{design.id}/2.3mf")
+    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(packed)).read("3D/3dmodel.model"))
+    spaces = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+    assert model.get("unit") == "millimeter" and len(model.findall(".//m:triangle", spaces)) == 12
+    assert max(float(corner.get("x")) for corner in model.findall(".//m:vertex", spaces)) == 30
+    assert model.find("m:metadata", spaces).text == "Tray for “clips” & co"
+    status, code = ask(f"/api/designs/{design.id}/2.py")
+    assert code.decode() == TRAY
+
+
+@draws
+def test_a_step_file_is_made_once_and_only_for_a_design_of_ones_own(ask: Ask, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    design = maker.designs.new("Tray für “clips”")
+    version = maker.designs.add(design, maker.engine.draw(TRAY, {"width": 60}), "First")
+    status, step = ask(f"/api/designs/{design.id}/1.step")
+    assert status == 200 and step.startswith(b"ISO-10303-21;") and step.rstrip().endswith(b"END-ISO-10303-21;")
+    text = step.decode("ascii")
+    assert "MANIFOLD_SOLID_BREP" in text and "SI_UNIT(.MILLI.,.METRE.)" in text and "Tray-fur-clips-v1" in text
+    assert re.search(r"CARTESIAN_POINT\('',\(-?30\.,", text)  # 60 wide, as it is shown, and not 40 as the program begins
+    assert str(maker.designs.folder) not in text and "/private/" not in text
+    monkeypatch.setattr(maker.engine, "step", None)  # it lies beside the STL now
+    assert ask(f"/api/designs/{design.id}/1.step")[1] == step
+
+    (version.folder / "part.step").unlink()
+    about = json.loads((version.folder / "version.json").read_text(encoding="utf-8"))
+    (version.folder / "version.json").write_text(json.dumps({**about, "mark": "0" * 64}), encoding="utf-8")
+    status, said = ask(f"/api/designs/{design.id}/1.step")
+    assert status == 403 and "was not written in this Open Maker" in said["error"]["message"]
+
+
+@draws
+def test_sizes_set_by_hand_survive_a_change_of_the_program(ask: Ask, maker: Maker) -> None:
+    design = maker.designs.new("Tray")
+    maker.designs.add(design, maker.engine.draw(TRAY, {"width": 60, "high": 25}), "First")
+    status, said = ask("/api/program", {"design": design.id, "code": TRAY.replace(", 20, p[", ", 30, p[")})
+    assert status == 200 and said["data"]["version"]["size_mm"] == [60, 30, 25]
+    # What the program itself says anew counts more than the slider, and only for that size.
+    status, said = ask("/api/program", {"design": design.id, "code": TRAY.replace('"value": 40', '"value": 50')})
+    assert said["data"]["version"]["sizes"] == {"width": 50, "high": 25}
+
+
+@draws
+def test_a_program_that_fails_says_where(ask: Ask, maker: Maker) -> None:
+    design = maker.designs.new("Broken")
+    status, said = ask("/api/program", {"design": design.id, "code": TRAY.replace("return Box(", "return Bax(")})
+    assert status == 422 and "Bax" in said["error"]["traceback"] and "Line 10" in said["error"]["traceback"]
+    assert design.versions == []
+
+
+@draws
+def test_a_design_of_ours_opens_at_once_and_only_once_until_it_is_changed(ask: Ask, maker: Maker, engine: Native, monkeypatch: pytest.MonkeyPatch) -> None:
+    drawn = engine.draw(TRAY)
+    monkeypatch.setattr(maker.ours, "drawn", lambda _name: ("Desk tray", drawn))
+    monkeypatch.setattr(maker.engine, "draw", None)  # nothing has to be drawn for it
+    first, second = (ask("/api/examples", {"name": "tray"})[1]["data"] for _ in range(2))
+    assert first["version"]["number"] == 1 and first["design"]["id"] == second["design"]["id"] and first["design"]["title"] == "Desk tray"
+    maker.designs.say(maker.designs.open(first["design"]["id"]), {"who": "you", "text": "Wider"}, {"who": "ai", "text": "Done"})
+    assert ask("/api/examples", {"name": "tray"})[1]["data"]["design"]["id"] != first["design"]["id"]
+
+
+@draws
+def test_designs_are_plain_files_that_outlive_the_program(maker: Maker, tmp_path: Path) -> None:
+    drawn = maker.engine.draw(TRAY)
+    design = maker.designs.new("Tray")
+    maker.designs.add(design, drawn, "First")
+    maker.designs.say(design, {"who": "you", "text": "A tray"})
+    assert (maker.designs.folder / design.id / "1" / "part.py").read_text(encoding="utf-8") == TRAY
+
+    later = Maker(tmp_path / "designs", tmp_path / "settings").designs
+    again = later.open(design.id)
+    assert again.title == "Tray" and later.version(again, 1).ours and later.talk(again)[0]["text"] == "A tray"
+    assert [one["id"] for one in later.all()] == [design.id]
+
+
+@draws
+def test_somebody_elses_program_is_not_run(ask: Ask, maker: Maker) -> None:
+    drawn = maker.engine.draw(TRAY)
+    design = maker.designs.new("Theirs")
+    maker.designs.add(design, drawn, "First")
+    (design.folder / "1" / "part.py").write_text(TRAY + "\n# changed outside of Open Maker\n", encoding="utf-8")
+    assert ask(f"/api/designs/{design.id}/1")[1]["data"]["ours"] is False
+    status, said = ask("/api/resize", {"design": design.id, "number": 1, "sizes": {"width": 50}})
+    assert status == 403 and "not written in this Open Maker" in said["error"]["message"]
+    assert ask(f"/api/designs/{design.id}/1.stl")[0] == 200  # looking at it and taking its files is fine
+
+
+def test_a_design_is_only_found_inside_its_folder(maker: Maker, tmp_path: Path) -> None:
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "design.json").write_text("{}", encoding="utf-8")
+    maker.designs.folder.mkdir()
+    (maker.designs.folder / "link").symlink_to(tmp_path / "elsewhere")
+    for name in ("../elsewhere", "..", "", "link", "a/b", None, 7):
+        with pytest.raises(MakerError):
+            maker.designs.open(name)
+
+
+def test_a_damaged_design_does_not_hide_the_others(maker: Maker) -> None:
+    good, bad = maker.designs.new("Good"), maker.designs.new("Bad")
+    (bad.folder / "design.json").write_text("{", encoding="utf-8")
+    assert [one["title"] for one in Designs(maker.designs.folder, b"key").all()] == [good.title]
+
+
+def test_only_its_own_page_is_answered(ask: Ask, server) -> None:  # noqa: ANN001
+    here = server.address.rstrip("/")
+    assert ask("/api/health")[0] == 200
+    assert ask("/api/health", Origin=here)[0] == 200
+    assert ask("/api/health", Host="evil.example")[0] == 403
+    assert ask("/api/health", Origin="https://evil.example")[0] == 403
+    assert ask("/api/health", Sec_Fetch_Site="cross-site")[0] == 403
+    assert ask("/api/ai", {"id": "agent"}, Origin="http://127.0.0.1:1")[0] == 403
+    assert ask("/api/ai", {"id": "agent"}, Content_Type="text/plain")[0] == 415
+    assert ask("/tools", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[0] == 403
+    assert ask("/tools", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, X_Maker_Word="guessed")[0] == 403
+
+
+def test_after_a_refusal_the_connection_is_closed(server) -> None:  # noqa: ANN001
+    import http.client
+
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+    connection.request("POST", "/api/ai", "{}", {"Content-Type": "text/plain"})
+    answer = connection.getresponse()
+    assert answer.status == 415 and answer.getheader("Connection") == "close"
+
+
+def test_the_page_may_call_nobody_else(server) -> None:  # noqa: ANN001
+    import urllib.request
+
+    with urllib.request.urlopen(server.address) as page:
+        rules = page.headers["Content-Security-Policy"]
+    assert "default-src 'none'" in rules and "connect-src 'self'" in rules and "http" not in rules
+
+
+def test_a_key_is_kept_where_only_you_can_read_it(ask: Ask, maker: Maker) -> None:
+    assert ask("/api/ai", {"api_key": "sk-test-1234", "id": "api-key"})[0] == 200
+    file = maker.settings.folder / "settings.json"
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    status, said = ask("/api/health")
+    assert "1234" not in json.dumps(said)  # not even how it ends
+    assert next(one for one in said["data"]["ais"] if one["id"] == "api-key")["can_forget"]
+    ask("/api/ai", {"api_key": ""})
+    assert "sk-test" not in file.read_text(encoding="utf-8")
+
+
+def test_the_print_button_leads_to_our_page(ask: Ask, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "printed" not in json.dumps([one["name"] for one in ask("/api/plugins")[1]["data"]["plugins"]])  # no plugin, so nobody can switch it off
+    for one in ask("/api/plugins")[1]["data"]["plugins"]:
+        if one["on"]:
+            ask("/api/plugins/switch", {"name": one["name"], "yes": False})
+    assert ask("/api/health")[1]["data"]["print_page"] == "https://afterlight.engineering/custom"
+    with monkeypatch.context() as off:
+        off.setattr("open_maker.server.PRINT_PAGE", "")
+        assert ask("/api/health")[1]["data"]["print_page"] is None
+
+
+def test_the_name_follows_the_design_until_the_person_names_it(ask: Ask, maker: Maker) -> None:
+    design = maker.designs.new("House planter")
+    maker.designs.rename(design, "Empire State Building planter")
+    assert design.title == "Empire State Building planter"
+    assert ask("/api/rename", {"design": design.id, "title": "For Amma"})[0] == 200
+    maker.designs.rename(design, "Tower planter")
+    again = Designs(maker.designs.folder, b"key")
+    kept = again.open(design.id)
+    again.rename(kept, "Tower planter")
+    assert design.title == kept.title == "For Amma"
+
+
+def test_the_page_hears_of_the_plugins(ask: Ask) -> None:
+    assert ask("/api/health")[1]["data"]["plugins_busy"] is False
+    status, said = ask("/api/plugins/switch", {"name": "pre-3d-print-check", "yes": False})
+    assert status == 200 and next(one for one in said["data"]["plugins"] if one["name"] == "pre-3d-print-check")["on"] is False
+    assert ask("/api/plugins/stop", {"name": "pre-3d-print-check"})[0] == 404
+    assert ask("/api/plugins/install", {"name": "nothing-of-this-name"})[0] == 404

@@ -1,0 +1,68 @@
+[build-system]
+# Pinned, because it runs on every computer that Open Maker is installed on. What it needs itself is pinned at [tool.uv].
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "open-maker"
+dynamic = ["version"]
+description = "Design real things with your own AI, on your own computer: say what you want, see it in 3D, change it, and get it made."
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+license = "LicenseRef-PolyForm-Shield-1.0.0"
+license-files = ["LICENSE.md"]
+authors = [{ name = "Afterlight Engineering" }]
+keywords = ["text-to-cad", "ai-cad", "3d-printing", "parametric", "build123d", "stl", "3mf"]
+dependencies = [
+  # The drawing library. Pinned: a newer one draws some shapes differently, so it is changed on purpose and with the tests.
+  "build123d==0.11.1",
+  "numpy>=2",
+  # For the AIs that speak the Agent Client Protocol.
+  "agent-client-protocol>=1.1,<2",
+  # Only used with an API key of your own.
+  "anthropic>=1.15,<2",
+]
+
+[project.scripts]
+open-maker = "open_maker.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.14"]
+
+[tool.uv]
+default-groups = []
+build-constraint-dependencies = ["packaging==26.4", "pathspec==1.1.1", "pluggy==1.7.0", "tomlkit==0.15.3", "trove-classifiers==2026.9.21.13"]
+# Always the Python that uv brings, which has all its libraries inside. A Python from Homebrew or MacPorts keeps some
+# elsewhere, and the locked box that drawings run in may not read there.
+python-preference = "only-managed"
+# The box may not store what Python compiles, so it is compiled once, when it is installed. Without it every drawing
+# would begin with 20 seconds of that.
+compile-bytecode = true
+# What the drawing library brings for notebooks and for guessing shapes from scans. Open Maker uses neither, and they take
+# some fifty megabytes. `box/run_design.py` tells the library that they are not there.
+override-dependencies = ["scikit-learn; sys_platform == 'never'"]
+
+# The one place where the number of the version stands. `tools/release.py` changes it.
+[tool.hatch.version]
+path = "open_maker/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["open_maker"]
+
+[tool.ruff]
+line-length = 130
+extend-exclude = ["tests/hinges"]  # programs as an AI wrote them
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["E501", "S603", "S607", "S310"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B018"]
+"open_maker/engine/picture.py" = ["UP035"]
+"open_maker/engine/program.py" = ["B905"]
+"open_maker/engine/solid.py" = ["UP037"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tools"]

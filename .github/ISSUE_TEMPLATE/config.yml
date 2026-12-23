@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: You found a way out of the locked box, or another hole
+    url: https://github.com/afterlight-engineering/open-maker/blob/main/SECURITY.md
+    about: Please write to us instead of opening an issue. This page says where.
+  - name: A question, or you want to show what you made
+    url: https://github.com/afterlight-engineering/open-maker/discussions
+    about: Discussions are the better place for that.

@@ -1,0 +1,254 @@
+"""What a design's program may say: ``PARAMS``, one ``build(p)``, build123d and math.
+
+This is the first filter, not the wall. It stops honest mistakes early and in plain words. The wall is the box that
+the program runs in (:mod:`box`), because a library's own modules lead around any filter like this one.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from typing import Any
+
+from .errors import MakerError
+from .geometry import is_number
+
+MAX_SOURCE_CHARS = 60_000
+_SAFE_IMPORTS = {"build123d", "math"}
+_DANGEROUS_NAMES = {"open", "exec", "eval", "__import__", "os", "sys", "subprocess", "socket", "sockets"}
+_PARAM_KEYS = {"value", "min", "max", "step", "label"}
+_PARAM_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
+_PATH = re.compile(r'''(?:"(?:~|/)[^"]*"|'(?:~|/)[^']*'|(?:~|/)[^\s:]+)''')
+_ALLOWED_NODES = {
+    ast.Module,
+    ast.Import,
+    ast.ImportFrom,
+    ast.alias,
+    ast.Assign,
+    ast.AnnAssign,
+    ast.FunctionDef,
+    ast.arguments,
+    ast.arg,
+    ast.Return,
+    ast.Expr,
+    ast.Pass,
+    ast.If,
+    ast.For,
+    ast.While,
+    ast.With,
+    ast.withitem,
+    ast.Break,
+    ast.Continue,
+    ast.AugAssign,
+    ast.Name,
+    ast.Load,
+    ast.Store,
+    ast.Constant,
+    ast.Dict,
+    ast.List,
+    ast.Tuple,
+    ast.Set,
+    ast.Subscript,
+    ast.Slice,
+    ast.Attribute,
+    ast.Call,
+    ast.keyword,
+    ast.BinOp,
+    ast.UnaryOp,
+    ast.BoolOp,
+    ast.Compare,
+    ast.Add,
+    ast.Sub,
+    ast.Mult,
+    ast.Div,
+    ast.FloorDiv,
+    ast.Mod,
+    ast.Pow,
+    ast.USub,
+    ast.UAdd,
+    ast.Not,
+    ast.And,
+    ast.Or,
+    ast.Eq,
+    ast.NotEq,
+    ast.Lt,
+    ast.LtE,
+    ast.Gt,
+    ast.GtE,
+    ast.In,
+    ast.NotIn,
+    ast.Is,
+    ast.IsNot,
+    ast.Raise,
+    # Everyday Python CAD code: comprehensions, unpacking, conditionals, f-strings, lambdas, and
+    # build123d's boolean operators (& intersect, | fuse). Imports, dunders and builtins stay checked.
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+    ast.comprehension,
+    ast.Starred,
+    ast.IfExp,
+    ast.Lambda,
+    ast.JoinedStr,
+    ast.FormattedValue,
+    ast.Assert,
+    ast.NamedExpr,
+    ast.BitAnd,
+    ast.BitOr,
+    ast.BitXor,
+    ast.Invert,
+    ast.LShift,
+    ast.RShift,
+    ast.MatMult,
+}
+
+
+def source(raw: Any) -> str:
+    if not isinstance(raw, str) or not raw.strip():
+        raise MakerError(422, "validation_error", "There is no program. It needs build123d code.", fields={"code": "Enter build123d code."})
+    if len(raw) > MAX_SOURCE_CHARS:
+        raise MakerError(422, "validation_error", "The program is too long.", fields={"code": f"Use at most {MAX_SOURCE_CHARS} characters."})
+    return raw
+
+
+def validate_source(code: str) -> dict[str, dict[str, float | str]]:
+    """Apply the source-level allowlist and return a normalised ``PARAMS`` map."""
+
+    try:
+        tree = ast.parse(code, filename="<custom CAD>", mode="exec")
+    except SyntaxError as exc:
+        raise MakerError(422, "custom_cad_refused", f"The program has a syntax error on line {exc.lineno or 1}.") from exc
+
+    for node in ast.walk(tree):
+        if type(node) not in _ALLOWED_NODES:
+            _refuse(f"This Python construct is not allowed: {type(node).__name__}.")
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            _check_import(node)
+        if isinstance(node, ast.Name):
+            if node.id in _DANGEROUS_NAMES:
+                _refuse(f"{node.id} is not allowed in a design's program.")
+            if node.id.startswith("export_"):
+                _refuse("The program doesn't save files. Open Maker does that.")
+            if node.id.startswith("__") and node.id.endswith("__"):
+                _refuse("Dunder names are not allowed in a design's program.")
+        if isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr.endswith("__"):
+            _refuse("Dunder attribute access is not allowed in a design's program.")
+        if isinstance(node, ast.Attribute) and node.attr.startswith("export_"):
+            _refuse("The program doesn't save files. Open Maker does that.")
+
+    params_node = next(
+        (
+            statement.value
+            for statement in tree.body
+            if isinstance(statement, (ast.Assign, ast.AnnAssign))
+            and any(isinstance(target, ast.Name) and target.id == "PARAMS" for target in _assignment_targets(statement))
+        ),
+        None,
+    )
+    if params_node is None:
+        _refuse("The program must declare PARAMS.")
+    try:
+        raw_params = ast.literal_eval(params_node)
+    except (ValueError, TypeError) as exc:
+        raise MakerError(422, "custom_cad_refused", "PARAMS must be a literal parameter map.") from exc
+    schema = _param_schema(raw_params)
+
+    build_functions = [statement for statement in tree.body if isinstance(statement, ast.FunctionDef) and statement.name == "build"]
+    if len(build_functions) != 1:
+        _refuse("The program must declare exactly one build(p) function.")
+    function = build_functions[0]
+    if (
+        len(function.args.posonlyargs) + len(function.args.args) != 1
+        or function.args.args[0].arg != "p"
+        or function.args.vararg
+        or function.args.kwarg
+        or function.args.kwonlyargs
+        or function.args.defaults
+        or function.args.kw_defaults
+    ):
+        _refuse("build must take exactly one parameter map, p.")
+    return schema
+
+
+def params_for(schema: dict[str, dict[str, float | str]], raw: Any) -> dict[str, float]:
+    """Accept only declared finite slider values, within their published bounds."""
+
+    if raw is None:
+        return {name: float(spec["value"]) for name, spec in schema.items()}
+    if not isinstance(raw, dict):
+        raise MakerError(422, "validation_error", "Enter the custom design dimensions.", fields={"params": "Enter custom dimensions."})
+    fields: dict[str, str] = {}
+    values: dict[str, float] = {}
+    for name, spec in schema.items():
+        value = raw.get(name)
+        if not is_number(value):
+            fields[name] = "Enter a finite number in millimetres."
+            continue
+        numeric = float(value)
+        if not float(spec["min"]) <= numeric <= float(spec["max"]):
+            fields[name] = f"Use {_number(spec['min'])} to {_number(spec['max'])} mm."
+        else:
+            values[name] = numeric
+    for name in sorted(set(raw) - set(schema)):
+        fields[name] = "This custom design field is not supported."
+    if fields:
+        raise MakerError(422, "validation_error", "Check the highlighted dimensions.", fields=fields)
+    return values
+
+
+def _check_import(node: ast.Import | ast.ImportFrom) -> None:
+    names = [alias.name for alias in node.names]
+    if any(name.startswith("_") or (alias.asname or "").startswith("_") for alias, name in zip(node.names, names)):
+        _refuse("Private names cannot be imported.")  # e.g. from build123d import __builtins__
+    module = node.module if isinstance(node, ast.ImportFrom) else None
+    forbidden = set(names) | ({module} if module else set())
+    blocked = sorted(name for name in forbidden if name in _DANGEROUS_NAMES)
+    if blocked:
+        _refuse(f"{blocked[0]} is not allowed in a design's program.")
+    allowed = module in _SAFE_IMPORTS if module is not None else all(name in _SAFE_IMPORTS for name in names)
+    if getattr(node, "level", 0) or not allowed:
+        _refuse("Only build123d and math may be imported.")
+
+
+def _assignment_targets(node: ast.Assign | ast.AnnAssign) -> list[ast.expr]:
+    return node.targets if isinstance(node, ast.Assign) else [node.target]
+
+
+def _param_schema(raw: Any) -> dict[str, dict[str, float | str]]:
+    if not isinstance(raw, dict) or not raw:
+        _refuse("PARAMS must contain at least one slider definition.")
+    schema: dict[str, dict[str, float | str]] = {}
+    for name, item in raw.items():
+        if not isinstance(name, str) or not _PARAM_NAME.fullmatch(name):
+            _refuse("Each PARAMS name must use letters, numbers and underscores.")
+        if not isinstance(item, dict) or set(item) != _PARAM_KEYS:
+            _refuse("Each PARAMS value needs value, min, max, step and label.")
+        numbers: dict[str, float] = {}
+        for key in ("value", "min", "max", "step"):
+            value = item[key]
+            if not is_number(value):
+                _refuse(f"PARAMS.{name}.{key} must be a finite number.")
+            numbers[key] = float(value)
+        if numbers["min"] > numbers["max"] or not numbers["min"] <= numbers["value"] <= numbers["max"] or numbers["step"] <= 0:
+            _refuse(f"PARAMS.{name} has invalid slider bounds.")
+        label = item["label"]
+        if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
+            _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
+        schema[name] = {**numbers, "label": label.strip()}
+    return schema
+
+
+def safe_traceback(exception: str, detail: str) -> str:
+    lines = re.findall(r'<custom CAD>"?, line (\d+)', detail)
+    position = f"Line {lines[-1]}: " if lines else ""  # the deepest frame in the person's code
+    text = _PATH.sub("<path>", exception.strip())[:240]
+    return f"{position}{text or 'An error without words'}"
+
+
+def _number(value: float | str) -> str:
+    return f"{float(value):g}"
+
+
+def _refuse(message: str) -> None:
+    raise MakerError(422, "custom_cad_refused", message)

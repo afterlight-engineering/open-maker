@@ -1,0 +1,82 @@
+import { useState, type RefObject } from "react";
+import type { AboutAI, Model } from "../api/types";
+import { Icon } from "./Icon";
+import { Pop } from "./Pop";
+import { Thinking, levelOf } from "./Thinking";
+
+const MANY = 8;
+
+/** Its name without the maker, who stands above the group. */
+const short = (name: string) => name.slice(name.indexOf("/") + 1);
+const makerOf = (name: string) => (name.includes("/") ? name.slice(0, name.indexOf("/")).replace(/ \(.*\)$/, "") : "");
+
+/** The one that answers now: the chosen one, or the one that works when none is chosen. */
+export const modelOf = (ai: AboutAI): Model | undefined => ai.models?.find((one) => one.id === (ai.model ?? ""));
+
+/** The usual one, by its name. It stands in the list once, also when somebody chose the very same one. */
+const isUsual = (one: Model | undefined, usual: Model | undefined) => !one?.id || (usual?.name !== "" && one.name === usual?.name);
+
+interface PickModelProps {
+  ai: AboutAI;
+  onModel: (model: string) => void;
+  /** Then how hard it thinks stands in the same list, under the models. */
+  onThinking?: (level: string) => void;
+  backTo?: RefObject<HTMLElement | null>;
+  opener?: RefObject<HTMLButtonElement | null>;
+}
+
+/** Which of its models. The names come from the AI itself, with their version. */
+export function PickModel({ ai, onModel, onThinking, backTo, opener }: PickModelProps) {
+  const [typed, setTyped] = useState("");
+  const [older, setOlder] = useState(false);
+  const usual = ai.models?.find((one) => !one.id);
+  const models = ai.models?.filter((one) => one.id && !isUsual(one, usual)) ?? [];
+  const now = modelOf(ai);
+  const wanted = typed.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = models.filter(({ id, name }) => wanted.every((word) => `${id} ${name}`.toLowerCase().includes(word)));
+  const hidden = wanted.length || older ? [] : found.filter((one) => one.older && one.id !== ai.model);
+  const shown = found.filter((one) => !hidden.includes(one));
+  const pick = (model: string, close: () => void) => {
+    close();
+    if (model !== (ai.model ?? "")) onModel(model);
+  };
+  const on = (one: Model) => one.id === (ai.model ?? "") || (!one.id && isUsual(now, usual));
+  const row = (one: Model, says: string, close: () => void) => (
+    <button key={one.id} type="button" aria-pressed={on(one)} onClick={() => pick(one.id, close)}>
+      <span className="two-lines"><b>{short(one.name) || "Default"}</b>{says ? <small>{says}</small> : null}</span>
+      {on(one) ? <Icon name="good" size="small" /> : null}
+    </button>
+  );
+  return (
+    <Pop
+      backTo={backTo}
+      opener={opener}
+      className="pick"
+      listClass="models"
+      label="The model"
+      title={`The model that ${ai.name} uses`}
+      onOpen={() => { setTyped(""); setOlder(false); }}
+      button={<><span>{short(now?.name ?? "") || "Default"}{ai.thinking ? <em>, {levelOf(ai.thinking).toLowerCase()}</em> : null}</span> <Icon name="down" size="small" /></>}
+    >
+      {(close) => (
+        <>
+          {models.length > MANY || !models.length ? (
+            <input value={typed} placeholder={models.length ? "Search a model" : "Write a model’s name"} aria-label={models.length ? "Search a model" : "A model’s name"} spellCheck={false} autoComplete="off" onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && typed.trim()) { event.preventDefault(); pick(shown[0]?.id ?? typed.trim(), close); } }} />
+          ) : null}
+          <div className="rows-that-scroll">
+            {usual && !wanted.length ? row(usual, usual.name ? `Recommended by ${ai.name}` : ai.asking ? `Asking ${ai.name} for its models` : "As you set it up there", close) : null}
+            {[...new Set(shown.map(({ name }) => makerOf(name)))].map((who) => (
+              <div key={who} role="group" aria-label={who || undefined}>
+                {who ? <p>{who}</p> : null}
+                {shown.filter(({ name }) => makerOf(name) === who).map((one) => row(one, one.about, close))}
+              </div>
+            ))}
+            {hidden.length ? <button type="button" className="soft" onClick={() => setOlder(true)}>{hidden.length === 1 ? "1 older one" : `${hidden.length} older ones`} <Icon name="down" size="small" /></button> : null}
+            {wanted.length && !shown.length ? <button type="button" onClick={() => pick(typed.trim(), close)}><b>Use “{typed.trim()}”</b></button> : null}
+          </div>
+          {onThinking && now?.thinking.length ? <Thinking levels={now.thinking} chosen={ai.thinking ?? ""} onChoose={onThinking} /> : null}
+        </>
+      )}
+    </Pop>
+  );
+}

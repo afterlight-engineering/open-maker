@@ -1,0 +1,323 @@
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
+import { api } from "./api/client";
+import type { AreaSelection, BuiltRevision } from "./api/types";
+import { announce, doingOf } from "./atwork/doing";
+import { Words } from "./atwork/Words";
+import { AroundTheBox, Bring, commandsOf, Help, useBrought } from "./bring";
+import { Adjust } from "./components/Adjust";
+import { usable } from "./components/PickAI";
+import { Colour } from "./filaments/Colour";
+import { useColours } from "./filaments/useColours";
+import { Chat } from "./components/Chat";
+import { Icon, IconButton } from "./components/Icon";
+import { Pop } from "./components/Pop";
+import { Printed } from "./components/Printed";
+import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
+import { Program } from "./components/Program";
+import { Start } from "./components/Start";
+import { YourAI } from "./components/YourAI";
+import { NO_TRAIL, walk } from "./lib/trail";
+import { size } from "./lib/sizes";
+import { useFollow, useWidths } from "./lib/widths";
+import { ago, ideasIn } from "./lib/words";
+import { SaveParts } from "./parts";
+import { CommunityPage, DesignsPage, FolderGone, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
+import { said, useMaker } from "./state";
+import { useFolding } from "./lib/folding";
+import { Stage } from "./viewer/Stage";
+
+type Open = "program" | "help" | null;
+/** With less than this across, Adjust and the chat stand over the design. */
+const COLUMNS = 1100;
+/** On a phone the chat lies over the 3D view. In the gap that is left nothing is told or moved. */
+const NARROW = 180;
+/** With less than this, Adjust begins folded: the design needs the room more. */
+const ROOMY = 1360;
+/** With less than this, the chat begins folded as well. */
+const HARDLY = 760;
+/** The card with more colours stands on the picture. From this width on the design moves aside for it. */
+const PICKING = { from: 1280, room: 360 };
+const NO_FACINGS = {};
+
+export function App() {
+  const maker = useMaker();
+  const { now } = maker;
+  const { design, version, health, talk } = now;
+  const [panel, setPanel] = useState<Open>(null);
+  const [place, setPlace] = useState<Place>("make");
+  const [part, setPart] = useState<Section | null>(null); // of the settings, while they are open
+  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null });
+  const [picking, setPicking] = useState(false);
+  const [spot, setSpot] = useState<AreaSelection | null>(null);
+  /** "Will it print?" is open. It goes up each time somebody types the command, so that it comes into view again. */
+  const [checking, setChecking] = useState(0);
+
+  /** From the first word on it is a design, before anything is drawn or even saved: so nothing jumps when the answer comes. */
+  const making = design !== null || talk.length > 0 || now.drawing;
+  const shell = useShell(place === "make" && making);
+  const { designs, groups, deleted, wrong, onAll } = useDesigns(design, now.working, health?.designs.there ? health.designs_folder : ""); // read again when its drive is back
+  const brought = useBrought(health?.takes, design?.id ?? null);
+  const files = useRef<HTMLInputElement>(null);
+  const colour = useColours(design, designs);
+  const ai = health?.ais.find((one) => one.chosen) ?? null;
+  const built = useMemo<BuiltRevision | null>(() => (version ? { kind: version.design, revision: `${version.design}/${version.number}`, mesh: version.mesh, of: version } : null), [version]);
+  const here = spot && built && spot.revision === built.revision ? spot : null; // a spot belongs to the version it was drawn on
+  const [trail, setTrail] = useState(NO_TRAIL);
+  const walked = design && version ? walk(trail, design.id, design.versions.map((one) => one.number), version.number) : trail;
+  if (walked !== trail) setTrail(walked);
+  const [before, after] = [walked.seen[walked.at - 1], walked.seen[walked.at + 1]];
+  const checks = now.checks && version && now.checks.number === version.number ? now.checks.rows : null;
+  const width = useWidth();
+  const columns = width >= COLUMNS;
+  const adjust = version !== null && !(folded.adjust ?? width < ROOMY);
+  const chat = !(folded.chat ?? width < HARDLY);
+  const { widths, onLayoutChanged } = useWidths("open-maker.columns", { adjust: size("--side"), chat: size("--chat") });
+  const [adjustPanel, chatPanel] = [useRef<PanelImperativeHandle>(null), useRef<PanelImperativeHandle>(null)];
+  const adjustWidth = Math.max(columns ? widths.adjust : size("--side"), size("--adjust-least")); // also when it was drawn narrower by an older Open Maker
+  useFollow(adjustPanel, adjustWidth);
+  useFollow(chatPanel, widths.chat);
+  // The 3D view fills the whole window, and everything else floats on it. The design is moved to where it can be seen.
+  const [beside, across] = [adjustWidth, columns ? widths.chat : size("--chat")];
+  const [gap, air] = [size("--gap"), size("--x24")];
+  const room = { left: (adjust ? beside + 2 * gap : 0) + (picking && width >= PICKING.from ? PICKING.room : 0), right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
+
+  const settings = (section?: Section) => {
+    void maker.refresh();
+    setPart((is) => section ?? is ?? "ai");
+  };
+  const send = async (message: string) => {
+    setFolded((is) => ({ ...is, chat: false }));
+    setSpot(null);
+    const cards = brought.take();
+    const sent = await maker.send(message, here, cards);
+    if (!sent) brought.giveBack(cards);
+    return sent;
+  };
+  const begin = () => {
+    maker.begin();
+    setPart(null); // the app has a menu for this, also while the settings are open
+    setPanel(null);
+    setPlace("make");
+  };
+  const open = (one: string) => {
+    setPart(null); // a notice can be pressed while the settings are open
+    setPlace("make");
+    if (one !== design?.id) void maker.open(one);
+  };
+  const back = () => setPlace("make");
+  const { does, line } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename });
+  const listed = designs?.find((one) => one.id === design?.id);
+  const named = useRef<HTMLInputElement>(null);
+  useNotices(designs, open);
+  const folder = (stayed: boolean) => {
+    if (stayed) maker.begin(); // the open one is still in the old folder
+    void maker.refresh();
+  };
+  const gone = health ? !health.designs.there : false;
+  const busy = now.working || now.drawing || Boolean(designs?.some((one) => one.busy));
+  const relaunches = useRelaunch(health, busy, () => void maker.refresh());
+  const open3d = place === "make" && making && width - room.left - room.right > NARROW;
+  useEffect(() => announce(doingOf(now), open3d), [now, open3d]);
+  const example = (name: string) => {
+    back();
+    void maker.example(name);
+  };
+
+  const save = async (kind: "3mf" | "stl" | "step") => {
+    if (!version) return;
+    if (kind !== "step") return saveFile(`/api/designs/${version.design}/${version.number}.${kind}`);
+    brought.say("Making the STEP file, a few seconds.");
+    await saveStep(version.design, version.number).catch((error: unknown) => maker.tell(said(error)));
+    brought.say("");
+  };
+  const commands = commandsOf({
+    design: design !== null,
+    version: version !== null,
+    ours: version?.ours ?? false,
+    busy: now.working || now.drawing,
+    undo: before === undefined ? undefined : () => void maker.show(before),
+    redo: after === undefined ? undefined : () => void maker.show(after),
+    check: () => { setFolded({ ...folded, adjust: false }); setChecking(checking + 1); }, // what opens there measures by itself
+    save: (kind) => void save(kind),
+    rename: (title) => void maker.rename(title),
+    begin,
+    designs: () => setPlace("designs"),
+    model: () => settings("ai"),
+    plugins: () => setPlace("plugins"),
+    settings: () => settings(),
+    help: () => setPanel("help"),
+  });
+
+  const adjusting = design && version && adjust ? (
+    <Adjust
+      version={version}
+      rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
+      colour={<Colour design={design} hex={colour.hexes[0]!} rests={now.working || now.drawing} filaments={health?.filaments ?? false} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
+      checks={checks}
+      checking={checking}
+      onChecking={(open) => setChecking(open ? 1 : 0)}
+      onResize={maker.resize}
+      onCheck={() => void maker.check()}
+      onFix={(message) => (usable(ai) ? void send(message) : settings())}
+      onProgram={() => { maker.clear(); setPanel("program"); }}
+      onFold={() => setFolded({ ...folded, adjust: true })}
+    />
+  ) : null;
+  const chatting = chat ? (
+    <Chat
+      health={health}
+      does={maker.ai}
+      design={design}
+      talk={talk}
+      ideas={version ? ideasIn(version.code) : []}
+      working={now.working}
+      shown={version?.number ?? null}
+      permission={now.permission}
+      spot={here}
+      onSpot={setSpot}
+      onSettings={() => settings()}
+      onSend={send}
+      onStop={() => maker.stop()}
+      onAnswer={maker.answer}
+      onShow={(number) => void maker.show(number)}
+      onFold={() => setFolded({ ...folded, chat: true })}
+    />
+  ) : null;
+  const viewing = (
+    <div className="view">
+      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} />
+      {open3d ? <Words style={{ left: room.left, right: room.right }} /> : null}
+      <div className="told" style={{ left: room.left }} aria-live="polite">
+        {now.trouble && panel !== "program" ? <p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p> : null}
+      </div>
+    </div>
+  );
+
+  return (
+    <AroundTheBox value={{ brought, commands, designs: designs?.filter((one) => one.id !== design?.id && one.versions > 0 && !one.archived) ?? [], onFiles: () => files.current?.click(), onPlugins: () => setPlace("plugins"), onSwitched: () => void maker.refresh() }}>
+    <Window
+      shell={shell}
+      under={part !== null}
+      designOpen={place === "make" && making}
+      busy={busy}
+      news={relaunches.ready ? "An update is ready" : undefined}
+      onUpdates={() => { settings("updates"); void api.look(true).then(() => maker.refresh(), () => undefined); }}
+      onRelaunch={relaunches.go}
+      onNew={begin}
+      onDesigns={() => { setPart(null); setPlace("designs"); }}
+      onSettings={settings}
+      bar={making && place === "make" ? (
+        <>
+          {design ? <Title key={design.id} title={design.title} field={named} onRename={maker.rename} /> : null}
+          {listed ? <DesignMenu one={listed} groups={groups} does={does} here onRename={() => { named.current?.focus(); named.current?.select(); }} /> : null}
+          <i className="space" />
+          {version && design ? (
+            <>
+              <IconButton icon="undo" label="Undo" disabled={before === undefined || now.working || now.drawing || now.settling} onClick={() => void maker.show(before!)} />
+              <IconButton icon="redo" label="Redo" disabled={after === undefined || now.working || now.drawing || now.settling} onClick={() => void maker.show(after!)} />
+              <div className="group">
+                <Pop className="text-button" listClass="versions-menu" label={`Version ${version.number}`} title="All versions" button={<>Version {version.number} <Icon name="down" size="small" /></>}>
+                  {(close) => [...design.versions].reverse().map((one) => (
+                    <button key={one.number} type="button" aria-current={one.number === version.number} disabled={now.working || now.settling} onClick={() => { close(); void maker.show(one.number); }}>
+                      <b>Version {one.number}</b>
+                      <span>{one.why}, {ago(one.made_at)}</span>
+                    </button>
+                  ))}
+                </Pop>
+              </div>
+              <div className="group">
+                <Pop className="text-button" listClass="save-menu" label="Download" title="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
+                  {(close) => {
+                    const step = <SaveStep key={`${version.design}/${version.number}`} version={version} onTrouble={maker.tell} onDone={close} />;
+                    if (version.mesh.parts?.length) return <SaveParts revision={`${version.design}/${version.number}`} parts={version.mesh.parts} onDone={close}>{step}</SaveParts>;
+                    return (
+                      <>
+                        {FILES.map(([kind, says]) => (
+                          <a key={kind} href={`/api/designs/${version.design}/${version.number}.${kind}`} onClick={close}><b>{kind.toUpperCase()}</b> <span>{says}</span></a>
+                        ))}
+                        {step}
+                      </>
+                    );
+                  }}
+                </Pop>
+              </div>
+              {health?.print_page ? <div className="group"><Printed key={version.design} version={version} title={design.title} page={health.print_page} /></div> : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
+      list={<Sidebar shell={shell} place={place} health={health} designs={designs} groups={groups} does={does} open={design?.id ?? null} onNew={begin} onOpen={open} onGo={setPlace} onSettings={settings} relaunches={relaunches} />}
+    >
+      {place === "designs" && !gone ? <DesignsPage designs={designs} groups={groups} deleted={deleted} does={does} onAll={onAll} wrong={wrong} folder={health?.designs_folder ?? ""} open={design?.id ?? null} onNew={begin} onFolder={() => settings("designs")} onClose={back} /> : null}
+      {place === "plugins" ? <PluginsPage onChanged={() => void maker.refresh()} onClose={back} /> : null}
+      {health && gone ? <FolderGone kept={health.designs} onLook={() => void maker.refresh()} onChanged={folder} /> : null}
+      {line}
+      {health?.designs.note ? <p className="card news note" role="status">{health.designs.note} <IconButton icon="close" label="Close" onClick={() => void api.noted().then(maker.refresh)} /></p> : null}
+      {place === "community" ? <CommunityPage examples={health?.examples ?? []} onExample={example} onClose={back} /> : null}
+      <main className={`maker${making ? "" : " frame"}`} data-settling={now.settling || undefined} inert={place !== "make" || gone}>
+        {making ? (
+          <>
+            {viewing}
+            {columns ? (
+              <Group orientation="horizontal" className="columns" onLayoutChanged={onLayoutChanged}>
+                {adjusting ? <Panel key="adjust" id="adjust" panelRef={adjustPanel} defaultSize={adjustWidth} minSize={size("--adjust-least")} maxSize={size("--side-most")} groupResizeBehavior="preserve-pixel-size"><div className="side left">{adjusting}</div></Panel> : null}
+                {adjusting ? <Separator key="adjust-edge" className="edge" aria-label="Width of Adjust" /> : null}
+                <Panel key="view" id="view" minSize="34%" />
+                {chatting ? <Separator key="chat-edge" className="edge" aria-label="Width of the chat" /> : null}
+                {chatting ? <Panel key="chat" id="chat" panelRef={chatPanel} defaultSize={widths.chat} minSize={size("--chat-least")} maxSize={size("--chat-most")} groupResizeBehavior="preserve-pixel-size"><div className="side right">{chatting}</div></Panel> : null}
+              </Group>
+            ) : (
+              <div className="over">{adjusting}{chatting}</div>
+            )}
+            {version && !adjust ? <button type="button" className="card pill left" onClick={() => setFolded({ ...folded, adjust: false })}><Icon name="adjust" /> Adjust</button> : null}
+            {chat ? null : <button type="button" className="card pill right" onClick={() => setFolded({ ...folded, chat: false })}>{now.working ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <Icon name="talk" />} Chat</button>}
+          </>
+        ) : (
+          <>
+            <Start health={health} does={maker.ai} onExample={example} onMore={() => setPlace("community")} onSettings={() => settings()} onSend={send} />
+            {now.trouble ? <div className="told" aria-live="polite"><p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p></div> : null}
+          </>
+        )}
+        {panel === "program" && version ? <Program version={version} busy={now.drawing} trouble={now.trouble} onDraw={maker.program} onClose={() => setPanel(null)} /> : null}
+      </main>
+      <Bring brought={brought} files={files} onArrived={() => { back(); setFolded((is) => ({ ...is, chat: false })); }} />
+      {panel === "help" ? <Help commands={commands} onClose={() => setPanel(null)} /> : null}
+    </Window>
+    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={<YourAI ais={health.ais} does={maker.ai} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
+    </AroundTheBox>
+  );
+}
+
+const FILES = [["3mf", "With its size in millimetres"], ["stl", "Only the shape, for any program"]] as const;
+
+/** The name can be typed over at any time. It follows what the design becomes, until the person gives it one. */
+function Title({ title, field, onRename }: { title: string; field: RefObject<HTMLInputElement | null>; onRename: (title: string) => Promise<unknown> }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const says = typed ?? title;
+  const leave = (value: string) => {
+    if (typed === null) return;
+    if (!value.trim() || value.trim() === title) setTyped(null);
+    else void onRename(value.trim()).finally(() => setTyped(null));
+  };
+  const press = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") event.currentTarget.value = title; // as it was
+    if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur();
+  };
+  return (
+    <>
+      <i className="slash">/</i>
+      <input ref={field} className="title" aria-label="Name of the design" title="Rename" size={Math.max(6, says.length)} maxLength={80} value={says} onChange={(event) => setTyped(event.target.value)} onBlur={(event) => leave(event.currentTarget.value)} onKeyDown={press} />
+    </>
+  );
+}
+
+function useWidth(): number {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const look = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", look);
+    return () => window.removeEventListener("resize", look);
+  }, []);
+  return width;
+}

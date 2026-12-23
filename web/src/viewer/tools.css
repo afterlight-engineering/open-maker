@@ -1,0 +1,7 @@
+/* What one does with the design in the picture: pointing, cutting, measuring. */
+:root { --glow: #2448ff; } /* what the pointer is on. It lies on the plastic and not on the page, so it stays deep at night as well */
+:root[data-look="dark"] { --glow: #4068ff; }
+
+/* its name, beside the pointer */
+.point-tag { position: absolute; top: 16px; left: 14px; padding: 0 var(--x8); border-radius: var(--r); background: var(--ink); color: var(--paper); font-size: var(--text-small); font-weight: 500; line-height: 26px; white-space: nowrap; opacity: 0; pointer-events: none; }
+.point-tag[data-on] { opacity: 1; }

@@ -1,0 +1,209 @@
+"""The colour of a thing: from what an AI says it looks like to a filament that somebody can buy, and whose choice counts."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from conftest import TRAY, Ask, draws
+from things import THINGS
+
+from open_maker.engine import Drawing
+from open_maker.engine.native import Native
+from open_maker.filaments.eye import between
+from open_maker.filaments.filament import name_of
+from open_maker.filaments.match import LIMIT, Wish, nearest, said, wish
+from open_maker.filaments.ours import COLOURS
+from open_maker.filaments.shelf import believable, everything
+from open_maker.filaments.shelf import looks as in_a_word
+from open_maker.server import Maker
+from open_maker.turn import TOOLS, Turn
+
+LEMON = {"name": "lemon yellow", "hex": "#f2d43a"}
+ORANGE = {"name": "orange", "hex": "#f08a1c"}
+SPACE = 1e-4
+
+
+def test_the_distance_is_the_one_of_ciede2000() -> None:
+    """From the table that Sharma, Wu and Dalal gave with it, above all the pairs where a wrong program goes wrong."""
+
+    for one, other, far in (
+        ((50, 2.6772, -79.7751), (50, 0, -82.7485), 2.0425), ((50, -1.3802, -84.2814), (50, 0, -82.7485), 1.0), ((50, 0, 0), (50, -1, 2), 2.3669),
+        ((50, 2.49, -0.001), (50, -2.49, 0.0009), 7.1792), ((50, 2.49, -0.001), (50, -2.49, 0.0011), 7.2195), ((50, -0.001, 2.49), (50, 0.0009, -2.49), 4.8045),
+        ((50, 2.5, 0), (73, 25, -18), 27.1492), ((50, 2.5, 0), (56, -27, -3), 31.9030), ((60.2574, -34.0099, 36.2677), (60.4626, -34.1751, 39.4387), 1.2644), ((2.0776, 0.0795, -1.1350), (0.9033, -0.0636, -0.5514), 0.9082),
+    ):  # fmt: skip
+        assert between(one, other) == pytest.approx(far, abs=SPACE) and between(other, one) == pytest.approx(far, abs=SPACE)
+
+
+@pytest.mark.parametrize(("thing", "value", "looks"), THINGS)
+def test_a_thing_gets_plain_pla_in_its_own_colour(thing: str, value: str, looks: str) -> None:
+    found = nearest(Wish(thing, value))
+    its = found.filament
+    assert found.apart <= LIMIT, thing
+    assert its["material"] in ("PLA", "PLA+") and its["finish"] == "" and not its["fill"] and len(its["hexes"]) == 1
+    assert in_a_word(its) in looks.split("/"), f"{thing}: {name_of(its)}"
+
+
+def test_numakers_comes_first_and_the_next_maker_when_it_is_clearly_off() -> None:
+    assert nearest(Wish("tomato", "#d6301f")).filament["maker"] == "Numakers"  # although Bambu Lab's red is a little nearer
+    assert nearest(Wish("aubergine", "#432650")).filament["maker"] == "Bambu Lab"  # the nearest of Numakers is a dark blue
+    assert nearest(Wish("sky", "#8ec5e8")).filament["maker"] not in ("Numakers", "Bambu Lab")  # there it would be silver
+
+
+def test_what_the_person_names_is_looked_for_by_its_name() -> None:
+    def asked(words: str, value: str, name: str = "") -> str:
+        return name_of(nearest(Wish(name or words, value, words)).filament)
+
+    assert asked("Bambu's matte lilac", "#b9a2d8", "Bambu matte lilac") == "Bambu Lab · PLA Matte · Lilac Purple"
+    assert asked("forest green", "#228b22") == "Numakers · PLA+ · Forest Green"
+    assert asked("silk gold", "#d4a937") == "Bambu Lab · PLA Silk · Gold"
+    assert asked("PETG black", "#1a1a1a") == "Bambu Lab · PETG · Black"
+    assert asked("rot", "#cc2222", "red") == "Numakers · PLA+ · Nuclear Red"
+    assert asked("polar white", "#f4f7fa") == "Numakers · PLA+ · Cool White"  # and not the maker Polar Filament
+    assert asked("lemon yellow", "#f2d43a") == "Numakers · PLA+ · Bahama Yellow"  # its Lemon Yellow is an orange
+    off = nearest(Wish("Numakers aubergine", "#432650", "aubergine from Numakers"))
+    assert off.filament["maker"] == "Numakers" and off.nearer["name"] == "Indigo Purple"
+    assert nearest(Wish("Numakers matte red", "#c02020", "matte red from Numakers")).without == "matte"
+
+
+def test_silk_and_petg_only_when_the_person_said_so() -> None:
+    assert name_of(nearest(Wish("Bambu silk gold PETG", "#d4a937")).filament).split(" · ")[1] in ("PLA+", "PLA Basic", "PLA")
+    assert nearest(Wish("black", "#222222", "", bends=True)).filament["material"].startswith("TPU")
+    assert wish({**LEMON, "material": "PETG"}) == Wish("lemon yellow", "#f2d43a")
+
+
+def test_what_an_ai_says_wrongly_holds_nothing_up() -> None:
+    for wrong in (None, "yellow", [], {}, {"name": "yellow"}, {"name": "yellow", "hex": "yellow"}, {"hex": 7}):
+        assert wish(wrong) is None
+    assert wish({"hex": "F2D43A", "asked": ["x"]}) == Wish("#f2d43a", "#f2d43a")
+
+
+def test_the_persons_words_count_when_they_are_really_there() -> None:
+    assert said("red", "A RED hook, please") and said("forest green", "make it forest green.") and said("लाल", "एक लाल हुक")
+    assert not said("red", "a shred of doubt") and not said("green forest", "forest green") and not said("", "red")
+
+
+# Whose choice counts
+
+
+def turn(maker: Maker, message: str, design=None) -> Turn:  # noqa: ANN001
+    return Turn(maker.engine, maker.designs, design or maker.designs.new(message), maker.plugins, message)
+
+
+def add(now: Turn, colour: dict | None) -> str:
+    """A drawing without the box: only what comes after it."""
+
+    triangle = [((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))]
+    now.made.append(now.designs.add(now.design, Drawing(TRAY, {}, {}, triangle, b"", ()), "x").number)
+    return now._paint(colour)
+
+
+def test_the_colour_follows_the_design_until_the_person_chooses_one(maker: Maker, ask: Ask) -> None:
+    first = turn(maker, "a lemon")
+    assert add(first, LEMON) == "Shown in Numakers · PLA+ · Bahama Yellow."
+    design = first.design
+    assert design.filament["name"] == "Bahama Yellow" and not design.painted
+    assert add(turn(maker, "a little rounder", design), {"name": "yellow", "hex": "#f4d03c"}) == ""  # the same colour, so it doesn't jump
+    add(turn(maker, "make it an orange", design), ORANGE)
+    assert design.filament["name"] == nearest(Wish("", ORANGE["hex"])).filament["name"] != "Bahama Yellow"
+
+    ask("/api/filaments/paint", {"design": design.id, "name": "Olive", "hex": "#6b6a3c"})
+    add(turn(maker, "now a lemon again", design), LEMON)
+    assert design.filament["name"] == "Olive"
+    maker.designs._open.clear()
+    kept = maker.designs.open(design.id)
+    assert kept.painted and kept.filament["name"] == "Olive" and json.loads((kept.folder / "design.json").read_text(encoding="utf-8"))["painted"] is True
+
+
+def test_a_colour_that_the_person_says_counts_like_one_they_press(maker: Maker, ask: Ask) -> None:
+    red = {"name": "red", "hex": "#c81e1e", "asked": "red"}
+    first = turn(maker, "a red hook")
+    add(first, red)
+    design = first.design
+    assert design.painted and design.filament["name"] == "Nuclear Red"
+    add(turn(maker, "a bit longer", design), LEMON)
+    assert design.filament["name"] == "Nuclear Red"
+    add(turn(maker, "in forest green, please", design), {"name": "forest green", "hex": "#1f7a3d", "asked": "forest green"})
+    assert design.filament["name"] == "Forest Green"
+    ask("/api/filaments/paint", {"design": design.id, "id": "numakers/pla-plus/thanos-purple"})
+    add(turn(maker, "5 mm longer", design), red)  # it only remembers the red from the beginning
+    assert design.filament["name"] == "Thanos Purple"
+
+
+def test_words_from_before_the_first_drawing_count_too(maker: Maker) -> None:
+    now = turn(maker, "5 mm")
+    maker.designs.say(now.design, {"who": "you", "text": "A red hook"}, {"who": "ai", "text": "", "questions": [{"question": "How thick is the shelf?"}]})
+    add(now, {"name": "red", "hex": "#c81e1e", "asked": "red"})
+    assert now.design.painted
+
+
+def test_a_colour_pressed_while_the_ai_goes_on_stays(maker: Maker, ask: Ask) -> None:
+    now, red = turn(maker, "a red hook"), {"name": "red", "hex": "#c81e1e", "asked": "red"}
+    add(now, red)
+    ask("/api/filaments/paint", {"design": now.design.id, "id": "numakers/pla-plus/thanos-purple"})
+    add(now, red)
+    assert now.design.filament["name"] == "Thanos Purple"
+
+
+def test_a_design_from_before_keeps_what_it_has(maker: Maker) -> None:
+    old = maker.designs.new("Hook")
+    add(turn(maker, "a hook", old), None)
+    assert old.filament is None and "colour" not in maker.designs.all()[0]
+    add(turn(maker, "longer", old), LEMON)
+    assert old.filament is None
+    add(turn(maker, "and yellow", old), {**LEMON, "asked": "yellow"})
+    assert old.filament["name"] == "Bahama Yellow" and maker.designs.all()[0]["colour"] == "#ffcc33"
+
+
+def test_another_colour_alone_needs_no_drawing(maker: Maker) -> None:
+    now = turn(maker, "make it forest green")
+    said = now.use("filaments", {"colour": {"name": "forest green", "hex": "#228b22", "asked": "forest green"}})
+    assert not said.failed and "Numakers · PLA+ · Forest Green" in said.text and now.design.painted
+    said = now.use("filaments", {"colour": {"name": "Numakers matte aubergine", "hex": "#432650", "asked": "matte aubergine from Numakers"}})
+    assert "none with matte" in said.text and "Nearer is Bambu Lab · PLA Basic · Indigo Purple" in said.text
+
+
+def test_the_ai_hears_whose_colour_it_is_and_what_the_last_ones_were(maker: Maker) -> None:
+    first = turn(maker, "a lemon")
+    add(first, LEMON)
+    assert "nearest to its colour: Numakers · PLA+ · Bahama Yellow" in first.context(whole=False)
+    assert "Their last designs are Numakers · PLA+ · Bahama Yellow." in turn(maker, "a hook").context(whole=True)
+    maker.filaments.paint(first.design, {"id": "numakers/pla-plus/thanos-purple"})
+    assert "They chose its filament themselves" in first.context(whole=False)
+
+
+def test_without_the_plugin_it_is_a_plain_colour(maker: Maker) -> None:
+    maker.filaments.switch(False)
+    now = turn(maker, "a lemon")
+    assert add(now, LEMON) == "" and now.design.filament["hexes"] == ["#f2d43a"] and now.design.filament["maker"] == ""
+
+
+def test_the_field_stands_in_the_tool_for_drawing() -> None:
+    draw = next(tool for tool in TOOLS if tool["name"] == "draw")["input_schema"]
+    assert "colour" in draw["required"] and draw["properties"]["colour"]["required"] == ["name", "hex"]
+
+
+@draws
+def test_a_design_of_ours_opens_in_the_filament_nearest_to_its_picture(ask: Ask, maker: Maker, engine: Native, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert all(nearest(Wish(name, value)).apart <= LIMIT for name, value in COLOURS.items())
+    drawn = engine.draw(TRAY)
+    monkeypatch.setattr(maker.ours, "drawn", lambda _name: ("Desk tray", drawn))
+    monkeypatch.setattr(maker.ours, "all", lambda: [{"name": "tray", "title": "Desk tray", "colour": "Red"}])
+    design = ask("/api/examples", {"name": "tray"})[1]["data"]["design"]
+    assert design["filament"]["name"] == "Nuclear Red" and not maker.designs.open(design["id"]).painted
+
+
+def test_a_grey_that_is_blue_in_the_data_is_not_offered() -> None:
+    assert not believable("Light Grey", ["#536c8b"]) and not believable("Silver", ["#eaaacb"])
+    assert believable("Light Gray", ["#8c969d"]) and believable("Blue Grey", ["#688197"]) and believable("Lemon Yellow", ["#f9a800"])
+    every = everything()[1]
+    assert "esun/pla-basic/light-gray" not in every and "numakers/pla-plus/light-gray" in every
+
+
+@draws
+def test_a_drawing_comes_to_the_page_in_its_colour(maker: Maker) -> None:
+    now = turn(maker, "a lemon")
+    said = now.use("draw", {"title": "Lemon", "program": TRAY, "change": "First", "colour": LEMON})
+    assert json.loads(said.text)["colour"] == "Shown in Numakers · PLA+ · Bahama Yellow."
+    told = [what for kind, what in (now.events.get_nowait() for _ in range(now.events.qsize())) if kind == "version"]
+    assert told[0]["design"]["filament"]["hexes"] == ["#ffcc33"]

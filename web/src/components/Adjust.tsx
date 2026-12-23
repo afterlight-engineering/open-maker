@@ -1,0 +1,70 @@
+import { useState, type CSSProperties, type ReactNode } from "react";
+import type { CheckRow, Version } from "../api/types";
+import { measures, unitOf } from "../lib/words";
+import { goAway, madeByHand, useSizes } from "../live/live";
+import { Checks } from "./Checks";
+import { Icon, IconButton } from "./Icon";
+import { digits, SizeSlider } from "./SizeSlider";
+
+interface AdjustProps {
+  version: Version;
+  /** Somebody else is changing the design, and what is said about it. Meanwhile everything here rests. */
+  rests: string | null;
+  /** What one sets for its colour (filaments/Colour.tsx). */
+  colour: ReactNode;
+  checks: CheckRow[] | null;
+  /** Whether "Will it print?" is open: 0 is no, and a number that goes up brings it into view. */
+  checking: number;
+  onChecking: (open: boolean) => void;
+  onResize: (sizes: Record<string, number>, from: number) => Promise<Version | null>;
+  onCheck: () => void;
+  onFix: (message: string) => void;
+  onProgram: () => void;
+  onFold: () => void;
+}
+
+/** What one sets by hand. */
+export function Adjust({ version, rests, colour, checks, checking, onChecking, onResize, onCheck, onFix, onProgram, onFold }: AdjustProps) {
+  const held = useSizes(version, onResize);
+  const changed = useChanged(version);
+  const sizes = Object.entries(version.schema);
+  const busy = rests !== null;
+  const moving = held.sizes !== version.sizes;
+  return (
+    <section className="card adjust" aria-label="Adjust" data-rests={busy || undefined}>
+      <div className="head">
+        <b>Adjust</b>
+        <span className="rests" role="status">{rests ? <><span className="dots" aria-hidden="true"><i /><i /><i /></span>{rests}</> : null}</span>
+        <IconButton icon="unfold" label="Fold Adjust away" onClick={onFold} />
+      </div>
+      <div className="body" onPointerLeave={goAway}>
+        <div className="sizes" style={{ "--digits": digits(sizes.map(([, size]) => size)) } as CSSProperties}>
+          {sizes.map(([name, size]) => (
+            <div key={`${version.design}-${name}`} className="one-size" {...(busy ? {} : held.near(name))}>
+              {changed.names.includes(name) ? <i key={changed.number} className="was-changed" /> : null}
+              <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={busy || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
+            </div>
+          ))}
+        </div>
+        {version.ours ? null : <p className="hint">This design’s program was not written in this Open Maker, so it isn’t run here. You can look at the design and save its files.</p>}
+        {colour}
+        <p className="whole blue">{measures(held.size_mm)}</p>
+        <div className="at-foot">
+          <button type="button" className="quiet-press" disabled={busy} aria-expanded={checking > 0} aria-controls="will-it-print" onClick={() => onChecking(!checking)}>Will it print?</button>
+          <button type="button" className="quiet-press" onClick={onProgram}><Icon name="code" /> View code</button>
+        </div>
+        {checking ? <Checks asked={checking} rows={checks} moving={moving} busy={busy} onCheck={onCheck} onFix={onFix} /> : null}
+      </div>
+    </section>
+  );
+}
+
+/** The sizes that came with this version and that nobody set here: they are shown for a moment. */
+function useChanged(version: Version): { names: string[]; number: number } {
+  const [seen, setSeen] = useState({ version, names: [] as string[] });
+  if (seen.version === version) return { names: seen.names, number: version.number };
+  const same = seen.version.design === version.design && !madeByHand(version);
+  const names = same ? Object.keys(version.sizes).filter((name) => version.sizes[name] !== seen.version.sizes[name]) : [];
+  setSeen({ version, names });
+  return { names, number: version.number };
+}

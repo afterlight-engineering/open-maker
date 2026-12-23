@@ -1,0 +1,6 @@
+{
+  "name": "Evening",
+  "by": "Afterlight Engineering",
+  "light": { "ground": "#e7edf9", "paper": "#fcfdff", "text": "#131c32", "accent": "#2043a3", "light": "#ffb82e", "grid": "#cad4e6" },
+  "dark": { "ground": "#060b18", "paper": "#0c1427", "text": "#f7f8fc", "accent": "#f3f6ff", "light": "#ffc21a", "grid": "#2c4076" }
+}

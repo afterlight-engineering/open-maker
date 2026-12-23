@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>Open Maker</title>
+  <style>
+    :root { --ground: #f3f1ea; --ink: #232321; --soft: #5f625f; --paper: #fffefa; }
+    @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --ground: #060b18; --ink: #f7f8fc; --soft: #93a0bf; --paper: #0a1022; } }
+    html { height: 100%; -webkit-app-region: drag; }
+    body { display: grid; place-content: center; height: 100%; margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; text-align: center; user-select: none; }
+    svg { display: block; margin: 0 auto 14px; }
+    p { max-width: 440px; margin: 0 auto 8px; }
+    .soft { color: var(--soft); }
+    a { display: inline-block; margin: 10px 4px 0; padding: 8px 15px; border-radius: 5px; background: var(--ink); color: var(--paper); font-weight: 600; text-decoration: none; -webkit-app-region: no-drag; }
+    a + a { background: none; box-shadow: 0 0 0 1px var(--ink) inset; color: var(--ink); }
+    section { display: none; }
+    section:target { display: block; }
+    :has(section:target) > .starting { display: none; }
+    .starting { opacity: 0; animation: come 0.3s 0.7s forwards; }
+    .long { opacity: 0; animation: come 0.3s 8s forwards; }
+    @keyframes come { to { opacity: 1; } }
+    /* something goes on, although it takes a while */
+    @media (prefers-reduced-motion: no-preference) { body:not(:has(#failed:target, #ended:target, #too-new:target)) circle:first-child { transform-origin: center; animation: breathe 2.4s ease-in-out infinite alternate; } }
+    @keyframes breathe { from { transform: scale(0.8); } }
+  </style>
+  <body>
+    <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#ffe9a8" /><circle cx="12" cy="12" r="8" fill="#ffc21a" /></svg>
+    <div class="starting" role="status">
+      <p>Open Maker is starting</p>
+      <p class="soft long">The first time after an install this can take a minute: your computer looks at every file once.</p>
+    </div>
+    <section id="first">
+      <p><b>Getting Open Maker ready</b></p>
+      <p class="soft">This happens once and takes a minute or two. Nothing is fetched from the internet: it is all in this app.</p>
+      <p class="soft">Then it draws something small, to see whether that works on your Mac.</p>
+    </section>
+    <section id="too-new">
+      <p><b>This Open Maker needs a newer app.</b></p>
+      <p class="soft">It was brought up to date in the Terminal. Your designs are as they were.</p>
+      <a href="open-maker:new-app">Get the new app</a><a href="open-maker:again">Try again</a>
+    </section>
+    <section id="failed">
+      <p><b>Open Maker didn’t start.</b></p>
+      <p class="soft" id="because"></p>
+      <p class="soft">Your designs are safe in their folder. If it happens again, the log says more.</p>
+      <a href="open-maker:again">Try again</a><a href="open-maker:log">Show the log</a><a href="open-maker:new-app">Look for a new app</a>
+    </section>
+    <section id="ended">
+      <p><b>Open Maker stopped.</b></p>
+      <p class="soft">Every finished version of your designs is saved.</p>
+      <a href="open-maker:again">Start it again</a><a href="open-maker:log">Show the log</a>
+    </section>
+  </body>
+</html>

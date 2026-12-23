@@ -1,0 +1,10 @@
+name = "Cursor"
+program = "cursor-agent"
+start = ["acp"]
+get = "https://cursor.com/cli"
+sign_in = "cursor-agent login"
+signed_in = ["status"]
+signed_in_when = '(?i)(?<!not )logged in'
+tool_in_input = true
+tried = true
+tells_models = true

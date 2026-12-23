@@ -1,0 +1,47 @@
+/* The design lead's changes of 24 December, on commit 565893b. Loaded last. */
+
+/* 1. The pieces: larger, as many as fit, each in one frame with its shadow behind it */
+.start { padding-top: 44px; } /* the print head and its rail stand 40 above the line */
+.start h1 { margin-bottom: clamp(48px, 10.5cqh, 116px); }
+.pieces { --pieces: 8; gap: 0; width: min(100%, calc(var(--pieces) * 226px)); margin-top: clamp(28px, 6cqh, 76px); }
+.pieces button { padding: 0 0 6px; justify-items: center; }
+.pieces .stands { position: relative; display: block; width: min(100%, calc(34cqh * 860 / 1040)); aspect-ratio: 860 / 1040; }
+.pieces .stands img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pieces .stands .shade { right: auto; width: auto; max-width: none; pointer-events: none; }
+.pieces b { position: relative; margin-top: 4px; }
+:root[data-look="dark"] .pieces .shade { filter: brightness(0); opacity: 0.9; }
+@media (prefers-reduced-motion: no-preference) { .pieces button:hover img { translate: none; } .stands img:last-child { transform-origin: 50% 96%; transition: scale 0.16s; } .pieces button:hover .stands img:last-child { scale: 1.04; } }
+@container (max-width: 1560px) { .pieces { --pieces: 7; } .pieces button:nth-child(n + 8) { display: none; } }
+@container (max-width: 1290px) { .pieces { --pieces: 6; } .pieces button:nth-child(n + 7) { display: none; } }
+@container (max-width: 1059px) { .start h1 { margin-bottom: clamp(18px, 4cqh, 40px); } } /* the lamp is away, and so is the room it needs */
+@container (max-width: 960px) { .pieces { --pieces: 5; } .pieces button:nth-child(-n + 5) { display: grid; } .pieces button:nth-child(n + 6) { display: none; } }
+@container (max-width: 760px) { .pieces { --pieces: 4; } .pieces button:nth-child(n + 5) { display: none; } }
+@container (max-width: 520px) { .pieces { --pieces: 3; } .pieces button:nth-child(n + 4) { display: none; } }
+
+/* with 44 of padding above, 520 would hide the pieces in the smallest window, 1000 x 640. The limit is 460 */
+@container (min-height: 461px) { .pieces { display: grid; } .under-shelf { display: block; } }
+@container (max-height: 640px) { .start h1 { margin-bottom: 20px; font-size: 34px; } .pieces { margin-top: 12px; } }
+
+/* 2. The wall of the community: every tile alike, so that the pieces are the colour. At night each stands in a little light */
+.wall { flex: none; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: auto; gap: 12px; }
+.wall button { display: grid; justify-items: center; padding: 14px 12px 12px; border-radius: 14px; background: var(--day); overflow: hidden; }
+.wall .stands { position: relative; display: block; width: min(100%, 210px); aspect-ratio: 860 / 940; }
+.wall .stands img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.wall .stands .shade { pointer-events: none; }
+.wall b { position: static; justify-self: start; margin-top: 6px; font-size: var(--text-small); font-weight: 500; }
+:root[data-look="dark"] .wall button { background: radial-gradient(75% 60% at 50% 52%, #263a6b, #14203d); }
+:root[data-look="dark"] .wall button:hover { background: radial-gradient(75% 60% at 50% 52%, #30488a, #182649); }
+:root[data-look="dark"] .wall .shade { filter: brightness(0); opacity: 0.55; }
+@media (prefers-reduced-motion: no-preference) { .wall .stands img { transform-origin: 50% 90%; } .wall button:hover .shade { scale: 1; } }
+@media (max-width: 1100px) { .wall { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* 3. The lamp is the light of the night */
+:root[data-look="dark"] .light { opacity: 0.5; }
+:root[data-look="dark"] .lamp[data-typing] .light { opacity: 0.75; }
+
+/* 4. No thin lines: two were left */
+.place .done { background: var(--tile); box-shadow: none; }
+.place .done:hover:enabled { background: var(--tile-over); }
+.rows > * { border-top-color: transparent; }
+
+:root:not([data-look="dark"]) { --faint: #8b8571; } /* an empty ring: 3.3 : 1 on the ground */

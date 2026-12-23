@@ -1,0 +1,447 @@
+"""One message to the AI and everything that comes of it: what it may do here, and what the page is told meanwhile.
+
+Whichever AI answers, it gets the same nine tools and no others from Open Maker. They reach this one design, and what the
+person brought into it, and nothing else on the computer. Open Maker itself keeps the limits, whatever the AI was told: after
+a question it has to stop, and after three failed attempts in a row it gets one last one, for the plainest shape that does the job.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import queue
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import brought
+from .designs import Design, Designs, Version
+from .engine import Engine
+from .engine.errors import MakerError
+from .engine.geometry import is_number
+from .engine.program import source, validate_source
+from .filaments import tool as filament_tool
+from .filaments.filament import name_of
+from .filaments.shelf import Filaments
+from .parts import named
+from .parts import turn as parts
+from .plugins import Plugins
+from .spot import Picture, Spot
+
+MAX_FAILURES = 3
+MAX_QUESTIONS = 5
+MAX_DRAWINGS = 6  # for one message. The person waits, and gets the last one
+BY_HAND = "Program changed by hand"
+# It stands where an AI reads last before it answers. In the instructions alone it was forgotten.
+ONE_SENTENCE = "One sentence of at most 25 words: what is different now, with the numbers. A second one only if they have to measure or do something before they print."
+
+Event = tuple[str, dict[str, Any]]
+OVER = object()
+
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "ask",
+        "description": "Ask the person for what only they can know, such as the size of the thing it has to hold. Your turn ends with it: write nothing after it.",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["questions"],
+            "properties": {
+                "questions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MAX_QUESTIONS,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["question"],
+                        "properties": {
+                            "question": {"type": "string", "description": "One plain question."},
+                            "unit": {"type": "string", "description": "mm, if it is a length."},
+                            "suggestion": {"type": "string", "description": "The answer you would give if they don't know."},
+                            "why": {"type": "string", "description": "A few words on why it matters."},
+                        },
+                    },
+                }
+            },
+        },
+    },
+    {
+        "name": "draw",
+        "description": "Draw the design from a whole program with PARAMS and build(p). Gives a new version with its size, or what went wrong and in which line.",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["title", "program", "change", "colour"],
+            "properties": {
+                "title": {"type": "string", "description": "The name of the design as it is after this drawing, in two to six words, so rich that its owner finds it again among fifty: “Empire State Building planter”, not “Planter” and not “House planter” any more. While it is still the same thing, give the name it has, word for word."},
+                "program": {"type": "string", "description": "The whole program."},
+                "change": {"type": "string", "description": "What is new in this version, in eight words or fewer, with its number: “Cup 12 mm taller”."},
+                "next": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "Up to three changes that the person might want next, each as they would say it, in two to five words. Only what fits this very thing: “A handle for the cup”, never “Make it better”."},
+                "colour": filament_tool.COLOUR,
+            },
+        },
+    },
+    {
+        "name": "resize",
+        "description": "Draw the shown version again with other values for some of its PARAMS.",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["sizes"],
+            "properties": {"sizes": {"type": "object", "additionalProperties": {"type": "number"}, "description": "Name and new value, only for those that change."}},
+        },
+    },
+    {"name": "look", "description": "See the shown version from several sides, as a picture. One with several parts is shown put together and pulled apart.", "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
+    {
+        "name": "check",
+        "description": "A first look at whether the shown version will print: how many pieces it is and how much air is between them, the size of the bed, flat foot, supports. With several named parts it looks at each, and whether they go together.",
+        "input_schema": {"type": "object", "additionalProperties": False, "properties": {}},
+    },
+    {
+        "name": "read_plugin",
+        "description": "Read a page of a plugin that the person has installed. Without a page it says which pages the plugin has.",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["plugin"],
+            "properties": {"plugin": {"type": "string"}, "page": {"type": "string"}},
+        },
+    },
+    *brought.TOOLS,
+    filament_tool.TOOL,
+]
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What the AI is told about its tool call."""
+
+    text: str
+    failed: bool = False
+    picture: Picture | None = None
+
+
+@dataclass
+class Turn:
+    engine: Engine
+    designs: Designs
+    design: Design
+    plugins: Plugins
+    message: str
+    spot: Spot | None = None
+    along: brought.Along | None = None  # files, folders and designs that the person added
+    events: queue.SimpleQueue[Any] = field(default_factory=queue.SimpleQueue)
+    said: list[str] = field(default_factory=list)
+    lines: list[dict[str, str]] = field(default_factory=list)
+    made: list[int] = field(default_factory=list)
+    questions: list[dict[str, str]] = field(default_factory=list)
+    next: list[str] = field(default_factory=list)  # what the AI thinks the person might want after this
+    seconds: int = 0  # how long it took, once it is over
+    watched: bool = True  # somebody sits in front of it and can answer
+    trouble: str | None = None
+    failures: int = 0
+    recoloured: bool = False  # the colour they asked for in this message is there
+    over: str | None = None  # why no further tool runs in this turn
+    asks: dict[str, queue.SimpleQueue[str | None]] = field(default_factory=dict)  # permissions that wait for the person
+
+    def __post_init__(self) -> None:
+        self._stopped = threading.Event()
+        self._begun = time.monotonic()
+        self.waits: dict[str, Any] | None = None  # the permission that the person is asked for right now
+        self._on_stop: list[Callable[[], None]] = []
+        self._one_by_one = threading.Lock()
+
+    # What the page is told
+
+    def tell(self, kind: str, **what: Any) -> None:
+        self.events.put((kind, what))
+
+    def text(self, piece: str) -> None:
+        if piece and not self.questions:  # after its questions there is nothing left to say
+            self.said.append(piece)
+            self.tell("text", piece=piece)
+
+    def fail(self, message: str) -> None:
+        self.trouble = message
+        self.tell("trouble", message=message)
+
+    def so_far(self) -> list[dict[str, Any]]:
+        """The message and what came of it until now, the way the talk keeps it."""
+
+        answer = {"who": "ai", "text": "".join(self.said).strip(), "lines": list(self.lines), "versions": list(self.made), "questions": self.questions, "next": self.next, "seconds": self.seconds or round(time.monotonic() - self._begun)}
+        return [{"who": "you", "text": self.message, **({"files": [item.card() for item in self.along.new]} if self.along and self.along.new else {})}, answer]
+
+    def line(self, says: str, status: str) -> None:
+        if self.lines and self.lines[-1]["status"] == "now":
+            self.lines.pop()
+        self.lines.append({"says": says, "status": status})
+        self.tell("line", says=says, status=status)
+
+    # Stopping
+
+    @property
+    def stopped(self) -> bool:
+        return self._stopped.is_set()
+
+    def stop(self) -> None:
+        self._stopped.set()
+        for waiting in list(self.asks.values()):
+            waiting.put(None)
+        for call in self._on_stop:
+            call()
+
+    def on_stop(self, call: Callable[[], None]) -> None:
+        self._on_stop.append(call)
+        if self.stopped:
+            call()
+
+    # The conversation that this AI keeps on its own side
+
+    def session(self, ai: str) -> str | None:
+        return self.design.sessions.get(ai)
+
+    def goes_on(self, ai: str, session: str | None) -> None:
+        self.designs.goes_on(self.design, ai, session)
+
+    # Asking the person whether an agent may do something of its own
+
+    def may(self, wants: str, options: list[dict[str, str]], seconds: float = 300) -> str | None:
+        """The id of the option that the person pressed, or ``None`` when they did not."""
+
+        if not self.watched:
+            return None
+        number, waiting = f"ask-{len(self.asks) + 1}", queue.SimpleQueue()
+        self.asks[number] = waiting
+        self.waits = {"id": number, "wants": wants, "options": options}
+        self.tell("permission", **self.waits)
+        try:
+            return None if self.stopped else waiting.get(timeout=seconds)
+        except queue.Empty:
+            return None
+        finally:
+            self.asks.pop(number, None)
+            self.waits = None
+            self.tell("permission_over", id=number)
+
+    def answer(self, number: Any, option: Any) -> None:
+        waiting = self.asks.get(number) if isinstance(number, str) else None
+        if waiting is None:
+            raise MakerError(404, "not_asked", "Nobody is waiting for this answer any more.")
+        waiting.put(option if isinstance(option, str) else None)
+
+    # The tools
+
+    def use(self, name: Any, given: Any) -> Answer:
+        with self._one_by_one:  # an agent may call two at once, but there is one design
+            if self.stopped:
+                return Answer("Not done: the person pressed Stop.", failed=True)
+            if self.over:
+                return Answer(self.over, failed=True)
+            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments}.get(name)
+            if name in ("list_files", "read_file") and isinstance(given, dict):
+                return self._files(name, given)
+            if tool is None or not isinstance(given, dict):
+                return Answer("Open Maker has no such tool.", failed=True)
+            try:
+                return tool(given)
+            except MakerError as exc:
+                return self._went_wrong(exc)
+
+    def _went_wrong(self, exc: MakerError) -> Answer:
+        fields = " ".join(f"{name}: {problem}" for name, problem in (exc.fields or {}).items())
+        says = " ".join(part for part in (str(exc), fields, exc.traceback) if part)
+        self.line(str(exc), "failed")
+        self.failures += 1
+        if self.failures == MAX_FAILURES:  # somebody waits, and a plain one that they can change is better than none
+            says += " That was the third failure in a row. You have one last attempt: draw the plainest version that does the job, without letters, grooves, patterns and fine edges. Then say what you left out."
+        elif self.failures > MAX_FAILURES:
+            self.over = "Not done: four attempts in a row failed. Tell the person what does not work and what you would try."
+            says += " That was the last attempt, so no further tool runs now. Tell the person what does not work and what you would try instead."
+        return Answer(says, failed=True)
+
+    def _ask(self, given: dict[str, Any]) -> Answer:
+        raw = given.get("questions")
+        questions = []
+        for one in raw if isinstance(raw, list) else []:
+            if isinstance(one, dict) and isinstance(one.get("question"), str) and one["question"].strip():
+                questions.append({key: str(one[key]).strip()[:300] for key in ("question", "unit", "suggestion", "why") if isinstance(one.get(key), (str, int, float)) and str(one[key]).strip()})
+        if not questions:
+            raise MakerError(422, "no_question", "Give at least one question.")
+        self.questions = questions[:MAX_QUESTIONS]
+        self.tell("questions", questions=self.questions)
+        self.over = "Not done: the person has not answered your questions yet. End your turn now."
+        return Answer("The person sees your questions now. Their answers come as the next message. End your turn here, without another word.")
+
+    def _shown(self) -> Version:
+        if not self.design.shown:
+            raise MakerError(409, "nothing_drawn", "Nothing has been drawn yet. Use draw first.")
+        return self.designs.version(self.design, self.design.shown)
+
+    def _draw(self, given: dict[str, Any]) -> Answer:
+        change = given.get("change") if isinstance(given.get("change"), str) else ""
+        title = given.get("title") if isinstance(given.get("title"), str) else ""
+        ideas = given.get("next") if isinstance(given.get("next"), list) else []
+        self.next = [" ".join(idea.split())[:60] for idea in ideas if isinstance(idea, str) and idea.strip()][:3]
+        program = given.get("program")
+        return self._new_version(program, set_by_hand(self._shown(), program) if self.design.shown else None, change, title, given.get("colour"))
+
+    def _resize(self, given: dict[str, Any]) -> Answer:
+        before = self._shown()
+        sizes = given.get("sizes")
+        if not isinstance(sizes, dict) or not sizes or not all(name in before.sizes and is_number(value) for name, value in sizes.items()):
+            raise MakerError(422, "bad_sizes", f"Name one or more of these sizes, each with a number: {', '.join(before.sizes)}.")
+        return self._new_version(may_run(before).code, {**before.sizes, **{name: float(value) for name, value in sizes.items()}}, changed(before, sizes), "")
+
+    def _new_version(self, code: Any, sizes: dict[str, float] | None, change: str, title: str, colour: Any = None) -> Answer:
+        if len(self.made) >= MAX_DRAWINGS:
+            self.over = "Not done: there were enough drawings for this message. Tell the person where it stands."
+            return Answer(self.over, failed=True)
+        self.line("Drawing", "now")
+        start = time.monotonic()
+        drawn = self.engine.draw(code, sizes, lambda: self.stopped)
+        version = self.designs.add(self.design, drawn, " ".join(change.split())[:80] or "Drawn")
+        if title.strip():
+            self.designs.rename(self.design, title)
+        self.made.append(version.number)
+        self.failures = 0
+        shown_in = self._paint(colour)
+        self.line(f"Version {version.number}: {' × '.join(f'{side:.4g}' for side in version.size_mm)} mm, drawn in {time.monotonic() - start:.1f} s", "done")
+        self.tell("version", design=self.design.describe(), version=describe(self.designs, self.design, version))
+        told = {"version": version.number, "size_mm": version.size_mm, "sizes": version.sizes, **parts.told(version), **({"notes": version.notes} if version.notes else {}), **({"colour": shown_in} if shown_in else {})}
+        left = MAX_DRAWINGS - len(self.made)
+        if left <= 2:
+            told["left"] = f"{left or 'No'} more {'drawing' if left == 1 else 'drawings'} for this message. The person keeps the last one, so it has to be the whole design."
+        if len(self.design.versions) > len(self.made):  # it was there before this message, so the person knows it
+            told["your_answer"] = ONE_SENTENCE
+        return Answer(json.dumps(told, ensure_ascii=False))
+
+    def _paint(self, colour: Any) -> str:
+        """In the colour that the AI gave the thing. What the person chose stays, unless they asked for another one just now."""
+
+        new = len(self.design.versions) == len(self.made)
+        mine = [str(one.get("text", "")) for one in self.designs.talk(self.design) if one.get("who") == "you"] if new else []
+        message = "" if self.recoloured else None if not self.watched and not self.design.painted else "\n".join([*mine, self.message])
+        before = self.design.filament
+        says = filament_tool.with_the_drawing(Filaments(self.plugins.settings, self.designs), self.design, colour, message, new)
+        # Their words are heard once. If they press another colour while the AI goes on drawing, that one counts.
+        self.recoloured = self.recoloured or (self.design.painted and self.design.filament is not before)
+        return says
+
+    def _look(self, _given: dict[str, Any]) -> Answer:
+        version = self._shown()
+        sheet, sides = parts.sheet(self.designs, self.design, version)
+        self.line(f"Looked at version {version.number} from four sides", "done")
+        says = f"Version {version.number}, {version.size_mm} mm. {sides}"
+        return Answer(says, picture=Picture("image/png", base64.b64encode(sheet).decode("ascii")))
+
+    def _check(self, _given: dict[str, Any]) -> Answer:
+        version = self._shown()
+        rows = parts.rows(self.designs, self.design, version)
+        open_points = [row["label"] for row in rows if row["status"] != "good"]
+        self.line(f"Checked version {version.number}: " + (f"look at “{'”, “'.join(open_points)}”" if open_points else "nothing found"), "done")
+        self.tell("checked", number=version.number, rows=rows)
+        return Answer(json.dumps(rows, ensure_ascii=False))
+
+    def _read_plugin(self, given: dict[str, Any]) -> Answer:
+        name, page = given.get("plugin"), given.get("page")
+        try:
+            says = self.plugins.read(name, page if isinstance(page, str) else None)
+        except MakerError as exc:  # it names the pages there are. No failed drawing, and nothing the person has to know
+            return Answer(str(exc), failed=True)
+        self.line(f"Read “{page}” of the plugin {name}" if isinstance(page, str) else f"Looked into the plugin {name}", "done")
+        return Answer(says)
+
+    def _files(self, name: str, given: dict[str, Any]) -> Answer:
+        """A file that can't be read is not one of the failed attempts at drawing."""
+
+        try:
+            line, says, seen = self.along.use(name, given) if self.along else ("Looked for files. There are none", "The person has added no files and no folder.", None)
+        except MakerError as exc:
+            self.line(f"{brought.plain(str(given.get('file') or 'The files'), slashes=True)}: {exc}", "failed")
+            return Answer(str(exc), failed=True)
+        self.line(line, "done")
+        return Answer(says, picture=seen)
+    def _filaments(self, given: dict[str, Any]) -> Answer:
+        filaments = Filaments(self.plugins.settings, self.designs)
+        if not filaments.on:
+            return Answer("The person has switched filament colours off, on the page with the plugins. Go on without.", failed=True)
+        says, chosen = filament_tool.use(filaments, self.design, given)
+        if chosen:
+            self.line(f"Filament: {name_of(chosen)}", "done")
+            self.tell("filament", design=self.design.describe())
+        return Answer(says)
+
+    # What the AI is given with the message
+
+    def context(self, *, whole: bool) -> str:
+        """Where the design stands. ``whole``: also its program and the talk so far, for an AI that has not seen them."""
+
+        says = []
+        if whole:
+            talk = [_as_said(one) for one in self.designs.talk(self.design)[-12:]]
+            if any(talk):
+                says.append("(What was said so far:\n" + "\n".join(line[:1200] for line in talk if line) + ")")
+        if self.design.shown:
+            version = self.designs.version(self.design, self.design.shown)
+            says.append(f"(The person sees version {version.number} of “{self.design.title}”: {json.dumps(version.sizes)}, {version.size_mm} mm in all.)")
+            if whole or version.number != self.design.versions[-1]["number"] or version.why == BY_HAND:
+                says.append(f"(Its program:\n```python\n{version.code}\n```)")
+        else:
+            worn = [name_of(one) for one in (self.designs.open(other["id"]).filament for other in self.designs.all()[:6] if other["id"] != self.design.id) if one]
+            if worn:
+                says.append(f"(Their last designs are {'; '.join(dict.fromkeys(worn))}. If this thing has no colour of its own, take another one.)")
+        if self.design.filament and self.design.filament["maker"]:
+            whose = "They chose its filament themselves, and it stays until they ask for another one" if self.design.painted else "It is shown in the real filament nearest to its colour"
+            says.append(f"({whose}: {filament_tool.about(self.design.filament)})")
+        if self.along:
+            says.append(self.along.in_words(whole=whole))
+        return "\n".join(part for part in says if part)
+
+    def pictures(self) -> list[tuple[str, Picture]]:
+        shown = self.along.pictures() if self.along else []
+        if self.spot and self.design.shown:
+            version = self.designs.version(self.design, self.design.shown)
+            on_part, triangles = parts.at_the_spot(self.designs, self.design, version, self.spot)
+            shown.append((f"{self.spot.in_words()}{on_part} In this picture it has a blue frame:", self.spot.shown_on(triangles)))
+        return shown
+
+
+def _as_said(one: dict[str, Any]) -> str:
+    asked = " ".join(str(question.get("question", "")) for question in one.get("questions") or [])
+    text = " ".join(part for part in (str(one.get("text") or ""), asked) if part)
+    return f"{'Person' if one.get('who') == 'you' else 'You'}: {text}" if text else ""
+
+
+def may_run(version: Version) -> Version:
+    if not version.ours:
+        raise MakerError(403, "not_ours", "This design's program was not written in this Open Maker, so Open Maker does not run it. You can look at the design and take its files. On a Mac, Open Maker's locked box is only meant for your own designs.")
+    return version
+
+
+def set_by_hand(before: Version, program: Any) -> dict[str, float]:
+    """The sizes that a new program takes over from the version before: all that it still says the same way.
+
+    Somebody set them with the sliders, and they don't stand in the program. Where it says something new, that counts.
+    """
+
+    schema = validate_source(source(program))
+    return {name: before.sizes[name] for name, size in schema.items() if name in before.sizes and size == before.schema.get(name)}
+
+
+def changed(before: Version, sizes: dict[str, Any]) -> str:
+    """ "Width 60 to 80 mm", for the list of versions."""
+
+    says = [f"{before.schema[name]['label']} {before.sizes[name]:g} to {float(value):g}" for name, value in sizes.items() if name in before.sizes and float(value) != before.sizes[name]]
+    return ", ".join(says)[:80] or "Drawn again"
+
+
+def describe(designs: Designs, design: Design, version: Version) -> dict[str, Any]:
+    """Everything that the page needs to show one version."""
+
+    return {
+        "design": design.id, "number": version.number, "why": version.why, "made_at": version.made_at, "size_mm": version.size_mm, "notes": version.notes,
+        "sizes": version.sizes, "schema": version.schema, "code": version.code, "ours": version.ours, "mesh": named.mesh(designs.triangles(design, version), version.parts),
+    }  # fmt: skip

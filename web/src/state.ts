@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, say, Trouble, type Heard, type Message } from "./api/client";
+import type { Card } from "./bring/api";
+import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
+
+/** Everything the page knows. The server has the truth: after each step it says what there is now. */
+export interface Now {
+  health: Health | null;
+  design: Design | null;
+  version: Version | null;
+  talk: Said[];
+  /** An AI is working, on this design. */
+  working: boolean;
+  /** A program or an example is being drawn. */
+  drawing: boolean;
+  /** A new size becomes a version. The design has it already, so nobody has to wait. */
+  settling: boolean;
+  checks: { number: number; rows: CheckRow[] } | null;
+  permission: Permission | null;
+  trouble: string | null;
+}
+
+const NOTHING: Now = { health: null, design: null, version: null, talk: [], working: false, drawing: false, settling: false, checks: null, permission: null, trouble: null };
+const OPENED = "open-maker.design";
+
+/** One more thing the AI said or did, put into the talk. */
+export function heard(now: Now, event: Heard): Now {
+  const last = now.talk.at(-1);
+  const answer: Said = last?.who === "ai" ? last : { who: "ai", text: "" };
+  const before = last?.who === "ai" ? now.talk.slice(0, -1) : now.talk;
+  const saying = (more: Partial<Said>): Now => ({ ...now, talk: [...before, { ...answer, ...more }] });
+  switch (event.kind) {
+    case "begun":
+    case "filament":
+      return { ...now, design: event.design };
+    case "over":
+      return { ...saying({ seconds: event.seconds, next: event.next }), design: event.design };
+    case "text":
+      return saying({ text: answer.text + event.piece });
+    case "line": {
+      const lines = (answer.lines ?? []).filter((line) => line.status !== "now");
+      return saying({ lines: [...lines, { says: event.says, status: event.status }] });
+    }
+    case "version":
+      return { ...saying({ versions: [...(answer.versions ?? []), event.version.number] }), design: event.design, version: event.version, checks: null };
+    case "checked":
+      return { ...now, checks: { number: event.number, rows: event.rows } };
+    case "questions":
+      return saying({ questions: event.questions });
+    case "trouble":
+      return saying({ trouble: event.message });
+    case "permission":
+      return { ...now, permission: { id: event.id, wants: event.wants, options: event.options } };
+    case "permission_over":
+      return now.permission?.id === event.id ? { ...now, permission: null } : now;
+  }
+}
+
+function remember(design: string | null) {
+  try {
+    if (design) window.localStorage.setItem(OPENED, design);
+    else window.localStorage.removeItem(OPENED);
+  } catch {
+    // Then it opens empty next time.
+  }
+}
+
+function remembered(): string | null {
+  try {
+    return window.localStorage.getItem(OPENED);
+  } catch {
+    return null;
+  }
+}
+
+export function useMaker() {
+  const [now, setNow] = useState<Now>(NOTHING);
+  const change = useCallback((more: Partial<Now>) => setNow((before) => ({ ...before, ...more })), []);
+  /** Which design is open: an answer about another one comes too late. */
+  const open = useRef<string | null>(null);
+
+  /** The designs whose AI this page hears word by word. Whoever leaves one and comes back has missed a part: then the page asks how far it is instead, until it is over. */
+  const hearing = useRef(new Set<string>());
+
+  const opened = useCallback((whole: WholeDesign) => {
+    open.current = whole.design.id;
+    remember(whole.design.id);
+    change({ design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, drawing: false, checks: null, permission: whole.permission, trouble: null });
+  }, [change]);
+
+  const setAIs = useCallback((ais: AboutAI[]) => setNow((before) => (before.health ? { ...before, health: { ...before.health, ais } } : before)), []);
+
+  const refresh = useCallback(async () => {
+    try {
+      change({ health: await api.health(), trouble: null });
+    } catch (error) {
+      change({ trouble: said(error) });
+    }
+  }, [change]);
+
+  /** After a message its AI may be known better: it worked, or it isn't signed in any more. */
+  const refreshQuietly = useCallback(async () => {
+    const health = await api.health().catch(() => null);
+    if (health) change({ health });
+  }, [change]);
+
+  /** A size that is becoming a version. Whoever writes to the AI in this moment means that one. */
+  const settling = useRef<Promise<Version | null>>(Promise.resolve(null));
+
+  /** One after the other, so that the last colour somebody pressed is the one that is kept. */
+  const painting = useRef(Promise.resolve());
+  /** It is seen at once and kept with the design. When it can't be kept, it goes back to what it was. */
+  const paint = useCallback((design: Design, filament: Filament) => {
+    const put = (one: Filament | undefined) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament: one } } : before));
+    put(filament);
+    painting.current = painting.current.then(() => api.paint(design.id, filament)).then(() => undefined, (error) => { put(design.filament); change({ trouble: said(error) }); });
+  }, [change]);
+
+  const drawn = useCallback(async (work: () => Promise<{ design: Design; version: Version }>, how: "drawing" | "settling" = "drawing") => {
+    change({ [how]: true, trouble: null });
+    try {
+      const { design, version } = await work();
+      if (open.current === design.id) change({ design, version, checks: null });
+      return version;
+    } catch (error) {
+      change({ trouble: said(error) });
+      return null;
+    } finally {
+      change({ [how]: false });
+    }
+  }, [change]);
+
+  const start = useCallback(async (work: () => Promise<WholeDesign>) => {
+    change({ drawing: true, trouble: null });
+    try {
+      const whole = await work();
+      opened(whole);
+      return whole.design;
+    } catch (error) {
+      change({ drawing: false, trouble: said(error) });
+      return null;
+    }
+  }, [change, opened]);
+
+  useEffect(() => {
+    let here = true;
+    void (async () => {
+      await refresh();
+      void api.aiLook().then(({ ais }) => here && setAIs(ais), () => undefined); // who is signed in, before anybody writes
+      const last = remembered();
+      if (!last) return;
+      const whole = await api.open(last).catch(() => null);
+      if (here && whole && open.current === null) opened(whole);
+    })();
+    return () => {
+      here = false;
+    };
+  }, [opened, refresh, setAIs]);
+
+  // An AI at work whose words go to nobody: the page was loaded again meanwhile. So it asks how far it is.
+  const working = now.working ? (now.design?.id ?? null) : null;
+  useEffect(() => {
+    if (!working) return;
+    const timer = window.setInterval(async () => {
+      if (hearing.current.has(working)) return;
+      try {
+        const whole = await api.open(working);
+        if (open.current !== working || hearing.current.has(working)) return;
+        setNow((before) => ({ ...before, design: whole.design, version: before.version?.number === whole.version?.number ? before.version : whole.version, talk: whole.talk, working: whole.busy, permission: whole.permission }));
+      } catch (error) {
+        if (open.current === working) change({ working: false, trouble: said(error) });
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [change, working]);
+
+  // Whoever leaves the page open for days hears of a new version, too. Open Maker itself knows when six hours are over.
+  const looks = Boolean(now.health?.update.possible && now.health.update.on);
+  useEffect(() => {
+    if (!looks) return;
+    const timer = window.setInterval(async () => {
+      const update = await api.look(false).catch(() => null);
+      if (update) setNow((before) => (before.health ? { ...before, health: { ...before.health, update } } : before));
+    }, 10 * 60_000);
+    return () => window.clearInterval(timer);
+  }, [looks]);
+
+  // While our designs are fetched, a new version is looked for or put in place, an AI is tested or a plugin is fetched: how far it is. And when the new version answers, its own page.
+  const running = now.health?.version;
+  const coming = now.health?.update.looking || now.health?.update.state === "working" || now.health?.update.state === "relaunching" || now.health?.examples_state === "coming" || (now.health?.ais.some((ai) => ai.state === "testing") ?? false) || (now.health?.plugins_busy ?? false);
+  useEffect(() => {
+    if (!coming) return;
+    const timer = window.setInterval(async () => {
+      const health = await api.health().catch(() => null); // it is silent for a moment while it starts again
+      if (health && health.version !== running) window.location.reload();
+      else if (health) change({ health });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [change, coming, running]);
+
+  // Without internet at the first start our designs are missing. The server tries again, and this looks whether they came.
+  const missing = now.health?.examples_state === "missing";
+  useEffect(() => {
+    if (!missing) return;
+    const timer = window.setInterval(() => void refreshQuietly(), 20_000);
+    return () => window.clearInterval(timer);
+  }, [missing, refreshQuietly]);
+
+  /** Says whether it was sent: when it was not, the words stay where they were typed. */
+  const send = async (message: string, spot: AreaSelection | null, files: Card[]): Promise<boolean> => {
+    const { design, version, talk } = now;
+    const body: Message = { message };
+    if (design) body.design = design.id;
+    if (version) body.shown = version.number;
+    if (spot) body.spot = { min: spot.min, max: spot.max, facing: spot.facing, ...(spot.what ? { what: spot.what.detail } : {}) };
+    const along = files.filter(({ id }) => id);
+    if (along.length) body.files = along.map(({ id }) => id);
+    setNow((before) => ({ ...before, talk: [...before.talk, { who: "you", text: message, files: along }, { who: "ai", text: "" }], working: true, trouble: null }));
+    let mine = design?.id ?? null;
+    let begun = false;
+    let goesOn = false;
+    if (mine) hearing.current.add(mine);
+    const settled = now.settling ? await settling.current : null;
+    if (settled && settled.design === mine) body.shown = settled.number;
+    try {
+      await say(body, (event) => {
+        if (event.kind === "begun") {
+          if (mine === null && open.current === null) {
+            open.current = event.design.id;
+            remember(event.design.id);
+          }
+          mine = event.design.id;
+          begun = true;
+          hearing.current.add(mine);
+        }
+        if (mine === open.current && (mine === null || hearing.current.has(mine))) setNow((before) => heard(before, event));
+      });
+    } catch (error) {
+      // Only the connection broke off: the AI goes on, and so does the page.
+      const whole = begun && mine ? await api.open(mine).catch(() => null) : null;
+      if (mine === open.current) {
+        if (whole) opened(whole);
+        else if (begun) setNow((before) => heard(before, { kind: "trouble", message: said(error) }));
+        else change({ talk, trouble: said(error) });
+      }
+      goesOn = whole?.busy ?? false;
+    } finally {
+      const all = mine === null || hearing.current.delete(mine);
+      if (mine === open.current && all && !goesOn) change({ working: false, permission: null });
+    }
+    void refreshQuietly();
+    return begun;
+  };
+
+  return {
+    now,
+    refresh,
+    send,
+    ai: {
+      look: () => api.aiLook().then(({ ais }) => setAIs(ais)),
+      change: (what: Parameters<typeof api.ai>[0]) => api.ai(what).then(({ ais }) => setAIs(ais)),
+      test: (id: string) => api.aiTest(id).then(({ ais }) => setAIs(ais)),
+    },
+    clear: () => change({ trouble: null }),
+    tell: (trouble: string) => change({ trouble }),
+    begin: () => {
+      open.current = null;
+      remember(null);
+      change({ design: null, version: null, talk: [], working: false, drawing: false, checks: null, permission: null, trouble: null });
+    },
+    open: (design: string) => {
+      hearing.current.delete(design);
+      return start(() => api.open(design));
+    },
+    example: (name: string) => start(() => api.example(name)),
+    show: (number: number) => now.design && drawn(() => api.show(now.design!.id, number)),
+    /** `from`: the version that these sizes belong to, which may be newer than what is on the page. */
+    resize: (sizes: Record<string, number>, from: number) => (settling.current = now.version ? drawn(() => api.resize(now.version!.design, from, sizes), "settling") : Promise.resolve(null)),
+    program: async (code: string) => (now.design ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),
+    paint: (filament: Filament) => now.design && paint(now.design, filament),
+    check: async () => {
+      const { version } = now;
+      if (!version) return;
+      try {
+        const { rows } = await api.check(version.design, version.number);
+        change({ checks: { number: version.number, rows } });
+      } catch (error) {
+        change({ trouble: said(error) });
+      }
+    },
+    rename: async (title: string) => {
+      if (!now.design) return;
+      try {
+        change(await api.rename(now.design.id, title));
+      } catch (error) {
+        change({ trouble: said(error) });
+      }
+    },
+    stop: () => now.design && void api.stop(now.design.id).catch(() => undefined),
+    answer: (option: string | null) => {
+      if (now.design && now.permission) void api.permission(now.design.id, now.permission.id, option).catch(() => undefined);
+      change({ permission: null });
+    },
+  };
+}
+
+export const said = (error: unknown) => (error instanceof Trouble ? error.message : "Something went wrong on the page. Reload it.");
+
+export type Maker = ReturnType<typeof useMaker>;

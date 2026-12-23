@@ -1,0 +1,111 @@
+import { useState, type ReactNode } from "react";
+import type { AboutAI } from "../api/types";
+import { ago } from "../lib/words";
+import { Sign, Soon } from "../shell/signs";
+import { said, type Maker } from "../state";
+import { Mark, WORDS, usable } from "./PickAI";
+import { PickModel, modelOf } from "./PickModel";
+import { Thinking } from "./Thinking";
+
+const OWN = ["api-key", "local", "agent"];
+const OWN_NAMES: Record<string, string> = { "api-key": "Your API key" };
+
+/** Everything about the AIs, in the settings: the one in use, the others that are here, and how to get more. */
+export function YourAI({ ais, does }: { ais: AboutAI[]; does: Maker["ai"] }) {
+  const [wrong, setWrong] = useState("");
+  const [adding, setAdding] = useState<string | null>(null);
+  const attempt = (work: Promise<unknown>) => void work.then(() => setWrong(""), (error: unknown) => setWrong(said(error)));
+  const use = (ai: AboutAI) => attempt(does.change({ id: ai.id }).then(() => (ai.state === "ready" ? undefined : does.test(ai.id))));
+  const look = () => attempt(does.look());
+
+  const chosen = ais.find((ai) => ai.chosen);
+  const known = ais.filter((ai) => !OWN.includes(ai.id) && ai.state !== "soon");
+  const here = known.filter((ai) => ai.state !== "missing" && ai !== chosen);
+  const away = known.filter((ai) => ai.state === "missing" && ai !== chosen);
+  const [key, agent, local, soon] = [...["api-key", "agent", "local"].map((id) => ais.find((ai) => ai.id === id)), ais.find((ai) => ai.state === "soon")];
+
+  const link = (words: string, press: () => void) => <button type="button" className="link" onClick={press}>{words}</button>;
+  const out = (words: string, to: string | undefined) => <a className="link" href={to} target="_blank" rel="noopener noreferrer">{words} <Sign name="out" size="small" /></a>;
+  const name = (ai: AboutAI) => (
+    <b>{OWN_NAMES[ai.id] ?? ai.name}{ai.version ? <em> {ai.version}</em> : null}{ai.tried || OWN.includes(ai.id) || ai.state === "soon" ? null : <span className="mark" title="None of us has made designs with it yet.">New here</span>}</b>
+  );
+  const row = (ai: AboutAI, says: ReactNode, action: ReactNode, more: ReactNode = null) => (
+    <div key={ai.id}>
+      <Mark state={ai.state} />
+      <p>{name(ai)}{says ? <small>{says}</small> : null}</p>
+      {action}
+      {more}
+    </div>
+  );
+  const usual = (ai: AboutAI) =>
+    ai.state === "signed_out" ? row(ai, ai.says, link("I signed in", look)) : row(ai, ai.state === "failed" ? ai.says : ai.state === "ready" ? "" : WORDS[ai.state], <button type="button" className="done" onClick={() => use(ai)}>{ai.state === "failed" ? "Try it again" : "Use"}</button>);
+  /** A way that has to be set up first, with one line to fill in. */
+  const way = (ai: AboutAI, empty: string, words: string, field: ReactNode) =>
+    row(ai, usable(ai) ? "" : empty, <>{usable(ai) && !ai.chosen ? <button type="button" className="done" onClick={() => use(ai)}>Use</button> : null}{link(usable(ai) ? "Change" : words, () => setAdding(adding === ai.id ? null : ai.id))}</>, adding === ai.id ? field : null);
+
+  return (
+    <div className="your-ai">
+      <p className="lead">Open Maker draws with an AI that you bring. What you say goes from this computer straight to it.</p>
+      {wrong ? <p className="red" role="alert">{wrong}</p> : null}
+      {chosen ? <InUse ai={chosen} name={name(chosen)} onTest={() => attempt(does.test(chosen.id))} onChange={(what) => attempt(does.change({ id: chosen.id, ...what }))} /> : null}
+      {here.length ? <><h3>{chosen ? "Also on this computer" : "On this computer"}</h3><div className="rows">{here.map(usual)}</div></> : null}
+      <p>{here.length || chosen ? null : "There is no AI on this computer yet that it can use. "}{link("Look again who is here", look)}</p>
+      {away.length ? (
+        <details open={!here.length && !chosen}>
+          <summary>You can add {away.length} more</summary>
+          <div className="rows">{away.map((ai) => row(ai, "", out("Get it", ai.get)))}</div>
+        </details>
+      ) : null}
+      <h3>Other ways</h3>
+      <div className="rows">
+        {key ? way(key, "For people who pay Anthropic directly.", "Add a key", (
+          <OneLine label="Key from Anthropic" secret value="" placeholder={key.can_forget ? "One is saved" : "sk-ant-…"} says={<>It is kept in a file on this computer that only you can read. {out("Make a key", key.get)}{key.can_forget ? <> {link("Forget the saved one", () => attempt(does.change({ api_key: "" })))}</> : null}</>} onSave={(api_key) => { setAdding(null); attempt(does.change({ id: key.id, api_key }).then(() => does.test(key.id))); }} />
+        )) : null}
+        {agent ? way(agent, "Any that speaks the Agent Client Protocol.", "Set it up", (
+          <OneLine label="The command that starts it" value={agent.command ?? ""} placeholder="my-agent --acp" says={<>What you type in the Terminal to start it. {out("What it has to speak", agent.get)}</>} onSave={(command) => { setAdding(null); attempt(does.change({ id: agent.id, command }).then(() => (command ? does.test(agent.id) : undefined))); }} />
+        )) : null}
+        {local ? row(local, local.says, out("Read how", local.get)) : null}
+        {soon ? row(soon, soon.says, <Soon />) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The one that answers, with the two things one can choose about it. */
+function InUse({ ai, name, onTest, onChange }: { ai: AboutAI; name: ReactNode; onTest: () => void; onChange: (what: { model?: string; thinking?: string }) => void }) {
+  const levels = modelOf(ai)?.thinking ?? [];
+  const says = ai.state === "ready" ? `It works. It last drew here ${ai.worked_at ? ago(ai.worked_at) : "a while ago"}.` : ai.state === "untested" ? "Not tested here yet." : ai.state === "testing" ? "Testing it: it draws a small cube." : ai.says;
+  return (
+    <section className="in-use" aria-label="In use">
+      <Mark state={ai.state} />
+      <p>{name}<small className={ai.state === "failed" ? "red" : undefined}>{says}</small></p>
+      {ai.state === "testing" ? null : <button type="button" className="link" onClick={onTest}>Test it</button>}
+      {usable(ai) ? (
+        <div className="choices">
+          <span>Model</span>
+          <div className="its-model"><PickModel ai={{ ...ai, thinking: "" }} onModel={(model) => onChange({ model })} /></div>
+          {levels.length ? (
+            <>
+              <Thinking levels={levels} chosen={ai.thinking ?? ""} onChoose={(thinking) => onChange({ thinking })} />
+              <small>More thinking often makes better shapes. It takes longer and uses more of your plan.</small>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function OneLine({ label, value, placeholder, says, secret = false, onSave }: { label: string; value: string; placeholder: string; says: ReactNode; secret?: boolean; onSave: (value: string) => void }) {
+  const [typed, setTyped] = useState(value);
+  const same = secret ? !typed.trim() : typed.trim() === value;
+  return (
+    <form className="fill-in" onSubmit={(event) => { event.preventDefault(); if (!same) onSave(typed.trim()); }}>
+      <div className="one-line">
+        <input type={secret ? "password" : "text"} aria-label={label} autoComplete="off" spellCheck={false} autoFocus value={typed} placeholder={placeholder} onChange={(event) => setTyped(event.target.value)} />
+        <button type="submit" className="done" disabled={same}>Save</button>
+      </div>
+      <small>{says}</small>
+    </form>
+  );
+}

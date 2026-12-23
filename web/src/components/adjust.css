@@ -1,0 +1,66 @@
+/* Adjust: what one sets by hand. */
+.adjust .head { gap: var(--x8); }
+.adjust .rests { display: flex; flex: 1; align-items: center; min-width: 0; color: var(--soft); font-size: var(--text-small); font-weight: 400; white-space: nowrap; }
+.adjust .rests .dots { margin-right: var(--x6); }
+.sizes { display: grid; gap: var(--x12); }
+.one-size { position: relative; }
+
+/* One size. Its number stands in a field, and every field ends in the same line. */
+.size { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--x8); }
+.size .name { overflow: hidden; line-height: 1.3; text-overflow: ellipsis; user-select: none; -webkit-user-select: none; }
+.size .limit { color: var(--blue); font-size: var(--text-small); font-weight: 500; }
+.entry { display: flex; align-items: baseline; height: var(--entry); padding: 0 var(--x8); border-radius: var(--r); background: var(--tile); font-weight: 500; line-height: var(--entry); cursor: text; }
+.entry:hover:has(input:enabled) { background: var(--tile-over); }
+.entry:focus-within { background: var(--tile-over); box-shadow: 0 0 0 2px var(--cobalt); }
+.entry input { width: calc(var(--digits, 3) * 1ch + 2px); height: 100%; padding: 0; border: 0; outline: 0; background: none; font-weight: inherit; text-align: right; }
+.entry em { width: 2.9ch; padding-left: var(--x4); color: var(--soft); font-size: var(--text-small); font-weight: 400; user-select: none; -webkit-user-select: none; }
+
+/* The slider is drawn by us and moved by the browser's own, which lies on it unseen: so it can be caught from a little beside it. */
+.slide { --place: calc(var(--at) * (100% - var(--knob-size))); position: relative; grid-column: 1 / -1; height: var(--slider); }
+.slide::before, .slide::after, .slide > i { content: ""; position: absolute; top: 50%; pointer-events: none; }
+.slide::before { right: 0; left: 0; height: calc(2 * var(--x2)); margin-top: calc(-1 * var(--x2)); border-radius: var(--x2); background: var(--groove); }
+.slide::after { left: 0; width: calc(var(--place) + var(--knob-size) / 2); height: calc(2 * var(--x2)); margin-top: calc(-1 * var(--x2)); border-radius: var(--x2); background: var(--olive); }
+.slide > i { z-index: 1; left: var(--place); width: var(--knob-size); height: var(--knob-size); margin-top: calc(var(--knob-size) / -2); border-radius: 50%; background: var(--olive); box-shadow: 0 0 0 3px var(--paper); }
+.slide:hover:has(input:enabled) > i { box-shadow: 0 0 0 3px var(--paper), 0 0 0 8px var(--over); }
+.size[data-held] .slide > i { box-shadow: 0 0 0 3px var(--paper), 0 0 0 10px var(--on); }
+.slide:has(input:focus-visible) > i { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--cobalt); }
+.slide input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: grab; }
+.slide input[type="range"]::-webkit-slider-thumb { width: var(--knob-size); height: var(--slider); }
+.size[data-held] .slide input[type="range"] { cursor: grabbing; }
+/* Let go between two steps it slides onto the nearer one. While it is held nothing may lag behind the finger. */
+@media (prefers-reduced-motion: no-preference) { .size:not([data-held]) .slide > i { transition: left 0.12s ease-out, box-shadow 0.12s; } .size:not([data-held]) .slide::after { transition: width 0.12s ease-out; } }
+
+/* A size that somebody else changed lights up for a moment. */
+.was-changed { position: absolute; inset: calc(-1 * var(--x4)) calc(-1 * var(--x8)); border-radius: var(--r-tile); background: var(--cobalt); opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .was-changed { animation: lights-up 1.2s ease-out; } }
+@keyframes lights-up { 0% { opacity: 0; } 15%, 55% { opacity: 0.17; } 100% { opacity: 0; } }
+
+.whole { font-size: var(--text-small); }
+.blue { color: var(--blue); }
+.at-foot { display: flex; flex-wrap: wrap; gap: var(--x8); }
+.at-foot > button { flex: 1 1 auto; }
+.quiet-press { display: inline-flex; align-items: center; justify-content: center; gap: var(--x6); height: var(--press); padding: 0 var(--x12); border-radius: var(--r); background: var(--tile); font-weight: 500; white-space: nowrap; }
+.quiet-press:hover:enabled { background: var(--tile-over); }
+.quiet-press[aria-expanded="true"] { background: var(--on); }
+
+/* While the AI is at it: everything rests, and what one may still do doesn't. */
+.adjust[data-rests] :is(.sizes, .colours, .whole) { opacity: 0.5; }
+.adjust[data-rests] :is(.sizes, .colours) * { cursor: default; pointer-events: none; }
+.adjust :is(.sizes, .colours, .whole, .checks) { transition: opacity 0.16s; }
+.adjust[data-rests] .quiet-press:disabled { opacity: 0.5; }
+.slide input[type="range"]:disabled { opacity: 0; }
+
+/* What was measured */
+.checks { display: grid; gap: var(--x8); padding-top: var(--x2); font-size: var(--text-small); }
+.checks[data-old] { opacity: 0.5; }
+.checks b { font-weight: 500; }
+.checks ul { display: grid; gap: var(--x8); }
+.checks li { display: grid; grid-template-columns: var(--icon-small) minmax(0, 1fr); gap: var(--x8); }
+.checks li > .icon { margin-top: var(--x2); color: var(--olive); }
+.checks li[data-status="look"] > .icon { color: var(--red); }
+.checks li p { color: var(--soft); line-height: 1.4; overflow-wrap: anywhere; }
+.checks .quiet-press { height: var(--press-small); margin-top: var(--x6); }
+
+/* At night a field needs a little more light, so that one sees where to type. */
+:root[data-look="dark"] :is(.entry, .quiet-press) { background: var(--tile-over); }
+:root[data-look="dark"] :is(.entry:hover:has(input:enabled), .entry:focus-within, .quiet-press:hover:enabled) { background: var(--pale); }

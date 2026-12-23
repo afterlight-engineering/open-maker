@@ -1,0 +1,6 @@
+{
+  "name": "Paper",
+  "by": "Afterlight Engineering",
+  "light": { "ground": "#f6f6f5", "paper": "#ffffff", "text": "#18181a", "accent": "#18181a", "light": "#ffcb2b", "grid": "#dadad7" },
+  "dark": { "ground": "#111212", "paper": "#1b1b1c", "text": "#f4f3f1", "accent": "#f4f3f1", "light": "#ffcb2b", "grid": "#474849" }
+}

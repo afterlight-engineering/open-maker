@@ -1,0 +1,29 @@
+# How the app is packed. `npm run mac` uses it.
+# For good: updates, and later Windows itself, know the app by this name. It never changes, whatever the app is called.
+appId: engineering.afterlight.openmaker
+productName: Open Maker
+copyright: Afterlight Engineering
+directories:
+  output: release.noindex # a name that Spotlight leaves alone
+  buildResources: resources
+files:
+  - dist/**
+  - package.json
+publish: null
+npmRebuild: false
+electronLanguages: [en] # what the window itself says is in English, like the page
+
+mac:
+  category: public.app-category.graphics-design
+  icon: resources/icon.png
+  # What Open Maker's installer needs: see scripts/bring.mjs
+  extraResources:
+    - from: build.noindex/open-maker
+      to: open-maker
+  # scripts/sign-here.mjs signs it without Apple. Another Mac opens it only after "Open Anyway" in its System Settings, under Privacy & Security.
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - target: dir
+      arch: arm64

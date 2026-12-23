@@ -1,0 +1,6 @@
+{
+  "name": "Morning",
+  "by": "Afterlight Engineering",
+  "light": { "ground": "#f3f1ea", "paper": "#fffefb", "text": "#1b1b19", "accent": "#153a29", "light": "#ffc21a", "grid": "#dedacd" },
+  "dark": { "ground": "#130f09", "paper": "#1d1810", "text": "#f9f5ed", "accent": "#ffbf7e", "light": "#ffc21a", "grid": "#4b4130" }
+}

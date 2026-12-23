@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 330" width="1200" height="330" role="img" aria-labelledby="t d"><title id="t">How Open Maker works</title><desc id="d">You say it. Your AI writes a small program. Your computer draws it in a locked box. You change it and get it made.</desc>
+<rect x="30.0" y="28" width="255" height="210" rx="16" fill="#131E37"/>
+<text x="157.5" y="272" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#F7F8FC">You say it</text>
+<path d="M292.0 133h24m-9 -9l9 9l-9 9" fill="none" stroke="#CFD6EA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="325.0" y="28" width="255" height="210" rx="16" fill="#131E37"/>
+<text x="452.5" y="272" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#F7F8FC">Your AI writes a program</text>
+<path d="M587.0 133h24m-9 -9l9 9l-9 9" fill="none" stroke="#CFD6EA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="620.0" y="28" width="255" height="210" rx="16" fill="#131E37"/>
+<text x="747.5" y="272" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#F7F8FC">Your computer draws it</text>
+<path d="M882.0 133h24m-9 -9l9 9l-9 9" fill="none" stroke="#CFD6EA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="915.0" y="28" width="255" height="210" rx="16" fill="#131E37"/>
+<text x="1042.5" y="272" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="18.5" font-weight="600" fill="#F7F8FC">You change it, and get it made</text>
+<path d="M72.0 72h191a14 14 0 0 1 14 14v74a14 14 0 0 1 -14 14h-12v20l-24 -20h-155a14 14 0 0 1 -14 -14v-74a14 14 0 0 1 14 -14z" fill="#24345F"/>
+<text x="74.0" y="104" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="19" fill="#F7F8FC">A pen holder like a</text>
+<text x="74.0" y="131" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="19" fill="#F7F8FC">little cactus,</text>
+<text x="74.0" y="158" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="19" fill="#F7F8FC">for four pens</text>
+<path d="M383.0 54h104l36 36v124h-140z" fill="#0C1427" stroke="#CFD6EA" stroke-width="3" stroke-linejoin="round"/><path d="M487.0 54v36h36" fill="none" stroke="#CFD6EA" stroke-width="3" stroke-linejoin="round"/>
+<path d="M401.0 108h34" stroke="#CFD6EA" stroke-width="7" stroke-linecap="round"/>
+<path d="M401.0 125h58" stroke="#6FA79A" stroke-width="7" stroke-linecap="round"/>
+<path d="M413.0 142h70" stroke="#3B4C78" stroke-width="7" stroke-linecap="round"/>
+<path d="M413.0 159h44" stroke="#7391FF" stroke-width="7" stroke-linecap="round"/>
+<path d="M413.0 176h62" stroke="#3B4C78" stroke-width="7" stroke-linecap="round"/>
+<path d="M401.0 193h40" stroke="#6FA79A" stroke-width="7" stroke-linecap="round"/>
+<rect x="658.0" y="50" width="179" height="142" rx="11" fill="#34477C"/><rect x="666.0" y="58" width="163" height="126" rx="5" fill="#0C1427"/><path d="M638.0 196h219l-9 13h-201z" fill="#566488"/>
+<g transform="translate(747.5,140) scale(0.86)">
+<path d="M-15 0V-63a15 15 0 0 1 30 0V0z" fill="#6FA79A"/><path d="M-5 0V-66M5 0V-66" stroke="#7FB8AB" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M-14 -22h-10a7 7 0 0 1 -7 -7v-14" fill="none" stroke="#6FA79A" stroke-width="12" stroke-linecap="round"/><path d="M14 -30h10a7 7 0 0 0 7 -7v-12" fill="none" stroke="#6FA79A" stroke-width="12" stroke-linecap="round"/>
+<path d="M-32 0h64l-4 10h-56z" fill="#7FB8AB"/><path d="M-27 10h54l-7 28h-40z" fill="#6FA79A"/></g>
+<rect x="678.0" y="66" width="139" height="112" rx="8" fill="none" stroke="#CFD6EA" stroke-width="2.5" stroke-dasharray="7 6"/>
+<rect x="800.0" y="74" width="26" height="20" rx="4" fill="#CFD6EA"/><path d="M806.0 74v-6a7 7 0 0 1 14 0v6" fill="none" stroke="#CFD6EA" stroke-width="4"/>
+<g transform="translate(1042.5,152) scale(0.92)">
+<path d="M-15 0V-89a15 15 0 0 1 30 0V0z" fill="#6FA79A"/><path d="M-5 0V-92M5 0V-92" stroke="#7FB8AB" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M-14 -22h-10a7 7 0 0 1 -7 -7v-14" fill="none" stroke="#6FA79A" stroke-width="12" stroke-linecap="round"/><path d="M14 -30h10a7 7 0 0 0 7 -7v-12" fill="none" stroke="#6FA79A" stroke-width="12" stroke-linecap="round"/>
+<path d="M-32 0h64l-4 10h-56z" fill="#7FB8AB"/><path d="M-27 10h54l-7 28h-40z" fill="#6FA79A"/></g>
+<path d="M959.0 214h167" stroke="#3B4C78" stroke-width="6" stroke-linecap="round"/><path d="M959.0 214h112" stroke="#CFD6EA" stroke-width="6" stroke-linecap="round"/><circle cx="1071.0" cy="214" r="11" fill="#131E37" stroke="#CFD6EA" stroke-width="5"/>
+<path d="M1127.0 86v66m-8 -58l8 -9l8 9m-16 50l8 9l8 -9" fill="none" stroke="#7391FF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1042.5 288v8a12 12 0 0 1 -12 12H839.5M655.5 308H464.5a12 12 0 0 1 -12 -12v-6m-9 7l9 -9l9 9" fill="none" stroke="#7FB8AB" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="747.5" y="314" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" fill="#7FB8AB">say what to change</text>
+</svg>

@@ -1,0 +1,264 @@
+"""Is there a newer version? Asked when the page opens and every six hours while it is open, and not at all if you switch it off.
+
+It fetches our public list of versions from GitHub and compares it here. It says nothing about you: not even which
+version you have. The list has to be signed by us, or it is as if it were not there.
+
+A new one is fetched and tried in the background by ``install.sh``, the same program that installed this version. It puts
+the new one beside the old one, which goes on running. Only when the new one has shown its page and drawn something does the
+next start take it: "Relaunch to update", or whenever somebody starts Open Maker the next time.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from .engine.errors import MakerError
+from .plugins import fetch
+from .settings import Settings
+
+ROOT = Path(__file__).resolve().parents[1]
+A_WHILE = 10 * 60.0  # whoever opens the page again and again does not make it ask each time
+SIX_HOURS, A_DAY = 6 * 60 * 60.0, 24 * 60 * 60.0
+NOT_FETCHED = 75  # what install.sh ends with when only the internet was missing: the next look tries again
+_VERSION = re.compile(r"[0-9][0-9a-z.]{0,30}\Z")
+_FOLDER = re.compile(r"[0-9][0-9a-z.]{0,30}-[0-9]+\Z")  # of a version, as install.sh names it
+_SET_ASIDE = re.compile(r"[0-9][0-9a-z.]{0,30}-[0-9]+\.gone\Z")  # and one that is being deleted
+
+
+class Updates:
+    """Without an installer, or without a release, there are no updates here: whoever works on the code has git, and an
+    app that starts Open Maker brings its own."""
+
+    def __init__(self, settings: Settings, root: Path = ROOT, get: Callable[[str], bytes] = fetch, idle: Callable[[], bool] = lambda: True) -> None:
+        self.settings, self.root, self._get, self._idle = settings, root, get, idle
+        home = os.environ.get("OPEN_MAKER_HOME")
+        self.home = Path(home) if home and (root / ".release").is_file() else None  # where the installer put everything
+        self.looking = self.working = self.relaunching = False
+        self._lock = threading.Lock()
+
+    def describe(self) -> dict[str, Any]:
+        """``ready``: a newer version is in place, and the next start takes it. ``failed``: it did not work here so far."""
+
+        newest, ready, failed = self._newest(), self._ready(), self._failed()
+        passed = bool(newest) and newest["number"] <= self._passed_over()  # they went back from that one
+        shown = ready or (newest if newest and not passed else {})
+        state = "relaunching" if self.relaunching else "working" if self.working else "ready" if ready else "failed" if failed else ""
+        return {
+            "possible": self.home is not None, "on": self.on, "version": shown.get("version"), "what": shown.get("what", []), "passed": newest["version"] if passed else None,
+            "looked": self._looked(), "looking": self.looking, "state": state, "says": failed.get("says", "") if state == "failed" else "",
+        }  # fmt: skip
+
+    @property
+    def on(self) -> bool:
+        """It may look for new versions and bring them by itself."""
+
+        return self.settings.get("look_for_updates", True) is not False
+
+    def switch(self, on: Any) -> None:
+        self.settings.set(look_for_updates=on is True, **({} if on is True else {"newest": None}))
+
+    # Looking
+
+    def soon(self, after: float = A_WHILE) -> None:
+        """Look, unless that was done less than ``after`` seconds ago. With 0 somebody pressed the button, and then it looks also
+        when it doesn't by itself. Nobody waits for it: ``looking`` says how long it takes."""
+
+        looked = self._looked()
+        since = time.time() - looked["at"] if looked else after
+        with self._lock:
+            if not self.home or not (self.on or after == 0) or self.looking or 0 <= since < after:
+                return
+            self.looking = True
+        threading.Thread(target=self.look, name="maker-updates", daemon=True).start()
+
+    def look(self) -> None:
+        trouble = ""
+        try:
+            self.settings.set(newest=self._signed_list())
+        except (MakerError, OSError):
+            trouble = "GitHub did not answer, or this computer is offline."
+        except (ValueError, subprocess.SubprocessError):
+            trouble = "What lies there is not a list that we signed, so nothing was taken from it."
+        finally:
+            self.settings.set(looked={"at": time.time(), "trouble": trouble})
+            if self.on and not trouble:
+                self.bring()
+            self.looking = False
+
+    def _looked(self) -> dict[str, Any] | None:
+        """When it looked last, in seconds since 1970, and why it could not."""
+
+        looked = self.settings.get("looked")
+        return looked if isinstance(looked, dict) and isinstance(looked.get("at"), (int, float)) else None
+
+    def _signed_list(self) -> dict[str, Any]:
+        installer = (self.root / "install.sh").read_text(encoding="utf-8")
+        signer = re.search(r"^  signed_by='([^']+)'$", installer, re.MULTILINE)
+        usual = re.search(r'^  from="\$\{OPEN_MAKER_FROM:-([^}]+)\}"$', installer, re.MULTILINE)
+        if not signer or not usual:
+            raise ValueError("This installer knows nobody who signs.")
+        where = os.environ.get("OPEN_MAKER_FROM") or usual[1]
+        text, signature = self._get(f"{where}/latest"), self._get(f"{where}/latest.sig")
+        with tempfile.TemporaryDirectory(prefix="open-maker-") as held:
+            signers, signed = Path(held) / "signers", Path(held) / "latest.sig"
+            signers.write_text(signer[1] + "\n", encoding="utf-8")
+            signed.write_bytes(signature)
+            command = ["/usr/bin/ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", "open-maker", "-n", "open-maker-release", "-s", str(signed)]
+            if subprocess.run(command, input=text, capture_output=True, timeout=20, check=False).returncode:
+                raise ValueError("This list is not signed by us.")
+        return read_list(text.decode("utf-8"))
+
+    def _newest(self) -> dict[str, Any]:
+        """The newest one that we know of, if it is newer than this one."""
+
+        newest = self.settings.get("newest") if self.home else None
+        return newest if isinstance(newest, dict) and type(newest.get("number")) is int and newest["number"] > self._number_in(self.root) else {}
+
+    def _ready(self) -> dict[str, Any]:
+        """The one that the next start takes, if it is newer than this one. Also when somebody typed `open-maker update`."""
+
+        if self.home is None or self._number_in(self.home / "current") <= self._number_in(self.root):
+            return {}
+        return read_list((self.home / "current" / ".release").read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _number_in(folder: Path) -> int:
+        try:
+            return int(read_list((folder / ".release").read_text(encoding="utf-8"))["number"])
+        except (OSError, ValueError):
+            return 0
+
+    def _passed_over(self) -> int:
+        """The version that they went back from. It isn't brought again, and the next one is."""
+
+        try:
+            return int((self.home / "passed-over").read_text(encoding="utf-8")) if self.home else 0
+        except (OSError, ValueError):
+            return 0
+
+    # Bringing the newest one
+
+    def bring(self, pressed: bool = False) -> None:
+        """Fetch it, and try it, quietly. The running version goes on, and only the next start takes the new one.
+
+        By itself only once a day after it did not work here, and never one that they went back from.
+        """
+
+        if self.home is None:
+            raise MakerError(409, "no_updates", "This Open Maker was not put here by its installer, so it can't update itself.")
+        newest, failed = self._newest(), self._failed()
+        with self._lock:
+            if self.working or self.relaunching or not newest or newest["number"] <= self._number_in(self.home / "current"):
+                return
+            if not pressed and (newest["number"] <= self._passed_over() or time.time() < failed.get("again", 0)):
+                return
+            self.working = True
+        threading.Thread(target=self._bring, args=(newest,), name="maker-install", daemon=True).start()
+
+    def _bring(self, newest: dict[str, Any]) -> None:
+        says, code = "", 1
+        try:
+            while not self._idle():  # it would take the time of what somebody waits for
+                time.sleep(1)
+            command = ["/usr/bin/nice", "-n", "10", "/bin/sh", str(self.root / "install.sh"), "--quiet"]
+            running = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for line in running.stdout or ():
+                says = line.strip()[:300] or says
+            code = running.wait()
+        except OSError as exc:
+            says = f"The installer could not be started: {exc}"
+        failed = {"number": newest["number"], "says": says, "again": time.time() + (0 if code == NOT_FETCHED else A_DAY)}
+        self.settings.set(update_failed=failed if code else None)
+        print(f"[open-maker] {says}", file=sys.stderr, flush=True)
+        self.working = False
+
+    def _failed(self) -> dict[str, Any]:
+        """Why the newest one is not here yet, and when it is tried again."""
+
+        failed, newest = self.settings.get("update_failed"), self._newest()
+        return failed if isinstance(failed, dict) and newest and failed.get("number") == newest["number"] else {}
+
+    def relaunch(self, then: Callable[[], None]) -> None:
+        """Start again with the new version: ``then`` does it, as soon as nobody is in the middle of something."""
+
+        with self._lock:
+            if self.relaunching:
+                return
+            if not self._ready():
+                raise MakerError(409, "not_ready", "There is no new version in place.")
+            self.relaunching = True
+        threading.Thread(target=self._relaunch, args=(then,), name="maker-relaunch", daemon=True).start()
+
+    def _relaunch(self, then: Callable[[], None]) -> None:
+        while self.working:  # an even newer one is being put in place
+            time.sleep(0.2)
+        then()
+
+    # Afterwards
+
+    def runs(self) -> None:
+        """This version has started for real. Until then the next start would take the one before it: see install.sh."""
+
+        with contextlib.suppress(OSError):
+            if self.home and (self.home / "on-trial").is_file():
+                (self.home / "on-trial").write_text("", encoding="utf-8")
+
+    def tidy_soon(self) -> None:
+        if self.home:
+            threading.Thread(target=self.tidy, name="maker-tidy", daemon=True).start()
+
+    def tidy(self) -> None:
+        """Take away the versions that nobody uses any more: each takes some hundred megabytes.
+
+        Only folders that lie directly in ``versions``, have the name of a version and hold a release of ours. Never the
+        one in use, the one before it, or this one, and nothing at all while the installer is at work.
+
+        They get another name first, and are deleted after that. Deleting takes long, and somebody may stop Open Maker in
+        the middle: then the installer isn't locked out, and the next start knows by the name what was left over.
+        """
+
+        if self.home is None:
+            return
+        try:
+            (self.home / ".installing").mkdir()  # the installer's own lock: only one of the two at a time
+        except OSError:
+            return
+        try:
+            self._set_aside(self.home)
+        finally:
+            (self.home / ".installing").rmdir()
+        for folder in (self.home / "versions").iterdir():
+            if _SET_ASIDE.match(folder.name) and not folder.is_symlink():
+                shutil.rmtree(folder, ignore_errors=True)
+
+    def _set_aside(self, home: Path) -> None:
+        versions = (home / "versions").resolve()
+        kept = {self.root.resolve(), *((home / link).resolve() for link in ("current", "previous"))}
+        if not any(folder.parent == versions for folder in kept):
+            return  # not the folder that the installer made
+        for folder in sorted(versions.iterdir()):
+            if folder in kept or folder.is_symlink() or not _FOLDER.match(folder.name) or not (folder / ".release").is_file():
+                continue
+            with contextlib.suppress(OSError):
+                folder.rename(folder.with_name(f"{folder.name}.gone"))
+
+
+def read_list(text: str) -> dict[str, Any]:
+    """Lines of a name and its value. ``what`` may stand there several times: what is new, in a sentence each."""
+
+    lines = [line.split(" ", 1) for line in text.splitlines() if " " in line]
+    first = dict(reversed(lines))
+    if not _VERSION.match(first.get("version", "")) or not first.get("number", "").isdigit():
+        raise ValueError("This is not a list of versions.")
+    return {"version": first["version"], "number": int(first["number"]), "what": [value[:200] for name, value in lines if name == "what"][:8]}

@@ -1,0 +1,6 @@
+{
+  "name": "Plum",
+  "by": "Afterlight Engineering",
+  "light": { "ground": "#f4e8f3", "paper": "#fffbff", "text": "#281728", "accent": "#822d79", "light": "#ffb15e", "grid": "#ddcede" },
+  "dark": { "ground": "#150b1a", "paper": "#201226", "text": "#f9f3fa", "accent": "#e8ade5", "light": "#ffb669", "grid": "#51385d" }
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Paper with our sun on it, on the grid Apple gives for Mac icons: 824 of 1024, corners 186 -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#fffefa"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#232321" stroke-opacity=".12" stroke-width="3"/>
+  <circle cx="512" cy="512" r="248" fill="#ffe9a8"/>
+  <circle cx="512" cy="512" r="182" fill="#ffc21a"/>
+</svg>

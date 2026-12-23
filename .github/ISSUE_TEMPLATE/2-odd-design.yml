@@ -1,0 +1,44 @@
+name: A design came out odd
+description: It was drawn, but it isn't what you asked for, it can't be printed, or a size does something strange.
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read what you write here, the program of your design too. Please leave out names that are nobody's business.
+  - type: textarea
+    id: words
+    attributes:
+      label: What did you ask for?
+      description: Your own words to the AI, as you wrote them. If you began with an example, say which one.
+    validations:
+      required: true
+  - type: textarea
+    id: odd
+    attributes:
+      label: What is odd about it?
+      description: A picture says most. If you printed it, how did it come out, and on which printer?
+    validations:
+      required: true
+  - type: textarea
+    id: program
+    attributes:
+      label: The program of the design
+      description: Click "View code" in Adjust, and copy all of it. With it we can draw the same thing.
+      render: python
+    validations:
+      required: true
+  - type: input
+    id: ai
+    attributes:
+      label: Which AI drew it?
+      description: Its name, and the model if you chose one. "None" is an answer, too.
+      placeholder: Claude Code, Opus
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Your version of Open Maker
+      description: It stands in Settings, under About.
+      placeholder: 0.1.0
+    validations:
+      required: true

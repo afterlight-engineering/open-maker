@@ -1,0 +1,198 @@
+#!/bin/sh
+# Install Open Maker, or bring it up to date. It is the same command for both:
+#
+#     curl -fsSL https://github.com/afterlight-engineering/open-maker/releases/latest/download/install.sh | sh
+#
+# It needs no administrator, and puts everything into one folder, .open-maker in your home folder:
+#
+#     open-maker           what you start; `open-maker update`, `open-maker back` and `open-maker remove`, too
+#     versions/0.2.0-…/    a version, with its libraries. `current` points to the one in use, `previous` to the one before
+#     shared/              Python, uv and what was fetched before, so that an update fetches only what is new
+#
+# A new version is put beside the old one, and has to draw something and show its page first. Only then is it used. Your designs lie in
+# "Open Maker" in your home folder and your settings in Library/Application Support: no update touches either.
+#
+# This script deletes nothing, anywhere. Versions that nobody uses any more are tidied away by Open Maker itself
+# (open_maker/updates.py), and `open-maker remove` puts the folder into the Trash.
+
+# Everything stands in functions, so that nothing runs when the download broke off in the middle.
+main() {
+  set -eu
+  from="${OPEN_MAKER_FROM:-https://github.com/afterlight-engineering/open-maker/releases/latest/download}"
+  # Who signs our list of versions. As long as this is empty there is no release, and nothing is installed.
+  signed_by='open-maker ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOnI+Ycu+5qiyi0is+69PuuVOXrZBGmRjp3PnmLp4NP0'
+
+  home="$HOME/.open-maker"
+  quiet=
+  if [ "${1:-}" = "--quiet" ]; then quiet=yes; fi
+  [ "$(uname -s)" = "Darwin" ] || stop "Open Maker runs on a Mac for now."
+  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 12 ] || stop "Open Maker needs macOS 12 or newer. This Mac has macOS $(sw_vers -productVersion)."
+  [ -n "$signed_by" ] || stop "There is no release of Open Maker yet."
+
+  held="$home/shared/fetched" # written over each time
+  mkdir -p "$home/versions" "$held"
+  # One at a time. A lock that is older than an hour was left behind by a Mac that went off.
+  if [ -n "$(find "$home/.installing" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then rmdir "$home/.installing"; fi
+  mkdir "$home/.installing" 2>/dev/null || later "Open Maker is being installed already."
+  trap 'rmdir "$home/.installing" 2>/dev/null || true' EXIT
+  trap 'exit 1' HUP INT TERM
+
+  fetch latest "The list of versions"
+  fetch latest.sig "The signature of the list"
+  printf '%s\n' "$signed_by" > "$held/signers"
+  /usr/bin/ssh-keygen -Y verify -f "$held/signers" -I open-maker -n open-maker-release -s "$held/latest.sig" < "$held/latest" >/dev/null 2>&1 ||
+    stop "The list of versions is not signed by us. Nothing was changed."
+  version=$(field version "$held/latest")
+  number=$(field number "$held/latest")
+  case "$version" in '' | *[!0-9a-z.]* | .*) stop "The list of versions can't be read. Nothing was changed." ;; esac
+  case "$number" in '' | *[!0-9]*) stop "The list of versions can't be read. Nothing was changed." ;; esac
+
+  mine=0
+  if [ -f "$home/current/.release" ]; then mine=$(field number "$home/current/.release"); fi
+  if [ "$number" -le "$mine" ]; then
+    echo "You have the newest version, $(field version "$home/current/.release")."
+    write_command
+    exit 0
+  fi
+
+  echo "Fetching version $version"
+  fetch "open-maker-$version.tar.gz" "Version $version"
+  echo "$(field sha256 "$held/latest")  $held/open-maker-$version.tar.gz" | shasum -a 256 -c - >/dev/null 2>&1 ||
+    later "What was fetched is not version $version. Nothing was changed."
+  # Its own folder, also when a version comes out again. If an attempt broke off, the same files are written once more.
+  folder="$version-$number"
+  new="$home/versions/$folder"
+  mkdir -p "$new"
+  tar -xzf "$held/open-maker-$version.tar.gz" -C "$new" --strip-components 1
+  : > "$held/open-maker-$version.tar.gz"
+  cp "$held/latest" "$new/.release"
+
+  if [ "$mine" = 0 ]; then
+    echo "Preparing it. The first time this fetches Python and the drawing library, about 170 MB"
+  else
+    echo "Preparing version $version"
+  fi
+  export OPEN_MAKER_SHARED="$home/shared"
+  unset OPEN_MAKER_HOME # set when the page asked for this: what is only tried shall not look for updates itself
+  "$new/start" --prepare > "$held/out" 2>&1 || broken "could not be prepared"
+  if [ "$mine" = 0 ]; then
+    echo "Trying it. The first time your Mac looks through the drawing library, which can take a minute"
+  else
+    echo "Trying whether version $version draws on this computer"
+  fi
+  "$new/start" --try > "$held/out" 2>&1 || broken "did not work"
+
+  # The one to go back to is one that has really run here. The current one may have been put here quietly, and never started.
+  if [ -L "$home/current" ] && [ ! -s "$home/on-trial" ]; then point previous "$(readlink "$home/current")"; fi
+  point current "versions/$folder"
+  echo new > "$home/on-trial" # until it has started for real once
+  write_command
+  echo "Version $version is ready"
+
+  if [ -z "$quiet" ] && [ "$mine" = 0 ]; then
+    echo
+    echo "  Next time, start it with:  $(how_to_start)"
+    rmdir "$home/.installing"
+    trap - EXIT
+    exec "$home/open-maker"
+  fi
+}
+
+stop() {
+  echo "$1" >&2
+  exit 1
+}
+
+# Something for another try soon: only the internet was missing, or somebody else is at it. 75 tells Open Maker so
+# (open_maker/updates.py). After anything else it waits a day.
+later() {
+  echo "$1" >&2
+  exit 75
+}
+
+broken() {
+  if [ "$1" = "could not be prepared" ] && grep -qiE "are you online|dns error|error sending request|failed to (fetch|download)|network|timed? ?out" "$held/out"; then
+    later "Python or the drawing library could not be fetched. Are you online? What is there already isn't fetched twice."
+  fi
+  tail -5 "$held/out" >&2
+  if [ -L "$home/current" ]; then
+    stop "Version $version $1 on this Mac. Nothing was changed: you still have the one before."
+  fi
+  stop "Version $version $1 on this Mac. Please send us what stands above: hello@afterlight.engineering"
+}
+
+fetch() {
+  curl -fsL --retry 2 "$from/$1" -o "$held/$1" || later "$2 could not be fetched. Are you online? Nothing was changed."
+}
+
+# A line of the list: its name, a space, its value
+field() { awk -v name="$1" '$1 == name { print $2; exit }' "$2"; }
+
+# Let `current` or `previous` point somewhere else, in one step: there is no moment without it.
+point() {
+  ln -sfh "$2" "$home/.$1.new"
+  mv -fh "$home/.$1.new" "$home/$1"
+}
+
+how_to_start() {
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) echo "open-maker" ;;
+    *) echo "~/.open-maker/open-maker" ;;
+  esac
+}
+
+write_command() {
+  cat > "$home/.open-maker.new" <<'COMMAND'
+#!/bin/sh
+# Open Maker. Written by its installer, and written anew with each update.
+set -eu
+home="$HOME/.open-maker"
+
+back() {
+  [ -L "$home/previous" ] || { echo "There is no version before this one." >&2; exit 1; }
+  now=$(readlink "$home/current")
+  before=$(readlink "$home/previous")
+  awk '$1 == "number" { print $2; exit }' "$home/$now/.release" > "$home/passed-over" # it isn't offered again
+  ln -sfh "$before" "$home/.current.new" && mv -fh "$home/.current.new" "$home/current"
+  ln -sfh "$now" "$home/.previous.new" && mv -fh "$home/.previous.new" "$home/previous"
+  : > "$home/on-trial"
+  echo "Back at version $(awk '$1 == "version" { print $2; exit }' "$home/current/.release")."
+}
+
+case "${1:-}" in
+  update) exec /bin/sh "$home/current/install.sh" ;;
+  back) back; exit 0 ;;
+  remove)
+    trash="$HOME/.Trash/Open Maker (the program) $(date +%Y-%m-%d-%H%M%S)"
+    mv "$home" "$trash"
+    if [ "$(readlink "$HOME/.local/bin/open-maker")" = "$home/open-maker" ]; then mv "$HOME/.local/bin/open-maker" "$trash/"; fi
+    echo "Open Maker is in the Trash. Your designs are still in \"Open Maker\" in your home folder, and your settings in Library/Application Support/Open Maker."
+    exit 0 ;;
+esac
+
+# A new version has drawn something before it came here. Should it still not start, the next try takes the one before it.
+# `on-trial` says how far it is, and Open Maker empties it as soon as it runs.
+case "${1:-}" in
+  '' | --port | --no-browser | --designs | --settings)
+    case "$(cat "$home/on-trial" 2>/dev/null)" in
+      new) echo begun > "$home/on-trial" ;;
+      begun)
+        if [ -L "$home/previous" ]; then
+          echo "Version $(awk '$1 == "version" { print $2; exit }' "$home/current/.release") did not start on this Mac. Your designs are as they were."
+          back
+        fi ;;
+    esac ;;
+esac
+
+export OPEN_MAKER_HOME="$home" OPEN_MAKER_SHARED="$home/shared"
+exec "$home/current/start" "$@"
+COMMAND
+  chmod +x "$home/.open-maker.new"
+  mv -f "$home/.open-maker.new" "$home/open-maker"
+  mkdir -p "$HOME/.local/bin"
+  if [ -L "$HOME/.local/bin/open-maker" ] || [ ! -e "$HOME/.local/bin/open-maker" ]; then
+    ln -sfh "$home/open-maker" "$HOME/.local/bin/open-maker"
+  fi
+}
+
+main "$@"

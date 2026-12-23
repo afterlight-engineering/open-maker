@@ -1,0 +1,14 @@
+.selectLayer {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.marquee {
+  position: absolute;
+  border: 1.5px solid var(--cobalt);
+  border-radius: 3px;
+  background: rgb(46 84 255 / 0.1);
+  pointer-events: none;
+}

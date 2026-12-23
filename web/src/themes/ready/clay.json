@@ -1,0 +1,6 @@
+{
+  "name": "Clay",
+  "by": "Afterlight Engineering",
+  "light": { "ground": "#f9e9df", "paper": "#fffcfa", "text": "#281a15", "accent": "#b3421e", "light": "#ffb042", "grid": "#e5cec3" },
+  "dark": { "ground": "#180d09", "paper": "#24140f", "text": "#fcf3ed", "accent": "#fe9468", "light": "#ffb452", "grid": "#5b3a2f" }
+}

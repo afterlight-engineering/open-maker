@@ -1,0 +1,32 @@
+# Does the command from the README still work on a Mac that has never seen Open Maker? Each week, after each release and by
+# hand. It takes what is published, so it can only do that in the public repository, where a Mac costs nothing.
+name: Installer
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "23 3 * * 1" # Mondays, 8:53 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  from-zero:
+    name: From zero
+    if: github.repository_visibility == 'public'
+    runs-on: macos-15 # the oldest that GitHub has. The checks of each change run on macOS 26
+    timeout-minutes: 30
+    steps:
+      # Only for tools/from_zero.sh. Nothing is kept from run to run either: a cache would hide what can't be fetched any more.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: Install, draw, stop, start, remove
+        run: sh tools/from_zero.sh

@@ -1,0 +1,149 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState, type ComponentProps } from "react";
+import type { CheckRow, Size, Version } from "../api/types";
+import { forget } from "../live/live";
+import { Adjust } from "./Adjust";
+import { digits, SizeSlider } from "./SizeSlider";
+
+const size = (more: Partial<Size> = {}): Size => ({ value: 40, min: 20, max: 80, step: 0.5, label: "Width", ...more });
+
+describe("a size", () => {
+  const onDone = vi.fn();
+  const One = ({ of = size(), at = 40 }: { of?: Size; at?: number }) => {
+    const [value, setValue] = useState(at);
+    return <SizeSlider label={of.label} unit="mm" size={of} value={value} onMove={setValue} onDone={onDone} />;
+  };
+  const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Width" });
+  beforeEach(() => onDone.mockClear());
+  afterEach(() => vi.useRealTimers());
+
+  it("can be typed, with a comma too, and Enter or leaving takes it", async () => {
+    render(<One />);
+    await userEvent.type(field(), "52,5{Enter}", { initialSelectionStart: 0, initialSelectionEnd: 9 });
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(52.5);
+    expect(field()).toHaveValue("52.5");
+    await userEvent.clear(field());
+    await userEvent.type(field(), "61");
+    await userEvent.tab();
+    expect(onDone).toHaveBeenLastCalledWith(61);
+  });
+
+  it("takes the whole number with one press, also on its unit", async () => {
+    render(<One />);
+    await userEvent.click(screen.getByText("mm"));
+    expect(field()).toHaveFocus();
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, 2]);
+  });
+
+  it("is brought to the most or the least when more is asked for, and says so", async () => {
+    render(<One />);
+    await userEvent.clear(field());
+    await userEvent.type(field(), "900{Enter}");
+    expect(onDone).toHaveBeenLastCalledWith(80);
+    expect(screen.getByRole("status")).toHaveTextContent("Most");
+    await userEvent.clear(field());
+    await userEvent.type(field(), "3{Enter}");
+    expect(onDone).toHaveBeenLastCalledWith(20);
+    expect(screen.getByRole("status")).toHaveTextContent("Least");
+  });
+
+  it("goes by one step with an arrow key and by ten with Shift, and is done when they rest", () => {
+    vi.useFakeTimers();
+    render(<One />);
+    fireEvent.keyDown(field(), { key: "ArrowUp" });
+    fireEvent.keyDown(field(), { key: "ArrowUp", shiftKey: true });
+    expect(field()).toHaveValue("45.5");
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
+    expect(onDone).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(700));
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(45);
+  });
+
+  it("gets its first value back with a double click on its name", async () => {
+    render(<One at={71} />);
+    await userEvent.dblClick(screen.getByText("Width"));
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(40);
+    expect(field()).toHaveValue("40");
+  });
+
+  it("keeps the knob under the finger between two steps, and the number on a step", () => {
+    render(<One of={size({ step: 10 })} />);
+    const slider = screen.getByRole<HTMLInputElement>("slider");
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "57.4" } });
+    expect(slider).toHaveValue("57.4");
+    expect(field()).toHaveValue("60");
+    fireEvent.pointerUp(slider);
+    expect(slider).toHaveValue("60");
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(60);
+  });
+
+  it("has a field as wide as its longest number", () => {
+    expect([digits([size()]), digits([size({ max: 120, step: 1 })]), digits([size({ min: 1.6, max: 140, step: 0.25 })])]).toEqual([4, 3, 6]);
+  });
+});
+
+describe("the panel", () => {
+  const at = (number: number, sizes: Record<string, number>, design = "tray-1"): Version => ({ design, number, why: "", made_at: "", size_mm: [sizes.wide!, 20, 10], notes: [], sizes, schema: { wide: size(), wall: size({ label: "Wall", value: 2, min: 1, max: 4 }) }, code: "", ours: true, mesh: { vertices: [], indices: [] } });
+  const does = { onResize: vi.fn(), onCheck: vi.fn(), onFix: vi.fn(), onProgram: vi.fn(), onFold: vi.fn() };
+  const nothing = { version: at(1, { wide: 40, wall: 2 }), rests: null, colour: "", checks: null, ...does };
+  const Whole = (given: Omit<ComponentProps<typeof Adjust>, "checking" | "onChecking">) => {
+    const [checking, setChecking] = useState(0);
+    return <Adjust {...given} checking={checking} onChecking={(open) => setChecking(open ? 1 : 0)} />;
+  };
+  const rows: CheckRow[] = [
+    { id: "solid", label: "Closed all around", status: "good", says: "None of its 36 edges is open." },
+    { id: "hangs", label: "Prints without supports", status: "look", says: "2.1 cm² hang in the air as it is drawn." },
+  ];
+  const lit = (container: HTMLElement) => [...container.querySelectorAll(".was-changed")].map((one) => one.parentElement!.querySelector(".name")!.textContent);
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => forget());
+
+  it("rests while an AI is at it, says so, and leaves the code to read", async () => {
+    const { rerender } = render(<Whole {...nothing} rests="Your AI is changing it" />);
+    expect(screen.getByText("Your AI is changing it")).toBeVisible();
+    for (const one of [...screen.getAllByRole("slider"), ...screen.getAllByRole("textbox"), screen.getByRole("button", { name: "Will it print?" })]) expect(one).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "View code" }));
+    expect(does.onProgram).toHaveBeenCalledOnce();
+    rerender(<Whole {...nothing} />);
+    expect(screen.getAllByRole("slider")[0]).toBeEnabled();
+  });
+
+  it("lights up the sizes that somebody else changed, and no others", () => {
+    const { container, rerender } = render(<Whole {...nothing} />);
+    expect(lit(container)).toEqual([]);
+    rerender(<Whole {...nothing} version={at(2, { wide: 40, wall: 3 })} />);
+    expect(lit(container)).toEqual(["Wall"]);
+    rerender(<Whole {...nothing} version={at(1, { wide: 60, wall: 1 }, "another-2")} />);
+    expect(lit(container)).toEqual([]);
+  });
+
+  it("does not light up what one moved oneself", async () => {
+    const made = at(2, { wide: 50, wall: 2 });
+    does.onResize.mockResolvedValue(made);
+    const { container, rerender } = render(<Whole {...nothing} />);
+    fireEvent.pointerDown(screen.getAllByRole("slider")[0]!);
+    fireEvent.change(screen.getAllByRole("slider")[0]!, { target: { value: "50" } });
+    await act(async () => { fireEvent.pointerUp(screen.getAllByRole("slider")[0]!); });
+    rerender(<Whole {...nothing} version={made} />);
+    expect(lit(container)).toEqual([]);
+  });
+
+  it("shows all that was measured, the good as well, and measures each new version", async () => {
+    const { rerender } = render(<Whole {...nothing} />);
+    await userEvent.click(screen.getByRole("button", { name: "Will it print?" }));
+    expect(does.onCheck).toHaveBeenCalledOnce();
+    rerender(<Whole {...nothing} checks={rows} />);
+    expect(screen.getByText("One thing to look at")).toBeVisible();
+    expect(screen.getByText("None of its 36 edges is open.")).toBeVisible();
+    expect(screen.getByText(/Wall thickness and strength are not measured/)).toBeVisible();
+    await userEvent.click(within(screen.getByText("Prints without supports").closest("li")!).getByRole("button", { name: "Ask for it" }));
+    expect(does.onFix).toHaveBeenCalledWith(expect.stringContaining("2.1 cm² hang in the air"));
+    rerender(<Whole {...nothing} version={at(2, { wide: 50, wall: 2 })} checks={null} />);
+    expect(does.onCheck).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("None of its 36 edges is open.")).toBeVisible(); // until the new ones come
+    await userEvent.click(screen.getByRole("button", { name: "Will it print?" }));
+    expect(screen.queryByText("None of its 36 edges is open.")).toBeNull();
+  });
+});

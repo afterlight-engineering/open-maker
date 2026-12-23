@@ -1,0 +1,7 @@
+name = "OpenCode"
+program = "opencode"
+start = ["acp"]
+get = "https://opencode.ai/docs/"
+sign_in = "opencode auth login"
+tried = true
+tells_models = true

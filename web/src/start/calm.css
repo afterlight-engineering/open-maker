@@ -1,0 +1,96 @@
+/* What the start page, the floating panels and the dark look need beyond the colours of open-maker.css. */
+:root {
+  color-scheme: light;
+  --stage: #eeebe2; /* the ground of the 3D view, under everything that floats */
+  --float: 0 16px 38px -14px rgb(27 25 18 / 0.24), 0 2px 6px rgb(27 25 18 / 0.05); /* under a panel on it */
+  --on-forest: #fff;
+  --headline: var(--forest); /* the one large line */
+  --mark: #ffe39a; /* chosen text */
+  --pen: #6b5a48; /* of the two drawings */
+  --sketch-paper: #fffdf6;
+}
+::selection { background: var(--mark); }
+.go { color: var(--on-forest); }
+
+/* the start page: the line, the box in the lamp's light, and the pieces */
+.start { container-type: size; justify-content: center; gap: 0; padding: 24px 40px 20px; background: none; }
+.start > * { z-index: 1; }
+.start > .lit { z-index: 5; } /* its menus open over the pieces */
+.start .lit > .box { z-index: auto; width: auto; } /* so that the light falls on it, and not behind it */
+.start h1 { color: var(--headline); margin: 0 0 clamp(52px, 12cqh, 120px); font-size: clamp(34px, 4.6cqw, 78px); font-weight: 600; letter-spacing: -0.035em; line-height: 1.02; text-align: center; text-wrap: balance; }
+.start .box textarea { min-height: calc(var(--row) + var(--x12)); font-size: clamp(17px, 1.3cqw, 21px); }
+.pieces { display: grid; --pieces: 6; grid-template-columns: repeat(var(--pieces), minmax(0, 1fr)); gap: 0 14px; width: min(84cqw, 1420px); margin-top: clamp(30px, 7.5cqh, 92px); }
+.pieces button { display: grid; grid-template-rows: auto 1fr; min-width: 0; padding: 0 4px 6px; border-radius: 12px; text-align: center; }
+.pieces img { width: 100%; height: clamp(96px, 23cqh, 310px); object-fit: contain; object-position: 50% 100%; }
+.pieces b { margin-top: 12px; color: var(--body); font-weight: 500; text-wrap: balance; }
+.pieces button:hover b { color: var(--forest); }
+@container (min-width: 1060px) { .lamp { display: block; } }
+@container (max-width: 1059px) { .pieces { width: 100%; } }
+@container (max-width: 900px) { .pieces { --pieces: 4; } .pieces button:nth-child(n + 5) { display: none; } }
+@container (max-height: 520px) { .pieces, .under-shelf { display: none; } }
+@media (prefers-reduced-motion: no-preference) { .pieces img { transition: translate 0.25s; } .pieces button:hover img { translate: 0 -5px; } }
+
+/* A design is open: the 3D view is the whole window, and bar, panels and tools float on it. */
+.window[data-design] { background: var(--stage); }
+.window[data-design] .view { position: fixed; z-index: 0; inset: 0; background: var(--stage); border-radius: 0; }
+.window[data-design] .strip { position: relative; z-index: 7; background: none; pointer-events: none; }
+.window[data-design] .strip > * { pointer-events: auto; }
+.window[data-design] .columns, .window[data-design] .over { position: relative; z-index: 2; pointer-events: none; }
+.columns [data-panel], .columns [data-panel] > div { overflow: visible !important; }
+.side > *, .columns > .edge, .over > * { pointer-events: auto; }
+.side > :is(.adjust, .chat), .over > :is(.adjust, .chat) { --knob: var(--paper); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+/* what stands in a panel begins under the first sign of the bar */
+:is(.adjust, .chat) > .head { padding: 0 var(--x8) 0 calc(var(--column) - var(--gap)); }
+.chat .talk { padding-inline: calc(var(--column) - var(--gap)); }
+.chat .box { margin: 0 var(--x8) var(--x8); }
+:is(.side, .over) > .chat :is(.box form, .next button, .made) { background: var(--tile); }
+.foot .card, .pill.card, .told .card { box-shadow: var(--float); }
+.foot { z-index: 3; }
+@media (prefers-reduced-motion: no-preference) { .foot { transition: left 0.26s cubic-bezier(0.22, 1, 0.36, 1), right 0.26s cubic-bezier(0.22, 1, 0.36, 1); } }
+
+/* Movement: short, and always from where one pressed. What one points at answers at once and lets go softly. */
+@media (prefers-reduced-motion: no-preference) {
+  .pop { transform-origin: 24px 0; animation: opens 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
+  .chat .pop, .foot .pop { transform-origin: 24px 100%; }
+  .strip .pop { transform-origin: calc(100% - 24px) 0; }
+  .place, .start { animation: comes 0.12s ease-out; }
+  button, a { transition: background-color 0.12s, color 0.12s, translate 0.08s; }
+  :is(button, a):hover { transition-duration: 0s, 0s, 0.08s; }
+  button:active:enabled { translate: 0 1px; }
+  :root[data-changing] *, :root[data-changing] { transition: background-color 0.22s, color 0.22s !important; }
+}
+@keyframes opens { from { opacity: 0; scale: 0.97; } }
+@keyframes comes { from { opacity: 0; } }
+
+.sun-and-moon { display: block; width: var(--icon); height: var(--icon); overflow: visible; }
+.sun-and-moon .disc { fill: #ffb81a; transform-origin: 12px 12px; }
+.sun-and-moon .rays { stroke: #ffb81a; stroke-width: 1.9; stroke-linecap: round; transform-origin: 12px 12px; }
+.sun-and-moon .stars { fill: #ffe7b3; opacity: 0; transform-origin: 19px 8px; scale: 0; }
+.sun-and-moon[data-night] .disc { fill: #ffe7b3; scale: 1.62; }
+.sun-and-moon[data-night] .bite { translate: -7.6px 4.4px; }
+.sun-and-moon[data-night] .rays { opacity: 0; scale: 0.4; rotate: 60deg; }
+.sun-and-moon[data-night] .stars { opacity: 1; scale: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .sun-and-moon * { transition: translate 0.45s cubic-bezier(0.34, 1.35, 0.64, 1), scale 0.45s cubic-bezier(0.34, 1.35, 0.64, 1), rotate 0.45s ease-out, opacity 0.25s, fill 0.3s !important; }
+  .look:hover .rays { rotate: 22.5deg; }
+}
+
+
+/* The list opens and closes softly, but follows the hand at once. */
+@media (prefers-reduced-motion: no-preference) { .window > [data-group]:not(:has([data-separator="active"])) > [data-panel] { transition: flex 0.18s cubic-bezier(0.22, 1, 0.36, 1); } }
+
+/* Beside a design there is room for the model's name, and its thinking stands in the list. */
+.chat .pick em { display: none; }
+
+.pop .thinking { margin-top: var(--x8); padding: var(--x12) 0 0; }
+.pop .thinking p { padding: 0 var(--x12) var(--x4); }
+.pop .thinking > div { padding: var(--x4); border-radius: calc(var(--in) + var(--x4)); }
+.pop .thinking > div button { min-height: var(--press-small); padding: 0 var(--x8); border-radius: var(--in); }
+
+:root:not([data-look="dark"]) .box textarea::placeholder { color: #67624f; } /* 5.4 : 1 also on the quiet ground of the chat */
+
+/* Under the pieces: the way to more of them. */
+.under-shelf { margin-top: clamp(14px, 3cqh, 30px); }
+.more-there { min-height: var(--press); padding: 0 var(--x16); border-radius: var(--press); background: var(--deep); color: var(--body); font-weight: 500; }
+.more-there:hover { background: var(--tile-over, var(--deep)); color: var(--ink); }
+.thumb img { mask-image: linear-gradient(to right, #000 80%, transparent); } /* where the shadow leaves the picture */

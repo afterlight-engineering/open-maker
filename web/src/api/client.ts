@@ -1,0 +1,141 @@
+import type { AboutAI, AllDesigns, CheckRow, Deleted, Design, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+
+/** An error whose message can be shown as it is. */
+export class Trouble extends Error {}
+
+const GONE = "Open Maker does not answer. Is it still running in the Terminal?";
+
+/** `body` goes as JSON, and a file goes as it is. */
+export async function ask<T>(path: string, body?: object, signal: AbortSignal | null = null, more: Record<string, string> = {}): Promise<T> {
+  let answer: Response;
+  const file = body instanceof Blob;
+  try {
+    answer = await fetch(path, body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal } : undefined);
+  } catch {
+    throw new Trouble(GONE);
+  }
+  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; traceback?: string } } | null;
+  if (!said?.ok) throw new Trouble([said?.error?.message ?? GONE, said?.error?.traceback].filter(Boolean).join(" "));
+  return said.data;
+}
+
+interface Added {
+  design: Design;
+  version: Version;
+}
+
+export const api = {
+  health: () => ask<Health>("/api/health"),
+  designs: () => ask<AllDesigns>("/api/designs"),
+  open: (design: string) => ask<WholeDesign>(`/api/designs/${design}`),
+  example: (name: string) => ask<WholeDesign>("/api/examples", { name }),
+  show: (design: string, number: number) => ask<Added>("/api/show", { design, number }),
+  resize: (design: string, number: number, sizes: Record<string, number>) => ask<Added>("/api/resize", { design, number, sizes }),
+  /** The shape with these sizes, roughly and soon. There is none when newer ones were asked for meanwhile. */
+  moving: (design: string, number: number, sizes: Record<string, number>, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes }, signal),
+  program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
+  check: (design: string, number: number) => ask<{ rows: CheckRow[] }>("/api/check", { design, number }),
+  rename: (design: string, title: string) => ask<{ design: Design }>("/api/rename", { design, title }),
+  duplicate: (design: string) => ask<AllDesigns & { design: string }>("/api/designs/duplicate", { design }),
+  archive: (designs: string[], archived: boolean) => ask<AllDesigns>("/api/designs/archive", { designs, archived }),
+  delete: (designs: string[]) => ask<AllDesigns & { deleted: string[]; stopped: number }>("/api/designs/delete", { designs }),
+  deleted: () => ask<{ deleted: Deleted[] }>("/api/deleted", {}),
+  bringBack: (deleted: string[]) => ask<AllDesigns & { back: string[] }>("/api/deleted/back", { deleted }),
+  removeForGood: (deleted: string[]) => ask<{ deleted: Deleted[] }>("/api/deleted/remove", { deleted }),
+  newGroup: (name: string) => ask<AllDesigns & { group: string }>("/api/groups/new", { name }),
+  renameGroup: (group: string, name: string) => ask<AllDesigns & { group: string }>("/api/groups/rename", { group, name }),
+  removeGroup: (group: string) => ask<AllDesigns>("/api/groups/remove", { group }),
+  put: (design: string, group: string | null) => ask<AllDesigns & { design: string }>("/api/groups/put", { design, group }),
+  askFolder: () => ask<{ plan: FolderPlan | null }>("/api/folder/ask", {}),
+  planFolder: (folder: string) => ask<{ plan: FolderPlan }>("/api/folder/plan", { folder }),
+  useFolder: (folder: string, move: boolean) => ask<{ moved: number; left: number; folder: string; from: string; designs: Kept }>("/api/folder/use", { folder, move }),
+  noted: () => ask<object>("/api/folder/noted", {}),
+  know: (text: string) => ask<{ knows: string }>("/api/knows", { text }),
+  folder: (design?: string) => ask<object>("/api/folder", design ? { design } : {}),
+  stop: (design: string) => ask<object>("/api/stop", { design }),
+  permission: (design: string, id: string, option: string | null) => ask<object>("/api/permission", { design, id, option }),
+  ai: (change: { id?: string; model?: string; thinking?: string; api_key?: string; command?: string }) => ask<{ ais: AboutAI[] }>("/api/ai", change),
+  /** Asks the agents on this computer whether somebody is signed in. It sends no message to any AI. */
+  aiLook: () => ask<{ ais: AboutAI[] }>("/api/ai/look", {}),
+  aiTest: (id: string) => ask<{ ais: AboutAI[] }>("/api/ai/test", { id }),
+  plugins: () => ask<{ plugins: Plugin[] }>("/api/plugins"),
+  install: (what: { name: string } | { repo: string }) => ask<{ plugins: Plugin[] }>("/api/plugins/install", what),
+  remove: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/remove", { name }),
+  stopPlugin: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/stop", { name }),
+  switchPlugin: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/switch", { name, yes }),
+  allow: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/allow", { name, yes }),
+  /** Fetch the newest version and try it. The one that runs goes on. */
+  update: () => ask<Update>("/api/update", {}),
+  /** Start again with the new version, as soon as nothing is being drawn. */
+  relaunch: () => ask<Update>("/api/update", { relaunch: true }),
+  updates: (on: boolean) => ask<Update>("/api/updates", { on }),
+  /** Look for new designs of ours each day. */
+  ours: (on: boolean) => ask<{ on: boolean }>("/api/ours", { on }),
+  /** Look for a new version: at once, or only if the last time was six hours ago. */
+  look: (now: boolean) => ask<Update>("/api/updates/look", { now }),
+  filaments: () => ask<Filaments>("/api/filaments"),
+  findFilaments: (what: { words: string } | { maker: string; line: string }) => ask<FoundFilaments>("/api/filaments/find", what),
+  myFilament: (id: string, yes: boolean) => ask<{ mine: Filament[] }>("/api/filaments/mine", { id, yes }),
+  paint: (design: string, { id, name, hexes }: Filament) => ask<{ design: Design }>("/api/filaments/paint", id ? { design, id } : { design, name, hex: hexes[0] }),
+};
+
+export interface Message {
+  message: string;
+  design?: string;
+  shown?: number;
+  spot?: { min: number[]; max: number[]; facing: string; what?: string };
+  /** What goes along, by its number. */
+  files?: string[];
+}
+
+/** What comes back while the AI works, one after the other. */
+export type Heard =
+  | { kind: "begun"; design: Design }
+  | { kind: "text"; piece: string }
+  | ({ kind: "line" } & Line)
+  | { kind: "version"; design: Design; version: Version }
+  | { kind: "checked"; number: number; rows: CheckRow[] }
+  | { kind: "filament"; design: Design }
+  | { kind: "questions"; questions: Question[] }
+  | ({ kind: "permission" } & Permission)
+  | { kind: "permission_over"; id: string }
+  | { kind: "trouble"; message: string }
+  | { kind: "over"; design: Design; seconds: number; next: string[] };
+
+export async function say(message: Message, hear: (heard: Heard) => void): Promise<void> {
+  let answer: Response;
+  try {
+    answer = await fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message) });
+  } catch {
+    throw new Trouble(GONE);
+  }
+  if (!answer.ok || !answer.body) {
+    const said = (await answer.json().catch(() => null)) as { error?: { message: string } } | null;
+    throw new Trouble(said?.error?.message ?? GONE);
+  }
+  let over = false;
+  await readEvents(answer.body, (kind, data) => {
+    over ||= kind === "over";
+    hear({ kind, ...(data as object) } as Heard);
+  });
+  if (!over) throw new Trouble("The connection to Open Maker broke off. What was drawn is saved.");
+}
+
+/** Server-sent events, as `fetch` gives them: in pieces that begin and end anywhere. */
+export async function readEvents(body: ReadableStream<Uint8Array>, hear: (kind: string, data: unknown) => void): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let left = "";
+  for (;;) {
+    const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }));
+    left += decoder.decode(value, { stream: !done });
+    const whole = left.split("\n\n");
+    left = whole.pop() ?? "";
+    for (const event of whole) {
+      const kind = /^event: (.+)$/m.exec(event)?.[1];
+      const data = /^data: (.+)$/m.exec(event)?.[1];
+      if (kind && data) hear(kind, JSON.parse(data));
+    }
+    if (done) return;
+  }
+}

@@ -1,0 +1,7 @@
+name = "Claude Code"
+program = "claude"
+get = "https://code.claude.com/docs/en/setup"
+sign_in = "claude"
+signed_in = ["auth", "status"]
+signed_in_when = '"loggedIn":\s*true'
+tried = true

@@ -1,0 +1,6 @@
+{
+  "name": "Slate",
+  "by": "Afterlight Engineering",
+  "light": { "ground": "#e3e9f0", "paper": "#fbfcfe", "text": "#16202b", "accent": "#295982", "light": "#ffbf42", "grid": "#c6cfd8" },
+  "dark": { "ground": "#141c24", "paper": "#1c2731", "text": "#eff4f8", "accent": "#91d0f7", "light": "#ffc654", "grid": "#405264" }
+}

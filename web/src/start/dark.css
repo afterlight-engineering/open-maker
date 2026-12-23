@@ -1,0 +1,67 @@
+/* The dark look: the evening sky. Deep navy instead of black, warm words, and the lamp is the light. */
+:root[data-look="dark"] {
+  color-scheme: dark;
+  --ground: #060b18;
+  --paper: #0c1427;
+  --tile: #131e37;
+  --tile-over: #1b294a;
+  --deep: #1b294a;
+  --low: 0 1px 2px rgb(0 0 0 / 0.2), 0 6px 18px rgb(0 0 0 / 0.22);
+  --on-forest: #0a1022;
+  --headline: #fbfbf8;
+  --card: #131e37;
+  --ink: #f7f8fc;
+  --body: #d3d9e8;
+  --soft: #93a0bf;
+  --faint: #566488;
+  --forest: #f3f6ff;
+  --olive: #6f8dff;
+  --pale: #1f2f55;
+  --groove: #22315a;
+  --over: rgb(200 214 255 / 0.06);
+  --on: rgb(200 214 255 / 0.11);
+  --halo: rgb(111 141 255 / 0.22);
+  --cobalt: #7391ff;
+  --blue: #92a9ff;
+  --red: #ff8a7a;
+  --line: transparent;
+  --rule: #1a2644;
+  --field: #4a5c80;
+
+  --stage: #070d1d;
+  --float: 0 18px 40px -14px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.2);
+  --mark: #6b5718;
+  --pen: #cfd6ea;
+  --sketch-paper: #111b33;
+  --under-write: 0 14px 36px -10px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.18);
+  --lifted: 0 22px 50px -12px rgb(0 0 0 / 0.62), 0 3px 10px rgb(0 0 0 / 0.24);
+}
+:root[data-look="dark"] body { background: var(--ground); }
+:root[data-look="dark"] :is(.blue, .size-mark) { color: var(--blue); }
+:root[data-look="dark"] .size-mark { background: #1c2a47; }
+:root[data-look="dark"] .state[data-new], :root[data-look="dark"] em[data-new] { color: var(--blue); }
+:root[data-look="dark"] .soon { background: var(--tile-over); color: #a7b5da; }
+:root[data-look="dark"] .slash, :root[data-look="dark"] .faint { color: var(--faint); }
+:root[data-look="dark"] .box textarea::placeholder { color: var(--soft); }
+:root[data-look="dark"] .behind { background: rgb(5 9 20 / 0.6); }
+:root[data-look="dark"] .mark.good { color: var(--ink); }
+:root[data-look="dark"] .model :is(select, input) { background: var(--tile); }
+:root[data-look="dark"] .strong { background: var(--forest); color: var(--on-forest); }
+:root[data-look="dark"] .light { mix-blend-mode: screen; opacity: 0.34; }
+:root[data-look="dark"] .lamp[data-typing] .light { opacity: 0.62; }
+:root[data-look="dark"] .lamp[data-looks="up"] .light { opacity: 0.24; }
+:root[data-look="dark"] :focus-visible { outline-color: var(--forest); }
+:root[data-look="dark"] .nozzle { fill: #7585b0; }
+:root[data-look="dark"] .window[data-design] { --paper: #0f1930; }
+:root[data-look="dark"] :is(textarea, input) { caret-color: #8fa8ff; }
+:root[data-look="dark"] .box form { background: #111b33; }
+:root[data-look="dark"] .box form:focus-within { background: #15213f; box-shadow: 0 14px 36px -10px rgb(0 0 0 / 0.5); }
+:root[data-look="dark"] .go:disabled { background: #1b294a; color: #7f8db0; }
+:root[data-look="dark"] :is(.pop, .foot .card, .pill, .list[data-over]) { --paper: #14203c; --tile: #1c2b4f; background: #14203c; }
+:root[data-look="dark"] .pill:hover { background: #1c2b4f; }
+:root[data-look="dark"] .tiles button:hover .thumb { background: var(--tile-over); }
+:root[data-look="dark"] :is(.side, .over) > .chat :is(.box form, .next button, .made) { background: #1a2748; }
+:root[data-look="dark"] :is(.side, .over) > .chat .box form:focus-within { background: #1f2e55; }
+:root[data-look="dark"] :is(.side, .over) > .chat .next button:hover { background: #24345f; }
+:root[data-look="dark"] .last .thumb { background: #34477c; } /* light enough for black plastic, dark enough for white */
+:root[data-look="dark"] .thinking > div button[aria-pressed="true"] { background: #f3f6ff; color: #0a1022; }
