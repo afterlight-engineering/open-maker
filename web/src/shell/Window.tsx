@@ -45,6 +45,10 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   // Button, keyboard and dragging do the same: the list stays in its place and only gets no width.
   const gone = useRef(folded);
   const moving = useRef(0); // while it opens or closes by itself, its width says nothing
+  const stood = useRef(false); // nor does it before it was drawn for the first time: then it is 0, and nobody folded it away
+  useEffect(() => {
+    if (!beside) stood.current = false;
+  }, [beside]);
   useEffect(() => {
     const it = panel.current;
     if (!it || gone.current === folded) return;
@@ -55,6 +59,8 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   }, [folded, least]);
   const drawn = (width: number) => {
     const away = width < 1;
+    if (!away) stood.current = true;
+    if (!stood.current) return;
     if (away === gone.current || performance.now() < moving.current) return;
     gone.current = away;
     onFold();
