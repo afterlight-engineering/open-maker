@@ -82,6 +82,7 @@ describe("a slider", () => {
   type Answer = (mesh: Mesh | null) => void;
   let asked: { sizes: Record<string, number>; answer: Answer }[];
   let seen: ReturnType<typeof useMoving>;
+  let known: Record<string, number[]>;
   const Sees = ({ version }: { version: Version }) => {
     seen = useMoving(version);
     return null;
@@ -99,7 +100,9 @@ describe("a slider", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     asked = [];
-    vi.stubGlobal("fetch", vi.fn((_path: string, { body, signal }: { body: string; signal: AbortSignal }) => new Promise((done, fail) => {
+    known = {};
+    vi.stubGlobal("fetch", vi.fn((path: string, { body, signal }: { body: string; signal: AbortSignal }) => new Promise((done, fail) => {
+      if (path === "/api/moves") return done({ json: async () => ({ ok: true, data: { slopes: known } }) });
       signal.addEventListener("abort", () => fail(new Error("gone")));
       const { sizes } = JSON.parse(body) as { sizes: Record<string, number> };
       asked.push({ sizes, answer: (mesh) => done({ json: async () => ({ ok: true, data: { mesh, ...(mesh ? { size_mm: [sizes.wide, 20, sizes.high] } : {}) } }) }) });
@@ -123,6 +126,14 @@ describe("a slider", () => {
     expect(asked.map((one) => one.sizes.wide)).toEqual([41, 52]);
     await act(async () => asked[1]!.answer(block(52, 20, 10)));
     expect(seen).toMatchObject({ stand: { stretch: [1, 1, 1] } });
+  });
+
+  it("moves a piece of the start page at once, also with a size that only the piece itself knows", async () => {
+    known = { high: [0, 2, 1] };
+    render(page({ ...at(1, 40), code: "a piece", size_mm: [40, 20, 25] }, vi.fn()));
+    await act(async () => undefined);
+    slide(15, "Height");
+    expect(seen!.size_mm).toEqual([40, 30, 30]);
   });
 
   it("looks how the design moves when a hand comes near, and not when it only crosses the panel", async () => {

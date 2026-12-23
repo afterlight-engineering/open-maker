@@ -27,6 +27,7 @@ from typing import Any
 from .designs import write
 from .engine import Drawing
 from .engine.errors import MakerError
+from .engine.geometry import is_number
 from .engine.program import params_for, validate_source
 from .engine.stl import read_stl_bytes
 from .parts import named
@@ -118,6 +119,12 @@ class OurDesigns:
             return one["title"], Drawing(code, schema, params_for(schema, None), triangles, stl, (), parts)
         except (OSError, ValueError, lzma.LZMAError) as exc:
             raise MakerError(502, "bad_design", "This design did not arrive whole. Try it again.") from exc
+
+    def moves(self, program: str) -> dict[str, list[float]]:
+        """How each size moves this design, when it is still ours as it was. For any other one the page looks for itself."""
+
+        sign = hashlib.sha256(program.encode("utf-8")).hexdigest()
+        return next((one["moves"] for one in self._list if one["files"]["program"] == sign), {})
 
     def _one(self, name: Any) -> dict[str, Any]:
         found = next((one for one in self._list if one["name"] == name), None)
@@ -227,6 +234,13 @@ class OurDesigns:
                 file.unlink(missing_ok=True)
 
 
+def _moves(given: Any) -> dict[str, list[float]]:
+    """Not needed for anything, so what makes no sense is left out."""
+
+    each = given.items() if isinstance(given, dict) else ()
+    return {str(name): [float(one) for one in by] for name, by in each if isinstance(by, list) and len(by) == 3 and all(is_number(one) for one in by)}
+
+
 def read_list(text: bytes) -> list[dict[str, Any]]:
     given = json.loads(text)
     if not isinstance(given, dict) or given.get("format") != 1 or not isinstance(given.get("designs"), list):
@@ -237,7 +251,7 @@ def read_list(text: bytes) -> list[dict[str, Any]]:
         files = one["files"] if isinstance(one.get("files"), dict) else {}
         if not _NAME.match(str(one.get("name", ""))) or not all(_SHA.match(str(files.get(kind, ""))) for kind in KINDS):
             raise ValueError("A design on this list is not whole.")
-        found.append({"name": one["name"], "title": str(one.get("title", ""))[:80] or one["name"], "colour": str(one.get("colour", ""))[:40], "files": {kind: files[kind] for kind in KINDS}, "parts": named.again(one.get("parts", []))})
+        found.append({"name": one["name"], "title": str(one.get("title", ""))[:80] or one["name"], "colour": str(one.get("colour", ""))[:40], "files": {kind: files[kind] for kind in KINDS}, "parts": named.again(one.get("parts", [])), "moves": _moves(one.get("moves"))})
         if one.get("parts") and not found[-1]["parts"]:
             raise ValueError("The parts of a design on this list make no sense.")
         if type(one.get("place")) is int:

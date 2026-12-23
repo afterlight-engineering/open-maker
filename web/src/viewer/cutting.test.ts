@@ -1,5 +1,6 @@
-import { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
+import { Box3, Color, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, SRGBColorSpace, Vector3 } from "three";
 import plate from "../test/plate.json";
+import { insideOf } from "./Cut";
 import { along, deepOf, frameOf, movedTo, planeOf, type CutThrough } from "./cutting";
 import { partGeometry } from "./geometry";
 import { pressedAt } from "./pick";
@@ -58,4 +59,30 @@ it("goes where the design is pressed, also on the shadow of what was taken away,
   expect(pressed(17, 7)!.x).toBeCloseTo(17, 0); // there only the shadow is left
   material.clippingPlanes = [planeOf({ axis: "z", at: 0.5 }, { box, offset: new Vector3() }).applyMatrix4(new Matrix4().makeRotationX(Math.PI / 2))];
   expect(pressed(-12, 5)).toBeNull(); // one looks at the cut face
+});
+
+it("goes where a part is pressed, wherever that stands now", () => {
+  const camera = new PerspectiveCamera(30, 1, 1, 1000);
+  camera.position.set(0, 0, 200);
+  camera.updateMatrixWorld();
+  const surface = partGeometry(plate).surface;
+  const [near, far] = [30, -30].map((aside) => {
+    const one = new Mesh(surface, new MeshBasicMaterial({ side: DoubleSide }));
+    one.position.x = aside;
+    one.updateMatrixWorld();
+    return one;
+  });
+  const whole = new Mesh(surface, new MeshBasicMaterial());
+  whole.userData.parts = () => [near, far];
+  const pressed = (x: number) => pressedAt(camera, whole, ((new Vector3(x, 5, 5).project(camera).x + 1) / 2) * 400, 190, 400, 400);
+  expect(pressed(18)!.x).toBeCloseTo(18, 0);
+  expect(pressed(-42)!.x).toBeCloseTo(-42, 0);
+  expect(pressed(0)).toBeNull(); // there it would lie put together, and now there is nothing
+});
+
+it("shows its face in the design's own tone, and never in the same one", () => {
+  for (const colour of ["#ffcc33", "#0e0e10", "#ffffff", "#8d9684"]) {
+    const [outside, inside] = [new Color(colour), insideOf(colour)].map((one) => one.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace));
+    expect(Math.abs(outside!.l - inside!.l)).toBeGreaterThan(0.15);
+  }
 });

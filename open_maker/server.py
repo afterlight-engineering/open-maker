@@ -246,6 +246,8 @@ class Maker:
             return self._added(design, self.designs.add(design, drawn, changed(before, sizes)))
         if path == "/api/moving":
             return self.moving.draw(given)
+        if path == "/api/moves":
+            return {"slopes": self.ours.moves(self.designs.version(self.designs.open(given.get("design")), given.get("number")).code)}
         if path == "/api/program":
             design = self.designs.open(given.get("design"))
             code = given.get("code")

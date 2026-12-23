@@ -33,6 +33,8 @@ export const api = {
   resize: (design: string, number: number, sizes: Record<string, number>) => ask<Added>("/api/resize", { design, number, sizes }),
   /** The shape with these sizes, roughly and soon. There is none when newer ones were asked for meanwhile. */
   moving: (design: string, number: number, sizes: Record<string, number>, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes }, signal),
+  /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
+  moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
   check: (design: string, number: number) => ask<{ rows: CheckRow[] }>("/api/check", { design, number }),
   rename: (design: string, title: string) => ask<{ design: Design }>("/api/rename", { design, title }),

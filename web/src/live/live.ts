@@ -51,7 +51,9 @@ const listen = (tell: () => void) => {
 const belongs = (version: Version | null): version is Version => Boolean(moving && version && moving.from.design === version.design && [moving.from.number, moving.last.number].includes(version.number));
 const all = () => ({ ...moving!.from.sizes, ...moving!.wanted });
 
-const learn = (code: string, slopes: Slopes) => (learned = { code, slopes: { ...(learned.code === code ? learned.slopes : {}), ...slopes } });
+function learn(code: string, slopes: Slopes) {
+  learned = { code, slopes: { ...(learned.code === code ? learned.slopes : {}), ...slopes } };
+}
 
 /**
  * A hand is near the slider of this size, and may take it. So it is drawn a little larger already: that opens the box, and shows how
@@ -205,6 +207,12 @@ export function useSizes(version: Version, make: Make) {
     now.current = make;
   });
   const coming = useRef(0);
+  useEffect(() => {
+    if (!version.ours || learned.code === version.code) return;
+    learn(version.code, {});
+    api.moves(version.design, version.number).then(({ slopes }) => { if (learned.code === version.code) learn(version.code, slopes); }, () => undefined); // without it, that is found out as soon as a hand comes near
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the same code moves in the same way
+  }, [version.code]);
   useEffect(() => () => { window.clearTimeout(coming.current); goAway(); }, []);
   return {
     sizes: shown?.sizes ?? version.sizes,
