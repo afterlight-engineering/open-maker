@@ -92,8 +92,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .scroll { display: flex; flex: 1; flex-direction: column; gap: var(--x16); min-height: 0; margin: 0 calc(-1 * var(--x12)); padding: 0 var(--x12) var(--x24); overflow-y: auto; scrollbar-width: thin; }
 .scroll > * { flex: none; }
 .lead { color: var(--soft); }
-.lead .link { color: var(--body); font-size: inherit; }
-.lead .link + .link { margin-left: var(--x12); }
+.lead .link { margin-right: var(--x12); color: var(--body); font-size: inherit; }
 .place :is(.permission, .one-line) { max-width: calc(1.7 * var(--menu)); }
 .find { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--x8) var(--x12); }
 
