@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Mesh } from "three";
 import type { AreaSelection, BuiltRevision, Limits } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
@@ -7,7 +7,8 @@ import type { Paint } from "../filaments/look";
 import { useEscape } from "../lib/keyboard";
 import { PartsCard, roomBeside, useParts } from "../parts";
 import { useAreaSelection } from "./useAreaSelection";
-import { View, type CutAxis, type From, type Room } from "./View";
+import type { CutAxis, CutThrough } from "./cutting";
+import { View, type From, type Room } from "./View";
 
 export interface StageProps {
   built: BuiltRevision | null;
@@ -30,7 +31,17 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
-  const [cut, setCut] = useState<{ axis: CutAxis; at: number } | null>(null);
+  const [cut, setCut] = useState<CutThrough | null>(null);
+  const [turned, setTurned] = useState(false);
+  const wasTurned = useCallback(() => setTurned(true), []);
+  const lookFrom = (from: From) => {
+    setLook({ from, turn: look.turn + 1 });
+    setTurned(from !== "corner");
+  };
+  const reset = () => {
+    setCut(null);
+    lookFrom("corner");
+  };
   const spot = useAreaSelection({ built, version, area, onSelectArea: onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
   const beside = roomBeside(free, window.innerWidth, true);
@@ -39,7 +50,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={parts}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={parts}>
         {spot.probe}
       </View>
       {spot.layer}
@@ -51,7 +62,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
             {cut ? (
               <div className="card bar" role="group" aria-label="Cut through">
                 {CUTS.map(([axis, says]) => (
-                  <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} onClick={() => setCut({ ...cut, axis })}>
+                  <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} title={cut.axis === axis ? "Press again for the other half" : undefined} onClick={() => setCut(cut.axis === axis ? { ...cut, turned: !cut.turned } : { ...cut, axis })}>
                     {says}
                   </button>
                 ))}
@@ -67,7 +78,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
               <div className="card bar" role="toolbar" aria-label="Look at the design">
                 <Pop className="icon-button" listClass="views" label="View" button={<Icon name="view" />}>
                   {(close) => VIEWS.map(([from, says]) => (
-                    <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); setLook({ from, turn: look.turn + 1 }); }}><b>{says}</b></button>
+                    <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); lookFrom(from); }}><b>{says}</b></button>
                   ))}
                 </Pop>
                 <IconButton icon="measure" label="Measure" aria-pressed={sizes} onClick={() => { parts?.close(); setSizes(!sizes); }} />
@@ -75,6 +86,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 {spot.available ? <IconButton icon="spot" label="Point at a spot" onClick={() => spot.toggle()} /> : null}
               </div>
             )}
+              {turned || cut ? <button type="button" className="card bar reset" title="Whole again, and seen from the corner" onClick={reset}>Reset</button> : null}
             </div>
           </div>
         </div>

@@ -26,7 +26,6 @@ export interface Scene {
   edge: string;
   /** The light of the lamp on the ground around a design, at night. */
   pool: string;
-  cut: string;
   measure: string;
 }
 
@@ -82,7 +81,7 @@ function byDay(given: Colours): Painted {
 
   return {
     moved: said(given, { ground, paper, text, accent, light, grid }),
-    scene: { cell: grid, section: toHex(lighter(toLch(grid), -0.068, 1.35)), shadow: toHex({ l: 0.16, c: within(g.c * 1.6, 0, 0.04), h: g.h }), cool: "#a9bdff", warm: "#ffd9a0", edge: "#a9bbff", pool: "#22366c", cut: light, measure: cobalt },
+    scene: { cell: grid, section: toHex(lighter(toLch(grid), -0.068, 1.35)), shadow: toHex({ l: 0.16, c: within(g.c * 1.6, 0, 0.04), h: g.h }), cool: "#a9bdff", warm: "#ffd9a0", edge: "#a9bbff", pool: "#22366c", measure: cobalt },
     vars: {
       "--ground": ground,
       "--paper": paper,
@@ -160,7 +159,7 @@ function byNight(given: Colours): Painted {
 
   return {
     moved: said(given, { ground, paper, text, accent, light, grid }),
-    scene: { cell: grid, section: toHex(lighter(toLch(grid), 0.085, 1.1)), shadow: "#000000", cool, warm: toHex({ l: 0.9, c: within(s.c * 0.5, 0, 0.085), h: s.h }), edge: cool, pool: step(0.153, 2.4), cut: light, measure: cobalt },
+    scene: { cell: grid, section: toHex(lighter(toLch(grid), 0.085, 1.1)), shadow: "#000000", cool, warm: toHex({ l: 0.9, c: within(s.c * 0.5, 0, 0.085), h: s.h }), edge: cool, pool: step(0.153, 2.4), measure: cobalt },
     vars: {
       "--ground": ground,
       "--paper": paper,

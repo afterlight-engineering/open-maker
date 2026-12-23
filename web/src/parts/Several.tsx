@@ -128,7 +128,7 @@ function OnePart({ at, placesRef, posesRef, shape: Shape, lit, onLight, children
   }, [at, placesRef, posesRef]);
 
   const press = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > 4) return; // the design was turned
+    if (event.delta > 4 || looks.cut) return; // the design was turned, or a press puts the cut there
     const first = event.intersections.find(({ object, point }) => (object as Mesh).isMesh && !isCut(object as Mesh, point));
     if (first?.object !== event.object) return; // another part is in front, or this place is cut away
     event.stopPropagation();
