@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from .stl import Triangle, binary_stl_bytes, mesh_dimensions
 
 STL_HEADER = b"Open Maker"
@@ -36,21 +34,6 @@ def viewer_mesh(triangles: list[Triangle] | tuple[Triangle, ...]) -> dict[str, l
                 vertices.extend(point)
             indices.append(index)
     return {"vertices": vertices, "indices": indices}
-
-
-def volume_cm3(triangles: list[Triangle] | tuple[Triangle, ...]) -> float:
-    """Of the part if it were solid."""
-
-    six = sum(
-        a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
-        for a, b, c in triangles
-    )
-    return abs(six) / 6000
-
-
-def surface_cm2(triangles: list[Triangle] | tuple[Triangle, ...]) -> float:
-    corners = np.asarray(triangles, dtype=np.float64)
-    return float(np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()) / 200
 
 
 def size_mm(triangles: list[Triangle] | tuple[Triangle, ...]) -> list[float]:
