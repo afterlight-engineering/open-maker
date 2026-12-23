@@ -7,6 +7,7 @@ Design real things with your own AI, on your own computer: say what you want, se
 - Say what you need, and your own AI draws it: Claude Code, Codex, Cursor, OpenCode, or another agent that speaks the Agent Client Protocol. A key from Anthropic is in, but nobody has tried a real one yet.
 - Or stay in your own agent, such as Codex, Cursor or Claude Desktop, and let it use Open Maker: `open-maker connect`.
 - Choose the AI, its model and how hard it thinks, right where you type.
+- While it works, a lamp sketches in the 3D view, and your design rises out of its own edges.
 - Bring photos, PDFs, texts and 3D files along, a whole folder, or a design of yours to go by. Your AI reads them and can't change them.
 - Type a slash for the commands, such as `/check` or `/download 3mf`.
 - Change sizes with sliders or by typing, and the design moves along with your hand. Point at a spot and say what should be different there, or change the code. After a change the AI says in one sentence what is different, and *Undo* stands beside it. Every version is kept.
@@ -18,7 +19,7 @@ Design real things with your own AI, on your own computer: say what you want, se
 - A lemon is yellow and an elephant grey: each design comes in the real filament nearest to its colour, in plain PLA, until you choose or say another one.
 - See your design in the colour of a real filament: 92 makers, Bambu Lab and Numakers first. Star the ones you own, or ask your AI for one by its name.
 - Plugins, in the format of Claude Code and Codex.
-- Eight themes, each for day and night, and your own from any four colours. What could not be read is moved until it can.
+- Eight themes, each for day and night, and your own from any four colours. What could not be read is moved until it can. A plugin can bring one, too.
 - One command installs it. New versions come by themselves, and one press starts them.
 - No account, and nothing that you type or design is sent to us, unless you want us to print it.
 

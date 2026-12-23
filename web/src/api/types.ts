@@ -208,6 +208,8 @@ export interface PluginJob {
 export interface Plugin {
   name: string;
   title: string;
+  /** The colours that it brings for the page. */
+  theme?: unknown;
   /** "make", "electronics", "check", "made" or "theme", when it says so. */
   kind: string;
   description: string;
