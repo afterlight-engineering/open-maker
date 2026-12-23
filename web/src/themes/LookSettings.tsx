@@ -66,7 +66,7 @@ export function LookSettings() {
   );
   return (
     <div className="look-settings" data-over={over || undefined} onDragEnter={(event) => event.stopPropagation()} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); setOver(true); }} onDragLeave={(event) => event.currentTarget.contains(event.relatedTarget as Node) || setOver(false)} onDrop={drop}>
-      <div className="look-choices" role="group" aria-label="Light or dark">
+      <div className="choice" role="group" aria-label="Light or dark">
         {CHOICES.map(([one, says]) => <button key={one} type="button" aria-pressed={chosen === one} onClick={() => chooseLook(one)}>{says}</button>)}
       </div>
 

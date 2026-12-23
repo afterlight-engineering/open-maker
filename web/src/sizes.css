@@ -47,6 +47,12 @@
   --chat-least: 312px;
   --chat-most: 680px;
   --menu: 280px;
+  --page: 28px; /* the edge of a page */
+  --picture-least: 210px; /* a design in My designs, a piece in Community */
+  --plugin-least: 330px;
+  --featured-least: 440px;
+  --sheet: 1040px;
+  --sheet-high: 640px;
 
   /* air */
   --x2: 2px;
@@ -81,6 +87,10 @@
     --side: 248px;
     --side-least: 232px;
     --chat: 340px;
+    --page: 20px;
+    --picture-least: 190px;
+    --plugin-least: 300px;
+    --featured-least: 400px;
     --x16: 14px;
     --x24: 20px;
     --r-card: 12px;
@@ -127,6 +137,12 @@
     --chat-least: 356px;
     --chat-most: 780px;
     --menu: 320px;
+    --page: 32px;
+    --picture-least: 240px;
+    --plugin-least: 376px;
+    --featured-least: 500px;
+    --sheet: 1190px;
+    --sheet-high: 730px;
 
     --x2: 2px;
     --x4: 5px;
@@ -180,6 +196,12 @@
     --chat-least: 400px;
     --chat-most: 880px;
     --menu: 360px;
+    --page: 36px;
+    --picture-least: 270px;
+    --plugin-least: 424px;
+    --featured-least: 566px;
+    --sheet: 1340px;
+    --sheet-high: 822px;
 
     --x2: 3px;
     --x4: 5px;

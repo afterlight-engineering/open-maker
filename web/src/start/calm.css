@@ -84,8 +84,6 @@
 
 .pop .thinking { margin-top: var(--x8); padding: var(--x12) 0 0; }
 .pop .thinking p { padding: 0 var(--x12) var(--x4); }
-.pop .thinking > div { padding: var(--x4); border-radius: calc(var(--in) + var(--x4)); }
-.pop .thinking > div button { min-height: var(--press-small); padding: 0 var(--x8); border-radius: var(--in); }
 
 :root:not([data-look="dark"]) .box textarea::placeholder { color: #67624f; } /* 5.4 : 1 also on the quiet ground of the chat */
 

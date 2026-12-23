@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Health, Plugin } from "../../api/types";
+import { size } from "../../lib/sizes";
 import { PluginsPage } from "../PluginsPage";
 import { SOON } from "../places";
 import { Sidebar } from "../Sidebar";
@@ -34,10 +35,7 @@ const card = (name: string) => screen.findByRole("article", { name });
 const [onClose, onChanged] = [vi.fn(), vi.fn()];
 
 /** As wide as so many cards. jsdom knows of no widths. */
-const wide = (columns: number) => {
-  const real = window.getComputedStyle.bind(window);
-  vi.spyOn(window, "getComputedStyle").mockImplementation((one, part) => (one.classList.contains("cards") ? ({ gridTemplateColumns: Array(columns).fill("330px").join(" ") } as CSSStyleDeclaration) : real(one, part)));
-};
+const wide = (columns: number) => void vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(columns * size("--plugin-least"));
 
 beforeEach(() => {
   vi.clearAllMocks();

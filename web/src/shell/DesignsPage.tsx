@@ -148,8 +148,8 @@ export function DesignsPage({ designs, groups, deleted, wrong, folder, open, doe
       {wrong || trouble ? <p className="red" role="alert">{wrong || trouble}</p> : null}
       {live.length > MANY ? (
         <div className="find">
-          <input type="search" aria-label="Search my designs" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
-          <div className="kinds" role="group" aria-label="In which order">
+          <label className="search"><Sign name="search" /><input type="search" aria-label="Search my designs" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+          <div className="choice" role="group" aria-label="In which order">
             {(Object.keys(ORDERS) as Order[]).map((one) => <button key={one} type="button" aria-pressed={one === order} onClick={() => setOrder(one)}>{ORDERS[one][0]}</button>)}
           </div>
         </div>
