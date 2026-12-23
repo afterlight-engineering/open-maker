@@ -22,7 +22,7 @@ LIST = Path(__file__).with_name("filaments.json")
 COMPARED = {"name": "Open Filament Database", "by": "SimplyPrint and everybody who added to it", "link": "https://openfilamentdatabase.org"}
 CARD = {  # on the page with the plugins, where it can be switched off
     "name": "filament-colours", "title": "Filament colours", "kind": "look", "path": "open_maker/filaments",
-    "description": "Shows each design in the real filament nearest to its colour, and has the colours of 92 makers to choose from.",
+    "description": "Each design in the real filament nearest to its colour, from 92 makers.",
 }  # fmt: skip
 AT_ONCE = 240  # colours in one answer
 MAX_MINE = 500

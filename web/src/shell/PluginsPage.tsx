@@ -21,10 +21,10 @@ interface PluginsPageProps {
 const isLook = (one: Plugin) => kindOf(one) === "look";
 /** What we list, in the order of what one gets from it today: its name, a word about it, and which belong to it. */
 const LISTED: [string, string, (one: Plugin) => boolean][] = [
-  ["A part of Open Maker", "", (one) => one.built_in],
   ["Good to begin with", "", (one) => !one.built_in && !isLook(one) && one.tried !== ""],
   ["Knowledge only", "Your AI reads it. Programs that belong to it don’t run here.", (one) => !one.built_in && !isLook(one) && one.tried === ""],
   ["Themes", "", (one) => !one.built_in && isLook(one)],
+  ["A part of Open Maker", "", (one) => one.built_in], // last: what stands above them says that other people made them
 ];
 
 /** One that isn't here can't be off. */

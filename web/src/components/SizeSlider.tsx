@@ -36,6 +36,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
   const began = useRef<number | null>(null); // where the hand found it
   const last = useRef(value);
   const rest = useRef(0);
+  const marking = useRef(0); // the number is about to be selected, so that one can type at once
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!limit) return;
@@ -70,6 +71,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
   };
 
   const type = (text: string) => {
+    window.cancelAnimationFrame(marking.current); // somebody types already, and would lose the first digit
     setTyped(text);
     setLimit("");
     const asked = read(text);
@@ -97,7 +99,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
     } else if (event.key === "Enter") take();
     else if (event.key === "Escape") back();
     else return;
-    window.requestAnimationFrame(() => field.current?.select());
+    marking.current = window.requestAnimationFrame(() => field.current?.select());
   };
   /** A press on the field, its unit or its edge takes the whole number, so that one can type at once. */
   const enter = (event: PointerEvent) => {

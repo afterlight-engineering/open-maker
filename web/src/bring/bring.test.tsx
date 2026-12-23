@@ -212,13 +212,28 @@ describe("files", () => {
     await userEvent.upload(screen.getByLabelText("Files or photos"), text());
     await userEvent.type(field(), "Fits this{Enter}");
     expect(onSend).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
-    await act(async () => ready());
+    expect(field()).toHaveValue("Fits this");
     onSend.mockResolvedValueOnce(false);
-    await userEvent.type(field(), "{Enter}");
+    await act(async () => ready()); // nobody has to press Enter once more
     expect(onSend).toHaveBeenCalledExactlyOnceWith("Fits this", ["a1"]);
     await waitFor(() => expect(screen.getByText("sizes.txt")).toBeVisible());
     expect(field()).toHaveValue("Fits this");
+  });
+
+  it("hold a message back when they can't be read, and when somebody types on", async () => {
+    let ready = () => undefined as void;
+    const comes = (one: object) => vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { ready = () => resolve(new Response(JSON.stringify({ ok: true, data: { file: one } }))); })));
+    comes(card({ kind: "other", trouble: "Your AI can’t read this kind of file." }));
+    render(<Whole />);
+    await userEvent.upload(screen.getByLabelText("Files or photos"), text());
+    await userEvent.type(field(), "Fits this{Enter}");
+    await act(async () => ready());
+    comes(card({ id: "a2", name: "other.txt" }));
+    await userEvent.upload(screen.getByLabelText("Files or photos"), text("other.txt"));
+    await userEvent.type(field(), "{Enter}, and");
+    await act(async () => ready());
+    expect(onSend).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("Fits this, and");
   });
 
   it("that can't be read stay on their card with a sentence", async () => {
