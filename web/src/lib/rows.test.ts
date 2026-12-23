@@ -34,8 +34,8 @@ describe("rows without a hole", () => {
     expect([columns(9, 4), columns(8, 4), columns(15, 7), columns(15, 6), columns(10, 4), columns(3, 6), columns(2, 4, 2)]).toEqual([3, 4, 5, 5, 4, 6, 4]);
   });
 
-  it("don't draw one or two over the whole width, and say nothing before they are measured", () => {
-    expect(fullRows(2, room(5, 3)).grid.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
+  it("give one alone the whole row, and say nothing before they are measured", () => {
+    expect(fullRows(1, room(5)).grid.gridTemplateColumns).toBe("repeat(1, minmax(0, 1fr))");
     expect(fullRows(4, room(0)).grid).toEqual({});
   });
 });
