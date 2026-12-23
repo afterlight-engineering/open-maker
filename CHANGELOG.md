@@ -1,5 +1,12 @@
 # What changed
 
+## Next
+
+- Goose, Kimi Code, Mistral Vibe, DeepSeek Harness and Reasonix can be chosen. We haven't made a design with them yet.
+- A cut through a design shows what it took away as a faint shadow. Draw it with the arrow, or press on the design where it should be, also when its parts stand apart.
+- A plugin can bring a theme.
+- *Filament colours* has a card on the page *Plugins*, and can be switched off there.
+
 ## 0.1.0, December 2026
 
 Design real things with your own AI, on your own computer: say what you want, see it in 3D, change it, and get it made. This is an alpha. **Works on Macs today. Windows is next.**
@@ -19,7 +26,7 @@ Design real things with your own AI, on your own computer: say what you want, se
 - A lemon is yellow and an elephant grey: each design comes in the real filament nearest to its colour, in plain PLA, until you choose or say another one.
 - See your design in the colour of a real filament: 92 makers, Bambu Lab and Numakers first. Star the ones you own, or ask your AI for one by its name.
 - Plugins, in the format of Claude Code and Codex.
-- Eight themes, each for day and night, and your own from any four colours. What could not be read is moved until it can. A plugin can bring one, too.
+- Eight themes, each for day and night, and your own from any four colours. What could not be read is moved until it can.
 - One command installs it. New versions come by themselves, and one press starts them.
 - No account, and nothing that you type or design is sent to us, unless you want us to print it.
 

@@ -30,7 +30,7 @@ from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
 from .engine.native import Native
 from .filaments.ours import dress
-from .filaments.shelf import Filaments
+from .filaments.shelf import CARD, Filaments
 from .folder import Folder, shown, usual
 from .moving import Moving
 from .ours import OurDesigns
@@ -80,6 +80,7 @@ class Maker:
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings)
         self.filaments = Filaments(self.settings, self.designs)
+        self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()

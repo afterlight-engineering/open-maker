@@ -20,6 +20,10 @@ if TYPE_CHECKING:
 
 LIST = Path(__file__).with_name("filaments.json")
 COMPARED = {"name": "Open Filament Database", "by": "SimplyPrint and everybody who added to it", "link": "https://openfilamentdatabase.org"}
+CARD = {  # on the page with the plugins, where it can be switched off
+    "name": "filament-colours", "title": "Filament colours", "kind": "look", "path": "open_maker/filaments",
+    "description": "Shows each design in the real filament nearest to its colour, and has the colours of 92 makers to choose from.",
+}  # fmt: skip
 AT_ONCE = 240  # colours in one answer
 MAX_MINE = 500
 YELLOW = 43  # the hue where people stop to say orange
@@ -149,9 +153,6 @@ class Filaments:
             design = self.designs.open(given.get("design"))
             self.paint(design, given)
             return {"design": design.describe()}
-        if path == "":
-            self.switch(given.get("on"))
-            return self.about()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
 
     # Finding
