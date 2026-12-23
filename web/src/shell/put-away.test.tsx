@@ -21,8 +21,8 @@ function server(answers: Record<string, object>) {
   return asked;
 }
 function Mine({ designs, open = null, deleted = 0 }: { designs: Listed[]; open?: string | null; deleted?: number }) {
-  const { does, line } = useActions({ open, ...around });
-  return <><DesignsPage designs={designs} groups={["Gifts"]} deleted={deleted} wrong="" folder="~/Open Maker" open={open} does={does} onAll={around.onAll} onNew={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />{line}</>;
+  const { does, line, hush } = useActions({ open, ...around });
+  return <><DesignsPage designs={designs} groups={["Gifts"]} deleted={deleted} wrong="" folder="~/Open Maker" open={open} does={does} onAll={around.onAll} onBack={hush} onNew={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />{line}</>;
 }
 const more = async (title: string, then: string) => {
   await userEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
@@ -82,6 +82,18 @@ describe("deleting", () => {
     render(<Mine designs={[one("Vase")]} />);
     await more("Vase", "Delete");
     expect(await screen.findByRole("alert")).toHaveTextContent("still where it was");
+  });
+
+  it("offers no Undo any more when it was brought back by hand", async () => {
+    server({ "/api/designs/delete": { ...all, deleted: ["k1"], stopped: 0 }, "/api/deleted": { deleted: [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", group: null, bytes: 700 }] }, "/api/deleted/back": { ...all, back: ["vase"] } });
+    render(<Mine designs={[one("Vase")]} deleted={1} />);
+    await more("Vase", "Delete");
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeVisible();
+    const details = screen.getByText("Deleted").closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    await userEvent.click(await screen.findByRole("button", { name: "Bring back" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBeNull());
   });
 
   it("is for good only after a second question", async () => {

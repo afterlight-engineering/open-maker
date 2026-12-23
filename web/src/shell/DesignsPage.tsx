@@ -41,6 +41,8 @@ interface DesignsPageProps {
   open: string | null;
   does: Actions;
   onAll: (all: AllDesigns) => void;
+  /** A deleted one is here again, so there is nothing to undo any more. */
+  onBack?: () => void;
   onNew: () => void;
   /** To choose another folder. */
   onFolder: () => void;
@@ -48,7 +50,7 @@ interface DesignsPageProps {
 }
 
 /** All designs, with a picture of each, in the folders that somebody made for them. At the end what is archived and what is deleted. */
-export function DesignsPage({ designs, groups, deleted, wrong, folder, open, does, onAll, onNew, onFolder, onClose }: DesignsPageProps) {
+export function DesignsPage({ designs, groups, deleted, wrong, folder, open, does, onAll, onBack, onNew, onFolder, onClose }: DesignsPageProps) {
   const [trouble, setTrouble] = useState("");
   /** A name is being typed: of a folder, or of a new one. */
   const [naming, setNaming] = useState<{ group: string | null } | null>(null);
@@ -181,7 +183,7 @@ export function DesignsPage({ designs, groups, deleted, wrong, folder, open, doe
         );
       })}
       {archived.length ? <details className="away"><summary>Archived <small>{archived.length}</small></summary>{tiles(archived, true)}</details> : null}
-      <Deleted count={deleted} onAll={onAll} />
+      <Deleted count={deleted} onAll={onAll} onBack={onBack} />
     </Page>
   );
 }

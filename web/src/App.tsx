@@ -107,7 +107,7 @@ export function App() {
     if (one !== design?.id) void maker.open(one);
   };
   const back = () => setPlace("make");
-  const { does, line } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename });
+  const { does, line, hush } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename });
   const listed = designs?.find((one) => one.id === design?.id);
   const named = useRef<HTMLInputElement>(null);
   useNotices(designs, open);
@@ -250,7 +250,7 @@ export function App() {
       ) : null}
       list={<Sidebar shell={shell} place={place} health={health} designs={designs} groups={groups} does={does} open={design?.id ?? null} onNew={begin} onOpen={open} onGo={setPlace} onSettings={settings} relaunches={relaunches} />}
     >
-      {place === "designs" && !gone ? <DesignsPage designs={designs} groups={groups} deleted={deleted} does={does} onAll={onAll} wrong={wrong} folder={health?.designs_folder ?? ""} open={design?.id ?? null} onNew={begin} onFolder={() => settings("designs")} onClose={back} /> : null}
+      {place === "designs" && !gone ? <DesignsPage designs={designs} groups={groups} deleted={deleted} does={does} onAll={onAll} onBack={hush} wrong={wrong} folder={health?.designs_folder ?? ""} open={design?.id ?? null} onNew={begin} onFolder={() => settings("designs")} onClose={back} /> : null}
       {place === "plugins" ? <PluginsPage onChanged={() => void maker.refresh()} onClose={back} /> : null}
       {health && gone ? <FolderGone kept={health.designs} onLook={() => void maker.refresh()} onChanged={folder} /> : null}
       {line}

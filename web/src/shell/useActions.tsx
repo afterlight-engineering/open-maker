@@ -115,7 +115,7 @@ export function useActions({ open, onAll, onOpen, onGone, onRename }: Around) {
       <IconButton icon="close" label="Close" onClick={() => setTold(null)} />
     </p>
   ) : null;
-  return { does, line };
+  return { does, line, hush: () => setTold(null) };
 }
 
 const named = (ones: Listed[]) => (ones.length === 1 ? `“${ones[0]!.title}” is` : `${ones.length} designs are`);
