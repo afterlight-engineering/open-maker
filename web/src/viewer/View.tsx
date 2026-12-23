@@ -29,6 +29,8 @@ export interface Room {
   right: number;
   top: number;
   bottom: number;
+  /** So much of the left is only covered for a moment, by a card that somebody opened. */
+  briefly?: number;
 }
 
 export interface ViewProps {
@@ -72,8 +74,13 @@ function Camera({ of, geometry, room, look, still, measured, spread }: { of: str
   const key = `${look.from}|${look.turn}|${geometry ? of : "none"}`; // another design is looked at anew
   const shown = useRef("");
   const offset = useRef<{ x: number; y: number } | null>(null);
-  const stepped = useRef(false);
+  const stepped = useRef(1);
   const seen = useRef(together()); // how far apart the parts of the design are, as the camera knows it
+  const high = Math.max(0.3, (size.height - room.top - room.bottom) / size.height);
+  const fits = (left: number) => Math.min(Math.max(0.3, (size.width - left - room.right) / size.width) * (size.width / size.height), high);
+  const free = fits(room.left);
+  // The lines of the sizes stand around the design, and a card that is open for a moment takes room beside it. So one takes a step back, and the same step forward again.
+  const back = (measured ? STEP : 1) * (room.briefly ? fits(room.left - room.briefly) / free : 1);
 
   useEffect(() => {
     const eye = camera as PerspectiveCamera;
@@ -116,24 +123,23 @@ function Camera({ of, geometry, room, look, still, measured, spread }: { of: str
     shown.current = key;
     const sides = geometry ? sizeOf(geometry.box) : new Vector3(80, 80, 60);
     const radius = Math.max(sides.length() / 2, 8);
-    const wide = Math.max(0.3, (size.width - room.left - room.right) / size.width) * (size.width / size.height);
-    const high = Math.max(0.3, (size.height - room.top - room.bottom) / size.height);
-    const away = (radius * 1.12) / (Math.tan((FIELD * Math.PI) / 360) * Math.min(wide, high)) * (stepped.current ? STEP : 1) * seen.current.far;
+    stepped.current = back;
+    const away = (radius * 1.12) / (Math.tan((FIELD * Math.PI) / 360) * free) * (measured ? STEP : 1) * seen.current.far;
     const target = new Vector3(0, sides.z / 2, 0).add(seen.current.shift);
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(EYES[look.from], away)], t: still || first ? 1 : 0 };
     invalidate();
-  }, [camera, controls, geometry, invalidate, key, look.from, room, size.height, size.width, still]);
+  }, [back, camera, controls, free, geometry, invalidate, key, look.from, measured, still]);
 
-  // The lines of the sizes stand around the design. So one takes a step back to see them, and the same step forward again.
   useEffect(() => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
-    if (!orbit || !geometry || stepped.current === measured) return;
-    stepped.current = measured;
+    if (!orbit || !geometry || stepped.current === back) return;
+    const step = back / stepped.current;
+    stepped.current = back;
     const target = (flight.current?.to[0] ?? orbit.target).clone();
     const from = (flight.current?.to[1] ?? camera.position).clone();
-    flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(from.sub(target), measured ? STEP : 1 / STEP)], t: still ? 1 : 0 };
+    flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(from.sub(target), step)], t: still ? 1 : 0 };
     invalidate();
-  }, [camera, controls, geometry, invalidate, measured, still]);
+  }, [back, camera, controls, geometry, invalidate, still]);
 
   useFrame((_, delta) => {
     const orbit = controls as unknown as OrbitControlsImpl | null;

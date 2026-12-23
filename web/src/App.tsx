@@ -80,7 +80,8 @@ export function App() {
   // The 3D view fills the whole window, and everything else floats on it. The design is moved to where it can be seen.
   const [beside, across] = [adjustWidth, columns ? widths.chat : size("--chat")];
   const [gap, air] = [size("--gap"), size("--x24")];
-  const room = { left: (adjust ? beside + 2 * gap : 0) + (picking && width >= PICKING.from ? PICKING.room : 0), right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
+  const briefly = picking && width >= PICKING.from ? PICKING.room : 0;
+  const room = { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
 
   const settings = (section?: Section) => {
     void maker.refresh();
