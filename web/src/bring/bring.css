@@ -1,5 +1,5 @@
 /* What one brings along: the plus and its lists, the cards, and the window when something is dragged over it.
-   A list looks like every other menu (.pop in open-maker.css and calm.css). Here stands only where it is and what is in it. */
+   A list looks like every other menu (.pop in open-maker.css). Here stands only where it is and what is in it. */
 
 .pop.floating { position: fixed; z-index: 100; top: 0; left: 0; width: max-content; max-width: calc(100vw - 16px); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; -webkit-app-region: no-drag; }
 .pop.floating button { gap: var(--x12); white-space: nowrap; }

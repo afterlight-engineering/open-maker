@@ -14,7 +14,7 @@ interface StartProps {
   onSend: (message: string) => Promise<boolean>;
 }
 
-/** As many stand on the shelf of a large screen; a narrow one shows the first of them (calm.css). */
+/** As many stand on the shelf of a large screen; a narrow one shows the first of them (start.css). */
 const PIECES = 8;
 
 /** One line, the box, and designs of ours that open at once. It fits into the window at every size: with less room there are fewer pieces. */

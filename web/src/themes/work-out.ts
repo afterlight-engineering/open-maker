@@ -3,7 +3,7 @@ import type { Colours, Look } from "./theme";
 
 /**
  * From the six colours of a theme to all colours of the page. The steps between them are those of Morning by day and Evening by
- * night, so with their six colours nearly the same comes out as stands in `open-maker.css`, `calm.css` and `dark.css`.
+ * night, so with their six colours nearly the same comes out as stands in `look.css`.
  *
  * Words reach a contrast of 4.5 to 1 against everything they stand on, the large line and what one presses 3 to 1. What
  * doesn't is moved until it does, and `moved` says what that was.

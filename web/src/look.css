@@ -1,4 +1,43 @@
-/* The dark look: the evening sky. Deep navy instead of black, warm words, and the lamp is the light. */
+/* The colours, by day and by night. Themes (themes/work-out.ts) give the same names other values. Sizes stand in sizes.css. */
+:root {
+  color-scheme: light;
+  --ground: #f3f1ea; /* under everything: the bar, the list, Adjust and the chat lie on it */
+  --paper: #fffefb; /* the card in the middle, menus, bars of tools */
+  --stage: #eeebe2; /* under the 3D and everything that floats on it: one flat tone, a gradient falls into rings on a large screen */
+  --tile: #f5f3ec; /* on paper: under a picture, a field, a quiet button */
+  --tile-over: #ebe8de;
+  --deep: #e6e3d8; /* on the ground: a quiet button; and pressed on paper */
+  --ink: #1b1b19;
+  --body: #3a3c39;
+  --soft: #5f625d;
+  --faint: #8b8571; /* an empty ring, the line under a link: 3.3 : 1 on the ground */
+  --rule: #e8e5da; /* between two rows on paper: the only line there is */
+  --line: transparent;
+  --field: transparent;
+  --card: var(--tile);
+  --pale: var(--on);
+  --forest: #153a29; /* the one large line, send, and the ring of the keyboard */
+  --olive: #2448e6; /* the accent: sliders, ticks, what is chosen */
+  --groove: #dbd8cd; /* a slider's way */
+  --over: rgb(27 27 25 / 0.05); /* the pointer is on it */
+  --on: rgb(27 27 25 / 0.09); /* one is here */
+  --cobalt: #2e54ff;
+  --blue: #2448e6;
+  --red: #c02a1f;
+  --low: 0 1px 2px rgb(27 25 18 / 0.06), 0 4px 14px rgb(27 25 18 / 0.06); /* bars that stand on the design */
+  --lifted: 0 20px 48px -12px rgb(27 25 18 / 0.26), 0 3px 10px rgb(27 25 18 / 0.07); /* menus, sheets, and the box while one writes */
+  --float: 0 16px 38px -14px rgb(27 25 18 / 0.24), 0 2px 6px rgb(27 25 18 / 0.05); /* under a panel on it */
+  --on-forest: #fff;
+  --write: var(--paper); /* what one writes in turns white, and a shadow lifts it */
+  --halo: rgb(46 84 255 / 0.2); /* around a small field, while one writes in it */
+  --under-write: 0 10px 30px -10px rgb(74 58 30 / 0.28), 0 1px 6px rgb(74 58 30 / 0.09);
+  --headline: var(--forest); /* the one large line */
+  --mark: #ffe39a; /* chosen text */
+  --pen: #6b5a48; /* of the two drawings */
+  --sketch-paper: #fffdf6;
+}
+
+/* The evening sky: deep navy instead of black, warm words, and the lamp is the light. */
 :root[data-look="dark"] {
   color-scheme: dark;
   --ground: #060b18;
@@ -48,8 +87,8 @@
 :root[data-look="dark"] .mark.good { color: var(--ink); }
 :root[data-look="dark"] .model :is(select, input) { background: var(--tile); }
 :root[data-look="dark"] .strong { background: var(--forest); color: var(--on-forest); }
-:root[data-look="dark"] .light { mix-blend-mode: screen; opacity: 0.34; }
-:root[data-look="dark"] .lamp[data-typing] .light { opacity: 0.62; }
+:root[data-look="dark"] .light { mix-blend-mode: screen; opacity: 0.5; } /* the lamp is the light of the night */
+:root[data-look="dark"] .lamp[data-typing] .light { opacity: 0.75; }
 :root[data-look="dark"] .lamp[data-looks="up"] .light { opacity: 0.24; }
 :root[data-look="dark"] :focus-visible { outline-color: var(--forest); }
 :root[data-look="dark"] .nozzle { fill: #7585b0; }
@@ -66,3 +105,4 @@
 :root[data-look="dark"] :is(.side, .over) > .chat .next button:hover { background: #24345f; }
 :root[data-look="dark"] .last .thumb { background: #34477c; } /* light enough for black plastic, dark enough for white */
 :root[data-look="dark"] .choice > button[aria-pressed="true"] { background: color-mix(in srgb, var(--tile) 82%, var(--ink)); box-shadow: none; }
+:root[data-look="dark"] .pieces .shade { filter: brightness(0); opacity: 0.9; }

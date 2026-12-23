@@ -1,4 +1,4 @@
-/* One window: a bar and a list on the warm ground, and one card in the middle. Sizes stand in sizes.css, colours in open-maker.css. */
+/* One window: a bar and a list on the warm ground, and one card in the middle. Sizes stand in sizes.css, colours in look.css. */
 .window { position: fixed; inset: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--ground); font-size: var(--text); }
 .window > [data-group] { flex: 1; min-height: 0; }
 /* Only what is inside a frame scrolls, never the frame: the panels come with a scroll bar of their own. */
@@ -77,9 +77,25 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .list[data-over] :is(button, a) { border-radius: var(--r); }
 .window:has(.list[data-over]) :is(.side.left, .over > .adjust, .pill.left) { opacity: 0; pointer-events: none; } /* it stands where these are, and is narrower */
 
+.sun-and-moon { display: block; width: var(--icon); height: var(--icon); overflow: visible; }
+.sun-and-moon .disc { fill: #ffb81a; transform-origin: 12px 12px; }
+.sun-and-moon .rays { stroke: #ffb81a; stroke-width: 1.9; stroke-linecap: round; transform-origin: 12px 12px; }
+.sun-and-moon .stars { fill: #ffe7b3; opacity: 0; transform-origin: 19px 8px; scale: 0; }
+.sun-and-moon[data-night] .disc { fill: #ffe7b3; scale: 1.62; }
+.sun-and-moon[data-night] .bite { translate: -7.6px 4.4px; }
+.sun-and-moon[data-night] .rays { opacity: 0; scale: 0.4; rotate: 60deg; }
+.sun-and-moon[data-night] .stars { opacity: 1; scale: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .sun-and-moon * { transition: translate 0.45s cubic-bezier(0.34, 1.35, 0.64, 1), scale 0.45s cubic-bezier(0.34, 1.35, 0.64, 1), rotate 0.45s ease-out, opacity 0.25s, fill 0.3s !important; }
+  .look:hover .rays { rotate: 22.5deg; }
+}
+
+/* The list opens and closes softly, but follows the hand at once. */
+@media (prefers-reduced-motion: no-preference) { .window > [data-group]:not(:has([data-separator="active"])) > [data-panel] { transition: flex 0.18s cubic-bezier(0.22, 1, 0.36, 1); } }
+
 /* a picture of a design */
 .thumb { position: relative; display: grid; flex: none; place-items: center; width: var(--thumb); height: var(--thumb); border-radius: var(--in); background: var(--tile); color: rgb(35 35 33 / 0.3); overflow: hidden; }
-.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mask-image: linear-gradient(to right, #000 80%, transparent); } /* where the shadow leaves the picture */
 .thumb.large { width: 100%; height: auto; aspect-ratio: 1.36; border-radius: var(--r-tile); }
 .thumb.large img { inset: 5% 6%; width: 88%; height: 90%; }
 

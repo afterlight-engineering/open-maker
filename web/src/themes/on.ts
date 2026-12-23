@@ -97,7 +97,7 @@ function writeAll() {
 let timer = 0;
 /**
  * One look melts into the other, in 200 ms. The browser lays the old picture of the page over the new one, with the 3D view and all.
- * One that can't do that changes each colour by itself: `:root[data-changing]` in calm.css.
+ * One that can't do that changes each colour by itself: `:root[data-changing]` in open-maker.css.
  */
 export function soften(does: () => void) {
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return does();

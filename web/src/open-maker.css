@@ -1,34 +1,8 @@
-/* Open Maker: colours, and what stands in the window. Sizes stand in sizes.css, the window itself, its list and its pages in shell/shell.css.
+/* What the whole window shares, and a design: its 3D view, Adjust, the chat, and what floats on them. The colours stand in look.css, sizes in
+   sizes.css, the window with its list and pages in shell/shell.css, the start page in start/start.css.
    Nothing has a line around it. What belongs together lies on one tone, what one writes in turns white, and only what lies on top
    for a moment throws a shadow. */
-:root {
-  --ground: #f3f1ea; /* under everything: the bar, the list, Adjust and the chat lie on it */
-  --paper: #fffefb; /* the card in the middle, menus, bars of tools */
-  --stage: #eeebe2; /* under the 3D: one flat tone, a gradient falls into rings on a large screen */
-  --tile: #f5f3ec; /* on paper: under a picture, a field, a quiet button */
-  --tile-over: #ebe8de;
-  --deep: #e6e3d8; /* on the ground: a quiet button; and pressed on paper */
-  --ink: #1b1b19;
-  --body: #3a3c39;
-  --soft: #5f625d;
-  --faint: #b1aea2; /* an empty ring, the line under a link */
-  --rule: #e8e5da; /* between two rows on paper: the only line there is */
-  --line: transparent;
-  --field: transparent;
-  --card: var(--tile);
-  --pale: var(--on);
-  --forest: #153a29; /* the one large line, send, and the ring of the keyboard */
-  --olive: #2448e6; /* the accent: sliders, ticks, what is chosen */
-  --groove: #dbd8cd; /* a slider's way */
-  --over: rgb(27 27 25 / 0.05); /* the pointer is on it */
-  --on: rgb(27 27 25 / 0.09); /* one is here */
-  --cobalt: #2e54ff;
-  --blue: #2448e6;
-  --red: #c02a1f;
-  --low: 0 1px 2px rgb(27 25 18 / 0.06), 0 4px 14px rgb(27 25 18 / 0.06); /* bars that stand on the design */
-  --lifted: 0 20px 48px -12px rgb(27 25 18 / 0.26), 0 3px 10px rgb(27 25 18 / 0.07); /* menus, sheets, and the box while one writes */
-}
-::selection { background: var(--mark, #ffe39a); }
+::selection { background: var(--mark); }
 textarea, input { caret-color: var(--cobalt); }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
@@ -121,9 +95,6 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .pop p { padding: var(--x8) var(--x12) var(--x4); color: var(--soft); font-size: var(--text-small); }
 .pop hr { height: 1px; margin: var(--x6) var(--x12); border: 0; background: var(--rule); }
 .pop input { width: 100%; height: var(--row); margin-bottom: var(--x6); padding: 0 var(--x12); border: 0; border-radius: var(--r); outline: 0; background: var(--tile); }
-.pop input::placeholder { color: var(--soft); }
-@media (prefers-reduced-motion: no-preference) { .pop { animation: appear 0.12s ease-out; } }
-@keyframes appear { from { opacity: 0; translate: 0 3px; } }
 .versions-menu { top: calc(100% + var(--x6)); right: 0; width: var(--menu); max-height: min(440px, 100dvh - 90px); overflow-y: auto; scrollbar-width: thin; }
 .save-menu { top: calc(100% + var(--x6)); right: 0; width: var(--menu); }
 .save-menu :is(a, button) { display: grid; gap: 0; width: 100%; text-align: left; padding: var(--x8) var(--x12); border-radius: var(--r); color: inherit; text-decoration: none; }
@@ -138,7 +109,6 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .columns, .over, .view { position: relative; width: 100%; height: 100%; }
 .columns, .over { padding: 0 var(--gap) var(--gap); }
 .side { height: 100%; }
-.side > .card { border-radius: 0; background: none; box-shadow: none; }
 .view { overflow: hidden; background: var(--stage); }
 .stage { position: absolute; inset: 0; }
 .held { position: absolute; inset: 0; overflow: hidden; }
@@ -218,9 +188,8 @@ input[type="range"]:disabled { opacity: 0.45; cursor: default; }
 .doing small { margin-left: var(--x8); }
 .dots { display: inline-flex; gap: var(--x4); margin-right: var(--x12); vertical-align: 2px; }
 .dots i { width: calc(var(--x4) + 1px); height: calc(var(--x4) + 1px); border-radius: 50%; background: var(--cobalt); }
-.made { display: flex; align-items: center; gap: var(--x12); width: 100%; padding: var(--x6); border-radius: var(--r-tile); background: var(--stage); text-align: left; }
-.made:hover, .made[aria-current="true"] { background: var(--paper); }
-.over .made { background: var(--tile); }
+.made { display: flex; align-items: center; gap: var(--x12); width: 100%; padding: var(--x6); border-radius: var(--r-tile); background: var(--tile); text-align: left; }
+.made:hover, .made[aria-current="true"] { background: var(--tile-over); }
 .made .thumb { width: calc(var(--row) + var(--x12)); height: calc(var(--row) + var(--x12)); }
 .made > span:last-child { display: grid; min-width: 0; line-height: 1.4; }
 .made b { font-weight: 500; }
@@ -230,13 +199,11 @@ input[type="range"]:disabled { opacity: 0.45; cursor: default; }
 .how .link[aria-current="true"] { color: var(--ink); font-weight: 600; }
 .how .versions { display: flex; flex-wrap: wrap; gap: var(--x2) var(--x16); padding: var(--x4) 0 0 var(--x16); }
 .next { display: flex; flex-wrap: wrap; gap: var(--x6); }
-.next button { min-height: var(--press-small); padding: var(--x4) var(--x12); border-radius: var(--r-card); background: var(--deep); font-size: var(--text-small); text-align: left; }
-.over .next button { background: var(--tile); }
-.next button:hover, .over .next button:hover { background: var(--groove); }
+.next button { min-height: var(--press-small); padding: var(--x4) var(--x12); border-radius: var(--r-card); background: var(--tile); font-size: var(--text-small); text-align: left; }
+.next button:hover { background: var(--deep); }
 .next .undo { display: flex; align-items: center; gap: var(--x4); font-weight: 500; }
 .empty { display: grid; gap: var(--x12); color: var(--body); }
-.questions { display: grid; gap: var(--x12); width: 100%; padding: var(--x12); border-radius: var(--r-tile); background: var(--paper); }
-.over .questions { background: var(--tile); }
+.questions { display: grid; gap: var(--x12); width: 100%; padding: var(--x12); border-radius: var(--r-tile); background: var(--tile); }
 .questions label { display: grid; gap: var(--x2); }
 .answer { display: flex; align-items: center; gap: var(--x8); }
 .answer input { flex: 1; min-width: 0; }
@@ -246,11 +213,10 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 
 /* the box one types in, on the start page and in the chat alike */
 .box { position: relative; flex: none; }
-.box form { display: grid; grid-template-columns: minmax(0, 1fr); border-radius: calc(var(--press) / 2 + var(--x6)); /* the round button, and the air around it */ background: var(--paper); transition: background 0.2s, box-shadow 0.25s; }
-:is(.start, .over) .box form { background: var(--tile); }
-:is(.start, .over, .chat) .box form:focus-within { background: var(--paper); box-shadow: 0 10px 30px -10px rgb(74 58 30 / 0.28), 0 1px 6px rgb(74 58 30 / 0.09); }
+.box form { display: grid; grid-template-columns: minmax(0, 1fr); border-radius: calc(var(--press) / 2 + var(--x6)); /* the round button, and the air around it */ background: var(--tile); transition: background 0.2s, box-shadow 0.25s; }
+.box form:focus-within { background: var(--write); box-shadow: var(--under-write); }
 .box textarea { box-sizing: content-box; width: calc(100% - 2 * var(--x16)); min-height: 1.45em; padding: var(--x12) var(--x16) 0; border: 0; outline: 0; background: none; font-size: var(--text-box); line-height: 1.45; resize: none; }
-.box textarea::placeholder { color: #75776e; }
+.box textarea::placeholder { color: #67624f; } /* 5.4 : 1 also on the quiet ground of the chat */
 .under { display: flex; align-items: center; gap: var(--x2); min-width: 0; padding: var(--x6); }
 .under > .icon-button { width: var(--press); height: var(--press); border-radius: 50%; }
 .pick { display: flex; flex: 0 0 auto; align-items: center; gap: var(--x6); min-width: 0; height: var(--press); padding: 0 var(--x8) 0 var(--x12); border-radius: var(--press); color: var(--body); }
@@ -262,7 +228,7 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .chat .pick em { display: none; } /* there it is narrow, and the list says it too */
 .pick > .icon { flex: none; color: var(--soft); }
 .pick + .pick { flex-shrink: 1; } /* where it is narrow, only the model's name gives way */
-.go { display: grid; flex: none; place-items: center; width: var(--press); height: var(--press); margin-left: var(--x4); border-radius: 50%; background: var(--forest); color: var(--paper); }
+.go { display: grid; flex: none; place-items: center; width: var(--press); height: var(--press); margin-left: var(--x4); border-radius: 50%; background: var(--forest); color: var(--on-forest); }
 .go:hover:enabled { background: var(--olive); }
 .go:disabled { background: var(--deep); color: #75776e; opacity: 1; }
 .square { width: calc(var(--icon) - var(--x8)); height: calc(var(--icon) - var(--x8)); border-radius: 2px; background: currentColor; }
@@ -288,15 +254,6 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .pop button > .tick { margin-inline: calc((var(--icon) - var(--icon-small)) / 2); }
 .ours { display: flex; align-items: center; gap: var(--x8); min-height: var(--row); padding: 0 var(--x12); color: var(--soft); }
 .ours b { flex: 1; font-weight: 400; }
-
-/* the start page: one line, the box, and pieces to start from. It stands together in the middle, and nothing of it is ever cut */
-.start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 20px 32px; background: url("grain.png"), linear-gradient(to top, #fdeccb, #fef6e3 16%, var(--paper) 42%); /* evening light, and a grain so that it has no rings */ }
-.start h1 { margin-bottom: clamp(14px, 2.6dvh, 30px); color: var(--forest); text-align: center; }
-.start .box { z-index: 2; }
-.quiet { min-height: 20px; margin-top: 12px; color: var(--soft); font-size: var(--text-small); text-align: center; }
-.quiet.red { color: var(--red); }
-.box:has(.under-box) + .quiet:not(.red) { display: none; } /* one sentence is enough */
-@media (max-height: 640px) { .start { padding-block: var(--x12); } }
 
 /* on the design: how one looks at it, and what one takes away */
 .foot { position: absolute; z-index: 2; bottom: var(--x16); container-type: inline-size; padding: 0 var(--x12); pointer-events: none; }
@@ -385,6 +342,37 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .thinking b { flex: 1; color: var(--ink); font-size: var(--text); font-weight: 400; }
 .thinking > .choice { width: 100%; }
 .thinking > .choice > button { height: var(--press-small); padding: 0 var(--x8); font-size: var(--text-small); }
-.pop .thinking { margin-top: var(--x6); padding: var(--x8) var(--x4) var(--x2); }
-.pop .thinking p { padding: 0 5px; }
+.pop .thinking { margin-top: var(--x8); padding: var(--x12) 0 0; }
+.pop .thinking p { padding: 0 var(--x12) var(--x4); }
 .pop .thinking .link { width: auto; min-height: 0; padding: 0; background: none; }
+
+/* A design is open: the 3D view is the whole window, and bar, panels and tools float on it. */
+.window[data-design] { background: var(--stage); }
+.window[data-design] .view { position: fixed; z-index: 0; inset: 0; background: var(--stage); border-radius: 0; }
+.window[data-design] .strip { position: relative; z-index: 7; background: none; pointer-events: none; }
+.window[data-design] .strip > * { pointer-events: auto; }
+.window[data-design] .columns, .window[data-design] .over { position: relative; z-index: 2; pointer-events: none; }
+.columns [data-panel], .columns [data-panel] > div { overflow: visible !important; }
+.side > *, .columns > .edge, .over > * { pointer-events: auto; }
+:is(.adjust, .chat) { --knob: var(--paper); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+/* what stands in a panel begins under the first sign of the bar */
+:is(.adjust, .chat) > .head { padding: 0 var(--x8) 0 calc(var(--column) - var(--gap)); }
+.chat .talk { padding-inline: calc(var(--column) - var(--gap)); }
+.chat .box { margin: 0 var(--x8) var(--x8); }
+.foot .card, .pill.card, .told .card { box-shadow: var(--float); }
+.foot { z-index: 3; }
+@media (prefers-reduced-motion: no-preference) { .foot { transition: left 0.26s cubic-bezier(0.22, 1, 0.36, 1), right 0.26s cubic-bezier(0.22, 1, 0.36, 1); } }
+
+/* Movement: short, and always from where one pressed. What one points at answers at once and lets go softly. */
+@media (prefers-reduced-motion: no-preference) {
+  .pop { transform-origin: 24px 0; animation: opens 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
+  .chat .pop, .foot .pop { transform-origin: 24px 100%; }
+  .strip .pop { transform-origin: calc(100% - 24px) 0; }
+  .place, .start { animation: comes 0.12s ease-out; }
+  button, a { transition: background-color 0.12s, color 0.12s, translate 0.08s; }
+  :is(button, a):hover { transition-duration: 0s, 0s, 0.08s; }
+  button:active:enabled { translate: 0 1px; }
+  :root[data-changing] *, :root[data-changing] { transition: background-color 0.22s, color 0.22s !important; }
+}
+@keyframes opens { from { opacity: 0; scale: 0.97; } }
+@keyframes comes { from { opacity: 0; } }
