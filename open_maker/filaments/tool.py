@@ -62,14 +62,15 @@ TOOL: dict[str, Any] = {
 def use(filaments: Filaments, design: Design, given: dict[str, Any]) -> tuple[str, Filament | None]:
     """What the AI is told, and the filament if it chose one. The person asked for it, so it stays."""
 
+    what = "that part" if given.get("part") else "the design"
     if given.get("choose"):
         chosen = filaments.paint(design, {"id": given["choose"], "part": given.get("part")})
-        return f"Chosen, and the person sees the design in it: {about(chosen)}", chosen
+        return f"Chosen, and the person sees {what} in it: {about(chosen)}", chosen
     wanted = wish(given.get("colour"))
     if wanted:
         found = nearest(type(wanted)(wanted.name, wanted.hex, wanted.asked or wanted.name, wanted.bends))
         filaments.put_on(design, found.filament, given.get("part"))
-        return f"The person sees {'that part' if given.get('part') else 'the design'} in {_told(found)}. {about(found.filament)}", found.filament
+        return f"The person sees {what} in {_told(found)}. {about(found.filament)}", found.filament
     found_ones, exact = filaments.search(given.get("words"), given.get("maker"), given.get("material"))
     if not found_ones:
         return "Nothing fits. Try other words, or leave out the maker or the material.", None

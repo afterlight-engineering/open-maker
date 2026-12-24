@@ -242,6 +242,8 @@ def test_the_ai_can_paint_one_part_without_a_drawing(maker: Maker) -> None:
     dress(now)
     assert "Each part can have a colour of its own" in now.context(whole=False)  # its conversation may be from before there were any
     assert not now.use("filaments", {"colour": LEMON, "part": "Star"}).failed and worn(now.design) == {"Star": "Bahama Yellow"}
+    chosen = now.use("filaments", {"choose": "numakers/pla-silk/bronze", "part": "Star"}).text
+    assert chosen.startswith("Chosen, and the person sees that part in it: Numakers · PLA Silk · Bronze") and worn(now.design) == {"Star": "Bronze"}
     wrong = now.use("filaments", {"choose": "numakers/pla-plus/thanos-purple", "part": "Bell"})
     assert wrong.failed and "Its parts are: Tree, Star." in wrong.text
     now.use("filaments", {"colour": GREEN})
