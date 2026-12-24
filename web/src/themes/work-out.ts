@@ -3,7 +3,7 @@ import type { Colours, Look } from "./theme";
 
 /**
  * From the six colours of a theme to all colours of the page. The steps between them are those of Morning by day and Evening by
- * night, so with their six colours nearly the same comes out as stands in `open-maker.css`, `calm.css` and `dark.css`.
+ * night, so with their six colours nearly the same comes out as stands in `look.css`.
  *
  * Words reach a contrast of 4.5 to 1 against everything they stand on, the large line and what one presses 3 to 1. What
  * doesn't is moved until it does, and `moved` says what that was.
@@ -26,7 +26,6 @@ export interface Scene {
   edge: string;
   /** The light of the lamp on the ground around a design, at night. */
   pool: string;
-  cut: string;
   measure: string;
 }
 
@@ -82,7 +81,7 @@ function byDay(given: Colours): Painted {
 
   return {
     moved: said(given, { ground, paper, text, accent, light, grid }),
-    scene: { cell: grid, section: toHex(lighter(toLch(grid), -0.068, 1.35)), shadow: toHex({ l: 0.16, c: within(g.c * 1.6, 0, 0.04), h: g.h }), cool: "#a9bdff", warm: "#ffd9a0", edge: "#a9bbff", pool: "#22366c", cut: light, measure: cobalt },
+    scene: { cell: grid, section: toHex(lighter(toLch(grid), -0.068, 1.35)), shadow: toHex({ l: 0.16, c: within(g.c * 1.6, 0, 0.04), h: g.h }), cool: "#a9bdff", warm: "#ffd9a0", edge: "#a9bbff", pool: "#22366c", measure: cobalt },
     vars: {
       "--ground": ground,
       "--paper": paper,
@@ -118,6 +117,7 @@ function byDay(given: Colours): Painted {
       "--forest-over": accentOver,
       "--olive": reach(accent, all, WORDS, "darker"),
       "--cobalt": cobalt,
+      "--halo": thin(cobalt, 0.22),
       "--blue": reach("#2448e6", all, WORDS, "darker"),
       "--red": reach("#c02a1f", all, WORDS, "darker"),
       "--caret": cobalt,
@@ -160,7 +160,7 @@ function byNight(given: Colours): Painted {
 
   return {
     moved: said(given, { ground, paper, text, accent, light, grid }),
-    scene: { cell: grid, section: toHex(lighter(toLch(grid), 0.085, 1.1)), shadow: "#000000", cool, warm: toHex({ l: 0.9, c: within(s.c * 0.5, 0, 0.085), h: s.h }), edge: cool, pool: step(0.153, 2.4), cut: light, measure: cobalt },
+    scene: { cell: grid, section: toHex(lighter(toLch(grid), 0.085, 1.1)), shadow: "#000000", cool, warm: toHex({ l: 0.9, c: within(s.c * 0.5, 0, 0.085), h: s.h }), edge: cool, pool: step(0.153, 2.4), measure: cobalt },
     vars: {
       "--ground": ground,
       "--paper": paper,
@@ -196,6 +196,7 @@ function byNight(given: Colours): Painted {
       "--forest-over": accentOver,
       "--olive": reach(accent, all, WORDS, "lighter"),
       "--cobalt": cobalt,
+      "--halo": thin(cobalt, 0.22),
       "--blue": reach("#92a9ff", all, WORDS, "lighter"),
       "--red": reach("#ff8a7a", all, WORDS, "lighter"),
       "--caret": cobalt,

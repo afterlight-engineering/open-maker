@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Health, Plugin } from "../../api/types";
+import { size } from "../../lib/sizes";
 import { PluginsPage } from "../PluginsPage";
 import { SOON } from "../places";
 import { Sidebar } from "../Sidebar";
@@ -17,11 +18,14 @@ const boards: Plugin = { ...plugin, name: "boards", title: "boards", kind: "elec
 const strange: Plugin = { ...plugin, name: "strange", title: "strange", kind: "", description: "The words of its author, and there are so many of them that they would fill a page of their own.", listed: false, installed: true, on: true };
 const all = [begun, boards, plugin];
 
-/** A server that keeps what was asked. `now` is what it has at the moment. */
+/** A server that keeps what was asked. `now` is what it has at the moment, `next` what it has once it is asked to do something: the page also reads by itself. */
 function server(now: Plugin[]) {
-  const state = { now, asked: [] as [string, unknown][], wrong: "" };
+  const state = { now, next: null as Plugin[] | null, asked: [] as [string, unknown][], wrong: "" };
   vi.stubGlobal("fetch", vi.fn((path: string, more?: { body: string }) => {
-    if (more) state.asked.push([path, JSON.parse(more.body)]);
+    if (more) {
+      state.asked.push([path, JSON.parse(more.body)]);
+      [state.now, state.next] = [state.next ?? state.now, null];
+    }
     const answer = state.wrong ? { ok: false, error: { message: state.wrong } } : { ok: true, data: { plugins: state.now } };
     return Promise.resolve(new Response(JSON.stringify(answer), { status: state.wrong ? 500 : 200 }));
   }));
@@ -34,10 +38,7 @@ const card = (name: string) => screen.findByRole("article", { name });
 const [onClose, onChanged] = [vi.fn(), vi.fn()];
 
 /** As wide as so many cards. jsdom knows of no widths. */
-const wide = (columns: number) => {
-  const real = window.getComputedStyle.bind(window);
-  vi.spyOn(window, "getComputedStyle").mockImplementation((one, part) => (one.classList.contains("cards") ? ({ gridTemplateColumns: Array(columns).fill("330px").join(" ") } as CSSStyleDeclaration) : real(one, part)));
-};
+const wide = (columns: number) => void vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(columns * size("--plugin-least"));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -217,7 +218,7 @@ describe("under one's own", () => {
 
   it("goes one to the others as soon as it is added, and is on", async () => {
     const state = await mine([begun, large]);
-    state.now = [begun, { ...large, ...job("fetching", 1, 2) }];
+    state.next = [begun, { ...large, ...job("fetching", 1, 2) }];
     await userEvent.click(screen.getByRole("button", { name: "Add bins" }));
     expect(within(await card("bins")).getByRole("status")).toHaveTextContent("Fetching page 1 of 2");
     state.now = [begun, { ...large, installed: true, on: true }];
@@ -239,7 +240,7 @@ describe("a plugin", () => {
   it("shows how far it is, also to whoever comes back in the middle", async () => {
     const state = server(all);
     const { unmount } = show();
-    state.now = change("threads", job("waiting"));
+    state.next = change("threads", job("waiting"));
     await userEvent.click(within(await card("threads")).getByRole("button", { name: "Add threads" }));
     expect(state.asked).toEqual([["/api/plugins/install", { name: "threads" }]]);
     expect(within(await card("threads")).getByRole("status")).toHaveTextContent("Waiting");
@@ -270,7 +271,7 @@ describe("a plugin", () => {
     const state = server(all);
     show();
     await userEvent.click(await screen.findByRole("tab", { name: /Mine/ }));
-    state.now = change("sizes", { on: false });
+    state.next = change("sizes", { on: false });
     await userEvent.click(within(await card("sizes")).getByRole("switch"));
     expect(state.asked.at(-1)).toEqual(["/api/plugins/switch", { name: "sizes", yes: false }]);
     await waitFor(() => expect(screen.getByRole("switch", { name: "sizes" })).not.toBeChecked());
@@ -300,12 +301,12 @@ describe("a plugin", () => {
     show();
     await userEvent.click(within(await card("threads")).getByRole("button", { name: "threads" }));
     const sheet = within(screen.getByRole("dialog"));
-    state.now = change("threads", job("fetching", 2, 2));
+    state.next = change("threads", job("fetching", 2, 2));
     await userEvent.click(sheet.getByRole("button", { name: "Add threads" }));
     expect(sheet.getByRole("status")).toHaveTextContent("Fetching page 2 of 2");
     state.now = change("threads", { installed: true, on: true });
     expect(await sheet.findByRole("switch")).toBeChecked();
-    state.now = all;
+    state.next = all;
     await userEvent.click(sheet.getByRole("button", { name: "Remove" }));
     expect(state.asked.at(-1)).toEqual(["/api/plugins/remove", { name: "threads" }]);
     expect(await sheet.findByRole("button", { name: "Add threads" })).toBeVisible();
@@ -331,7 +332,7 @@ describe("a plugin", () => {
     await userEvent.click(await screen.findByRole("tab", { name: /Community/ }));
     await userEvent.type(screen.getByRole("textbox", { name: "Address on GitHub" }), "some/body{Enter}");
     expect(state.asked).toEqual([]);
-    state.now = [...all, { ...strange, name: "some/body", title: "some/body", description: "", installed: false, from: "https://github.com/some/body", ...job("failed", 0, 0, "There is no plugin here.") }];
+    state.next = [...all, { ...strange, name: "some/body", title: "some/body", description: "", installed: false, from: "https://github.com/some/body", ...job("failed", 0, 0, "There is no plugin here.") }];
     await userEvent.click(screen.getByRole("button", { name: "Install it" }));
     expect(state.asked).toEqual([["/api/plugins/install", { repo: "some/body" }]]);
     expect(await within(await card("some/body")).findByRole("alert")).toHaveTextContent("There is no plugin here");

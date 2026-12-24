@@ -20,6 +20,7 @@ from pathlib import Path
 
 from open_maker import checks
 from open_maker.engine.native import Native
+from open_maker.moving import slopes
 from open_maker.ours import KINDS, read_list
 from open_maker.parts import look, named
 from open_maker.parts.measure import measure
@@ -44,7 +45,7 @@ def main() -> int:
                 files[kind] = hashlib.sha256(content).hexdigest()
                 (target / f"{files[kind]}.{KINDS[kind]}").write_bytes(content)
             title = program.decode("utf-8").split('"""', 2)[1].strip().splitlines()[0]
-            about = {"name": name, "title": title, "colour": colour, "files": files}
+            about = {"name": name, "title": title, "colour": colour, "files": files, "moves": slopes(engine, program.decode("utf-8"), drawn.schema, drawn.sizes)}
             if drawn.parts:
                 in_parts.append({**about, "place": len(listed) + len(in_parts), "parts": named.kept(drawn.parts)})
             else:

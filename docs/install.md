@@ -1,43 +1,49 @@
-# Installing, updating, removing
+# Installing, updating and removing Open Maker
 
-**Works on Macs today. Windows is next.** On Windows and Linux Open Maker doesn't draw yet, so please don't install it there.
+**Open Maker works on Macs today. Windows is next.** It can't draw on Windows or Linux yet, so please don't install it there.
 
-**What you need:** a Mac with macOS 12 or newer and 2 GB of room. Nobody asks for your password. The line in the README fetches Python and the drawing library, about 170 MB, tries whether it draws on your Mac, and opens Open Maker in your browser.
+**What you'll need:** a Mac with macOS 12 or newer, and 2 GB of free space. You won't be asked for your password.
 
-- **Keep the Terminal window open** while you use it. To stop, press Ctrl+C there or close the window. Then nothing of it keeps running.
-- **Next time,** type `~/.open-maker/open-maker` in the Terminal. If the folder `~/.local/bin` is on your path, `open-maker` is enough: the installer puts a link there.
+There are three ways to get Open Maker: the line for the Terminal in [the README](../README.md#install), `npx open-maker` if you have Node.js, and the [Mac app](#as-an-app). They all give you the same Open Maker.
+
+## In the Terminal
+
+The line from the README downloads Python and the drawing library, about 170 MB. Then it checks that Open Maker can draw on your Mac, and opens it in your browser.
+
+- **Keep the Terminal window open** while you're using Open Maker. To stop it, press Ctrl+C there or close the window. Nothing keeps running after that.
+- **To start it again later,** type `~/.open-maker/open-maker` in the Terminal. If the folder `~/.local/bin` is on your path, `open-maker` is enough, because the installer puts a link there.
 
 ## As an app
 
-There is an app for Macs with Apple silicon and macOS 13 or newer. It is the same Open Maker in a window of its own, and it brings everything along: the first start takes about half a minute and needs no internet.
+The app is for Macs with Apple silicon and macOS 13 or newer. It's the same Open Maker, in a window of its own. Everything it needs is already inside, so the first start works without internet and takes less than a minute.
 
-1. Open the disk image `Open-Maker-…-mac-arm64.dmg` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest), and drag Open Maker into Applications.
-2. Open it. macOS stops it, because we don't pay for Apple's signature yet. Go to *System Settings*, *Privacy & Security*, scroll down, press *Open Anyway* and then *Open*. [Apple says the same](https://support.apple.com/en-us/102445). You do that once.
+1. Download `Open-Maker-…-mac-arm64.dmg` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest). Open it and drag Open Maker into Applications.
+2. Open the app. macOS will stop it, because we don't pay for Apple's signature yet. Go to *System Settings*, then *Privacy & Security*, scroll down, click *Open Anyway* and then *Open*. [Apple explains it here](https://support.apple.com/en-us/102445). You only have to do this once.
 
-Whoever has the app and the command in the Terminal has one Open Maker, in `~/.open-maker`, with the same designs and the same version. New versions come with the same button. When the window itself changes, the app asks whether it may bring a new one of itself.
+You can use the app and the Terminal on the same Mac. They share one Open Maker in `~/.open-maker`, with the same designs and the same version, and both update in the same way. Sometimes the app's own window gets an update, too. Then the app asks you before it downloads it.
 
-To remove it, type `~/.open-maker/open-maker remove`, and drag the app into the Trash.
+To remove the app, type `~/.open-maker/open-maker remove` in the Terminal and drag the app to the Trash.
 
-## Without a script from the internet
+## Without running a script from the internet
 
-Read [install.sh](../install.sh) before you run it, or do without it. These lines only fetch the code into a folder and start it there. Next time, type `./start` in that folder. It's the same program, but it doesn't look for new versions.
+You can read [install.sh](../install.sh) before you run it, or not use it at all. These lines just download the code into a folder and start it there. Next time, type `./start` in that folder. It's the same program, but it won't check for new versions.
 
 ```sh
 curl -fsSL https://github.com/afterlight-engineering/open-maker/archive/refs/heads/main.tar.gz | tar xz && cd open-maker-main && ./start
 ```
 
-## A new version
+## Updates
 
-It comes by itself. While you design, Open Maker looks for one, fetches it (about 3 MB) and tries it in the background. It has to show its page and draw something on your Mac first. One that can't is never offered, and tried again a day later.
+Open Maker updates itself. While you're designing, it checks for a new version, downloads it (about 3 MB) and tries it out in the background. The new version has to show its page and draw something on your Mac before you're offered it. If that doesn't work, you keep the version you have, and Open Maker tries again a day later.
 
-When it's ready, *Relaunch to update* stands at the bottom of the list at the left. While the list is folded away, its button has a small mark. One press, and Open Maker starts again with the new version: the same design is open, and what you typed is still there. If your AI is at work, it waits for it. Without that press you get the new version when you start Open Maker the next time.
+When an update is ready, you'll see *Relaunch to update* at the bottom of the list on the left. If the list is folded away, its button gets a small mark. Click it, and Open Maker restarts with the new version. The same design is open, and the text you were typing is still there. If your AI is still working, Open Maker waits for it to finish. You don't have to click at all: the next time you start Open Maker, you'll have the new version anyway.
 
-Your designs and settings stay as they are, and the version before stays on your Mac. If the new one doesn't start after all, start Open Maker once more in the Terminal: then the one before it comes back by itself.
+Your designs and settings stay as they are. The previous version stays on your Mac as well. If the new one won't start, start Open Maker again and you'll be back on the previous one.
 
-**You would rather decide yourself?** Switch *Download updates automatically* off, in the settings under *Updates*. Then *Check now* looks for a new version, and *Download* fetches it.
+**Would you rather decide for yourself?** Go to *Settings*, then *Updates*, and switch off *Download updates automatically*. After that, *Check now* looks for a new version and *Download* gets it.
 
-| In the Terminal | Does |
+| Type this in the Terminal | What it does |
 | --- | --- |
-| `~/.open-maker/open-maker update` | Brings the newest version |
-| `~/.open-maker/open-maker back` | Goes back to the version before |
-| `~/.open-maker/open-maker remove` | Puts the program into the Trash, and takes the link in `~/.local/bin` away. Your designs and settings stay |
+| `~/.open-maker/open-maker update` | Gets the newest version |
+| `~/.open-maker/open-maker back` | Goes back to the previous version |
+| `~/.open-maker/open-maker remove` | Moves the program to the Trash and removes the link in `~/.local/bin`. Your designs and settings stay |

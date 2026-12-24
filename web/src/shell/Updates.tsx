@@ -66,10 +66,10 @@ export function Updates({ health: { version, update, examples_on }, onChanged }:
   );
 }
 
-function looked({ looked, version, passed }: Update) {
+function looked({ looked, version, passed, on }: Update) {
   if (!looked) return "It hasn’t checked for updates yet.";
   const when = ago(new Date(looked.at * 1000).toISOString());
-  if (looked.trouble) return <><b>It couldn’t check for updates</b><small>It tried {when}. {looked.trouble}</small></>;
+  if (looked.trouble) return <><b>It couldn’t check for updates</b><small>It tried {when}. {looked.trouble} {on ? "It tries again in about ten minutes." : "Press “Check now” to try again."} The version that you have works as before.</small></>;
   if (version) return <small>Checked {when}</small>;
   if (passed) return <><b>You went back from version {passed}</b><small>So it isn’t offered again, and the next one will be. Checked {when}</small></>;
   return <><b>You have the newest version</b><small>Checked {when}</small></>;

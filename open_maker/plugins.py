@@ -5,6 +5,7 @@ A plugin is a folder with ``.claude-plugin/plugin.json`` (or ``.codex-plugin/plu
 
 * Its pages are text that your AI may read. Open Maker never runs a command that stands in them.
 * Its programs run only after you allowed them, one plugin at a time. They run outside the locked box, with your rights.
+* A ``theme.json`` beside its manifest is a theme for the page: a few colours, read strictly by `themes.py`.
 * It is fetched only when you press Install, at one exact commit, and every file is compared with that commit.
 
 There are three ways for one to be here:
@@ -37,6 +38,7 @@ from .engine.errors import MakerError
 from .github import MAX_BYTES, MAX_FILES, fetch, inside  # noqa: F401 - others fetch with it, too
 from .jobs import REMOVING, Job, Jobs
 from .settings import Settings
+from .themes import MAX_THEME_BYTES, read_theme
 
 MADE, CHECKED, NOT_CHECKED = "made", "checked", "not_checked"
 MARKS = {MADE: "Made by us", CHECKED: "Checked by us", NOT_CHECKED: "Not checked by us"}
@@ -50,6 +52,7 @@ OUR_CODE = f"{CODE}/tree/main"
 # instructions. What an older Open Maker left of its plugin in the settings is tidied away, and nobody else's may take its name.
 PRINTING = {"print-with-afterlight", "have-it-printed"}
 MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "plugin.json")
+THEME = "theme.json"
 MAX_PAGE_CHARS = 60_000
 _NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")
 _FOLDER = re.compile(r"[a-z0-9][a-z0-9._-]{0,79}\Z")
@@ -139,10 +142,12 @@ class Plugins:
         more, author = _more(listed), about.get("author")
         pages = list(self._pages(root, kept)) if root and kept else more.get("pages") or []
         programs = self._programs(root) if root else {}
+        theme = _theme(root) if root else None
         return {
             "name": name,
             "title": str(about.get("displayName") or name)[:60],
-            "kind": str(about.get("category") or "")[:20],
+            "kind": str(about.get("category") or ("theme" if theme else ""))[:20],
+            **({"theme": theme} if theme else {}),
             "description": str(about.get("description") or "")[:4000],
             "teaches": str(more.get("about") or "")[:400],
             "note": str(more.get("note") or "")[:400],
@@ -278,7 +283,7 @@ class Plugins:
             for path, content in contents.items():
                 (folder / path).parent.mkdir(parents=True, exist_ok=True)
                 (folder / path).write_bytes(content)
-            if not self._pages(folder, about) and not self._programs(folder):
+            if not self._pages(folder, about) and not self._programs(folder) and not _theme(folder):
                 raise MakerError(422, "bad_plugin", "This plugin has nothing in it that Open Maker can use.")
             with self._lock:
                 job.go_on()
@@ -531,8 +536,21 @@ def _json(content: bytes) -> dict[str, Any]:
     return about
 
 
+def _theme(root: Path) -> dict[str, Any] | None:
+    """The colours that it brings for the page. One that isn't right is none: the rest of the plugin is still of use."""
+
+    file = root / THEME
+    try:
+        if file.is_symlink() or not file.is_file():
+            return None
+        with file.open("rb") as opened:
+            return read_theme(opened.read(MAX_THEME_BYTES + 1))
+    except (OSError, MakerError):
+        return None
+
+
 def _is_page(path: str) -> bool:
-    return (path.startswith("skills/") and path.endswith(".md")) or path.upper().startswith("LICENSE")
+    return path == THEME or (path.startswith("skills/") and path.endswith(".md")) or path.upper().startswith("LICENSE")
 
 
 def _in_words(what: dict[str, Any]) -> str:

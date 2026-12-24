@@ -5,7 +5,7 @@ import { ago } from "../lib/words";
 import { said } from "../state";
 
 /** At the end of My designs: what was deleted, to bring back or to remove for good. Nothing goes from here by itself. */
-export function Deleted({ count, onAll }: { count: number; onAll: (all: AllDesigns) => void }) {
+export function Deleted({ count, onAll, onBack }: { count: number; onAll: (all: AllDesigns) => void; onBack?: (() => void) | undefined }) {
   const [open, setOpen] = useState(false);
   const [ones, setOnes] = useState<One[] | null>(null);
   const [asked, setAsked] = useState<string[]>([]); // for good? Those that one is asked about
@@ -42,7 +42,7 @@ export function Deleted({ count, onAll }: { count: number; onAll: (all: AllDesig
                 <p><b>{one.title}</b><small>Deleted {ago(one.at)}{one.group ? `, from “${one.group}”` : ""}, {size(one.bytes)}</small></p>
                 {asked.length === 1 && asked[0] === one.key ? sure([one.key], `Remove “${one.title}”?`) : (
                   <>
-                    <button type="button" className="done" onClick={() => attempt(async () => onAll(await api.bringBack([one.key])))}>Bring back</button>
+                    <button type="button" className="done" onClick={() => attempt(async () => { onAll(await api.bringBack([one.key])); onBack?.(); })}>Bring back</button>
                     <button type="button" className="link" onClick={() => setAsked([one.key])}>Remove for good</button>
                   </>
                 )}

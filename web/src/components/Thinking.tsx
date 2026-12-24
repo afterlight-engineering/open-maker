@@ -8,7 +8,7 @@ export function Thinking({ levels, chosen, onChoose }: { levels: string[]; chose
   return (
     <div className="thinking" role="group" aria-label="Thinking">
       <p><b>Thinking</b> <span>{chosen === "medium" ? "right for most designs" : ["low", "minimal", "none"].includes(chosen) ? "quicker, for simple shapes" : "better shapes, slower, uses more"}</span></p>
-      <div>
+      <div className="choice">
         {levels.map((level) => <button key={level} type="button" aria-pressed={level === chosen} onClick={() => onChoose(level)}>{levelOf(level)}</button>)}
       </div>
     </div>

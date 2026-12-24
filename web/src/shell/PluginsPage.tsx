@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Plugin } from "../api/types";
+import { fullRows, useRoom } from "../lib/rows";
 import "./plugins/plugins.css";
 import { Page } from "./Page";
 import { Cards, Rows, keyOf } from "./plugins/Cards";
@@ -21,10 +22,10 @@ interface PluginsPageProps {
 const isLook = (one: Plugin) => kindOf(one) === "look";
 /** What we list, in the order of what one gets from it today: its name, a word about it, and which belong to it. */
 const LISTED: [string, string, (one: Plugin) => boolean][] = [
-  ["A part of Open Maker", "", (one) => one.built_in],
   ["Good to begin with", "", (one) => !one.built_in && !isLook(one) && one.tried !== ""],
   ["Knowledge only", "Your AI reads it. Programs that belong to it don’t run here.", (one) => !one.built_in && !isLook(one) && one.tried === ""],
   ["Themes", "", (one) => !one.built_in && isLook(one)],
+  ["A part of Open Maker", "", (one) => one.built_in], // last: what stands above them says that other people made them
 ];
 
 /** One that isn't here can't be off. */
@@ -100,6 +101,8 @@ export function PluginsPage({ onChanged, onClose }: PluginsPageProps) {
       </section>
     ) : null;
   const open = plugins?.find((one) => keyOf(one) === opened);
+  const [measure, room] = useRoom("--plugin-least");
+  const { grid, one: place } = fullRows(soon.length, room);
 
   const groups =
     tab === "mine"
@@ -123,12 +126,12 @@ export function PluginsPage({ onChanged, onClose }: PluginsPageProps) {
       }
       below={
         <div className="find">
-          <label>
+          <label className="search">
             <Sign name="search" />
             <input ref={field} type="search" value={words} placeholder="Search" aria-label="Search the plugins" spellCheck={false} onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape" && words) { event.stopPropagation(); setWords(""); } }} />
             <span role="status">{looked && plugins ? `${(tab === "mine" ? found : here).length} found` : ""}</span>
           </label>
-          <div className="as" role="group" aria-label="Shown as">
+          <div className="choice" role="group" aria-label="Shown as">
             <button type="button" aria-pressed={!asList} onClick={() => show(false)}><Sign name="cards" /> Cards</button>
             <button type="button" aria-pressed={asList} onClick={() => show(true)}><Sign name="rows" /> List</button>
           </div>
@@ -151,9 +154,9 @@ export function PluginsPage({ onChanged, onClose }: PluginsPageProps) {
       {plugins && soon.length ? (
         <section aria-label="Soon">
           <h2>Soon, by us</h2>
-          <div className={asList ? "lines" : "cards"}>
-            {soon.map((one) => (
-              <article key={one.name} aria-label={one.name} data-soon="">
+          <div className={asList ? "lines" : "cards"} {...(asList ? {} : { ref: measure, style: grid })}>
+            {soon.map((one, at) => (
+              <article key={one.name} aria-label={one.name} data-soon="" {...(asList ? {} : { style: place(at) })}>
                 <span className="its-sign"><Sign name={one.kind} /></span>
                 {asList ? null : <div className="press"><Soon /></div>}
                 <h3>{one.name}</h3>

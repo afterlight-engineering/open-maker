@@ -9,13 +9,28 @@ interface Acts {
   folder: () => void;
   log: () => void;
   newApp: () => void;
+  zoom: (by: number) => void;
 }
 
-/** `ready`: the number of a new version that only waits for a new start. */
-export function setMenu({ page, reload, folder, log, newApp }: Acts, mac: boolean, ready: string | null = null) {
+export interface News {
+  /** The number of a new version that only waits for a new start. */
+  ready: string | null;
+  /** One is being fetched. */
+  coming: boolean;
+  /** So much of a new app is here, of 100, while it is fetched. */
+  app: number | null;
+}
+
+export function setMenu({ page, reload, folder, log, newApp, zoom }: Acts, mac: boolean, { ready, coming, app }: News) {
   const line: MenuItemConstructorOptions = { type: "separator" };
   const settings: MenuItemConstructorOptions = { label: "Settings…", accelerator: "CmdOrCtrl+,", click: () => page("settings") };
-  const update: MenuItemConstructorOptions = ready ? { label: `Restart to update to Open Maker ${ready}`, click: () => page("relaunch") } : { label: "Check for updates…", click: () => page("updates") };
+  const update: MenuItemConstructorOptions = ready
+    ? { label: `Restart to update to Open Maker ${ready}`, click: () => page("relaunch") }
+    : coming
+      ? { label: "Downloading a new version…", enabled: false }
+      : { label: "Check for updates…", click: () => page("updates") };
+  const window: MenuItemConstructorOptions =
+    app === null ? { label: "Look for a new app…", click: newApp } : { label: app < 100 ? `Downloading the new app… ${app}%` : "Trying the new app…", enabled: false };
   const template: MenuItemConstructorOptions[] = [
     ...(mac ? [{ role: "appMenu", submenu: [{ role: "about" }, line, settings, update, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, { role: "quit" }] } satisfies MenuItemConstructorOptions] : []),
     {
@@ -34,16 +49,17 @@ export function setMenu({ page, reload, folder, log, newApp }: Acts, mac: boolea
       submenu: [
         { label: "Show or fold the list", accelerator: "CmdOrCtrl+B", click: () => page("list") },
         line,
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { role: "resetZoom" },
+        { label: "Zoom in", accelerator: "CmdOrCtrl+Plus", click: () => zoom(0.5) },
+        { label: "Zoom in", accelerator: "CmdOrCtrl+=", click: () => zoom(0.5), visible: false, acceleratorWorksWhenHidden: true }, // the same key, without Shift
+        { label: "Zoom out", accelerator: "CmdOrCtrl+-", click: () => zoom(-0.5) },
+        { label: "Actual size", accelerator: "CmdOrCtrl+0", click: () => zoom(0) },
         line,
         { label: "Load the page again", accelerator: "CmdOrCtrl+R", click: reload },
         { role: "togglefullscreen" },
       ],
     },
     { role: "windowMenu" },
-    { role: "help", submenu: [...(mac ? [] : [update]), { label: "Look for a new app…", click: newApp }, { label: "Show the log", click: log }] },
+    { role: "help", submenu: [...(mac ? [] : [update]), window, { label: "Show the log", click: log }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

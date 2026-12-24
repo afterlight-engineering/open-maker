@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { Health } from "../api/types";
 import { OnShow } from "../start/OnShow";
 import type { Maker } from "../state";
@@ -14,8 +15,18 @@ interface StartProps {
   onSend: (message: string) => Promise<boolean>;
 }
 
-/** As many stand on the shelf of a large screen; a narrow one shows the first of them (calm.css). */
+/** As many stand on the shelf of a large screen; a narrow one shows the first of them (start.css). */
 const PIECES = 8;
+
+/** They take two seconds. When it takes long, Open Maker itself may be held up: a guard program stops it until somebody answers. */
+function OnTheirWay() {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLong(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return long ? "Our designs are still being downloaded. Is a security program asking about Open Maker? Then it’s waiting for your answer." : "Our designs are being downloaded.";
+}
 
 /** One line, the box, and designs of ours that open at once. It fits into the window at every size: with less room there are fewer pieces. */
 export function Start({ health, does, onExample, onMore, onSettings, onSend }: StartProps) {
@@ -40,7 +51,7 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend }: S
           </button>
         ))}
       </div>
-      {health && !shelf.length ? <p className="quiet" role="status">{health.examples_state === "coming" ? "Our designs are on their way." : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
+      {health && !shelf.length ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
       {shelf.length ? <p className="under-shelf"><button type="button" className="more-there" onClick={onMore}>More in Community</button></p> : null}
     </section>
   );

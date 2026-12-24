@@ -1,18 +1,22 @@
-import type { AboutAI, AllDesigns, CheckRow, Deleted, Design, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
 
-/** An error whose message can be shown as it is. */
-export class Trouble extends Error {}
+/** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. */
+export class Trouble extends Error {
+  constructor(message: string, readonly silent = false) {
+    super(message);
+  }
+}
 
 const GONE = "Open Maker does not answer. Is it still running in the Terminal?";
 
-/** `body` goes as JSON, and a file goes as it is. */
-export async function ask<T>(path: string, body?: object, signal: AbortSignal | null = null, more: Record<string, string> = {}): Promise<T> {
+/** `body` goes as JSON, and a file goes as it is. `keepalive`: it arrives also when the page is closed in this moment. */
+export async function ask<T>(path: string, body?: object, signal: AbortSignal | null = null, more: Record<string, string> = {}, keepalive = false): Promise<T> {
   let answer: Response;
   const file = body instanceof Blob;
   try {
-    answer = await fetch(path, body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal } : undefined);
+    answer = await fetch(path, body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : undefined);
   } catch {
-    throw new Trouble(GONE);
+    throw new Trouble(GONE, true);
   }
   const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; traceback?: string } } | null;
   if (!said?.ok) throw new Trouble([said?.error?.message ?? GONE, said?.error?.traceback].filter(Boolean).join(" "));
@@ -30,9 +34,16 @@ export const api = {
   open: (design: string) => ask<WholeDesign>(`/api/designs/${design}`),
   example: (name: string) => ask<WholeDesign>("/api/examples", { name }),
   show: (design: string, number: number) => ask<Added>("/api/show", { design, number }),
-  resize: (design: string, number: number, sizes: Record<string, number>) => ask<Added>("/api/resize", { design, number, sizes }),
-  /** The shape with these sizes, roughly and soon. There is none when newer ones were asked for meanwhile. */
-  moving: (design: string, number: number, sizes: Record<string, number>, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes }, signal),
+  /** One version with all that was changed by hand. */
+  resize: (design: string, number: number, change: Change) => ask<Added>("/api/resize", { design, number, ...change }),
+  /** Until it is saved it waits beside its version. */
+  unsaved: (design: string, number: number, change: Change) => ask<object>("/api/unsaved", { design, number, ...change }, null, {}, true),
+  /** For a design that isn't open: what was not saved becomes a version, and this is the number to take. */
+  settle: (design: string) => ask<{ number: number }>("/api/settle", { design }),
+  /** The shape with these sizes, roughly and soon, or `fine` as a version would have it. There is none when newer ones were asked for meanwhile. */
+  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine }, signal),
+  /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
+  moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
   check: (design: string, number: number) => ask<{ rows: CheckRow[] }>("/api/check", { design, number }),
   rename: (design: string, title: string) => ask<{ design: Design }>("/api/rename", { design, title }),

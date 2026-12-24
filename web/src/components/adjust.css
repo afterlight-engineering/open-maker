@@ -2,6 +2,8 @@
 .adjust .head { gap: var(--x8); }
 .adjust .rests { display: flex; flex: 1; align-items: center; min-width: 0; color: var(--soft); font-size: var(--text-small); font-weight: 400; white-space: nowrap; }
 .adjust .rests .dots { margin-right: var(--x6); }
+.unsaved { display: flex; flex: none; gap: var(--x6); }
+.unsaved > button { height: var(--press-small); padding: 0 var(--x12); font-size: var(--text-small); }
 .sizes { display: grid; gap: var(--x12); }
 .one-size { position: relative; }
 

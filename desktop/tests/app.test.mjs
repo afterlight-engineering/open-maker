@@ -6,7 +6,7 @@ import http from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { folder, launch, menu, PACKED, PICTURES, start, until } from "./stand-ins/app.mjs";
+import { folder, launch, menu, PACKED, picture, start, until } from "./stand-ins/app.mjs";
 
 /** Another program on this computer, which writes down what it is told. */
 const other = async () => {
@@ -35,7 +35,7 @@ test("one window shows Open Maker's own page, and everything opens in it", async
   await page.getByRole("button", { name: "Show the list" }).waitFor();
   await page.getByRole("button", { name: "Show the list" }).click();
   assert.equal(app.windows().length, 1);
-  await page.screenshot({ path: join(PICTURES, "1-window.png") });
+  await picture(page, "1-window");
 
   await page.getByRole("link", { name: "Shop" }).click();
   await until("the shop, in the browser", () => app.evaluate(() => globalThis.opened.includes("https://afterlight.engineering/") || globalThis.opened.includes("https://afterlight.engineering")));
@@ -77,7 +77,7 @@ test("when Open Maker stops, the window says so and starts it again", async () =
   assert.ok(ids.length >= 1);
   ids.forEach((id) => process.kill(id, "SIGKILL"));
   await page.getByText("Open Maker stopped.").waitFor();
-  await page.screenshot({ path: join(PICTURES, "2-stopped.png") });
+  await picture(page, "2-stopped");
   await page.getByRole("link", { name: "Start it again" }).click();
   await page.getByRole("navigation", { name: "Open Maker" }).waitFor();
   await app.close();
@@ -93,7 +93,7 @@ test("another folder is chosen with the app's own window", async () => {
   }, join(trial, "elsewhere"));
   await menu(app, "Settings…");
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Folder", exact: true }).click();
-  const choose = page.getByRole("button", { name: "Choose another folder" });
+  const choose = page.getByRole("button", { name: "Change folder" });
   await choose.click(); // and closed again
   await choose.click();
   await page.getByRole("button", { name: "Leave it where it is" }).click();
@@ -146,7 +146,7 @@ test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== 
   await page.getByRole("button", { name: "Version 2" }).first().waitFor();
   await page.getByRole("button", { name: "Show the list" }).waitFor();
   await wait(1200);
-  await page.screenshot({ path: join(PICTURES, "3-design.png") });
+  await picture(page, "3-design");
 
   void draw(35);
   const core = all().find(({ command }) => command.includes(join(trial, "designs")));
@@ -169,5 +169,23 @@ test("without a window it rests, and comes back with one", { skip: process.platf
   await menu(app, "My designs");
   const next = await until("the new window", () => app.windows()[0]);
   await next.getByRole("region", { name: "My designs" }).waitFor({ timeout: 25_000 });
+  await app.close();
+});
+
+test("the window's buttons stand in the middle of the page's bar, in every window and at every size of the words", { skip: process.platform !== "darwin" }, async () => {
+  const { app, page } = await start();
+  const middle = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getWindowButtonPosition().y + 7);
+  const factor = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+  const fits = async () => Math.abs((await middle()) - ((await page.evaluate(() => document.querySelector(".strip").offsetHeight)) * (await factor())) / 2) < 1;
+  for (const [width, height] of [[1000, 640], [1440, 900], [1920, 1080], [2560, 1300]]) {
+    await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setSize(width, height), [width, height]);
+    await until(`the buttons in the middle at ${width}`, fits);
+  }
+  const before = await middle();
+  for (let time = 0; time < 4; time += 1) await menu(app, "Zoom in");
+  await until("a larger page", async () => (await factor()) > 1.4);
+  await until("the buttons in the middle of a larger bar", async () => (await middle()) > before + 5 && (await fits()));
+  await menu(app, "Actual size");
+  await until("the buttons where they were", async () => (await middle()) === before && (await fits()));
   await app.close();
 });

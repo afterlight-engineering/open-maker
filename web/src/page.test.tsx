@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readEvents, type Heard } from "./api/client";
 import type { AboutAI, Design, Health, Model, Update, Version } from "./api/types";
 import { Box } from "./components/Box";
+import { PickAI } from "./components/PickAI";
 import { Chat } from "./components/Chat";
 import { Printed } from "./components/Printed";
 import { SaveStep } from "./components/SaveStep";
@@ -70,6 +71,30 @@ const health = { facings: {}, version: "", draws: true, why_not: null, designs_f
 const model = (id: string, name: string, more: Partial<Model> = {}): Model => ({ id, name, about: "", older: false, thinking: [], ...more });
 const does = { look: vi.fn().mockResolvedValue(undefined), change: vi.fn().mockResolvedValue(undefined), test: vi.fn().mockResolvedValue(undefined) };
 beforeEach(() => vi.clearAllMocks());
+
+it("says at the first start that our designs are coming, and what may hold them up when it takes long", () => {
+  vi.useFakeTimers();
+  const start = { does, onExample: vi.fn(), onMore: vi.fn(), onSettings: vi.fn(), onSend: vi.fn().mockResolvedValue(true) };
+  const coming: Health = { ...health, examples: [], examples_state: "coming" };
+  const { rerender } = render(<Start {...start} health={coming} />);
+  expect(screen.getByText("Our designs are being downloaded.")).toBeVisible();
+  act(() => void vi.advanceTimersByTime(9000));
+  expect(screen.getByText(/still being downloaded. Is a security program asking about Open Maker/)).toBeVisible();
+  rerender(<Start {...start} health={health} />);
+  expect(screen.queryByText(/being downloaded/)).toBeNull();
+  vi.useRealTimers();
+});
+
+it("says nothing about an AI that works, marks one that doesn't, and shows a logo only where there is one", () => {
+  const pick = { does, onSettings: vi.fn() };
+  const { container, rerender } = render(<PickAI {...pick} ais={[ai]} />);
+  expect(screen.getByRole("button", { name: "Your AI" })).toHaveTextContent(/^Claude Code$/);
+  expect(container.querySelector("img")).toBeNull();
+  rerender(<PickAI {...pick} ais={[{ ...ai, state: "signed_out" }]} />);
+  expect(screen.getByRole("button", { name: "Your AI" })).toHaveTextContent("Not signed in");
+  rerender(<PickAI {...pick} ais={[{ ...ai, logo: "data:image/svg+xml;base64,PHN2Zy8+" }]} />);
+  expect(container.querySelector("img")).toHaveAttribute("src", "data:image/svg+xml;base64,PHN2Zy8+");
+});
 
 describe("the box", () => {
   const nothing = { health, does, working: false, placeholder: "", spot: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn().mockResolvedValue(true), onStop: vi.fn() };
@@ -243,15 +268,16 @@ it("makes a STEP file when somebody wants it, shows that it works on it, and say
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((answer) => (done = answer))));
   const onTrouble = vi.fn();
   const onDone = vi.fn();
-  render(<SaveStep version={version} onTrouble={onTrouble} onDone={onDone} />);
+  const onSave = vi.fn().mockResolvedValue({ ...version, number: 4 }); // what was changed was saved first
+  render(<SaveStep version={version} onSave={onSave} onTrouble={onTrouble} onDone={onDone} />);
   const button = screen.getByRole("button", { name: /STEP/ });
   await userEvent.click(button);
   await userEvent.click(button); // once more changes nothing
-  expect(fetch).toHaveBeenCalledOnce();
+  expect([onSave, fetch].map((one) => vi.mocked(one).mock.calls.length)).toEqual([1, 1]);
   expect(button).toHaveTextContent("Making it");
   expect(saved).toEqual([]);
   done(new Response("ISO-10303-21;"));
-  await waitFor(() => expect(saved).toEqual(["/api/designs/tray-1/1.step"]));
+  await waitFor(() => expect(saved).toEqual(["/api/designs/tray-1/4.step"]));
   expect(onDone).toHaveBeenCalledOnce();
   await userEvent.click(button);
   done(new Response(JSON.stringify({ ok: false, error: { message: "The drawing took too long." } }), { status: 422 }));
@@ -267,9 +293,14 @@ describe("having it printed", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       saved.push(`${this.getAttribute("href")} ${this.download}`);
     });
-    render(<Printed version={version} title="Tray für Clips" page="https://example.com/custom" />);
+    const onOpen = vi.fn();
+    const card = { version, title: "Tray für Clips", page: "https://example.com/custom", onOpen };
+    const { rerender } = render(<Printed {...card} wait={<p>Saving what you changed</p>} />);
     const button = screen.getByRole("button", { name: "Have it printed" });
     await userEvent.click(button);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("link", { name: /Continue/ })).toBeNull(); // nobody gets the sizes of before
+    rerender(<Printed {...card} wait={null} />);
     expect(screen.getByRole("heading")).toHaveTextContent("Afterlight Engineering prints it and sends it to you");
     expect(saved).toEqual([]);
     await userEvent.click(screen.getByRole("link", { name: /Continue/ }));

@@ -14,11 +14,13 @@ import contextlib
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import urllib.error
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -74,8 +76,10 @@ class Updates:
         """Look, unless that was done less than ``after`` seconds ago. With 0 somebody pressed the button, and then it looks also
         when it doesn't by itself. Nobody waits for it: ``looking`` says how long it takes."""
 
-        looked = self._looked()
+        looked, failed = self._looked(), self._failed()
         since = time.time() - looked["at"] if looked else after
+        if looked and looked.get("trouble") or failed and time.time() >= failed.get("again", 0):
+            after = min(after, A_WHILE)  # GitHub or the internet was missing, so it isn't six hours until the next try
         with self._lock:
             if not self.home or not (self.on or after == 0) or self.looking or 0 <= since < after:
                 return
@@ -86,8 +90,8 @@ class Updates:
         trouble = ""
         try:
             self.settings.set(newest=self._signed_list())
-        except (MakerError, OSError):
-            trouble = "GitHub did not answer, or this computer is offline."
+        except (MakerError, OSError) as exc:
+            trouble = why_not(exc)
         except (ValueError, subprocess.SubprocessError):
             trouble = "What lies there is not a list that we signed, so nothing was taken from it."
         finally:
@@ -252,6 +256,19 @@ class Updates:
                 continue
             with contextlib.suppress(OSError):
                 folder.rename(folder.with_name(f"{folder.name}.gone"))
+
+
+def why_not(exc: BaseException) -> str:
+    """What was in the way of the list: the internet here, or GitHub."""
+
+    why: BaseException | None = exc
+    while why is not None:
+        if isinstance(why, urllib.error.HTTPError):
+            return "GitHub has no version of Open Maker at the moment." if why.code == 404 else f"GitHub has trouble of its own at the moment (it says {why.code})."
+        if isinstance(why, socket.gaierror) or isinstance(getattr(why, "reason", None), socket.gaierror):
+            return "This computer isn't online, or it can't find GitHub."
+        why = why.__cause__ or why.__context__
+    return "GitHub doesn't answer at the moment."
 
 
 def read_list(text: str) -> dict[str, Any]:

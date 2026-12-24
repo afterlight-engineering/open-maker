@@ -44,18 +44,28 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   useFollow(panel, widths.list);
   // Button, keyboard and dragging do the same: the list stays in its place and only gets no width.
   const gone = useRef(folded);
-  const moving = useRef(0); // while it opens or closes by itself, its width says nothing
+  const goes = useRef<{ away: boolean; until: number } | null>(null); // it opens or closes by itself: until it is there, its width says nothing. On a busy computer that takes a while
+  const stood = useRef(false); // nor does it before it was drawn for the first time: then it is 0, and nobody folded it away
+  useEffect(() => {
+    if (!beside) stood.current = false;
+  }, [beside]);
   useEffect(() => {
     const it = panel.current;
     if (!it || gone.current === folded) return;
     gone.current = folded;
-    moving.current = performance.now() + 320;
+    goes.current = { away: folded, until: performance.now() + 3000 };
     if (folded) it.collapse();
     else it.resize(Math.max(kept.current, least));
   }, [folded, least]);
   const drawn = (width: number) => {
     const away = width < 1;
-    if (away === gone.current || performance.now() < moving.current) return;
+    if (!away) stood.current = true;
+    if (!stood.current) return;
+    if (goes.current && performance.now() < goes.current.until) {
+      if (away === goes.current.away) goes.current = null;
+      return;
+    }
+    if (away === gone.current) return;
     gone.current = away;
     onFold();
   };

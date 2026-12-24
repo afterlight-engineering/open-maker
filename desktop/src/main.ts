@@ -7,7 +7,7 @@ import { Core, ofThePerson, SECRET_HEADER, TooNew, type Places, type Running } f
 import { Installed } from "./installed.ts";
 import { Kept } from "./kept.ts";
 import { whereTo } from "./links.ts";
-import { setMenu, type Asked } from "./menu.ts";
+import { setMenu, type Asked, type News } from "./menu.ts";
 import { afterSwap, bring, hindered, itself, look, ours, PAGE, REFUSED, swapWhenEnded, type NewApp } from "./new-app.ts";
 
 // The app is a window and nothing else. It installs Open Maker the way everybody does, starts it, and shows its page. Everything one
@@ -119,13 +119,16 @@ const coming = join(folder, "new-app");
 const LOOK = Number(process.env["OPEN_MAKER_LOOK"]) || 6 * 60 * 60_000;
 const LATER = 3 * 24 * 60 * 60_000;
 let looking = false;
+/** The app that this program is in, and that a new one replaces. `OPEN_MAKER_PLACE` is for tests, where nothing is packed. */
+const me = app.isPackaged ? itself(app.getPath("exe")) : UNSEEN ? (process.env["OPEN_MAKER_PLACE"] ?? null) : null;
 /** A new one that was tried and takes this one's place at the end, and whether it is started then. */
 let next: { place: string; start: boolean } | null = null;
 
 /** Now and then by itself, unless they switched that off in the settings, and whenever they ask: `asked`. */
 async function lookForApp(asked = false): Promise<void> {
   const from = brings ? ours(readFileSync(join(brings, "install.sh"), "utf8")) : null;
-  if (!from || looking || next) return;
+  if (!from) return;
+  if (looking || next) return void (asked && (await sayWhereItIs()));
   looking = true;
   try {
     if (!asked && (await core.ask<{ update?: { on?: boolean } }>("health").catch(() => null))?.update?.on === false) return;
@@ -141,6 +144,7 @@ async function lookForApp(asked = false): Promise<void> {
     if (asked) await say({ message: "It could not be found out whether there is a new app.", detail: error instanceof Error ? error.message : "", buttons: ["OK"] });
   } finally {
     looking = false;
+    menus({ app: null });
     win?.setProgressBar(-1);
   }
 }
@@ -148,23 +152,40 @@ async function lookForApp(asked = false): Promise<void> {
 async function offer(found: NewApp, from: string, get: Parameters<typeof bring>[0], asked: boolean) {
   const message = `There is a new app, with Open Maker ${found.version}.`;
   const same = "Your designs and settings stay as they are.";
-  const me = app.isPackaged ? itself(app.getPath("exe")) : null;
   const why = !me ? "This one was not packed." : kept.now.refused === WINDOW && !asked ? REFUSED : hindered(me, folder);
   if (!me || why) {
     if ((await say({ message, detail: `${why} ${same}`, buttons: ["Open the page", "Later"] })) === 0) void shell.openExternal(PAGE);
     return;
   }
-  if ((await say({ message, detail: `It has a few hundred megabytes. It is checked and tried before it takes the place of this one. ${same}`, buttons: ["Get it", "Later"] })) !== 0) return;
+  if ((await say({ message, detail: `It’s a few hundred megabytes. You can keep working while it downloads, and the Help menu shows how far it is. It is checked and tried before it takes the place of this one. ${same}`, buttons: ["Get it", "Later"] })) !== 0) return;
   try {
-    const place = await bring(get, from, found, coming, (part) => win?.setProgressBar(part));
+    const place = await bring(get, from, found, coming, (part) => {
+      win?.setProgressBar(part);
+      menus({ app: part < 1 ? Math.floor(part * 10) * 10 : 100 }); // a menu that somebody has open is not drawn anew all the time
+    });
     next = { place, start: false }; // also if they quit without an answer
-    if ((await say({ message: "The new app is ready.", detail: "It starts here. It takes the place of this one when you quit.", buttons: ["Restart now", "When I quit"] })) !== 0) return;
-    next.start = true;
-    await end();
+    menus({ app: null });
+    await restart();
   } catch (error) {
+    menus({ app: null });
     rmSync(coming, { recursive: true, force: true });
     if ((await say({ message: "The new app could not be brought.", detail: `${error instanceof Error ? error.message : ""} You still have the one before.`, buttons: ["Open the page", "OK"] })) === 0) void shell.openExternal(PAGE);
   }
+}
+
+/** The new app is there. It takes the place of this one now, or whenever they quit. */
+async function restart() {
+  if ((await say({ message: "The new app is ready.", detail: "It starts here. It takes the place of this one when you quit.", buttons: ["Restart now", "When I quit"] })) !== 0 || !next) return;
+  next.start = true;
+  await end();
+}
+
+/** Somebody asks for the new app while it is on its way, or already there. */
+async function sayWhereItIs() {
+  if (next) return void (looking || (await restart())); // while it looks, the same question stands there already
+  if (news.app === null) return;
+  const detail = "You can keep working. We’ll tell you when it’s ready.";
+  await say({ message: news.app < 100 ? `The new app is being downloaded: ${news.app}% so far.` : "The new app is here, and is being tried.", detail, buttons: ["OK"] });
 }
 
 /** It was swapped at the last end. If that didn't work, they hear it, and get the download from now on. */
@@ -208,29 +229,42 @@ function follow(link: string) {
   else if (whereTo(link, at?.url ?? null) === "browser") void shell.openExternal(link);
 }
 
-/** The menus, with a new version in them as soon as one only waits for a new start: the same as the card in the page. */
-let inMenu: string | null = null;
+/** What the menus say about new versions: the same as the card in the page. */
+let news: News = { ready: null, coming: false, app: null };
+let drawn = false;
 
-function menus(ready: string | null) {
-  inMenu = ready;
+function menus(more: Partial<News> = {}) {
+  const now = { ...news, ...more };
+  if (drawn && JSON.stringify(now) === JSON.stringify(news)) return;
+  [news, drawn] = [now, true];
   setMenu(
     {
-      page: (asked) => void ask(asked),
+      page: (asked) => {
+        void ask(asked);
+        if (asked === "updates") setTimeout(() => void lookAtUpdate(), 1500);
+      },
       reload: () => (at ? win?.webContents.reload() : void begin()),
       folder: () => void core.ask("folder", {}),
       log: () => shell.showItemInFolder(log),
       newApp: () => void lookForApp(true),
+      zoom,
     },
     MAC,
-    ready,
+    now,
   );
 }
 
+let looks: NodeJS.Timeout | undefined;
+
+/** Every ten seconds, and more often while a new version is being fetched. Without a window nobody sees a menu, and Open Maker may rest. */
 async function lookAtUpdate() {
-  if (!at || !win) return; // nobody sees a menu then, and Open Maker may rest
-  const health = await core.ask<{ update?: { state?: string; version?: string | null } }>("health").catch(() => null);
-  const ready = health?.update?.state === "ready" ? (health.update.version ?? null) : null;
-  if (health && ready !== inMenu) menus(ready);
+  clearTimeout(looks);
+  const health = at && win ? await core.ask<{ update?: { state?: string; version?: string | null } }>("health").catch(() => null) : null;
+  const { state, version } = health?.update ?? {};
+  if (health) menus({ ready: state === "ready" ? (version ?? null) : null, coming: state === "working" });
+  else if (!win) menus({ coming: false });
+  clearTimeout(looks); // of another one, in the meantime
+  looks = setTimeout(() => void lookAtUpdate(), news.coming ? 1500 : 10_000);
 }
 
 // The window -------------------------------------------------------------------------------------------------------------
@@ -253,7 +287,7 @@ function openWindow() {
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#060b18" : "#f3f1ea", // as start.html
     // The page's own bar is the title bar, and leaves room for the window's buttons (`data-app` in web/src/shell/shell.css).
     titleBarStyle: MAC ? "hiddenInset" : "hidden",
-    ...(MAC ? { trafficLightPosition: { x: 14, y: 15 } } : { titleBarOverlay: { color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#f7f8fc" : "#232321", height: 44 }, autoHideMenuBar: true }),
+    ...(MAC ? { trafficLightPosition: { x: LIGHTS.x, y: 15 } } : { titleBarOverlay: { color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#f7f8fc" : "#232321", height: 44 }, autoHideMenuBar: true }),
     // An ordinary web page: it reaches nothing of this computer but what Open Maker gives it.
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
@@ -269,6 +303,8 @@ function openWindow() {
     follow(url);
     return { action: "deny" };
   });
+  webContents.on("did-finish-load", () => void lineUp());
+  win.on("resize", lineUpSoon);
   let crashed = 0;
   webContents.on("render-process-gone", () => {
     crashed += 1;
@@ -287,6 +323,34 @@ function openWindow() {
     restLater();
   });
   void begin();
+}
+
+/** The Mac's three buttons: how far they stand from the left, and how high they are. */
+const LIGHTS = { x: 14, high: 14 };
+
+/** The window's own buttons stand in the middle of the page's bar. How high that is says the page: it depends on the window (web/src/sizes.css), and on
+ * how large somebody has made everything. */
+async function lineUp() {
+  const says: unknown = await win?.webContents.executeJavaScript('parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar"))').catch(() => undefined);
+  if (!win || typeof says !== "number" || !(says > 0)) return; // start.html has no bar
+  const bar = Math.round(says * win.webContents.getZoomFactor());
+  if (MAC) win.setWindowButtonPosition({ x: LIGHTS.x, y: Math.round((bar - LIGHTS.high) / 2) });
+  else win.setTitleBarOverlay({ height: bar });
+}
+
+let sizing: NodeJS.Timeout | undefined;
+
+function lineUpSoon() {
+  clearTimeout(sizing);
+  sizing = setTimeout(() => void lineUp(), 80);
+}
+
+/** Larger, smaller, or with 0 as it was. Electron's own menu items do the same, but tell nobody. */
+function zoom(by: number) {
+  const page = win?.webContents;
+  if (!page) return;
+  page.setZoomLevel(by === 0 ? 0 : Math.min(4, Math.max(-3, page.getZoomLevel() + by)));
+  lineUpSoon();
 }
 
 let resting: NodeJS.Timeout | undefined;
@@ -338,7 +402,6 @@ async function end() {
   installed?.stop();
   if (!at) installed?.notItsFault();
   await core.stop();
-  const me = itself(app.getPath("exe"));
   try {
     if (next && me) swapWhenEnded(me, next.place, coming, next.start ? (UNSEEN ? "run" : "open") : "");
   } catch (error) {
@@ -374,8 +437,8 @@ async function onlyTry() {
 
 void app.whenReady().then(() => {
   if (ONLY_TRY) return onlyTry();
-  menus(null);
-  setInterval(() => void lookAtUpdate(), 10_000);
+  menus();
+  void lookAtUpdate();
   app.setAboutPanelOptions({ applicationName: "Open Maker", applicationVersion: PREVIEW ? `Preview of ${PREVIEW}` : app.getVersion(), version: "", copyright: "By Afterlight Engineering. Free, with open code." });
   setUpPage();
   openWindow();

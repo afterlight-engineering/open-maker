@@ -38,7 +38,7 @@ export function commandsOf(does: Does): Command[] {
   const step = drawn ?? (does.busy ? BUSY : undefined);
   return [
     { name: "check", says: "Will it print?", not: drawn, run: does.check },
-    { name: "undo", says: "The version before", not: step ?? (does.undo ? undefined : "There is nothing to undo."), run: () => does.undo?.() },
+    { name: "undo", says: "One step back", not: step ?? (does.undo ? undefined : "There is nothing to undo."), run: () => does.undo?.() },
     { name: "redo", says: "Forward again", not: step ?? (does.redo ? undefined : "There is nothing to redo."), run: () => does.redo?.() },
     { name: "download 3mf", says: "With its size", not: drawn, run: () => does.save("3mf") },
     { name: "download stl", says: "Only the shape", not: drawn, run: () => does.save("stl") },

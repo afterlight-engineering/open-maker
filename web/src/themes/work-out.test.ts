@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import css from "../open-maker.css?raw";
-import calm from "../start/calm.css?raw";
-import dark from "../start/dark.css?raw";
-import eye from "../start/eye.css?raw";
+import colours from "../look.css?raw";
 import { contrast, fromHsv, hexOf, onTop, partsOf, toHex, toHsv, toLch } from "./oklch";
 import { READY, THEIR_OWN } from "./ready";
 import sizes from "../sizes.css?raw";
@@ -95,9 +92,9 @@ describe("any six colours", () => {
 });
 
 describe("the names of the colours", () => {
-  /** What the stylesheets say, one after the other as the page loads them. */
+  /** What the stylesheet says. */
   const today: Record<Look, Record<string, string>> = { light: {}, dark: {} };
-  for (const [, night, not, rules] of [css, calm, dark, eye].join("\n").matchAll(/^:root(\[data-look="dark"\])?(:not\(\[data-look="dark"\]\))? \{([^}]*)\}/gm)) {
+  for (const [, night, not, rules] of colours.matchAll(/^:root(\[data-look="dark"\])?(:not\(\[data-look="dark"\]\))? \{([^}]*)\}/gm)) {
     const names = Object.fromEntries([...rules!.matchAll(/(--[\w-]+): ([^;]+);/g)].map(([, name, value]) => [name!, value!]));
     if (night) Object.assign(today.dark, names);
     else Object.assign(today.light, names);
@@ -106,7 +103,7 @@ describe("the names of the colours", () => {
 
   // Whoever gives the page a new colour in one of these files, has to work it out for the themes, too: in work-out.ts.
   it("are all worked out", () => {
-    const unused = ["--line", "--halo"]; // no line at all, and a name that no rule asks for
+    const unused = ["--line"]; // no line at all
     for (const look of LOOKS) {
       const { vars } = workOut(READY.morning![look], look);
       expect(Object.keys(today[look]).length).toBeGreaterThan(20);

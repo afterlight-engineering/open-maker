@@ -1,6 +1,10 @@
 """Make a release of everything, ready to be published:
 
+    uv run python tools/release.py 0.2.0 --number
     uv run python tools/release.py 0.2.0 --what "Corners can be rounded" --what "Starts twice as fast"
+
+`main` on GitHub takes only pull requests. So the first line comes before one: it writes the number into the code, and what is new
+goes into CHANGELOG.md by hand. The second is for `main` as GitHub has it then, and changes nothing in it any more.
 
 One version number for Open Maker and its app, which `desktop/release.sh` makes when it is there. The app carries the signed
 release inside, so the list is signed twice: without the app for what is in it, and then with it for everybody. The files end up
@@ -42,6 +46,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Make a release, ready to be published.")
     parser.add_argument("version", help="its number, like 0.2.0")
     parser.add_argument("--what", action="append", help="something new, in one plain sentence; may be given several times")
+    parser.add_argument("--number", action="store_true", help="only write the number into the code, for the pull request")
     parser.add_argument("--lines", action="store_true", help="only say once more how a version that was made is published")
     parser.add_argument("--key", type=Path, default=Path.home() / ".ssh" / "open-maker-release", help="the key that signs the list of versions")
     given = parser.parse_args()
@@ -50,6 +55,10 @@ def main() -> None:
 
     if not VERSION.match(given.version):
         raise SystemExit("The number of a release has three parts, like 0.2.0.")
+    if given.number:
+        notes(ROOT, given.version)
+        set_number(ROOT, given.version)
+        return print(f"The code says {given.version} now. Commit it, and bring it to `main` with a pull request.")
     if given.lines:
         if not out.is_dir() or not run("git", "tag", "--list", f"v{given.version}"):
             raise SystemExit(f"Version {given.version} was not made in this folder.")
@@ -61,6 +70,9 @@ def main() -> None:
     if run("git", "status", "--porcelain"):
         raise SystemExit("Commit your changes first: a release is made of what is committed.")
     first = not run("git", "tag")
+    notes(ROOT, given.version)
+    if not first and f'"{given.version}"' not in (ROOT / NUMBER).read_text(encoding="utf-8"):
+        raise SystemExit(f"The code doesn't say {given.version} yet. That comes to `main` with a pull request: uv run python tools/release.py {given.version} --number")
     signed_by = fits(ROOT, given.key, first)
     with unlocked(given.key) as opened:
         make(given.version, given.what, out, first, signed_by, given.key, opened)
@@ -91,9 +103,11 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
     installer = ROOT / "install.sh"
     installer.write_text(SIGNED_BY.sub(f"  signed_by='{signed_by}'", installer.read_text(encoding="utf-8")), encoding="utf-8")
     set_number(ROOT, version)
-    if run("git", "status", "--porcelain"):  # nothing, when an attempt before this one came as far
+    if changed := run("git", "status", "--porcelain"):  # nothing, when an attempt before this one came as far
+        if not first:
+            raise SystemExit(f"This would change what is committed, and so what everybody can read on GitHub. Bring it to `main` with a pull request first:\n{changed}")
         show("git", "add", "-A")
-        alone = first and run("git", "rev-list", "--count", "HEAD") == "1"  # then it stays the one first commit
+        alone = run("git", "rev-list", "--count", "HEAD") == "1"  # then it stays the one first commit
         show("git", "commit", "--quiet", *(["--amend", "--no-edit"] if alone else ["--message", f"Open Maker {version}"]))
 
     with tempfile.TemporaryDirectory(prefix="open-maker-release-") as held:
@@ -109,7 +123,27 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
         try_it(made, Path(held) / "home")
         out.parent.mkdir(exist_ok=True)
         shutil.move(made, out)
+    (out.parent / f"notes-{version}.md").write_text(notes(ROOT, version), encoding="utf-8")
     show("git", "tag", f"v{version}")
+
+
+def notes(root: Path, version: str) -> str:
+    """What CHANGELOG.md says about this version. It is what people read beside the download."""
+
+    found = re.search(rf"^## {re.escape(version)}(?![\w.]).*?\n(.*?)(?=^## |\Z)", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
+    if not found or not found[1].strip():
+        raise SystemExit(f"CHANGELOG.md says nothing about {version} yet. Write there what is new, under a heading that begins with “## {version}”.")
+    return found[1].strip() + "\n"
+
+
+def on_main(root: Path) -> bool:
+    """Whether GitHub's `main` is exactly what this folder has. It only reads."""
+
+    try:
+        asked = subprocess.run(["gh", "api", f"repos/{REPO}/commits/main", "--jq", ".sha"], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return asked.returncode == 0 and asked.stdout.strip() == run("git", "rev-parse", "HEAD", folder=root)
 
 
 def on_github(name: str) -> str:
@@ -131,13 +165,13 @@ def publishing(version: str, root: Path, here: str, private: str) -> list[tuple[
     ``here`` and ``private`` say what GitHub has under the two names.
     """
 
-    release = [
-        f"git push https://github.com/{REPO}.git HEAD:refs/heads/main refs/tags/v{version}",
-        # Not as a "pre-release": GitHub would leave it out of `latest`, where everybody's Open Maker looks.
-        f'gh release create v{version} dist/{version}/* --repo {REPO} --verify-tag --title "Open Maker {version}" --notes-file CHANGELOG.md',
-    ]
+    # Not as a "pre-release": GitHub would leave it out of `latest`, where everybody's Open Maker looks.
+    put_up = f'gh release create v{version} dist/{version}/* --repo {REPO} --verify-tag --title "Open Maker {version}" --notes-file dist/notes-{version}.md'
+    release = [f"git push https://github.com/{REPO}.git HEAD:refs/heads/main refs/tags/v{version}", put_up]
     if here == "PUBLIC":
-        return [(f"This publishes version {version}, for everybody who has Open Maker:", *release)]
+        if not on_main(root):
+            return [(f"This is not what `main` on GitHub has, or GitHub could not be asked, so no line stands here. A version is made of `main` as everybody sees it. Look at that first, and then: uv run python tools/release.py {version} --lines",)]
+        return [(f"This publishes version {version}, for everybody who has Open Maker:", f"git push https://github.com/{REPO}.git refs/tags/v{version}", put_up)]
     if "?" in (here, private):
         return [(f"GitHub could not be asked what is there already, so no line stands here. Look whether you are online and signed in (gh auth status), and then: uv run python tools/release.py {version} --lines",)]
     if here and private:
@@ -209,6 +243,11 @@ def set_number(root: Path, version: str) -> None:
     if app.is_file():
         about = json.loads(app.read_text(encoding="utf-8"))
         app.write_text(json.dumps({**about, "version": version}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        lock = app.with_name("package-lock.json")
+        if lock.is_file():
+            held = json.loads(lock.read_text(encoding="utf-8"))
+            held["version"] = held["packages"][""]["version"] = version
+            lock.write_text(json.dumps(held, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def pack(root: Path, version: str, what: list[str], key: Path, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None) -> None:

@@ -25,15 +25,16 @@ from . import __version__, brought, files, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
 from .designs import Design, Designs, Version, now
-from .engine import Engine
+from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
 from .engine.native import Native
 from .filaments.ours import dress
-from .filaments.shelf import Filaments
+from .filaments.shelf import CARD, Filaments
 from .folder import Folder, shown, usual
 from .moving import Moving
 from .ours import OurDesigns
+from .parts import named
 from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
@@ -80,6 +81,7 @@ class Maker:
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings)
         self.filaments = Filaments(self.settings, self.designs)
+        self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
@@ -236,21 +238,28 @@ class Maker:
             self.designs.add(design, drawn, "A design of ours to start from")
             dress(self.filaments, design, next((one["colour"] for one in self.ours.all() if one["name"] == given["name"]), ""))
             return self.whole(design)
-        if path == "/api/resize":
+        if path in ("/api/resize", "/api/unsaved"):
             design = self.designs.open(given.get("design"))
             before = may_run(self.designs.version(design, given.get("number")))
-            sizes = given.get("sizes")
-            if not isinstance(sizes, dict) or not all(name in before.sizes and is_number(value) for name, value in sizes.items()):
-                raise MakerError(422, "bad_sizes", "Give each size as a number.")
-            drawn = self.engine.draw(before.code, {**before.sizes, **sizes})
-            return self._added(design, self.designs.add(design, drawn, changed(before, sizes)))
+            sizes, bent = _by_hand(before, given)
+            if path == "/api/resize":
+                return self._added(design, self._resized(design, before, sizes, bent))
+            self.designs.change(design, before.number, sizes, bent)
+            return {}
+        if path == "/api/settle":
+            design = self.designs.open(given.get("design"))
+            self._settle(design)
+            return {"number": design.shown}
         if path == "/api/moving":
             return self.moving.draw(given)
+        if path == "/api/moves":
+            return {"slopes": self.ours.moves(self.designs.version(self.designs.open(given.get("design")), given.get("number")).code)}
         if path == "/api/program":
             design = self.designs.open(given.get("design"))
             code = given.get("code")
-            sizes = set_by_hand(self.designs.version(design, design.shown), code) if design.shown else None
-            return self._added(design, self.designs.add(design, self.engine.draw(code, sizes), BY_HAND))
+            before = self.designs.version(design, design.shown) if design.shown else None
+            drawn = self.engine.draw(code, set_by_hand(before, code) if before else None)
+            return self._added(design, self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None))
         if path == "/api/show":
             design = self.designs.open(given.get("design"))
             return self._added(design, self.designs.show(design, given.get("number")))
@@ -262,7 +271,9 @@ class Maker:
             self.designs.rename(design, given.get("title"), by_hand=True)
             return {"design": design.describe()}
         if path == "/api/designs/duplicate":
-            return {"design": self.designs.duplicate(self.designs.open(given.get("design"))).id, **self.listed()}
+            design = self.designs.open(given.get("design"))
+            self._settle(design)
+            return {"design": self.designs.duplicate(design).id, **self.listed()}
         if path == "/api/designs/archive":
             for design in self._several(given):
                 self.designs.archive(design, given.get("archived") is not False)
@@ -340,8 +351,39 @@ class Maker:
             return self.updates.describe()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
 
+    def _resized(self, design: Design, before: Version, sizes: dict[str, float], bent: dict[str, float]) -> Version:
+        """One version with everything that somebody changed by hand. Bending alone changes no shape, so nothing is drawn for it."""
+
+        if sizes:
+            drawn = self.moving.drawn(before.code, {**before.sizes, **sizes})
+        else:
+            triangles = self.designs.triangles(design, before)
+            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles))
+        left = named.left_so(drawn.parts, before.parts, {**before.bent, **bent})
+        stand = {part.name: left.get(part.name, part.bends["at"]) for part in drawn.parts if part.bends and part.name in bent}  # with other sizes a joint may go less far
+        return self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)
+
+    def _settle(self, design: Design) -> None:
+        """Whoever takes a design along takes it as they saw it last. What they had not saved becomes a version."""
+
+        change = design.unsaved.get(str(design.shown))
+        if change:
+            before = may_run(self.designs.version(design, design.shown))
+            self._resized(design, before, *_by_hand(before, change))
+
     def _added(self, design: Design, version: Any) -> dict[str, Any]:
         return {"design": design.describe(), "version": describe(self.designs, design, version)}
+
+
+def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], dict[str, float]]:
+    """The sizes and the joints that somebody set, as long as this version has them."""
+
+    sizes, bent, joints = given.get("sizes"), given.get("bent", {}), {part["name"] for part in before.parts if part["bends"]}
+    if not isinstance(sizes, dict) or not all(name in before.sizes and is_number(value) for name, value in sizes.items()):
+        raise MakerError(422, "bad_sizes", "Give each size as a number.")
+    if not isinstance(bent, dict) or not all(name in joints and is_number(value) for name, value in bent.items()):
+        raise MakerError(422, "bad_joints", "Give each joint as a number of degrees.")
+    return sizes, bent
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import type { CheckRow, Size, Version } from "../api/types";
-import { forget } from "../live/live";
+import { forget, saved, useChanges } from "../live/live";
+import { Unsaved } from "../live/Unsaved";
 import { Adjust } from "./Adjust";
 import { digits, SizeSlider } from "./SizeSlider";
 
@@ -79,6 +80,27 @@ describe("a size", () => {
     expect(onDone).toHaveBeenCalledExactlyOnceWith(60);
   });
 
+  it("is done when the hand lets go beside it, and never captures the pointer: in Safari it would stand still", () => {
+    const capture = vi.fn();
+    Object.assign(Element.prototype, { setPointerCapture: capture });
+    const { unmount } = render(<One />);
+    const slider = screen.getByRole("slider");
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "60" } });
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.pointerUp(document.body);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(60);
+    fireEvent.pointerUp(document.body);
+    expect(onDone).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "30" } });
+    unmount();
+    fireEvent.pointerUp(document.body);
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(capture).not.toHaveBeenCalled();
+    delete (Element.prototype as Partial<Element>).setPointerCapture;
+  });
+
   it("has a field as wide as its longest number", () => {
     expect([digits([size()]), digits([size({ max: 120, step: 1 })]), digits([size({ min: 1.6, max: 140, step: 0.25 })])]).toEqual([4, 3, 6]);
   });
@@ -86,8 +108,8 @@ describe("a size", () => {
 
 describe("the panel", () => {
   const at = (number: number, sizes: Record<string, number>, design = "tray-1"): Version => ({ design, number, why: "", made_at: "", size_mm: [sizes.wide!, 20, 10], notes: [], sizes, schema: { wide: size(), wall: size({ label: "Wall", value: 2, min: 1, max: 4 }) }, code: "", ours: true, mesh: { vertices: [], indices: [] } });
-  const does = { onResize: vi.fn(), onCheck: vi.fn(), onFix: vi.fn(), onProgram: vi.fn(), onFold: vi.fn() };
-  const nothing = { version: at(1, { wide: 40, wall: 2 }), rests: null, colour: "", checks: null, ...does };
+  const does = { onCheck: vi.fn(), onFix: vi.fn(), onProgram: vi.fn(), onFold: vi.fn() };
+  const nothing = { version: at(1, { wide: 40, wall: 2 }), rests: null, saving: false, unsaved: null, colour: "", checks: null, ...does };
   const Whole = (given: Omit<ComponentProps<typeof Adjust>, "checking" | "onChecking">) => {
     const [checking, setChecking] = useState(0);
     return <Adjust {...given} checking={checking} onChecking={(open) => setChecking(open ? 1 : 0)} />;
@@ -119,15 +141,50 @@ describe("the panel", () => {
     expect(lit(container)).toEqual([]);
   });
 
-  it("does not light up what one moved oneself", async () => {
+  it("does not light up what one moved oneself", () => {
     const made = at(2, { wide: 50, wall: 2 });
-    does.onResize.mockResolvedValue(made);
     const { container, rerender } = render(<Whole {...nothing} />);
-    fireEvent.pointerDown(screen.getAllByRole("slider")[0]!);
-    fireEvent.change(screen.getAllByRole("slider")[0]!, { target: { value: "50" } });
-    await act(async () => { fireEvent.pointerUp(screen.getAllByRole("slider")[0]!); });
+    saved(nothing.version, made);
     rerender(<Whole {...nothing} version={made} />);
     expect(lit(container)).toEqual([]);
+  });
+
+  it("offers Reset and Save while something is changed, and only then", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+    const onSave = vi.fn();
+    const Panel = ({ saving = false }: { saving?: boolean }) => <Whole {...nothing} saving={saving} unsaved={<Unsaved changes={useChanges(nothing.version)} saving={saving} onSave={onSave} />} />;
+    const { rerender } = render(<Panel />);
+    const slide = (to: string) => {
+      const slider = screen.getAllByRole("slider")[0]!;
+      fireEvent.pointerDown(slider);
+      fireEvent.change(slider, { target: { value: to } });
+      fireEvent.pointerUp(slider);
+    };
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    slide("50");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledOnce();
+    rerender(<Panel saving />);
+    for (const one of [screen.getByRole("button", { name: "Save" }), screen.getByRole("button", { name: "Reset" }), screen.getAllByRole("slider")[0]!]) expect(one).toBeDisabled();
+    rerender(<Panel />);
+    slide("40"); // back by hand: there is nothing to save any more
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    slide("60");
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getAllByRole("slider")[0]).toHaveValue("40");
+    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("says that the numbers are old once the shape is another one, and measures that when one wants it", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+    const onChecking = vi.fn();
+    render(<Adjust {...nothing} checks={rows} checking={1} onChecking={onChecking} />);
+    expect(screen.queryByRole("button", { name: "Measure it with these sizes" })).toBeNull();
+    fireEvent.change(screen.getAllByRole("slider")[0]!, { target: { value: "50" } });
+    await userEvent.click(screen.getByRole("button", { name: "Measure it with these sizes" }));
+    expect(onChecking).toHaveBeenCalledWith(true);
+    vi.unstubAllGlobals();
   });
 
   it("shows all that was measured, the good as well, and measures each new version", async () => {

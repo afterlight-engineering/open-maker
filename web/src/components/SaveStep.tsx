@@ -19,15 +19,16 @@ export function saveFile(address: string) {
   link.click();
 }
 
-/** The exact shape, for other CAD programs and for workshops. It is made at the first press, which takes as long as a drawing. */
-export function SaveStep({ version, onTrouble, onDone }: { version: Version; onTrouble: (message: string) => void; onDone: () => void }) {
+/** The exact shape, for other CAD programs and for workshops. `onSave` gives the version that is on the screen. It is made at the first press, which takes as long as a drawing. */
+export function SaveStep({ version, onSave, onTrouble, onDone }: { version: Version; onSave: () => Promise<Version | null>; onTrouble: (message: string) => void; onDone: () => void }) {
   const [making, setMaking] = useState(false);
   const row = useRef<HTMLButtonElement>(null);
   const save = async () => {
     if (making) return;
     setMaking(true);
     try {
-      await saveStep(version.design, version.number);
+      const made = await onSave();
+      if (made) await saveStep(made.design, made.number);
     } catch (error) {
       onTrouble(said(error));
     }

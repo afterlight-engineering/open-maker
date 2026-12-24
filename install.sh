@@ -121,8 +121,10 @@ broken() {
   stop "Version $version $1 on this Mac. Please send us what stands above: hello@afterlight.engineering"
 }
 
+# GitHub's names have several addresses, and on some networks one of them never answers. Without the first limit each file would
+# wait almost a minute for it. There is none for the whole time: slow internet is fine, as long as something comes.
 fetch() {
-  curl -fsL --retry 2 "$from/$1" -o "$held/$1" || later "$2 could not be fetched. Are you online? Nothing was changed."
+  curl -fsL --retry 2 --connect-timeout 10 --speed-limit 1000 --speed-time 20 "$from/$1" -o "$held/$1" || later "$2 could not be fetched. Are you online? Nothing was changed."
 }
 
 # A line of the list: its name, a space, its value
@@ -164,6 +166,7 @@ case "${1:-}" in
   back) back; exit 0 ;;
   remove)
     trash="$HOME/.Trash/Open Maker (the program) $(date +%Y-%m-%d-%H%M%S)"
+    mkdir -p "$HOME/.Trash" # a new account may not have one yet
     mv "$home" "$trash"
     if [ "$(readlink "$HOME/.local/bin/open-maker")" = "$home/open-maker" ]; then mv "$HOME/.local/bin/open-maker" "$trash/"; fi
     echo "Open Maker is in the Trash. Your designs are still in \"Open Maker\" in your home folder, and your settings in Library/Application Support/Open Maker."

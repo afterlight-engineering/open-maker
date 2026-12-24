@@ -8,7 +8,7 @@ import type { Listed } from "./useShell";
 
 const one = (title: string, more: Partial<Listed> = {}): Listed => ({ id: title.toLowerCase(), title, versions: 2, shown: 2, busy: false, changed_at: "2026-12-23T10:00:00Z", group: null, archived: false, size_mm: [10, 20, 30], news: false, ...more });
 const all = { designs: [], groups: [], deleted_ones: 0 };
-const around = { onAll: vi.fn(), onOpen: vi.fn(), onGone: vi.fn(), onRename: vi.fn().mockResolvedValue(undefined) };
+const around = { onAll: vi.fn(), onOpen: vi.fn(), onGone: vi.fn(), onRename: vi.fn().mockResolvedValue(undefined), onSave: vi.fn() };
 
 function server(answers: Record<string, object>) {
   const asked: [string, unknown][] = [];
@@ -21,8 +21,8 @@ function server(answers: Record<string, object>) {
   return asked;
 }
 function Mine({ designs, open = null, deleted = 0 }: { designs: Listed[]; open?: string | null; deleted?: number }) {
-  const { does, line } = useActions({ open, ...around });
-  return <><DesignsPage designs={designs} groups={["Gifts"]} deleted={deleted} wrong="" folder="~/Open Maker" open={open} does={does} onAll={around.onAll} onNew={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />{line}</>;
+  const { does, line, hush } = useActions({ open, ...around });
+  return <><DesignsPage designs={designs} groups={["Gifts"]} deleted={deleted} wrong="" folder="~/Open Maker" open={open} does={does} onAll={around.onAll} onBack={hush} onNew={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />{line}</>;
 }
 const more = async (title: string, then: string) => {
   await userEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
@@ -33,6 +33,51 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("taking a design along", () => {
+  const files = () => {
+    const taken: (string | null)[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      taken.push(this.getAttribute("href"));
+    });
+    return taken;
+  };
+  const download = async (title: string) => {
+    await more(title, "Download");
+    await userEvent.click(screen.getByRole("button", { name: /^3MF/ }));
+  };
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("takes the sizes that were on the screen, whether it is open or not", async () => {
+    const taken = files();
+    server({ "/api/settle": { number: 5 } });
+    around.onSave.mockResolvedValue({ number: 7 });
+    render(<Mine designs={[one("Vase"), one("Tray")]} open="tray" />);
+    await download("Vase");
+    await waitFor(() => expect(taken).toEqual(["/api/designs/vase/5.3mf"]));
+    expect(around.onSave).not.toHaveBeenCalled();
+    await download("Tray");
+    await waitFor(() => expect(taken.at(-1)).toBe("/api/designs/tray/7.3mf"));
+  });
+
+  it("gives nothing at all when they can't be saved", async () => {
+    const taken = files();
+    const asked = server({ "/api/designs/duplicate": { ...all, design: "tray-2" } });
+    around.onSave.mockResolvedValue(null);
+    render(<Mine designs={[one("Tray")]} open="tray" />);
+    await download("Tray");
+    await more("Tray", "Duplicate");
+    await waitFor(() => expect(around.onSave).toHaveBeenCalledTimes(2));
+    expect([taken, asked]).toEqual([[], []]);
+  });
+
+  it("makes a second one of a design that has nothing drawn yet", async () => {
+    const asked = server({ "/api/designs/duplicate": { ...all, design: "tray-2" } });
+    render(<Mine designs={[one("Tray", { versions: 0, shown: 0 })]} open="tray" />);
+    await more("Tray", "Duplicate");
+    await waitFor(() => expect(asked).toEqual([["/api/designs/duplicate", { design: "tray" }]]));
+  });
 });
 
 describe("deleting", () => {
@@ -82,6 +127,18 @@ describe("deleting", () => {
     render(<Mine designs={[one("Vase")]} />);
     await more("Vase", "Delete");
     expect(await screen.findByRole("alert")).toHaveTextContent("still where it was");
+  });
+
+  it("offers no Undo any more when it was brought back by hand", async () => {
+    server({ "/api/designs/delete": { ...all, deleted: ["k1"], stopped: 0 }, "/api/deleted": { deleted: [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", group: null, bytes: 700 }] }, "/api/deleted/back": { ...all, back: ["vase"] } });
+    render(<Mine designs={[one("Vase")]} deleted={1} />);
+    await more("Vase", "Delete");
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeVisible();
+    const details = screen.getByText("Deleted").closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    await userEvent.click(await screen.findByRole("button", { name: "Bring back" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBeNull());
   });
 
   it("is for good only after a second question", async () => {

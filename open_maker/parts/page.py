@@ -31,7 +31,7 @@ def answer(designs: Designs, path: str) -> tuple[str, bytes, dict[str, str]] | N
         return None
     design = designs.open(asked[1])
     version = designs.version(design, int(asked[2]))
-    parts = of(version.parts, designs.triangles(design, version))
+    parts = of(version.posed, designs.triangles(design, version))
     if not parts:
         raise MakerError(404, "no_parts", "This design is in one part.")
     if asked[4]:

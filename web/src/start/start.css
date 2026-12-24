@@ -1,11 +1,44 @@
-/* The lamp and the print head of the start page (Lamp.tsx, Title.tsx). One brown pen, the colours of our website's drawings. */
+/* The start page: the line, the box in the lamp's light, and the pieces. It stands together in the middle, and nothing of it is ever cut. */
+.start { container-type: size; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(2 * var(--x24)) calc(2 * var(--x24)) var(--x24); } /* the print head and its rail stand above the line */
+.start > * { z-index: 1; }
+.start > .lit { z-index: 5; } /* its menus open over the pieces */
+.start h1 { margin: 0 0 clamp(48px, 10.5cqh, 116px); color: var(--headline); font-size: clamp(34px, 4.6cqw, 78px); font-weight: 600; letter-spacing: -0.035em; line-height: 1.02; text-align: center; text-wrap: balance; }
+.start .box textarea { min-height: calc(var(--row) + var(--x12)); font-size: clamp(17px, 1.3cqw, 21px); }
+.quiet { min-height: 20px; margin-top: var(--x12); color: var(--soft); font-size: var(--text-small); text-align: center; }
+.quiet.red { color: var(--red); }
+
+/* the pieces: as many as fit, each in one frame with its shadow behind it */
+.pieces { --pieces: 8; display: grid; grid-template-columns: repeat(var(--pieces), minmax(0, 1fr)); width: min(100%, calc(var(--pieces) * (var(--picture-least) + var(--x16)))); margin-top: clamp(28px, 6cqh, 76px); }
+.pieces button { display: grid; grid-template-rows: auto 1fr; justify-items: center; min-width: 0; padding: 0 0 var(--x6); border-radius: var(--r-tile); text-align: center; }
+.pieces .stands { position: relative; display: block; width: min(100%, calc(34cqh * 860 / 1040)); aspect-ratio: 860 / 1040; }
+.pieces .stands img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
+.pieces .stands .shade { right: auto; width: auto; max-width: none; pointer-events: none; } /* its picture is wider, and as high */
+.pieces b { position: relative; margin-top: var(--x4); color: var(--body); font-weight: 500; text-wrap: balance; }
+.pieces button:hover b { color: var(--forest); }
+@media (prefers-reduced-motion: no-preference) { .pieces .stands img:last-child { transform-origin: 50% 96%; transition: scale 0.16s; } .pieces button:hover .stands img:last-child { scale: 1.04; } }
+/* the way to more of them */
+.under-shelf { margin-top: clamp(14px, 3cqh, 30px); }
+.more-there { min-height: var(--press); padding: 0 var(--x16); border-radius: var(--press); background: var(--deep); color: var(--body); font-weight: 500; }
+.more-there:hover { background: var(--tile-over); color: var(--ink); }
+
+/* with less room there are fewer pieces */
+@container (max-width: 1560px) { .pieces { --pieces: 7; } .pieces button:nth-child(n + 8) { display: none; } }
+@container (max-width: 1290px) { .pieces { --pieces: 6; } .pieces button:nth-child(n + 7) { display: none; } }
+@container (max-width: 1059px) { .start h1 { margin-bottom: clamp(18px, 4cqh, 40px); } }
+@container (max-width: 960px) { .pieces { --pieces: 5; } .pieces button:nth-child(n + 6) { display: none; } }
+@container (max-width: 760px) { .pieces { --pieces: 4; } .pieces button:nth-child(n + 5) { display: none; } }
+@container (max-width: 520px) { .pieces { --pieces: 3; } .pieces button:nth-child(n + 4) { display: none; } }
+@container (max-height: 640px) { .start h1 { margin-bottom: var(--x24); font-size: 34px; } .pieces { margin-top: var(--x12); } }
+@container (max-height: 460px) { .pieces, .under-shelf { display: none; } } /* the smallest window, 1000 x 640, still has them */
+
+/* The lamp and the print head (Lamp.tsx, Title.tsx). One brown pen, the colours of our website's drawings. */
 .lamp, .rail, .print-head { color: var(--pen); }
 .pen { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 
 .lit { position: relative; z-index: 2; display: flex; justify-content: center; width: min(100%, clamp(640px, 39cqw, 900px)); }
 .lit > .box { flex: 1; }
-/* Its base stands on the bottom line of the box, 28 px beside it. In the drawing the base ends at 48 of 120 and at 110.7 of 112. */
-.lamp { position: absolute; left: calc(-28px - 204px * 48.7 / 120); bottom: calc(-204px * 1.3 / 120); display: none; width: 204px; height: auto; pointer-events: none; }
+/* Its base stands on the bottom line of the box, a little beside it. In the drawing the base ends at 48 of 120 and at 110.7 of 112. */
+.lamp { position: absolute; left: calc(-1 * var(--page) - var(--lamp-width) * 48.7 / 120); bottom: calc(-1 * var(--lamp-width) * 1.3 / 120); display: none; width: var(--lamp-width); height: auto; pointer-events: none; }
 .breath { animation: breathe 4.5s ease-in-out infinite alternate; }
 .shoulder, .elbow, .head { transition: transform 0.9s cubic-bezier(0.34, 1.35, 0.64, 1); }
 .head { transition-delay: 0.1s; }
@@ -43,3 +76,4 @@
 @keyframes blink { 0%, 90%, 96%, 100% { transform: scaleY(1); } 93% { transform: scaleY(0.08); } }
 
 @media (prefers-reduced-motion: reduce) { .breath, .eyes, .lamp[data-nod] .head { animation: none; } .shoulder, .elbow, .head, .light { transition: none; } }
+@container (min-width: 1060px) { .lamp { display: block; } } /* without this room it would stand over the edge */

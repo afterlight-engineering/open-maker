@@ -5,3 +5,11 @@
 /* its name, beside the pointer */
 .point-tag { position: absolute; top: 16px; left: 14px; padding: 0 var(--x8); border-radius: var(--r); background: var(--ink); color: var(--paper); font-size: var(--text-small); font-weight: 500; line-height: 26px; white-space: nowrap; opacity: 0; pointer-events: none; }
 .point-tag[data-on] { opacity: 1; }
+
+/* how deep a cut is, beside its arrow; and the way back */
+:is(.size-mark.cut-mark, :root[data-look="dark"] .size-mark.cut-mark) { padding: 0 9px; border-radius: 7px; background: var(--ink); color: var(--paper); font-weight: 500; line-height: 26px; }
+.tools { position: relative; }
+.tools > .reset { position: absolute; bottom: 0; left: calc(100% + 10px); padding: 0 13px; font-weight: 500; }
+@container (max-width: 620px) { .tools > .reset { bottom: calc(100% + 8px); left: 50%; translate: -50% 0; } }
+.reset:hover { background: var(--tile-over); }
+@media (prefers-reduced-motion: no-preference) { .reset { animation: comes 0.14s ease-out; } }

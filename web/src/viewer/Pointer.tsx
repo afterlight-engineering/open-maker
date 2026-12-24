@@ -48,6 +48,9 @@ export function Pointer({ surface, mesh, onReady }: { surface: RefObject<Shown |
   return null;
 }
 
+/** On this layer lies what is only drawn over a design: it throws no shadow. */
+export const DRAWN_OVER = 1;
+
 /** A colour of the page, for the picture. It follows the look. */
 export function useTint(name: `--${string}`): string {
   const dark = useDark();
@@ -93,11 +96,11 @@ export function Glow({ feature, surface, mesh, strength }: { feature: Feature; s
   return (
     <group ref={place} matrixAutoUpdate={false}>
       {geometry ? (
-        <mesh geometry={geometry} renderOrder={5}>
+        <mesh geometry={geometry} renderOrder={5} layers={DRAWN_OVER}>
           <meshBasicMaterial ref={tint} color={colour} transparent opacity={strength} side={DoubleSide} depthWrite={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
         </mesh>
       ) : (
-        <Line points={feature.line} color={colour} lineWidth={4.5} transparent opacity={Math.min(1, strength * 2.2)} depthTest={false} renderOrder={6} />
+        <Line points={feature.line} color={colour} lineWidth={4.5} transparent opacity={Math.min(1, strength * 2.2)} depthTest={false} renderOrder={6} layers={DRAWN_OVER} />
       )}
     </group>
   );

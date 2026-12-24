@@ -1,9 +1,9 @@
 /* The parts of a design: a card that floats beside it, like Adjust and the chat. */
 .stage > .parts { position: absolute; z-index: 3; top: var(--bar); display: flex; flex-direction: column; width: var(--side-least); max-height: calc(100% - 3 * var(--bar)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
-.stage > .parts-pill { z-index: 3; top: calc(var(--bar) + var(--x12)); }
-.stage > :is(.parts, .parts-pill)[data-below] { top: calc(2 * var(--bar) + var(--x16)); } /* there "Adjust" is folded, and stands above */
-.stage > .parts[data-below] { max-height: calc(100% - 4 * var(--bar) - var(--x16)); }
-.parts > .head { flex: none; height: var(--head); padding: 0 var(--x8) 0 var(--x16); }
+.stage > .parts-pill { z-index: 3; top: var(--bar); }
+.stage > :is(.parts, .parts-pill)[data-below] { top: calc(var(--bar) + var(--row) + var(--gap)); } /* there "Adjust" is folded, and stands above */
+.stage > .parts[data-below] { max-height: calc(100% - 3 * var(--bar) - var(--row) - var(--gap)); }
+.parts > .head { padding: 0 var(--x8) 0 calc(var(--column) - var(--gap)); }
 .parts ul { display: grid; flex: 0 1 auto; gap: var(--x2); min-height: calc(2 * var(--row)); padding: 0 var(--x8); overflow-y: auto; scrollbar-width: thin; }
 .parts li { display: flex; align-items: center; }
 .parts .its-name { display: grid; flex: 1; min-width: 0; padding: var(--x4) var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }

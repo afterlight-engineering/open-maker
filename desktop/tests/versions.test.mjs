@@ -7,7 +7,7 @@ import http from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { folder, launch, menu, PACKED, PICTURES, until } from "./stand-ins/app.mjs";
+import { folder, launch, menu, PACKED, picture, until } from "./stand-ins/app.mjs";
 import { Ours, Person, UV } from "./stand-ins/release.mjs";
 
 const NOWHERE = "http://127.0.0.1:9";
@@ -143,7 +143,7 @@ test("an app that is damaged says why it can't begin, and one that is there alre
   writeFileSync(join(damaged, "open-maker-0.2.0.tar.gz"), "nonsense");
   const { app, page } = await open(trial, damaged);
   await page.getByText("What was fetched is not version 0.2.0. Nothing was changed.").waitFor();
-  await page.screenshot({ path: join(PICTURES, "4-damaged.png") });
+  await picture(page, "4-damaged");
   assert.match(readFileSync(join(trial, "open-maker.log"), "utf8"), /install\.sh --quiet\nFetching version 0\.2\.0\nWhat was fetched is not version 0\.2\.0/);
   await app.close();
   new Person(home, first);

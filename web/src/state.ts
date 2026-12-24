@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, say, Trouble, type Heard, type Message } from "./api/client";
 import type { Card } from "./bring/api";
+import { bring, onTrouble, saved, toSave, written } from "./live/live";
 import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
 
 /** Everything the page knows. The server has the truth: after each step it says what there is now. */
@@ -13,7 +14,7 @@ export interface Now {
   working: boolean;
   /** A program or an example is being drawn. */
   drawing: boolean;
-  /** A new size becomes a version. The design has it already, so nobody has to wait. */
+  /** What was changed by hand becomes a version. The design on the screen has it already. */
   settling: boolean;
   checks: { number: number; rows: CheckRow[] } | null;
   permission: Permission | null;
@@ -82,7 +83,14 @@ export function useMaker() {
   /** The designs whose AI this page hears word by word. Whoever leaves one and comes back has missed a part: then the page asks how far it is instead, until it is over. */
   const hearing = useRef(new Set<string>());
 
+  /** As it is on the page now, for what goes on after a wait. Before every other effect: some of them ask about the version that has just come. */
+  const latest = useRef(now);
+  useLayoutEffect(() => {
+    latest.current = now;
+  });
+
   const opened = useCallback((whole: WholeDesign) => {
+    if (whole.version) bring(whole.version, whole.design.unsaved?.[whole.version.number]);
     open.current = whole.design.id;
     remember(whole.design.id);
     change({ design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, drawing: false, checks: null, permission: whole.permission, trouble: null });
@@ -104,9 +112,6 @@ export function useMaker() {
     if (health) change({ health });
   }, [change]);
 
-  /** A size that is becoming a version. Whoever writes to the AI in this moment means that one. */
-  const settling = useRef<Promise<Version | null>>(Promise.resolve(null));
-
   /** One after the other, so that the last colour somebody pressed is the one that is kept. */
   const painting = useRef(Promise.resolve());
   /** It is seen at once and kept with the design. When it can't be kept, it goes back to what it was. */
@@ -119,7 +124,9 @@ export function useMaker() {
   const drawn = useCallback(async (work: () => Promise<{ design: Design; version: Version }>, how: "drawing" | "settling" = "drawing") => {
     change({ [how]: true, trouble: null });
     try {
+      await written();
       const { design, version } = await work();
+      bring(version, design.unsaved?.[version.number]);
       if (open.current === design.id) change({ design, version, checks: null });
       return version;
     } catch (error) {
@@ -130,9 +137,28 @@ export function useMaker() {
     }
   }, [change]);
 
+  const saving = useRef<Promise<Version | null> | null>(null);
+  /**
+   * What was changed by hand becomes a version, and here is the one to go on with: the same as before when nothing was changed, and
+   * none when it could not be drawn. Whatever needs the design as it is on the screen asks this first.
+   */
+  const save = useCallback((): Promise<Version | null> => {
+    const { version } = latest.current;
+    const wants = version && toSave(version);
+    if (!wants) return saving.current ?? Promise.resolve(version);
+    return (saving.current ??= drawn(async () => {
+      const made = await api.resize(version.design, version.number, wants);
+      saved(version, made.version);
+      return made;
+    }, "settling").finally(() => (saving.current = null)));
+  }, [drawn]);
+
+  useEffect(() => onTrouble((error) => change({ trouble: said(error) })), [change]);
+
   const start = useCallback(async (work: () => Promise<WholeDesign>) => {
     change({ drawing: true, trouble: null });
     try {
+      await written();
       const whole = await work();
       opened(whole);
       return whole.design;
@@ -220,8 +246,13 @@ export function useMaker() {
     let begun = false;
     let goesOn = false;
     if (mine) hearing.current.add(mine);
-    const settled = now.settling ? await settling.current : null;
-    if (settled && settled.design === mine) body.shown = settled.number;
+    const meant = version ? await save() : null; // whoever writes about it means what is on the screen
+    if (version && !meant) {
+      if (mine) hearing.current.delete(mine);
+      if (mine === open.current) change({ talk, working: false });
+      return false;
+    }
+    if (meant && meant.design === mine) body.shown = meant.number;
     try {
       await say(body, (event) => {
         if (event.kind === "begun") {
@@ -274,12 +305,11 @@ export function useMaker() {
     },
     example: (name: string) => start(() => api.example(name)),
     show: (number: number) => now.design && drawn(() => api.show(now.design!.id, number)),
-    /** `from`: the version that these sizes belong to, which may be newer than what is on the page. */
-    resize: (sizes: Record<string, number>, from: number) => (settling.current = now.version ? drawn(() => api.resize(now.version!.design, from, sizes), "settling") : Promise.resolve(null)),
-    program: async (code: string) => (now.design ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),
+    save,
+    program: async (code: string) => (now.design && (await save()) ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),
     paint: (filament: Filament) => now.design && paint(now.design, filament),
     check: async () => {
-      const { version } = now;
+      const version = await save();
       if (!version) return;
       try {
         const { rows } = await api.check(version.design, version.number);
