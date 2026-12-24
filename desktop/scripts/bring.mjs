@@ -36,7 +36,8 @@ if (!existsSync(shared)) {
     const env = { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", TMPDIR: tmpdir(), OPEN_MAKER_FROM: pathToFileURL(SIGNED).href };
     run("/bin/sh", [join(SIGNED, "install.sh"), "--quiet"], { env, stdio: ["ignore", "inherit", "inherit"] });
     const from = join(home, ".open-maker", "shared");
-    run("/usr/bin/tar", ["-czf", `${shared}.new`, "--exclude", "builds-v0", "--exclude", "interpreter-v4", "-C", from, `uv-${uv}`, "python", "cache"]);
+    // Nobody's name goes along: tar would write down whose files these are.
+    run("/usr/bin/tar", ["-czf", `${shared}.new`, "--uid", "0", "--gid", "0", "--uname", "", "--gname", "", "--exclude", "builds-v0", "--exclude", "interpreter-v4", "-C", from, `uv-${uv}`, "python", "cache"]);
     renameSync(`${shared}.new`, shared);
   } finally {
     rmSync(home, { recursive: true, force: true });
