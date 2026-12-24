@@ -236,21 +236,25 @@ def test_agents_with_tools_of_their_own_touch_no_files_and_ask_before_the_web() 
         assert not {"--force", "-f", "--yolo", "--dangerously-skip-permissions"} & set(known.start), known.name
 
 
-def test_an_agent_that_somebody_names_by_its_command_gets_the_same_rules(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_agent_that_somebody_names_by_its_command_gets_all_rules(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    """However the command is written. A model's name behind it once made Cursor lose the rule that keeps it from files."""
+
     monkeypatch.setattr("open_maker.ai.programs.find", lambda name: [name])
     own = OwnAgent(maker.settings, maker.plugins, maker.door)
-    for command, known in (("opencode acp", agents()["opencode"]), ("/somewhere/cursor-agent acp", agents()["cursor"])):
-        maker.settings.set(agent_command=command)
-        assert own.command() == shlex.split(command) and (own.known.more, own.known.rules) == (known.more, known.rules)
-    for command, id_ in (
-        ("OpenCode acp", "opencode"), ("npx opencode-ai@latest acp", "opencode"), ("npx -y opencode-ai acp", "opencode"), ("node /opt/lib/opencode/run.js acp", "opencode"),
-        ("opencode acp --model anthropic/claude-opus-5-6", "opencode"), ("cursor-agent --model claude-opus-5 acp", "cursor"), ("npx opencode-ai acp --model claude-opus-5-6", "opencode"),  # a model is no agent
-        ("/Users/claude.martin/bin/opencode acp", "opencode"), ("/Users/codex/bin/cursor-agent acp", "cursor"), ("opencode acp --cwd /Users/me/codex/", "opencode"),  # nor is a folder
+    for command in (
+        "opencode acp", "OpenCode acp", "npx -y opencode-ai@latest acp", "opencode acp --model anthropic/claude-opus-5-6", "cursor-agent --model claude-opus-5 acp",
+        "/Users/claude.martin/bin/opencode acp", "sh -c 'opencode acp'", "bash -lc 'exec cursor-agent acp'", "my-own-script", "something-else --acp",
     ):  # fmt: skip
         maker.settings.set(agent_command=command)
-        assert own.command() and (own.known.more, own.known.rules) == (agents()[id_].more, agents()[id_].rules), command
-    maker.settings.set(agent_command="something-else --acp")
-    assert own.command() and not own.known.more and not own.known.rules
+        assert own.command() == shlex.split(command)
+        assert own.known.more["OPENCODE_PERMISSION"] == agents()["opencode"].more["OPENCODE_PERMISSION"], command
+        assert own.known.rules[".cursor/cli.json"] == agents()["cursor"].rules[".cursor/cli.json"], command
+
+
+def test_the_rules_of_one_agent_do_not_push_out_those_of_another() -> None:
+    for kind in ("more", "rules"):
+        names = [name for one in agents().values() for name in getattr(one, kind)]
+        assert len(names) == len(set(names)), kind
 
 
 def test_the_order_and_the_rule_reach_the_program_that_is_started(maker: Maker, tmp_path: Path) -> None:

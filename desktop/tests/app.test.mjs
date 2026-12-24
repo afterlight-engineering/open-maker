@@ -156,8 +156,8 @@ test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== 
   await wait(1200);
   await picture(page, "3-design");
 
+  const cores = all().filter(({ command }) => command.includes(join(trial, "designs"))).map(({ id }) => id); // before it draws: on Windows this takes seconds
   void draw(35);
-  const cores = all().filter(({ command }) => command.includes(join(trial, "designs"))).map(({ id }) => id);
   await until("the drawing", () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data.busy));
   const boxes = await until("the box it is drawn in", () => { const found = all().filter(({ id, parent }) => cores.includes(parent) && !cores.includes(id)).map(({ id }) => id); return found.length ? found : null; });
   await app.evaluate(() => void (globalThis.answer = 1)); // "Stop and quit"
