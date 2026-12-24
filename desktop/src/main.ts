@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { app, BrowserWindow, dialog, nativeTheme, net, screen, session, shell } from "electron";
 import { Core, ofThePerson, SECRET_HEADER, TooNew, type Places, type Running } from "./core.ts";
+import { Inside } from "./inside.ts";
 import { Installed } from "./installed.ts";
 import { Kept } from "./kept.ts";
 import { whereTo } from "./links.ts";
@@ -42,13 +43,14 @@ if (!app.requestSingleInstanceLock()) process.exit(); // `app.exit()` would let 
 
 const kept = new Kept(join(folder, "settings.json"));
 const log = join(TRIAL ?? app.getPath("logs"), "open-maker.log");
-/** On Windows the app has Open Maker inside, ready to run, and a new version comes with a new app (scripts/bring-windows.mjs). */
-const inside = app.isPackaged && WINDOWS ? join(process.resourcesPath, "open-maker") : null;
+const home = TRIAL ? join(TRIAL, "home") : homedir();
+/** On Windows the app has Open Maker inside, ready to run (scripts/bring-windows.mjs). `OPEN_MAKER_INSIDE` is for tests, where nothing is packed. */
+const within = !WINDOWS ? undefined : app.isPackaged ? join(process.resourcesPath, "open-maker") : process.env["OPEN_MAKER_INSIDE"];
+const inside = within ? new Inside(within, join(TRIAL ? home : process.env["LOCALAPPDATA"] || join(home, "AppData", "Local"), "Open Maker", "program")) : null;
 /** Open Maker as the installer puts it on this computer. Without it, while one works on it, it is the one of this folder. */
 const brings = inside ? undefined : app.isPackaged ? join(process.resourcesPath, "open-maker") : process.env["OPEN_MAKER_BRINGS"];
-const home = TRIAL ? join(TRIAL, "home") : homedir();
 const installed = brings ? new Installed(home, brings, ofThePerson(process.env), log) : null;
-const core = new Core(places(), kept.now.port, { gone: () => show("ended"), again: () => void begin(), taken: () => installed?.notItsFault() }, Number(process.env["OPEN_MAKER_PATIENCE"]) || undefined);
+const core = new Core(places(), kept.now.port, { gone: () => show("ended"), again: () => void begin(), taken: () => (installed ?? inside)?.notItsFault() }, Number(process.env["OPEN_MAKER_PATIENCE"]) || undefined);
 if (installed) installed.unfit = kept.now.unfit;
 
 let win: BrowserWindow | null = null;
@@ -59,7 +61,7 @@ let waiting: Asked | null = null;
 function places(): Places {
   const own = TRIAL ? { designs: join(TRIAL, "designs"), settings: join(TRIAL, "settings") } : {};
   if (installed) return { command: "/bin/sh", before: [installed.command], surroundings: { HOME: home }, log, ...own };
-  if (inside) return { command: join(inside, "python", "python.exe"), before: ["-I", "-m", "open_maker"], log, ...own };
+  if (inside) return { command: inside.command, before: inside.before, surroundings: inside.surroundings, log, ...own };
   const root = join(HERE, "..", "..");
   return { command: join(process.env["OPEN_MAKER_VENV"] ?? join(root, ".venv"), ...(WINDOWS ? ["Scripts", "python.exe"] : ["bin", "python"])), before: ["-m", "open_maker"], folder: root, surroundings: { PYTHONPATH: root }, log, ...own };
 }
@@ -96,7 +98,7 @@ async function begin() {
   if (core.port !== kept.now.port) kept.set({ port: core.port });
   await win?.loadURL(at.url).catch(() => undefined);
   if (waiting) await tell(waiting);
-  const back = core.words.find((line) => / did not start on this Mac\./.test(line));
+  const back = core.words.find((line) => / did not start on this (Mac|computer)\./.test(line));
   if (back) void say({ message: back.split(". ")[0]!, detail: `${core.words.find((line) => line.startsWith("Back at"))?.replace("Back at", "Open Maker is back at") ?? ""} Your designs are as they were.`.trim(), buttons: ["OK"] });
 }
 
@@ -105,7 +107,7 @@ async function start(): Promise<Running> {
   try {
     return await core.start();
   } catch (error) {
-    if (error instanceof TooNew || ending || !installed?.failed) throw error;
+    if (error instanceof TooNew || ending || !(installed ?? inside)?.failed) throw error;
     return core.start();
   }
 }
@@ -410,7 +412,7 @@ async function end() {
   ending = true;
   win?.hide(); // what is still at work gets a few seconds to end
   installed?.stop();
-  if (!at) installed?.notItsFault();
+  if (!at) (installed ?? inside)?.notItsFault();
   await core.stop();
   try {
     if (next && me) swapWhenEnded(me, next.place, coming, next.start ? (UNSEEN ? "run" : "open") : "");

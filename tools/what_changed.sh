@@ -24,6 +24,7 @@ while IFS= read -r file; do
     THIRD_PARTY.md | tools/third_party.py | web/public/licences.txt) libraries=yes page=yes ;;
     web/package.json | web/package-lock.json) libraries=yes page=yes ;;
     web/* | open_maker/page/*) page=yes ;;
+    desktop/windows/*) mac=yes ;; # Open Maker's own tests start it (tests/test_update_windows.py)
     '' | *.md | docs/* | .github/* | desktop/*) ;;
     *) mac=yes ;;
   esac

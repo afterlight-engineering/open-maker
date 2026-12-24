@@ -43,7 +43,8 @@ When the app can't take its own place, because it runs from the disk image, lies
 One file, `Open-Maker-…-windows-x64.exe`, installs the app for the person who starts it. It asks for no administrator. The window is the same as on a Mac. What differs:
 
 - **Open Maker is inside, ready to run,** in `resources\open-maker`: `python` with the libraries, and `app` with Open Maker itself. Nothing is unpacked or fetched at the first start. There is no `~/.open-maker`, because `install.sh` is for the Mac.
-- **A new version comes with a new app.** It doesn't look for one by itself yet. *Get the newest version* in the *Help* menu opens the page to download it, and installing it over the old one keeps designs and settings.
+- **New versions come by themselves,** as on a Mac: found in our signed list, tried in the background, and started with *Relaunch to update*. `update_windows.py` does what `install.sh` does there. Only Open Maker itself is fetched, a few megabytes, and lies in `%LOCALAPPDATA%\Open Maker\program`. [`windows/open_maker_where.py`](windows/open_maker_where.py) says which version runs. If a new one doesn't start, the one before it does, and the one inside the app is always there.
+- **Python, the libraries and the window belong to the app.** A version with other libraries says that it needs a new app. *Get the newest version* in the *Help* menu opens the page to download it, and installing it over the old one keeps designs and settings.
 - **It goes into the person's own folder for programs,** `%LOCALAPPDATA%\Programs`. Open Maker writes there who may read Python, so that the locked box can (`engine/box_windows.py`). In the folder for everybody's programs it would change nothing, and draw nothing.
 - **Few files.** Windows looks through every file that is installed: 25,000 of them took eight minutes. So the tests of the libraries are left out, and the large ones that are nothing but Python lie together in `libraries.zip`.
 - **To remove it,** use *Installed apps* in the settings of Windows. Designs and settings stay.
@@ -83,10 +84,12 @@ On Windows it needs no release, only [uv](https://docs.astral.sh/uv) and git. It
 npm run win         # the app and its installer, in release.noindex
 ```
 
+An app that is made like this looks for no new versions, because only a release has a number. For everybody it is made with a release inside: fetch `latest`, `latest.sig` and `open-maker-….tar.gz` from it into a folder, and name that folder in `OPEN_MAKER_RELEASE`.
+
 `tools/release.py` does all of it for a release, with `release.sh`. The list is signed twice: without the app, for the app to carry, and then with it, for everybody.
 
 ## What isn't there yet
 
-- **Windows, in a release.** The app can be made and works, but `tools/release.py` doesn’t make it yet, it has no signature, and it doesn’t bring new versions by itself. It is only for ordinary (x64) processors. It was tried on one computer with Windows 11.
+- **Windows, in a release.** The app can be made and works, but `tools/release.py` doesn’t make it yet, and it has no signature. The first release with the app has to hold what makes it work on Windows, and from then on it brings the next ones by itself. It is only for ordinary (x64) processors. It was tried on one computer with Windows 11.
 - **Macs with Intel.** The app is only made for Apple silicon. It needs macOS 13. In the Terminal, Open Maker runs from macOS 12 on.
 - **Apple's signature.** Without it macOS doesn't open a downloaded app at once. The person has to allow it, in *System Settings*, *Privacy & Security*, with *Open Anyway* and then *Open*. [Apple says how](https://support.apple.com/en-us/102445). That is once, for the first app: the ones that the app brings by itself have no mark of a download.

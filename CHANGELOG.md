@@ -6,7 +6,7 @@
 - Photos up to 40 MB and PDFs are read on Windows, too, in the locked box. An iPhone's HEIC pictures aren't yet.
 - A whole folder can be added for your AI on Windows, too. What is hidden there, and every link, is left out.
 - AIs that npm installed as a script are found on Windows: Codex, Gemini CLI, Copilot CLI and Qwen Code.
-- There is an app for Windows, with an installer. So far one has to [make it from the code](desktop/README.md#on-windows): it isn’t part of a release yet.
+- There is an app for Windows, with an installer. So far one has to [make it from the code](desktop/README.md#on-windows): it isn’t part of a release yet. Once it is, it brings new versions by itself, as on a Mac. Only one with other libraries needs a new installer.
 
 ## 0.1.2, December 2026
 
