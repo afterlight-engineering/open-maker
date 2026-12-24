@@ -1,18 +1,18 @@
 # Contributing
 
-You are welcome here, also if this is your first change to somebody else's program.
+You're very welcome here, even if you've never contributed to someone else's project before.
 
-## Three things that fit into an afternoon
+## Three things you can do in an afternoon
 
-1. **A design to start from.** The designs on the start page come from our server, not from this repository. Yours is a program with two to six sizes that every size in its range can build. Post it in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions) with a picture. Before one goes on the list, `tools/our_designs.py` draws it and looks whether it prints.
-2. **An agent.** If yours speaks the Agent Client Protocol, add a small file to [`ai/agents`](open_maker/ai/agents): its name, how it is started, how one gets it. It has to ask before it does something of its own, or start without its own tools. Try it with three designs, and say in the pull request which model you used.
-3. **A plugin for the list.** An entry in [`marketplace.json`](open_maker/marketplace/.claude-plugin/marketplace.json), with one exact commit. Say in its `metadata` which pages to take, and in at most 14 plain words what it does and what of it doesn't work here. We read these pages before it appears, and draw the same wish with it and without it: what was different goes into `tried`. One that can do nothing here yet, because it needs KiCad or a slicer, waits until it can.
+1. **Add a starter design.** The designs on the start page come from our server, not from this repository. Yours should be a program with two to six sizes, and it has to work for every size you allow. Post it in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions) with a picture. Before we add a design to the list, `tools/our_designs.py` draws it and checks whether it will print.
+2. **Add an agent.** Does yours speak the Agent Client Protocol? Then add a small file to [`ai/agents`](open_maker/ai/agents) with its name, how to start it and where to get it. The agent has to ask before it does anything of its own, or it has to start without its own tools. Try it with three designs, and tell us in the pull request which model you used.
+3. **Add a plugin to the list.** Write an entry in [`marketplace.json`](open_maker/marketplace/.claude-plugin/marketplace.json) that points to one exact commit. In its `metadata`, say which pages to take. In at most 14 plain words, say what the plugin does and which parts of it don't work here. We read those pages before the plugin appears. We also try the same request with and without it, and write the difference into `tried`. If a plugin can't do anything here yet, because it needs KiCad or a slicer for example, it waits until it can.
 
-For anything larger, open an issue first, so that nobody works in vain.
+Do you have something bigger in mind? Please open an issue first, so you don't put work into something we can't take.
 
-## How it is built
+## How the code is organised
 
-| Folder | Does | Knows nothing of |
+| Folder | What it does | What it knows nothing about |
 | --- | --- | --- |
 | `open_maker/engine` | Draws a program in the locked box, gives back a closed solid | AIs, pages, folders |
 | `open_maker/parts` | A design in several parts: how they come apart, whether they fit, how they lie on the bed. See [docs/parts.md](docs/parts.md) | How anything is drawn |
@@ -30,28 +30,28 @@ For anything larger, open an issue first, so that nobody works in vain.
 | `desktop` | The app: a window around Open Maker, which installs it like everybody does. Its [README](desktop/README.md) says more | Everything in the window |
 | `install.sh`, `start`, `open_maker/updates.py` | Installing and updating. No shell script here deletes anything, and a test looks after that | Designs |
 
-## Work on it
+## Working on the code
 
 ```sh
 uv sync --group dev                 # once
-uv run pytest                       # the tests; they reach no AI and no internet
+uv run pytest                       # the tests; they don't contact any AI or the internet
 uv run ruff check .
 ./start                             # Open Maker itself
 ```
 
-The page, in a second window while Open Maker runs. This needs [Node](https://nodejs.org) 22 or newer:
+To work on the page, open a second Terminal window while Open Maker is running. You'll need [Node](https://nodejs.org) 22 or newer:
 
 ```sh
 cd web
 npm ci
 npm run dev                         # http://127.0.0.1:5173
 npm run typecheck && npm run lint && npm test
-npm run build                       # before you commit: the built page belongs to the repository
+npm run build                       # before you commit, because the built page is part of the repository
 ```
 
-`main` takes only pull requests, so a release begins with one: what is new under its number in CHANGELOG.md, and the number itself, which `uv run python tools/release.py 0.2.0 --number` writes. Once that is on `main`, the release is one command, `uv run python tools/release.py 0.2.0 --what "What is new, in a sentence"`. It tests, builds, signs, and installs the result once in a folder of its own. It publishes nothing: that is a step of its own, for the few who may.
+If you add or change a library, please run `uv run python tools/third_party.py` as well. It updates the list of licences.
 
-## What GitHub looks at
+## What GitHub checks
 
 Everything is checked in your pull request, and it can be merged once **All checks** is green. That takes a few minutes. After the merge nothing runs a second time, so your branch has to contain the newest `main`: if it doesn't, press *Update branch* on the page of your pull request.
 
@@ -65,17 +65,21 @@ You only wait for what your change can break. `tools/what_changed.sh` decides th
 
 Once a week we run all of it on `main`, because GitHub's computers change even when our code doesn't. Once a week and after every release, `tools/from_zero.sh` also installs the published version on a Mac that has never seen Open Maker, draws something and removes it again.
 
-If you add or change a library, run `uv run python tools/third_party.py`, too. It writes the list of licences.
+## What we look for
 
-## What we look at
+- **Does it work for someone who has only read the README?**
+- **Is there a test that fails without your change?** This matters most in `engine/box.py`, `plugins.py` and `server.py`.
+- **Is it in plain words?** On the page, in error messages and in comments, we use short sentences that say what's happening and what to do next.
+- **Does it respect people's privacy?** We don't collect statistics, and nothing is sent unless someone clicks something that says so.
+- **No weapons, and no parts of weapons,** neither as an example nor as a plugin.
 
-- **Does it work for somebody who only read the README?**
-- **Is there a test that fails without your change?** Above all in `engine/box.py`, `plugins.py` and `server.py`.
-- **Plain words.** On the page, in errors and in comments: short sentences that say what happens and what to do next.
-- **Nothing is counted and nothing is sent,** unless the person pressed something that says so.
-- **No weapons and no parts of weapons,** neither as an example nor as a plugin.
+Did an AI help you? That's fine, it helped us too. Say so in the pull request, read every line yourself, and take responsibility for it. That's also why we don't name an AI as the author of a commit.
 
-Did an AI help you? Fine, it helped us too. Say so in the pull request, read every line yourself, and answer for it. That is why it isn't named as an author in a commit.
+## Making a release
+
+This part is for the few of us who can publish. `main` only accepts pull requests, so a release starts with one. Describe what's new in CHANGELOG.md, under the new number, and let `uv run python tools/release.py 0.2.0 --number` write that number into the code.
+
+Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --what "What is new, in a sentence"`. It tests, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that.
 
 ## Your rights and ours
 

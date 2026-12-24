@@ -1,18 +1,22 @@
-# From inside your own agent
+# Using Open Maker from inside your own agent
 
-Would you rather stay in Codex, Cursor or Claude Desktop? Then let that agent use Open Maker. Say there *"Design me a stand for my phone, in Open Maker"*, and the design is in Open Maker's window and folder, with its sliders.
+Would you rather stay in Codex, Cursor or Claude Desktop? Connect it to Open Maker, then ask it there: *"Design me a stand for my phone, in Open Maker"*. You'll find the design in Open Maker's window and folder, sliders included.
 
 ```sh
-~/.open-maker/open-maker connect             # the agents that it knows, and which are on this computer
-~/.open-maker/open-maker connect codex       # lets Codex use it
-~/.open-maker/open-maker disconnect codex    # takes that back
+~/.open-maker/open-maker connect             # shows the agents it knows, and which ones you have
+~/.open-maker/open-maker connect codex       # connects Codex
+~/.open-maker/open-maker disconnect codex    # disconnects it again
 ```
 
-It shows you the lines that go into that agent's settings, asks once, and keeps a copy of the file. Nothing else in the file changes. If Open Maker isn't running, the agent starts it in the background. That one ends when nobody has used it for two hours, or when you start Open Maker yourself. Before you remove Open Maker, disconnect your agents.
+Before anything changes, Open Maker shows you the lines it wants to add to that agent's settings and asks you once. It keeps a copy of the file and doesn't touch anything else in it.
 
-| | |
+You don't have to start Open Maker first. If it isn't running, your agent starts it in the background. It stops again when nobody has used it for two hours, or when you start Open Maker yourself.
+
+If you want to remove Open Maker, disconnect your agents first.
+
+| | Have we tried it? |
 | --- | --- |
-| **Claude Code** | Tried by us, with version 2.1.355 on 23 December 2026 |
-| **Codex CLI, OpenCode, Cursor** | They read the setting. We have not made a design from there yet |
-| **Claude Desktop, VS Code with GitHub Copilot, GitHub Copilot CLI, OpenClaw, Antigravity, Cline, Kimi CLI, Kiro, Pi, Mistral Vibe CLI, Hermes, DeepSeek Reasonix, Raven, Gemini CLI, Goose** | Should work, not tried by us |
-| **Trae, DeepSeek Harness** | It prints the lines, and you paste them |
+| **Claude Code** | Yes, with version 2.1.355 on 23 December 2026 |
+| **Codex CLI, OpenCode, Cursor** | They read the setting, but we haven't made a design from there yet |
+| **Claude Desktop, VS Code with GitHub Copilot, GitHub Copilot CLI, OpenClaw, Antigravity, Cline, Kimi CLI, Kiro, Pi, Mistral Vibe CLI, Hermes, DeepSeek Reasonix, Raven, Gemini CLI, Goose** | Not yet, but they should work |
+| **Trae, DeepSeek Harness** | Not yet. For these, Open Maker prints the lines and you paste them in yourself |
