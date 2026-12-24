@@ -48,10 +48,10 @@
   --chat-most: 680px;
   --menu: 280px;
   --page: 28px; /* the edge of a page */
-  --tree: 220px; /* the folders at the left of My designs */
+  --tree: 220px; /* the folders at the left of My projects */
   --branch: 32px; /* one of them */
   --deeper: 18px; /* so far a folder stands in for each one that it lies in */
-  --picture-least: 210px; /* a design in My designs, a piece in Community */
+  --picture-least: 210px; /* a design in My projects, a piece in Community */
   --plugin-least: 330px;
   --featured-least: 440px;
   --theme-least: 168px;

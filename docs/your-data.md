@@ -2,9 +2,9 @@
 
 **Your designs** are normal files in a folder called `Open Maker`, in your home folder. For each design you'll find the program, the STL, the conversation, and a STEP file if you saved one.
 
-**Sort your designs into folders** in *My designs* or in Finder. They're real folders, and you can put folders into folders, as deep as you like.
+**A folder is a project.** Put the designs that belong together into one folder, in *My projects* or in Finder. They're real folders, and you can put folders into folders, as deep as you like.
 
-**Add folders from anywhere,** even from an external drive: press *Add folder* in *My designs*. Nothing is copied or moved. Open Maker only writes one small hidden file into the folder, `.open-maker.json`, so that it knows it again. When you take a folder out of the list, nothing in it is deleted. When its drive isn't plugged in, it stays in the list and waits.
+**Add folders from anywhere,** even from an external drive: press *Add folder* in *My projects*. Nothing is copied or moved. Open Maker only writes one small hidden file into the folder, `.open-maker.json`, so that it knows it again. When you take a folder out of the list, nothing in it is deleted. When its drive isn't plugged in, it stays in the list and waits.
 
 **Move a design to another disk,** and Open Maker copies it and compares the copy before the old one goes to the Trash.
 
