@@ -94,7 +94,7 @@ export function Tree({ folders, label, here, onGo, drops, instead, menu }: TreeP
               aria-current={here && same(row, here) ? "true" : undefined}
               aria-disabled={(!row.there && !menu) || undefined}
               data-away={!row.there || undefined}
-              title={row.shown}
+              data-hint={row.shown ?? row.name}
               tabIndex={row === stop ? 0 : -1}
               onFocus={() => setAt(keyOf(row))}
               onKeyDown={(event) => press(event, row)}

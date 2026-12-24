@@ -19,6 +19,7 @@ import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
 import { Program } from "./components/Program";
 import { Start } from "./components/Start";
 import { YourAI } from "./components/YourAI";
+import { keys } from "./bring/context";
 import { useStepKeys } from "./lib/keyboard";
 import { NO_TRAIL, walk } from "./lib/trail";
 import { size } from "./lib/sizes";
@@ -252,10 +253,10 @@ export function App() {
           <i className="space" />
           {version && design ? (
             <>
-              <IconButton icon="undo" label="Undo" disabled={!undo} onClick={undo} />
-              <IconButton icon="redo" label="Redo" disabled={!redo} onClick={redo} />
+              <IconButton icon="undo" label="Undo" data-more="Takes back your last step" data-hotkey={keys("Z")} disabled={!undo} onClick={undo} />
+              <IconButton icon="redo" label="Redo" data-more="Puts it there again" data-hotkey={keys("Z", true)} disabled={!redo} onClick={redo} />
               <div className="group">
-                <Pop className="text-button" listClass="versions-menu" label={`Version ${version.number}`} title="All versions" button={<>Version {version.number} <Icon name="down" size="small" /></>}>
+                <Pop className="text-button" listClass="versions-menu" label={`Version ${version.number}`} hint="All versions" button={<>Version {version.number} <Icon name="down" size="small" /></>}>
                   {(close) => [...design.versions].reverse().map((one) => (
                     <button key={one.number} type="button" aria-current={one.number === version.number} disabled={now.working || now.settling} onClick={() => { close(); void maker.show(one.number); }}>
                       <b>Version {one.number}</b>
@@ -265,7 +266,7 @@ export function App() {
                 </Pop>
               </div>
               <div className="group">
-                <Pop className="text-button" listClass="save-menu" label="Download" title="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
+                <Pop className="text-button" listClass="save-menu" label="Download" hint="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
                   {(close) => {
                     const step = <SaveStep key={version.design} version={version} onSave={maker.save} onTrouble={maker.tell} onDone={close} />;
                     if (version.mesh.parts?.length) return <SaveParts revision={changes.unsaved ? null : `${version.design}/${version.number}`} parts={version.mesh.parts} file={file(close)}>{step}</SaveParts>;
@@ -343,7 +344,7 @@ function Title({ title, field, onRename }: { title: string; field: RefObject<HTM
   return (
     <>
       <i className="slash">/</i>
-      <input ref={field} className="title" aria-label="Name of the design" title="Rename" size={Math.max(6, says.length)} maxLength={80} value={says} onChange={(event) => setTyped(event.target.value)} onBlur={(event) => leave(event.currentTarget.value)} onKeyDown={press} />
+      <input ref={field} className="title" aria-label="Name of the design" data-hint="Rename" size={Math.max(6, says.length)} maxLength={80} value={says} onChange={(event) => setTyped(event.target.value)} onBlur={(event) => leave(event.currentTarget.value)} onKeyDown={press} />
     </>
   );
 }

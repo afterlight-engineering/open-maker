@@ -169,7 +169,7 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
     <ul className="tiles" aria-label={away ? "Archived" : "Designs"}>
       {ones.map((one) => (
         <li key={one.id} draggable={!away && renaming !== one.id} data-chosen={chosen.includes(one) || undefined} onContextMenu={byRightButton} onDragStart={(event) => takeAlong(event, one.id)}>
-          <button type="button" className="tile" aria-current={one.id === open ? "true" : undefined} aria-pressed={chosen.length ? chosen.includes(one) : undefined} onClick={(event) => (away ? does.open(one) : press(event, one))}>
+          <button type="button" className="tile" data-hint={one.title} aria-current={one.id === open ? "true" : undefined} aria-pressed={chosen.length ? chosen.includes(one) : undefined} onClick={(event) => (away ? does.open(one) : press(event, one))}>
             <Thumb design={one.id} number={shownOf(one)} large /> {renaming === one.id ? null : <b>{one.title}</b>}{" "}
             {renaming === one.id ? null : <small><State of={one} /> {wanted || away ? wayOf(one, roots) : one.versions ? ago(one.changed_at) : "Nothing drawn yet"}</small>}
           </button>
@@ -236,7 +236,7 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
             const count = folders.reading ? 0 : live.filter((design) => within(design, one)).length; // as long as not all are known, no number is better than a wrong one
             return (
               <li key={one.path} onContextMenu={byRightButton} {...drops.on(one)}>
-                {renamed("tile")(one) ?? <button type="button" onClick={() => goTo(one)}><Sign name="folder" /> <b>{one.name}</b> {count ? <small>{count}</small> : null}</button>}
+                {renamed("tile")(one) ?? <button type="button" data-hint={one.name} onClick={() => goTo(one)}><Sign name="folder" /> <b>{one.name}</b> {count ? <small>{count}</small> : null}</button>}
                 {menuOf("tile")(one)}
               </li>
             );

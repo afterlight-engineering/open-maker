@@ -4,7 +4,7 @@
 /* A few colours were written straight into the rules. With a theme they come from it, too. The names are worked out in work-out.ts. */
 :root[data-theme][data-look] :is(textarea, input) { caret-color: var(--caret); }
 :root[data-theme][data-look] .window[data-design] { --paper: var(--on-stage); }
-:root[data-theme][data-look="dark"] :is(.pop, .foot .card, .pill, .list[data-over]) { --paper: var(--pop); --tile: var(--pop-tile); background: var(--pop); }
+:root[data-theme][data-look="dark"] :is(.pop, .tooltip, .foot .card, .pill, .list[data-over]) { --paper: var(--pop); --tile: var(--pop-tile); background: var(--pop); }
 :root[data-theme][data-look] .pill:hover { background: var(--pop-tile); }
 :root[data-theme][data-look="dark"] .wall button { background: radial-gradient(75% 60% at 50% 52%, var(--wall), var(--pop)); }
 :root[data-theme][data-look="dark"] .wall button:hover { background: radial-gradient(75% 60% at 50% 52%, var(--wall-over), var(--pop-tile)); }

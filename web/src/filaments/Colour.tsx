@@ -35,7 +35,7 @@ export function Colour({ filament: its, hex, part, paintsAll = false, rests, fil
         </legend>
         <div>
           {COLOURS.map(([value, name]) => (
-            <label key={value} title={name}>
+            <label key={value} data-hint={name}>
               <input type="radio" name={group} checked={chosen === value} onChange={() => onPaint({ id: "", maker: "", line: "", name, hexes: [value], finish: "", material: "" })} aria-label={name} />
               <i style={{ background: value }} data-pale={pale(value) || undefined}>{chosen === value ? <Sign name="tick" /> : null}</i>
             </label>

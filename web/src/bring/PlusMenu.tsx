@@ -99,7 +99,7 @@ export function PlusMenu({ below = false, backTo, onCommand }: PlusMenuProps) {
 
   return (
     <>
-      <button ref={button} type="button" className="icon-button" aria-label="Add something" title="Add something" aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}><Icon name="plus" /></button>
+      <button ref={button} type="button" className="icon-button" aria-label="Add something" data-hint="Add something" data-more="Files, photos, a design of yours or a plugin" aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}><Icon name="plus" /></button>
       {open ? (
         <Floating list={list} label="Add something" of="plus" onKeyDown={press} where={(size, window) => button.current && aboveOrBelow(button.current.getBoundingClientRect(), size, window, below ? "below" : "above")}>
           {line("files", "Add files or photos", onFiles, <kbd>{keys("U")}</kbd>, !ready)}

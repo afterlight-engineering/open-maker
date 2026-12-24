@@ -1,0 +1,11 @@
+/* The hint at a button. It is measured before it can be seen, and nothing under it is ever in its way. */
+.tooltip { position: fixed; z-index: 120; top: 0; left: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--x8); width: max-content; max-width: min(1.3 * var(--menu), 100vw - 2 * var(--x8)); padding: var(--x6) var(--x12); border-radius: var(--r); background: var(--paper); box-shadow: var(--lifted); color: var(--ink); font-size: var(--text-small); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; visibility: hidden; }
+.tooltip[data-shown] { visibility: visible; }
+.tooltip b { font-weight: 500; }
+.tooltip[data-slow] b { font-weight: 400; }
+.tooltip small { grid-column: 1 / -1; color: var(--soft); font-size: inherit; }
+.tooltip kbd { min-width: 0; padding: 0 var(--x6); font-size: var(--text-tiny); }
+@media (prefers-reduced-motion: no-preference) {
+  .tooltip[data-shown] { animation: tooltip 0.12s ease-out; }
+}
+@keyframes tooltip { from { opacity: 0; } }

@@ -195,7 +195,7 @@ describe("the settings", () => {
     await userEvent.click(screen.getByRole("button", { name: "Folder" }));
     expect(settings.onSection).toHaveBeenCalledWith("designs");
     rerender(<Settings {...settings} section="designs" />);
-    expect(screen.getByTitle("~/Open Maker")).toBeVisible();
+    expect(document.querySelector("[data-hint='~/Open Maker']")).toBeVisible();
     expect(screen.queryByText("Choose one")).toBeNull();
     expect(screen.getByRole("button", { name: "Folder" })).toHaveAttribute("aria-current", "page");
   });
@@ -333,7 +333,7 @@ describe("the card for a new version", () => {
     }
     rerender(<Card health={has("ready")} />);
     expect(card()).toHaveTextContent("Version 0.2.0 is ready");
-    expect(card()).toHaveAttribute("title", "More designs");
+    expect(card()).toHaveAttribute("data-hint", "More designs");
   });
 
   it("starts again with one click, and says that it waits for the AI", async () => {

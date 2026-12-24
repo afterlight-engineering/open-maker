@@ -87,7 +87,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
         <Cards />
         {spot ? (
           <div className="along">
-            <button type="button" onClick={() => onSpot(null)} title="Take it away"><img src={spot.image} alt="" /> {spot.what?.says ?? "This spot"} <Icon name="close" size="small" /></button>
+            <button type="button" onClick={() => onSpot(null)} data-hint="Take it away"><img src={spot.image} alt="" /> {spot.what?.says ?? "This spot"} <Icon name="close" size="small" /></button>
           </div>
         ) : null}
         <textarea
@@ -109,9 +109,9 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
           {ai && usable(ai) ? <PickModel ai={ai} backTo={field} opener={model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
           {working ? (
             // A second tap of an impatient finger must not stop what it has just sent.
-            <button type="button" className="go" aria-label="Stop" title="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
+            <button type="button" className="go" aria-label="Stop" data-hint="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
           ) : (
-            <button type="submit" className="go" aria-label="Send" title="Send" disabled={!words.trim()}><Icon name="send" /></button>
+            <button type="submit" className="go" aria-label="Send" data-hint="Send" data-hotkey="Enter" disabled={!words.trim()}><Icon name="send" /></button>
           )}
         </div>
       </form>

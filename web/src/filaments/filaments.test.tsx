@@ -68,7 +68,7 @@ describe("more colours", () => {
   it("says once that a screen is no plastic, and names where the colours come from", async () => {
     const card = await open();
     expect(within(card).getAllByText(/never quite the same/)).toHaveLength(1);
-    expect(within(card).getByRole("link", { name: "SpoolmanDB" })).toHaveAttribute("title", "By Donkie");
+    expect(within(card).getByRole("link", { name: "SpoolmanDB" })).toHaveAttribute("data-hint", "By Donkie");
     expect(within(card).getByRole("link", { name: "Open Filament Database" })).toBeVisible();
   });
 

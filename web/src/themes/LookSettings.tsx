@@ -119,7 +119,7 @@ function Tile({ name, by, colours, look, more, on, onChoose, onThrow }: { name: 
         <b>{name}</b>{" "}
         {by ? <small>by {by}</small> : null}
       </label>
-      {onThrow ? <button type="button" className="theme-throw" aria-label={`Throw “${name}” away`} title="Throw it away" onClick={onThrow}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 2 8 8M10 2l-8 8" /></svg></button> : null}
+      {onThrow ? <button type="button" className="theme-throw" aria-label={`Throw “${name}” away`} data-hint="Throw it away" onClick={onThrow}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 2 8 8M10 2l-8 8" /></svg></button> : null}
     </div>
   );
 }

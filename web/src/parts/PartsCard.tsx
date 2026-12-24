@@ -48,16 +48,16 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
         {list.map((part, at) => (
           <li key={part.name} ref={painting === part.name ? seen : undefined} data-hidden={hidden.has(at) || undefined}>
             {colouring ? (
-              <button type="button" className="icon-button" aria-label={`Colour of ${part.name}`} title="Its colour" aria-expanded={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)}>
+              <button type="button" className="icon-button" aria-label={`Colour of ${part.name}`} data-hint={painting === part.name ? undefined : "Its colour"} data-more="Choose the filament for this part alone" aria-expanded={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)}>
                 <i className="sample" style={{ background: sample(colour.parts?.[part.name] ?? colour) }} />
               </button>
             ) : null}
-            <button type="button" className="its-name" aria-pressed={lit === at} title={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
+            <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
               <b>{part.name}</b>
               <span>{measures(part.size_mm)}</span>
             </button>
             {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
-            <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} title={hidden.has(at) ? "Show it" : "Hide it"} onClick={() => parts.hide(at)}>
+            <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} data-hint={hidden.has(at) ? "Show it" : "Hide it"} data-more={hidden.has(at) ? undefined : "To see what’s behind it. Your download still has it"} onClick={() => parts.hide(at)}>
               <Icon name={hidden.has(at) ? "hidden" : "view"} />
             </button>
             {painting === part.name ? colouring?.(part.name, onPicking) : null}

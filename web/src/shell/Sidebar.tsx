@@ -61,9 +61,9 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
       <div className="places">
         {row("new", "New design", place === "make" && !open, onNew)}
         {row("designs", "My designs", place === "designs", () => onGo("designs"))}
-        {row("plugins", "Plugins", place === "plugins", () => onGo("plugins"), health?.plugins_busy ? <i className="fetches" role="status" aria-label="Fetching" title="A plugin is being fetched" /> : undefined)}
+        {row("plugins", "Plugins", place === "plugins", () => onGo("plugins"), health?.plugins_busy ? <i className="fetches" role="status" aria-label="Fetching" data-hint="A plugin is being fetched" /> : undefined)}
         {row("community", "Community", place === "community", () => onGo("community"), <Soon />)}
-        <a href={SHOP} target="_blank" rel="noopener noreferrer" title="Our website, in your browser"><Sign name="shop" /> <span>Shop</span> <Sign name="out" size="small" /></a>
+        <a href={SHOP} target="_blank" rel="noopener noreferrer" data-hint="Our website, in your browser"><Sign name="shop" /> <span>Shop</span> <Sign name="out" size="small" /></a>
       </div>
       {recent.length ? (
         <>
@@ -71,7 +71,7 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
           <ul className="last" aria-labelledby="recent">
             {recent.map((one) => (
               <li key={one.id} onContextMenu={byRightButton}>
-                {renaming === one.id ? <Rename name={one.title} onName={(name) => does.rename(one, name)} onDone={() => setRenaming(null)} /> : <button type="button" aria-current={place === "make" && one.id === open ? "page" : undefined} title={one.title} onClick={then(() => onOpen(one.id))}>
+                {renaming === one.id ? <Rename name={one.title} onName={(name) => does.rename(one, name)} onDone={() => setRenaming(null)} /> : <button type="button" aria-current={place === "make" && one.id === open ? "page" : undefined} data-hint={one.title} onClick={then(() => onOpen(one.id))}>
                   <Thumb design={one.id} number={shownOf(one)} /> <span>{one.title}</span> <State of={one} />
                 </button>}
                 <DesignMenu one={one} folders={folders} does={does} here={place === "make" && one.id === open} onRename={() => setRenaming(one.id)} />

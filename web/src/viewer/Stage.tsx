@@ -74,7 +74,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
             {cut ? (
               <div className="card bar" role="group" aria-label="Cut through">
                 {CUTS.map(([axis, says]) => (
-                  <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} title={cut.axis === axis ? "Press again for the other half" : undefined} onClick={() => setCut(cut.axis === axis ? { ...cut, turned: !cut.turned } : { ...cut, axis })}>
+                  <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} data-hint={cut.axis === axis ? "Press again for the other half" : undefined} onClick={() => setCut(cut.axis === axis ? { ...cut, turned: !cut.turned } : { ...cut, axis })}>
                     {says}
                   </button>
                 ))}
@@ -88,17 +88,17 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
               </div>
             ) : (
               <div className="card bar" role="toolbar" aria-label="Look at the design">
-                <Pop className="icon-button" listClass="views" label="View" button={<Icon name="view" />}>
+                <Pop className="icon-button" listClass="views" label="View" more="See it from the front, the side or the top" button={<Icon name="view" />}>
                   {(close) => VIEWS.map(([from, says]) => (
                     <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); lookFrom(from); }}><b>{says}</b></button>
                   ))}
                 </Pop>
-                <IconButton icon="measure" label="Measure" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
-                <IconButton icon="cut" label="Cut through" onClick={() => setCut({ axis: "x", at: 0.5 })} />
-                {onArea ? <IconButton icon="spot" label="Point at a spot" onClick={() => spot.toggle()} /> : null}
+                <IconButton icon="measure" label="Measure" data-more="Shows how wide, deep and high it is" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
+                <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
+                {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
               </div>
             )}
-              {turned || cut || parts?.apartOrOpen ? <button type="button" className="card bar reset" title="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}
+              {turned || cut || parts?.apartOrOpen ? <button type="button" className="card bar reset" data-hint="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}
             </div>
           </div>
         </div>

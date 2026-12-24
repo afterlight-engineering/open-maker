@@ -54,7 +54,7 @@ export function PickModel({ ai, onModel, onThinking, backTo, opener }: PickModel
       className="pick"
       listClass="models"
       label="The model"
-      title={`The model that ${ai.name} uses`}
+      more="Some answer faster, some think longer"
       onOpen={() => { setTyped(""); setOlder(false); }}
       button={<><span>{short(now?.name ?? "") || "Default"}{ai.thinking ? <em>, {levelOf(ai.thinking).toLowerCase()}</em> : null}</span> <Icon name="down" size="small" /></>}
     >

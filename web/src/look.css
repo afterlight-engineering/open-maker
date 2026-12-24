@@ -97,7 +97,7 @@
 :root[data-look="dark"] .box form { background: #111b33; }
 :root[data-look="dark"] .box form:focus-within { background: #15213f; box-shadow: 0 14px 36px -10px rgb(0 0 0 / 0.5); }
 :root[data-look="dark"] .go:disabled { background: #1b294a; color: #7f8db0; }
-:root[data-look="dark"] :is(.pop, .foot .card, .pill, .list[data-over]) { --paper: #14203c; --tile: #1c2b4f; background: #14203c; }
+:root[data-look="dark"] :is(.pop, .tooltip, .foot .card, .pill, .list[data-over]) { --paper: #14203c; --tile: #1c2b4f; background: #14203c; }
 :root[data-look="dark"] .pill:hover { background: #1c2b4f; }
 :root[data-look="dark"] .tiles button:hover .thumb { background: var(--tile-over); }
 :root[data-look="dark"] :is(.side, .over) > .chat :is(.box form, .next button, .made) { background: #1a2748; }

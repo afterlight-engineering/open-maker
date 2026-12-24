@@ -35,7 +35,7 @@ export function Press({ plugin, does }: { plugin: Plugin; does: Does }) {
   return (
     <div className="press">
       {plugin.newer ? <button type="button" className="done" onClick={again} aria-label={`Update ${title}`}>Update</button> : does.ended.has(name) ? <em className="state-word">Added</em> : null}
-      <input type="checkbox" role="switch" className="toggle" checked={plugin.on} aria-label={title} title={plugin.on ? "Switch it off" : "Switch it on"} onChange={(event) => void does.turn(name, event.target.checked)} />
+      <input type="checkbox" role="switch" className="toggle" checked={plugin.on} aria-label={title} data-hint={plugin.on ? "Switch it off" : "Switch it on"} onChange={(event) => void does.turn(name, event.target.checked)} />
     </div>
   );
 }

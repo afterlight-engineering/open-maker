@@ -76,7 +76,7 @@ export function FolderChoice({ folder, onChanged }: FolderChoiceProps) {
   return (
     <>
       <div className="kept">
-        {folder ? <><b title={folder}><Sign name="folder" size="small" /> {folder.split(/[\\/]/).at(-1)}</b> <button type="button" className="done" disabled={moving} onClick={show}>Show in {FILES}</button></> : null}
+        {folder ? <><b data-hint={folder}><Sign name="folder" size="small" /> {folder.split(/[\\/]/).at(-1)}</b> <button type="button" className="done" disabled={moving} onClick={show}>Show in {FILES}</button></> : null}
         <button type="button" className="done" disabled={step.at === "asking" || moving} onClick={() => void choose()}>{step.at === "asking" ? "Choose it in the other window" : "Change folder"}</button>
       </div>
       {moving ? <p role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{step.kept ? `Copying and comparing: ${step.kept.done} of ${step.kept.of}` : "One moment"}</p> : null}
