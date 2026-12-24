@@ -80,7 +80,7 @@ export function Picker({ label, colour, onBegin, onPick, onEnd }: PickerProps) {
       <div className="picker-row">
         <HexField colour={colour} onPick={whole} />
         {window.EyeDropper ? (
-          <button type="button" className="icon-button" aria-label="Pick a colour from the screen" title="Pick a colour from the screen" onClick={() => void new window.EyeDropper!().open().then(({ sRGBHex }) => isHex(sRGBHex) && whole(sRGBHex.toLowerCase()), () => undefined)}>
+          <button type="button" className="icon-button" aria-label="Pick a colour from the screen" data-hint="Pick a colour from the screen" onClick={() => void new window.EyeDropper!().open().then(({ sRGBHex }) => isHex(sRGBHex) && whole(sRGBHex.toLowerCase()), () => undefined)}>
             <svg className="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="m11.5 8.5 4 4L8 20H4v-4ZM10 7l7 7M13.5 9.500l3-3.600a2.1 2.1 0 0 1 3 3l-3.6 3" />
             </svg>

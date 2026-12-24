@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, say, Trouble, type Heard, type Message } from "./api/client";
 import type { Card } from "./bring/api";
+import type { Where } from "./explorer/where";
 import { bring, onTrouble, saved, toSave, written } from "./live/live";
 import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
 
@@ -115,10 +116,10 @@ export function useMaker() {
   /** One after the other, so that the last colour somebody pressed is the one that is kept. */
   const painting = useRef(Promise.resolve());
   /** It is seen at once and kept with the design. When it can't be kept, it goes back to what it was. */
-  const paint = useCallback((design: Design, filament: Filament) => {
-    const put = (one: Filament | undefined) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament: one } } : before));
-    put(filament);
-    painting.current = painting.current.then(() => api.paint(design.id, filament)).then(() => undefined, (error) => { put(design.filament); change({ trouble: said(error) }); });
+  const paint = useCallback((design: Design, filament: Filament, part?: string) => {
+    const put = ({ filament, dressed }: Pick<Design, "filament" | "dressed">) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament, dressed } } : before));
+    put(part === undefined ? { filament, dressed: undefined } : { filament: design.filament, dressed: { ...design.dressed, [part]: filament } });
+    painting.current = painting.current.then(() => api.paint(design.id, filament, part)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
   }, [change]);
 
   const drawn = useCallback(async (work: () => Promise<{ design: Design; version: Version }>, how: "drawing" | "settling" = "drawing") => {
@@ -232,11 +233,12 @@ export function useMaker() {
     return () => window.clearInterval(timer);
   }, [missing, refreshQuietly]);
 
-  /** Says whether it was sent: when it was not, the words stay where they were typed. */
-  const send = async (message: string, spot: AreaSelection | null, files: Card[]): Promise<boolean> => {
+  /** Says whether it was sent: when it was not, the words stay where they were typed. `into`: the folder for a new design. */
+  const send = async (message: string, spot: AreaSelection | null, files: Card[], into: Where | null = null): Promise<boolean> => {
     const { design, version, talk } = now;
     const body: Message = { message };
     if (design) body.design = design.id;
+    else Object.assign(body, into);
     if (version) body.shown = version.number;
     if (spot) body.spot = { min: spot.min, max: spot.max, facing: spot.facing, ...(spot.what ? { what: spot.what.detail } : {}) };
     const along = files.filter(({ id }) => id);
@@ -303,11 +305,12 @@ export function useMaker() {
       hearing.current.delete(design);
       return start(() => api.open(design));
     },
-    example: (name: string) => start(() => api.example(name)),
+    example: (name: string, into: Where | null = null) => start(() => api.example(name, into)),
     show: (number: number) => now.design && drawn(() => api.show(now.design!.id, number)),
     save,
     program: async (code: string) => (now.design && (await save()) ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),
-    paint: (filament: Filament) => now.design && paint(now.design, filament),
+    /** All of it, or only one part. */
+    paint: (filament: Filament, part?: string) => now.design && paint(now.design, filament, part),
     check: async () => {
       const version = await save();
       if (!version) return;

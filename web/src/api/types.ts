@@ -43,6 +43,8 @@ export interface Design {
   versions: { number: number; why: string; made_at: string }[];
   /** What it is shown in, once somebody chose it. It changes nothing in the shape. */
   filament?: Filament | undefined;
+  /** The parts that have one of their own, by name. */
+  dressed?: Record<string, Filament> | undefined;
   /** What was changed by hand and not saved, by the number of the version that it was changed on. */
   unsaved?: Record<string, Change>;
 }
@@ -96,18 +98,40 @@ export interface DesignInList {
   changed_at: string;
   /** The first colour of its filament. Without it, it keeps the one that this browser remembers. */
   colour?: string;
-  /** The folder it lies in, inside the folder of all designs. */
-  group: string | null;
+  /** The same for the parts that have their own. */
+  dressed?: Record<string, string>;
+  /** The folder it lies in: in which root, and the way to it in there. */
+  root: string;
+  path: string;
   /** Put away: neither under Recent nor in the list, until somebody brings it back. */
   archived: boolean;
   /** The version that is looked at, in all. */
   size_mm: [number, number, number] | null;
 }
 
-/** Everything in the folder: the designs, and the folders that somebody made for some of them. */
+/** A folder that stands in the list by itself: the first one, or one that somebody added. */
+export interface Root {
+  id: string;
+  name: string;
+  /** As a person reads it: `~/Desktop/Client work`. */
+  shown: string;
+  /** It isn't, when its drive is not plugged in. */
+  there: boolean;
+}
+
+export interface FolderHere {
+  name: string;
+  path: string;
+  /** There are folders in it. */
+  more: boolean;
+}
+
+/** Everything in all folders, the newest first. */
 export interface AllDesigns {
   designs: DesignInList[];
-  groups: string[];
+  roots: Root[];
+  /** A large folder is still being looked through. What was found so far is there. */
+  reading: boolean;
   /** How many deleted ones there are to bring back. */
   deleted_ones: number;
 }
@@ -117,7 +141,8 @@ export interface Deleted {
   design: string;
   title: string;
   at: string;
-  group: string | null;
+  /** “Open Maker / Gifts” */
+  from: string;
   bytes: number;
 }
 

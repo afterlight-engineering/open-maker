@@ -453,6 +453,16 @@ def test_every_part_is_made_of_the_filament_that_was_chosen() -> None:
     assert {(one.get("pid"), one.get("pindex")) for one in objects} == {(material.get("id"), "0")} and material.get("id") not in [one.get("id") for one in objects]
 
 
+def test_each_part_carries_its_own_filament_and_each_is_named_once(ask: Ask, maker: Maker) -> None:
+    box, lid = box_and_lid()
+    design = kept_in(maker, (box, lid, lid._replace(name="Second lid")))
+    for part, name, value in ((None, "Leaf", "#3f8a3a"), ("Lid", "Lemon", "#f2d43a"), ("Second lid", "Lemon", "#f2d43a")):
+        ask("/api/filaments/paint", {"design": design.id, "name": name, "hex": value, **({"part": part} if part else {})})
+    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(ask(f"/api/designs/{design.id}/1.3mf")[1])).read("3D/3dmodel.model"))
+    assert [one.get("displaycolor") for one in model.findall(".//m:base", SPACES)] == ["#3F8A3A", "#F2D43A"]
+    assert [one.get("pindex") for one in model.findall(".//m:object", SPACES)] == ["0", "1", "1"]
+
+
 def test_what_does_not_fit_lies_beside_the_bed() -> None:
     parts = tuple(Part(name, box_of((0, 0, 0), (200, 200, 5))) for name in ("One", "Two"))
     model = zipfile.ZipFile(io.BytesIO(save.three_mf(parts, "Two"))).read("3D/3dmodel.model").decode()

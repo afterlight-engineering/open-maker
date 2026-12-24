@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { Health } from "../api/types";
 import { IconButton, Sun } from "../components/Icon";
 import { useEscape } from "../lib/keyboard";
+import { wholeUndo } from "../lib/wholeUndo";
 import { said } from "../state";
 import { LookSettings } from "../themes/LookSettings";
 import { FolderChoice } from "./FolderChoice";
@@ -102,7 +103,7 @@ function Knows({ text, most, onChanged }: { text: string; most: number; onChange
   return (
     <section>
       <h3><label htmlFor="knows">What my AI should always know</label></h3>
-      <textarea id="knows" rows={7} maxLength={most} value={typed} placeholder="I print in PETG. Round all edges. Holes for M3 screws." onChange={(event) => { setTyped(event.target.value); setSays({}); }} onBlur={save} />
+      <textarea ref={wholeUndo} id="knows" rows={7} maxLength={most} value={typed} placeholder="I print in PETG. Round all edges. Holes for M3 screws." onChange={(event) => { setTyped(event.target.value); setSays({}); }} onBlur={save} />
       <p className="hint" role="status">{says.done ? "Saved. Your AI knows it from your next message on." : "It goes to your AI with every message. It is a plain file beside your designs, “For my AI.txt”."}</p>
       {says.wrong ? <p className="red" role="alert">{says.wrong}</p> : null}
     </section>

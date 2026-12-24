@@ -4,8 +4,8 @@ import type { Filament } from "../api/types";
 import type { PartGeometry } from "../viewer/geometry";
 import { lit } from "./lit";
 
-/** What a design is shown in: a filament, or only a colour. */
-export type Paint = Pick<Filament, "hexes" | "finish">;
+/** What a design is shown in: a filament, or only a colour. `parts`: those that have their own, by name. */
+export type Paint = Pick<Filament, "hexes" | "finish"> & { parts?: Record<string, Paint> | undefined };
 
 /** How light falls on it. Plain is what every design had before. */
 const SURFACES: Record<Filament["finish"], { roughness: number; metalness: number; opacity?: number; glows?: number }> = {

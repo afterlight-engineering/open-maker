@@ -10,6 +10,8 @@ One version number for Open Maker and its app, which `desktop/release.sh` makes 
 release inside, so the list is signed twice: without the app for what is in it, and then with it for everybody. The files end up
 in `dist/0.2.0`. Nothing is published: the last lines say how that is done, and fit what is on GitHub at that moment. To read them again: `uv run python tools/release.py 0.2.0 --lines`
 
+What GitHub has tested already isn't tested again: checked() says when that is certain.
+
 The list of versions is signed, so that nobody else can hand out an update. The key is made once, by whoever answers for
 the releases, and stays with them. Its passphrase is asked for once, at the beginning:
 
@@ -40,6 +42,13 @@ ROOT = Path(__file__).resolve().parents[1]
 NUMBER = Path("open_maker/__init__.py")  # the one place where the number of the version stands
 VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
 SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)
+
+
+# What GitHub has as `main`, the pull request that it came from, and what its own checks said of that. No other app counts: 15368 is GitHub Actions.
+MAIN = """query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: "refs/heads/main") { target { ... on Commit { oid
+  associatedPullRequests(first: 5) { nodes { mergeCommit { oid } commits(last: 1) { nodes { commit { tree { oid }
+    checkSuites(first: 20, filterBy: {appId: 15368}) { nodes { checkRuns(first: 50, filterBy: {checkType: LATEST}) { nodes { name conclusion } } } }
+  } } } } } } } } } }"""
 
 
 def main() -> None:
@@ -92,13 +101,7 @@ def say_how(version: str) -> None:
 def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, key: Path, opened: dict[str, str]) -> None:
     """Nothing in the repository changes before everything is tested. So one can always begin again."""
 
-    print("Testing")
-    show("uv", "run", "--group", "dev", "pytest", "-q")
-    show("uv", "run", "--group", "dev", "ruff", "check", ".")
-    show("npm", "ci", "--no-audit", "--no-fund", "--loglevel=error", folder=ROOT / "web")
-    show("npm", "run", "--silent", "lint", folder=ROOT / "web")
-    show("npm", "test", "--silent", folder=ROOT / "web")
-    show("npm", "run", "--silent", "build", folder=ROOT / "web")
+    what_is_left_to_test(checked(ROOT))
 
     installer = ROOT / "install.sh"
     installer.write_text(SIGNED_BY.sub(f"  signed_by='{signed_by}'", installer.read_text(encoding="utf-8")), encoding="utf-8")
@@ -127,6 +130,21 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
     show("git", "tag", f"v{version}")
 
 
+def what_is_left_to_test(done: set[str]) -> None:
+    if {"Python", "Mac"} <= done:
+        print("GitHub has tested exactly these files, also on its Macs. So that isn't done here again.")
+    else:
+        print("Testing, because it isn't certain that GitHub has tested exactly these files")
+        show("uv", "run", "--group", "dev", "pytest", "-q")
+        show("uv", "run", "--group", "dev", "ruff", "check", ".")
+    if "Page" not in done:
+        print("Testing the page")
+        show("npm", "ci", "--no-audit", "--no-fund", "--loglevel=error", folder=ROOT / "web")
+        show("npm", "run", "--silent", "lint", folder=ROOT / "web")
+        show("npm", "test", "--silent", folder=ROOT / "web")
+        show("npm", "run", "--silent", "build", folder=ROOT / "web")
+
+
 def notes(root: Path, version: str) -> str:
     """What CHANGELOG.md says about this version. It is what people read beside the download."""
 
@@ -144,6 +162,28 @@ def on_main(root: Path) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return asked.returncode == 0 and asked.stdout.strip() == run("git", "rev-parse", "HEAD", folder=root)
+
+
+def checked(root: Path) -> set[str]:
+    """Which checks of .github/workflows/ci.yml were green for exactly the files that are here: "Python", "Mac", "Page". None, when that isn't certain. It only reads.
+
+    They ran in the pull request, on its last commit. What was merged is another commit, so the files of both are compared. "All checks" alone
+    says too little: it is green, too, when a check was left out because the change couldn't have broken it.
+    """
+
+    try:
+        owner, name = REPO.split("/")
+        asked = subprocess.run(["gh", "api", "graphql", "-f", f"query={MAIN}", "-f", f"owner={owner}", "-f", f"name={name}"], capture_output=True, text=True, timeout=30, check=True)
+        main = json.loads(asked.stdout)["data"]["repository"]["ref"]["target"]
+        (last,) = (one["commits"]["nodes"][0]["commit"] for one in main["associatedPullRequests"]["nodes"] if one["mergeCommit"] == {"oid": main["oid"]})
+        said: dict[str, set[str]] = {}
+        for one in (run for suite in last["checkSuites"]["nodes"] for run in suite["checkRuns"]["nodes"]):
+            said.setdefault(one["name"].split(",")[0], set()).add(one["conclusion"])  # "Mac, part 1 of 4"
+        green = {name for name, all_of_it in said.items() if all_of_it == {"SUCCESS"}}
+        same = (main["oid"], last["tree"]["oid"]) == tuple(run("git", "rev-parse", "HEAD", "HEAD^{tree}", folder=root).split())
+    except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError):
+        return set()
+    return green if same and "All checks" in green else set()
 
 
 def on_github(name: str) -> str:

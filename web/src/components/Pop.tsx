@@ -6,7 +6,9 @@ interface PopProps {
   button: ReactNode;
   /** Its name, for people who can't see it, and for the list. */
   label: string;
-  title?: string | undefined;
+  /** What its hint says, when that isn't the name, and a second line for it. */
+  hint?: string | undefined;
+  more?: string | undefined;
   className?: string;
   listClass?: string;
   disabled?: boolean;
@@ -27,7 +29,7 @@ const ROWS = "a[href], button:not(:disabled), input";
  * A button with a small list. The list goes when something is chosen, with Escape, with a press anywhere else, and when the focus leaves.
  * It stands where its nearest positioned parent puts it.
  */
-export function Pop({ button, label, title, className = "", listClass = "", disabled = false, onOpen, stays = false, backTo, opener: given, children }: PopProps) {
+export function Pop({ button, label, hint, more, className = "", listClass = "", disabled = false, onOpen, stays = false, backTo, opener: given, children }: PopProps) {
   const [state, setState] = useState<"shut" | "open" | "done">("shut"); // done: shut by a choice or with Escape, so the focus goes back
   const open = state === "open";
   const own = useRef<HTMLButtonElement>(null);
@@ -68,10 +70,11 @@ export function Pop({ button, label, title, className = "", listClass = "", disa
 
   return (
     <>
-      <button ref={opener} type="button" className={className} aria-label={label} title={title ?? label} aria-expanded={open} aria-haspopup="true" disabled={disabled} onClick={() => { if (!open) onOpen?.(); setState(open ? "shut" : "open"); }}>
+      <button ref={opener} type="button" className={className} aria-label={label} data-hint={hint ?? label} data-more={more} aria-expanded={open} aria-haspopup="true" disabled={disabled} onClick={() => { if (!open) onOpen?.(); setState(open ? "shut" : "open"); }}>
         {button}
       </button>
-      {open ? <div ref={list} className={`card pop ${listClass}`} role="group" aria-label={label} onKeyDown={walk}>{children(done)}</div> : null}
+      {/* Safari gives a pressed button no focus, but the nearest thing around it that takes one. That has to be the list, or it would go before the click comes. */}
+      {open ? <div ref={list} className={`card pop ${listClass}`} role="group" aria-label={label} tabIndex={-1} onKeyDown={walk}>{children(done)}</div> : null}
     </>
   );
 }

@@ -78,7 +78,7 @@ class Kept:
 
 
 def everything(folder: Path) -> dict[str, dict[str, bytes]]:
-    return {path.name: {str(file.relative_to(path)): file.read_bytes() for file in path.rglob("*") if file.is_file()} for path in Designs(folder, b"key").places()}
+    return {path.name: {str(file.relative_to(path)): file.read_bytes() for file in path.rglob("*") if file.is_file() and not file.name.startswith("._")} for path in Designs(folder, b"key").places()}
 
 
 @pytest.fixture
@@ -132,6 +132,24 @@ def test_macos_asks_for_the_folder_and_somebody_may_close_the_window(kept: Kept,
         asks.write_text(f"#!/bin/sh\n{script}\n")
         asks.chmod(0o755)
         assert kept.folder.ask() == said
+
+
+def test_the_window_opens_at_home_or_where_the_last_one_was_chosen(kept: Kept, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asks, chosen = tmp_path / "bin" / "osascript", new(tmp_path, 'Größe "1"') / "Lamps"
+    chosen.mkdir()
+    asks.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{tmp_path}/told'\necho '{chosen}/'\n")
+    asks.chmod(0o755)
+    monkeypatch.setattr(module, "OSASCRIPT", str(asks))
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+    def begins() -> list[str]:
+        assert kept.folder.ask("Which one?") == f"{chosen}/"
+        return (tmp_path / "told").read_text(encoding="utf-8").splitlines()[-2:]
+
+    assert begins() == ["Which one?", str(Path.home())]  # and never where this program runs
+    assert begins() == ["Which one?", str(chosen.parent)]
+    chosen.parent.rename(tmp_path / "gone")
+    assert begins() == ["Which one?", str(Path.home())]
 
 
 # Moving
@@ -281,8 +299,8 @@ def test_a_stop_at_any_step_loses_nothing(tmp_path: Path, trash: Path) -> None:
         kept = Kept(here)
         for title in ("Phone stand", "Desk tray"):
             kept.draws(title)
-        kept.designs.new_group("Desk")
-        kept.designs.put(kept.designs.open(kept.designs.places()[0].name), "Desk")
+        kept.designs.new_folder("first", "", "Desk")
+        kept.designs.put(kept.designs.open(kept.designs.places()[0].name), "first", "Desk")
         before, target = kept.has(), new(here)
         child = os.fork()
         if child == 0:
@@ -399,9 +417,9 @@ def test_a_drive_that_is_not_plugged_in_at_the_next_start(kept: Kept, disk: Call
 @on_a_mac
 @pytest.mark.parametrize("kind", ["HFS+", "ExFAT", "MS-DOS"])
 def test_a_drive_that_writes_names_in_its_own_way(kept: Kept, disk: Callable[..., Path], kind: str) -> None:
-    kept.designs.new_group("Für Oma")
+    kept.designs.new_folder("first", "", "Für Oma")
     stand = kept.designs.open(kept.designs.places()[0].name)
-    kept.designs.put(stand, "Für Oma")
+    kept.designs.put(stand, "first", "Für Oma")
     (stand.folder / "Größe & Maß.txt").write_text("78 mm")
     (stand.folder / ".DS_Store").write_bytes(b"Finder")
     before = {name: {path: held for path, held in files.items() if path != ".DS_Store"} for name, files in kept.has().items()}
@@ -409,7 +427,7 @@ def test_a_drive_that_writes_names_in_its_own_way(kept: Kept, disk: Callable[...
     after = {name: sorted(held for path, held in files.items() if not path.rpartition("/")[2].startswith("._")) for name, files in kept.has().items()}
     assert after == {name: sorted(files.values()) for name, files in before.items()}
     assert (kept.designs.folder / "Für Oma" / stand.id / "Größe & Maß.txt").read_text() == "78 mm"
-    assert len(kept.start().designs.all()) == 3 and kept.designs.put(kept.designs.open(stand.id), None) == stand.id
+    assert len(kept.start().designs.all()) == 3 and kept.designs.put(kept.designs.open(stand.id), "first", "") is None
 
 
 def test_what_is_changed_in_the_last_second_does_not_go_to_the_trash(kept: Kept, tmp_path: Path, trash: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -490,8 +508,8 @@ def test_a_name_that_somebody_gave_stays_through_a_move_and_a_folder(kept: Kept,
     design = kept.designs.open(kept.designs.places()[0].name)
     kept.designs.rename(design, "Mine", by_hand=True)
     kept.folder.use(str(new(tmp_path)), True)
-    kept.designs.new_group("Desk")
-    kept.designs.put(design, "Desk")
+    kept.designs.new_folder("first", "", "Desk")
+    kept.designs.put(design, "first", "Desk")
     again = kept.start().designs.open(design.id)
     kept.designs.rename(again, "What an AI calls it")
     assert again.title == "Mine" and kept.start().designs.open(design.id).title == "Mine"
@@ -756,7 +774,7 @@ def test_their_own_filaments_go_along(kept: Kept, tmp_path: Path, trash: Path) -
     kept.start()
     assert [one["name"] for one in Filaments(kept.settings, kept.designs).mine()] == ["Lemon Yellow"] and not (tmp_path / "old").exists()
     with pytest.raises(MakerError):
-        kept.designs.new_group("my-filaments.json")
+        kept.designs.new_folder("first", "", "my-filaments.json")
 
 
 def test_a_folder_with_its_own_text_keeps_that(kept: Kept, tmp_path: Path) -> None:
@@ -800,30 +818,35 @@ def test_what_an_ai_should_know_is_only_a_plain_file_and_not_too_long(kept: Kept
 # Folders inside it
 
 
-def names(designs: Designs) -> dict[str, str | None]:
-    return {one["title"]: one["group"] for one in designs.all()}
+def names(designs: Designs) -> dict[str, str]:
+    return {one["title"]: one["path"] for one in designs.all()}
+
+
+def folders(designs: Designs) -> list[str]:
+    return [one["name"] for one in designs.look("first", "")["folders"]]
 
 
 def test_designs_lie_in_folders_that_are_nothing_but_folders(kept: Kept) -> None:
     designs, root = kept.designs, kept.designs.folder
-    assert designs.new_group("  Für   Oma ") == "Für Oma" and designs.groups() == ["Für Oma"]
+    assert designs.new_folder("first", "", "  Für   Oma ") == "Für Oma" and folders(designs) == ["Für Oma"]
     stand = designs.open(next(path.name for path in designs.places() if path.name.startswith("phone")))
     name = stand.folder.name
-    assert designs.put(stand, "Für Oma") == name
+    designs.put(stand, "first", "Für Oma")
+    assert stand.id == name
     assert (root / "Für Oma" / name / "design.json").is_file() and not (root / name).exists()
-    assert names(designs) == {"Phone stand": "Für Oma", "Desk tray": None, "Cable clip": None}
+    assert names(designs) == {"Phone stand": "Für Oma", "Desk tray": "", "Cable clip": ""}
     designs.rename(stand, "Oma's stand")  # and one works on there as before
     designs.add(stand, Drawing("# 3", {}, {}, [((0, 0, 0), (1, 0, 0), (0, 1, 1))], b"", ()), "Third")
     assert (root / "Für Oma" / name / "3" / "part.py").is_file()
-    assert designs.rename_group("Für Oma", "für oma") == "für oma"
+    assert designs.rename_folder("first", "Für Oma", "für oma") == "für oma"
     assert [path.name for path in root.iterdir() if "oma" in path.name] == ["für oma"]
     with pytest.raises(MakerError, match="still something in"):
-        designs.remove_group("für oma")
-    designs.put(stand, None)
+        designs.remove_folder("first", "für oma")
+    designs.put(stand, "first", "")
     (root / "für oma" / ".DS_Store").touch()
-    designs.remove_group("für oma")
+    designs.remove_folder("first", "für oma")
     again = kept.start().designs
-    assert again.groups() == [] and names(again) == {"Oma's stand": None, "Desk tray": None, "Cable clip": None}
+    assert folders(again) == [] and names(again) == {"Oma's stand": "", "Desk tray": "", "Cable clip": ""}
 
 
 def test_what_one_does_in_finder_shows_here(kept: Kept) -> None:
@@ -845,41 +868,44 @@ def test_a_copy_in_another_folder_is_a_design_of_its_own(kept: Kept) -> None:
     designs, root = kept.designs, kept.designs.folder
     tray = designs.open(next(path.name for path in designs.places() if path.name.startswith("desk")))
     shutil.copytree(tray.folder, new(root, "Gifts") / tray.id)
-    ids = {one["id"]: one["group"] for one in designs.all() if one["title"] == "Desk tray"}
+    ids = {one["id"]: one["path"] for one in designs.all() if one["title"] == "Desk tray"}
     other = next(name for name in ids if name != tray.id)
-    assert ids == {tray.id: None, other: "Gifts"}
+    assert ids == {tray.id: "", other: "Gifts"}
     designs.add(designs.open(tray.id), Drawing("# mine", {}, {}, [((0, 0, 0), (1, 0, 0), (0, 1, 1))], b"", ()), "Only here")
     assert (len(designs.open(tray.id).versions), len(designs.open(other).versions)) == (3, 2)
     shutil.rmtree(root / tray.id)
-    left = designs.open(tray.id)  # the one that is left has the plain name now
+    with pytest.raises(MakerError, match="no design with this name"):  # whoever has the first one open is not given the other instead
+        designs.open(tray.id)
+    left = designs.open(other)
     assert left.folder.parent.name == "Gifts" and len(left.versions) == 2
     designs.rename(left, "Gift")
-    assert len(kept.start().designs.open(tray.id).versions) == 2
+    assert len(kept.start().designs.open(tray.id).versions) == 2  # at the next start it has the plain name
 
 
 def test_a_folder_needs_a_name_that_every_computer_can_read(kept: Kept) -> None:
-    kept.designs.new_group("Gifts")
+    kept.designs.new_folder("first", "", "Gifts")
     for wrong in (None, "", "   ", ".hidden", "end.", "a/b", "a:b", 'a"b', "x" * 61, "gifts", "for my ai.txt", kept.designs.places()[0].name):
         with pytest.raises(MakerError):
-            kept.designs.new_group(wrong)
+            kept.designs.new_folder("first", "", wrong)
     for nowhere in ("Nowhere", "..", "../old", kept.designs.places()[0].name, None):
         with pytest.raises(MakerError):
-            kept.designs.remove_group(nowhere)
-    assert kept.designs.groups() == ["Gifts"] and len(kept.designs.places()) == 3
-    assert kept.designs.new_group("\u202eevil\n one") == "evil one"  # nothing that nobody can see
-    assert kept.designs.new_group("Caf\u00e9") == "Café"
+            kept.designs.remove_folder("first", nowhere)
+    assert folders(kept.designs) == ["Gifts"] and len(kept.designs.places()) == 3
+    assert kept.designs.new_folder("first", "", "\u202eevil\n one") == "evil one"  # nothing that nobody can see
+    assert kept.designs.new_folder("first", "", "Caf\u00e9") == "Café"
     with pytest.raises(MakerError, match="already something called"):
-        kept.designs.new_group("CAFE\u0301")  # the same for a Mac, with the accent as a letter of its own
+        kept.designs.new_folder("first", "", "CAFE\u0301")  # the same for a Mac, with the accent as a letter of its own
 
 
 def test_moving_takes_the_folders_along(kept: Kept, tmp_path: Path, trash: Path) -> None:
     for group in ("Desk", "Gifts", "Empty"):
-        kept.designs.new_group(group)
-    for path, group in zip(kept.designs.places(), ("Desk", "Gifts", None), strict=True):
-        kept.designs.put(kept.designs.open(path.name), group)
+        kept.designs.new_folder("first", "", group)
+    kept.designs.new_folder("first", kept.designs.new_folder("first", "Gifts", "Diwali"), "2026")
+    for path, group in zip(kept.designs.places(), ("Desk", "Gifts/Diwali/2026", ""), strict=True):
+        kept.designs.put(kept.designs.open(path.name), "first", group)
     before, where = kept.has(), names(kept.designs)
     assert kept.folder.use(str(new(tmp_path)), True)["left"] == 0
-    assert kept.has() == before and names(kept.designs) == where and kept.designs.groups() == ["Desk", "Empty", "Gifts"]
+    assert kept.has() == before and names(kept.designs) == where and folders(kept.designs) == ["Desk", "Empty", "Gifts"]
     assert not (tmp_path / "old").exists() and everything(trash / "old") == before
 
 
@@ -892,11 +918,13 @@ def test_a_folder_that_holds_an_open_maker_is_not_one_itself(kept: Kept, tmp_pat
 def test_the_page_puts_a_design_into_a_folder_but_not_while_it_is_worked_on(tmp_path: Path) -> None:
     maker = Maker(tmp_path / "old", tmp_path / "settings")
     design = maker.designs.new("Tray")
-    assert maker.post("/api/groups/new", {"name": "Desk"})["groups"] == ["Desk"]
+    there = {"root": "first", "path": "Desk"}
+    assert maker.post("/api/folders/new", {"root": "first", "path": "", "name": "Desk"})["path"] == "Desk"
     maker.turns[design.id] = None  # type: ignore[assignment]
     with pytest.raises(MakerError, match="still working"):
-        maker.post("/api/groups/put", {"design": design.id, "group": "Desk"})
+        maker.post("/api/folders/put", {"designs": [design.id], **there})
     maker.turns.clear()
-    assert maker.post("/api/groups/put", {"design": design.id, "group": "Desk"})["designs"][0]["group"] == "Desk"
-    assert maker.post("/api/groups/rename", {"group": "Desk", "name": "Table"})["groups"] == ["Table"]
+    assert maker.post("/api/folders/put", {"designs": [design.id], **there})["designs"][0]["path"] == "Desk"
+    said = maker.post("/api/folders/rename", {**there, "name": "Table"})
+    assert said["path"] == said["designs"][0]["path"] == "Table"
     maker.engine.close()

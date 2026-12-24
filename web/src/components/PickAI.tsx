@@ -40,7 +40,7 @@ export function PickAI({ ais, does, onSettings, backTo }: PickAIProps) {
     if (one.state === "untested" || one.state === "failed") await does.test(one.id);
   };
   return (
-    <Pop backTo={backTo} className="pick" listClass="ais" label="Your AI" title={ai?.says} onOpen={() => { setAsked(""); void does.look().catch(() => undefined); }} button={<><Kind ai={ai} /> <span>{ai?.name ?? "Choose your AI"}</span> {wrong(ai) ? <><Icon name="look" size="small" /><span className="unseen">{WORDS[ai!.state]}</span></> : null} <Icon name="down" size="small" /></>}>
+    <Pop backTo={backTo} className="pick" listClass="ais" label="Your AI" more={wrong(ai) ? ai!.says : ai ? "It draws for you. Press to choose another" : "Open Maker draws with an AI of yours"} onOpen={() => { setAsked(""); void does.look().catch(() => undefined); }} button={<><Kind ai={ai} /> <span>{ai?.name ?? "Choose your AI"}</span> {wrong(ai) ? <><Icon name="look" size="small" /><span className="unseen">{WORDS[ai!.state]}</span></> : null} <Icon name="down" size="small" /></>}>
       {(close) => (
         <>
           {here.length ? null : <p>There is no AI on this computer yet that Open Maker can use.</p>}
@@ -54,7 +54,7 @@ export function PickAI({ ais, does, onSettings, backTo }: PickAIProps) {
           ))}
           <hr />
           <button type="button" onClick={() => { close(); onSettings(); }}><Icon name="plus" /> <b>{here.length ? "Add another AI" : "See which ones it can use"}</b></button>
-          {soon ? <div className="ours" title={soon.says}><Sun /> <b>{soon.name}</b> <Soon /></div> : null}
+          {soon ? <div className="ours" data-hint={soon.says}><Sun /> <b>{soon.name}</b> <Soon /></div> : null}
         </>
       )}
     </Pop>

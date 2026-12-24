@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from ..designs import Design
@@ -25,9 +26,24 @@ COLOUR: dict[str, Any] = {
         "material": {"enum": ["TPU"], "description": "Leave it out: then it is plain PLA. TPU only if the thing has to bend like rubber."},
     },
 }
+PART = {"type": "string", "description": "The name of the part, as the program gives it."}
+PARTS: dict[str, Any] = {
+    "type": "array",
+    "maxItems": 12,
+    "description": "If the thing has several named parts and they aren't all of one colour in the world: the colour of each part that differs from `colour`, which is then the one of the main part. The leaves green and the star yellow. Parts that belong together get the same one. Take as few colours as the thing needs.",
+    "items": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["part", "name", "hex"],
+        "properties": {
+            "part": PART, **COLOUR["properties"],
+            "asked": {"type": "string", "description": "Only if they asked in this message for a colour of this part, or for several colours: their exact words, copied. Otherwise leave it out."},
+        },
+    },
+}  # fmt: skip
 TOOL: dict[str, Any] = {
     "name": "filaments",
-    "description": "Another colour for the design, when the person asks for one and for nothing else: give it as `colour`, and nothing has to be drawn. Or find real filaments by maker, material and words, and choose one with `choose`. Not needed after `draw`, which takes the colour itself. Take temperatures and other values of a material only from its answer.",
+    "description": "Another colour for the design, or for one `part` of it, when the person asks for one and for nothing else: give it as `colour`, and nothing has to be drawn. For several parts, call it once for each. Or find real filaments by maker, material and words, and choose one with `choose`. Not needed after `draw`, which takes the colour itself. Take temperatures and other values of a material only from its answer.",
     "input_schema": {
         "type": "object",
         "additionalProperties": False,
@@ -37,6 +53,7 @@ TOOL: dict[str, Any] = {
             "material": {"type": "string", "description": "To search: such as PLA, PETG or TPU."},
             "words": {"type": "string", "description": "To search: the colour and the look, such as grass green, or matte red."},
             "choose": {"type": "string", "description": "The id of the one to choose, as a search gave it."},
+            "part": {**PART, "description": "With `colour` or `choose`: only this part gets it, by its name. Without it the whole design does, with all of its parts."},
         },
     },
 }
@@ -45,14 +62,15 @@ TOOL: dict[str, Any] = {
 def use(filaments: Filaments, design: Design, given: dict[str, Any]) -> tuple[str, Filament | None]:
     """What the AI is told, and the filament if it chose one. The person asked for it, so it stays."""
 
+    what = "that part" if given.get("part") else "the design"
     if given.get("choose"):
-        chosen = filaments.paint(design, {"id": given["choose"]})
-        return f"Chosen, and the person sees the design in it: {about(chosen)}", chosen
+        chosen = filaments.paint(design, {"id": given["choose"], "part": given.get("part")})
+        return f"Chosen, and the person sees {what} in it: {about(chosen)}", chosen
     wanted = wish(given.get("colour"))
     if wanted:
         found = nearest(type(wanted)(wanted.name, wanted.hex, wanted.asked or wanted.name, wanted.bends))
-        filaments.designs.paint(design, found.filament, by_hand=True)
-        return f"The person sees the design in {_told(found)}. {about(found.filament)}", found.filament
+        filaments.put_on(design, found.filament, given.get("part"))
+        return f"The person sees {what} in {_told(found)}. {about(found.filament)}", found.filament
     found_ones, exact = filaments.search(given.get("words"), given.get("maker"), given.get("material"))
     if not found_ones:
         return "Nothing fits. Try other words, or leave out the maker or the material.", None
@@ -62,26 +80,46 @@ def use(filaments: Filaments, design: Design, given: dict[str, Any]) -> tuple[st
     return f"{says}{json.dumps(rows, ensure_ascii=False)}{more}", None
 
 
-def with_the_drawing(filaments: Filaments, design: Design, given: Any, message: str | None, new: bool) -> str:
-    """The colour that came along with a drawing. What the AI should know of it, or nothing.
+def with_the_drawing(filaments: Filaments, design: Design, given: dict[str | None, Any], heard: Callable[[str | None], str | None], new: bool) -> str:
+    """The colours that came along with a drawing: for ``None`` the one of the design, and for the names of parts their own. What the AI should know of them, or nothing.
 
-    ``message`` is what the person wrote just now, or ``None`` when that can't be known. ``new``: this message began the design.
+    ``heard`` is what the person wrote just now, as far as it may still count for this one, or ``None`` when that can't be known. ``new``: this message began the design.
     """
+
+    says: list[str] = []
+    parts: dict[str, Filament] = {}
+    all_theirs = design.painted and not design.dressed  # they chose one for all of it
+    for part, colour in given.items():
+        now, theirs = (design.filament, design.painted) if part is None else (design.dressed.get(part), all_theirs or design.dressed.get(part, {}).get("by_hand", False))
+        fits = _fitting(filaments, now, colour, heard(part), theirs or not (new or design.filament))  # a design from before there were colours stays as it is, too
+        if not fits:
+            continue
+        chosen, asked, told = fits
+        if part is None:
+            filaments.designs.paint(design, chosen, by_hand=asked)
+        else:
+            parts[part] = {**chosen, **({"by_hand": True} if asked else {})}
+        says += [f"{f'“{part}” is shown' if part else 'Shown'} in {told}."] if told else []
+    if parts:
+        filaments.designs.dress(design, parts)
+    return " ".join(says)
+
+
+def _fitting(filaments: Filaments, now: Filament | None, given: Any, message: str | None, stays: bool) -> tuple[Filament, bool, str] | None:
+    """The filament for what the AI has in mind, whether the person asked for it, and how to tell it. Nothing when all stays as it is."""
 
     wanted = wish(given)
     if not wanted:
-        return ""
+        return None
     asked = bool(wanted.asked) and (message is None or said(wanted.asked, message))
     if not asked:
         wanted = type(wanted)(wanted.name, wanted.hex, "", wanted.bends)
-        if design.painted or not (new or design.filament):  # theirs stays, and so does a design from before there were colours
-            return ""
-        now = design.filament
+        if stays:
+            return None
         if now and now["maker"] and filaments.on and apart(now["hexes"][0], wanted.hex) <= LIMIT and now["material"].startswith("TPU") == wanted.bends:
-            return ""  # it is still that colour, and need not jump to its neighbour
+            return None  # it is still that colour, and need not jump to its neighbour
     found = nearest(wanted) if filaments.on else None
-    filaments.designs.paint(design, found.filament if found else plain(wanted), by_hand=asked)
-    return f"Shown in {_told(found)}." if found else ""
+    return found.filament if found else plain(wanted), asked, _told(found) if found else ""
 
 
 def _told(found: Match) -> str:

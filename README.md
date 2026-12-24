@@ -135,7 +135,7 @@ Would you rather stay in Codex, Cursor or Claude Desktop? [Connect it to Open Ma
 ## What it can't do yet
 
 - It only works on Macs, and we've only tried it on ones with Apple silicon.
-- Each design has one colour and at most twelve parts.
+- A design has at most twelve parts, and each part has one colour.
 - It can't tell you how much weight something will hold, and it doesn't check for walls that are too thin.
 
 [Everything it can't do yet](docs/limits.md) · [Where your designs are stored, and when Open Maker goes online](docs/your-data.md) · [How the locked box protects you](SECURITY.md)

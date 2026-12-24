@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { AllDesigns, Design, DesignInList } from "../api/types";
+import { keep, kept } from "../lib/kept";
 import { said } from "../state";
 
 /** With less than this across, the list stands over the page. */
@@ -42,16 +43,16 @@ export interface Listed extends DesignInList {
 }
 
 /**
- * The designs in the folder, newest first. They are read again when the open one or the folder changes, when one comes back to the window, and every
- * few seconds while an AI works on one of them, so that the list shows what goes on without a reload.
+ * The designs in all folders, newest first. They are read again when the open one or the first folder changes, when one comes back to the window, every
+ * few seconds while an AI works on one of them, so that the list shows what goes on without a reload, and each second while a large folder is looked through.
  */
-export function useDesigns(open: Design | null, working: boolean, folder = ""): { designs: Listed[] | null; groups: string[]; deleted: number; wrong: string; onAll: (all: AllDesigns) => void } {
+export function useDesigns(open: Design | null, working: boolean, folder = ""): { all: AllDesigns | null; designs: Listed[] | null; deleted: number; wrong: string; onAll: (all: AllDesigns) => void } {
   const [all, setAll] = useState<AllDesigns | null>(null);
   const designs = all?.designs;
   const [wrong, setWrong] = useState("");
   const [seen, setSeen] = useState(() => kept(SEEN) as Record<string, number> | null); // how many versions of each
   const now = open ? [open.id, open.title, open.shown, open.versions.length].join("|") : "";
-  const busy = designs?.some((one) => one.busy) ?? false;
+  const again = all?.reading ? 1000 : designs?.some((one) => one.busy) ? 4000 : 0;
   useEffect(() => {
     let here = true;
     const read = () =>
@@ -65,14 +66,14 @@ export function useDesigns(open: Design | null, working: boolean, folder = ""): 
         (error: unknown) => here && setWrong(said(error)),
       );
     void read();
-    const timer = busy ? window.setInterval(() => void read(), 4000) : 0;
+    const timer = again ? window.setInterval(() => void read(), again) : 0;
     window.addEventListener("focus", read);
     return () => {
       here = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", read);
     };
-  }, [now, working, busy, folder]);
+  }, [now, working, again, folder]);
 
   if (open && seen && seen[open.id] !== open.versions.length) setSeen({ ...seen, [open.id]: open.versions.length });
   useEffect(() => {
@@ -83,24 +84,8 @@ export function useDesigns(open: Design | null, working: boolean, folder = ""): 
     const at = one.busy || (working && mine);
     return { ...one, busy: at, news: !mine && !at && seen !== null && one.versions > (seen[one.id] ?? 0) };
   });
-  return { designs: listed ?? null, groups: all?.groups ?? [], deleted: all?.deleted_ones ?? 0, wrong, onAll: setAll };
+  return { all, designs: listed ?? null, deleted: all?.deleted_ones ?? 0, wrong, onAll: setAll };
 }
 
 /** Which version to picture. */
 export const shownOf = (one: Listed) => (one.versions ? one.shown : 0);
-
-function kept(key: string): unknown {
-  try {
-    return JSON.parse(window.localStorage.getItem(key) ?? "null");
-  } catch {
-    return null;
-  }
-}
-
-function keep(key: string, value: unknown) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Then it is as at the first start next time.
-  }
-}

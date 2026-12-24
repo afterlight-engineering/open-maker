@@ -7,7 +7,12 @@ const KEY = "open-maker.colours";
 const hearing = new Set<() => void>();
 let painted = kept();
 
-/** Every design keeps the colour that somebody gave it, here in this browser. */
+/** All colours of a design in one text: its own, and then a line for each part that has another one. */
+export const allOf = (its: string, parts: Record<string, string> = {}) => [its, ...Object.entries(parts).map((one) => one.join("\t")).sort()].join("\n");
+export const mainOf = (all: string) => all.split("\n")[0]!;
+export const partsOf = (all: string) => new Map(all.split("\n").slice(1).map((one) => one.split("\t") as [string, string]));
+
+/** Every design keeps the colours that somebody gave it, here in this browser. */
 export const colourOf = (design: string | null) => (design && painted[design]) || COLOURS[0]![0];
 
 export function paint(design: string, colour: string) {
@@ -30,7 +35,7 @@ function listen(tell: () => void) {
 function kept(): Record<string, string> {
   try {
     const found: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? "{}");
-    return Object.fromEntries(Object.entries(found as object).filter(([, colour]) => /^#[0-9a-f]{6}$/.test(String(colour))));
+    return Object.fromEntries(Object.entries(found as object).filter(([, colour]) => /^#[0-9a-f]{6}(\n.+\t#[0-9a-f]{6})*$/.test(String(colour))));
   } catch {
     return {};
   }

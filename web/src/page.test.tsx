@@ -97,6 +97,14 @@ it("says nothing about an AI that works, marks one that doesn't, and shows a log
 });
 
 describe("the box", () => {
+  it("leaves the field's own Undo alone: what is typed goes nowhere but into its value", async () => {
+    render(<Box {...nothing} />);
+    const field = screen.getByRole("textbox", { name: "Your message" });
+    await userEvent.type(field, "A round tray");
+    expect(field).toHaveValue("A round tray");
+    expect(field.textContent).toBe(""); // with words in here Chromium begins a new step at each letter
+  });
+
   const nothing = { health, does, working: false, placeholder: "", spot: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn().mockResolvedValue(true), onStop: vi.fn() };
   const field = () => screen.getByRole("textbox", { name: "Your message" });
 

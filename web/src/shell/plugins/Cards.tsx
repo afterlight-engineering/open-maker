@@ -38,7 +38,7 @@ export function Cards({ plugins, does, onOpen, measured }: ShownProps & { measur
           <span className="its-sign"><Sign name={signOf(plugin)} /></span>
           <Press plugin={plugin} does={does} />
           <h3><button {...opener(plugin, onOpen)}>{plugin.title}</button></h3>
-          <p {...failed(plugin)} title={sentence(plugin)}>{sentence(plugin)}</p>
+          <p {...failed(plugin)} data-hint={sentence(plugin)}>{sentence(plugin)}</p>
           <small>{foot(plugin)}</small>
         </article>
       ))}
@@ -72,10 +72,10 @@ export function Rows({ plugins, does, onOpen }: ShownProps) {
         <article key={keyOf(plugin)} aria-label={plugin.title}>
           <span className="its-sign"><Sign name={signOf(plugin)} /></span>
           <h3><button {...opener(plugin, onOpen)}>{plugin.title}</button></h3>
-          <p {...failed(plugin)} title={sentence(plugin)}>{sentence(plugin)}</p>
+          <p {...failed(plugin)} data-hint={sentence(plugin)}>{sentence(plugin)}</p>
           <small>{plugin.by}</small>
           <Press plugin={plugin} does={does} />
-          <a className="icon-button" href={plugin.link} target="_blank" rel="noopener noreferrer" aria-label={`${plugin.title} on GitHub`} title="Its pages on GitHub"><Sign name="out" /></a>
+          <a className="icon-button" href={plugin.link} target="_blank" rel="noopener noreferrer" aria-label={`${plugin.title} on GitHub`} data-hint="Its pages on GitHub"><Sign name="out" /></a>
         </article>
       ))}
     </div>

@@ -1,10 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AllDesigns, FolderPlan } from "../api/types";
-import { DesignsPage } from "./DesignsPage";
+import type { FolderPlan } from "../api/types";
 import { FolderChoice, FolderGone } from "./FolderChoice";
-import { useActions } from "./useActions";
-import type { Listed } from "./useShell";
 
 const plan: FolderPlan = { folder: "/Users/maya/Desk/Open Maker", shown: "~/Desk/Open Maker", from: "~/Open Maker", here: 4, there: 0 };
 const kept = { folder: "~/Desk/Open Maker", there: true, count: 4, moving: null, note: null };
@@ -89,85 +86,4 @@ it("says so when the folder is gone, and offers to look again or to choose", asy
   await userEvent.click(screen.getByRole("button", { name: "Look again" }));
   expect(onLook).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "Change folder" })).toBeVisible();
-});
-
-describe("folders in My designs", () => {
-  const one = (id: string, group: string | null): Listed => ({ id, title: id, versions: 1, shown: 1, busy: false, changed_at: "", group, archived: false, size_mm: null, news: false });
-  const nothing = { designs: [], groups: [], deleted_ones: 0 };
-  const [onFolder, onClose] = [vi.fn(), vi.fn()];
-  const part = (name: string) => within(screen.getByRole("region", { name }));
-  /** The page as it is in the window, with what one can do on it. */
-  function Mine({ onAll = vi.fn() }: { onAll?: (all: AllDesigns) => void }) {
-    const { does, line } = useActions({ open: null, onAll, onOpen: vi.fn(), onGone: vi.fn(), onRename: vi.fn(), onSave: vi.fn() });
-    return <><DesignsPage designs={[one("Tray", null), one("Vase", "Gifts")]} groups={["Desk", "Gifts"]} deleted={0} wrong="" folder="~/Open Maker" open={null} does={does} onAll={onAll} onNew={vi.fn()} onFolder={onFolder} onClose={onClose} />{line}</>;
-  }
-
-  it("lie in one folder, which is shown and changed here", async () => {
-    const asked = server({ "/api/folder": {}, "/api/folder/ask": { plan }, "/api/folder/use": { moved: 0, left: 4, folder: plan.shown, from: plan.from, designs: kept } });
-    render(<Mine />);
-    expect(screen.getByTitle("~/Open Maker")).toHaveTextContent(/^Open Maker$/);
-    await userEvent.click(screen.getByRole("button", { name: /^Show in / }));
-    await choose(); // at once, and not in the settings
-    expect(await screen.findByText("Move your 4 designs there too?")).toBeVisible();
-    await userEvent.keyboard("{Escape}"); // only the question goes
-    expect(screen.queryByText("Move your 4 designs there too?")).toBeNull();
-    expect(onClose).not.toHaveBeenCalled();
-    await choose();
-    await userEvent.click(await screen.findByRole("button", { name: "Leave them where they are" }));
-    await waitFor(() => expect(onFolder).toHaveBeenCalledWith(true));
-    expect(asked.map(([path]) => path)).toEqual(["/api/folder", "/api/folder/ask", "/api/folder/ask", "/api/folder/use"]);
-  });
-
-  it("are parts of the page, and an empty one can be removed", async () => {
-    const asked = server({ "/api/groups/remove": nothing });
-    render(<Mine />);
-    expect(part("In no folder").getByText("Tray")).toBeVisible();
-    expect(part("Gifts").getByText("Vase")).toBeVisible();
-    await userEvent.click(part("Gifts").getByRole("button", { name: "Change Gifts" }));
-    expect(part("Gifts").queryByRole("button", { name: /Remove/ })).toBeNull();
-    await userEvent.click(part("Desk").getByRole("button", { name: "Change Desk" }));
-    await userEvent.click(part("Desk").getByRole("button", { name: "Remove this empty folder" }));
-    expect(asked.at(-1)).toEqual(["/api/groups/remove", { group: "Desk" }]);
-  });
-
-  it("take a design from its menu, also one that is made for it", async () => {
-    const all = { ...nothing, groups: ["Desk", "Gifts", "For Maya"] };
-    const asked = server({ "/api/groups/put": { ...all, design: "Tray" }, "/api/groups/new": { ...all, group: "For Maya" } });
-    const onAll = vi.fn();
-    render(<Mine onAll={onAll} />);
-    const move = async (title: string) => {
-      await userEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
-      await userEvent.click(screen.getByRole("button", { name: "Move to a folder" }));
-    };
-    await move("Tray");
-    await userEvent.click(screen.getByRole("button", { name: "Into “Desk”" }));
-    expect(asked).toEqual([["/api/groups/put", { design: "Tray", group: "Desk" }]]);
-    await waitFor(() => expect(onAll).toHaveBeenCalledOnce());
-    await move("Vase");
-    await userEvent.click(screen.getByRole("button", { name: "Into a new folder" }));
-    await userEvent.keyboard("For Maya{Enter}");
-    await waitFor(() => expect(asked.slice(1)).toEqual([["/api/groups/new", { name: "For Maya" }], ["/api/groups/put", { design: "Vase", group: "For Maya" }]]));
-  });
-
-  it("take a design that is dropped on them, and nothing else", () => {
-    const asked = server({ "/api/groups/put": { ...nothing, design: "Tray" } });
-    render(<Mine />);
-    const dropped = (types: string[], data: string) => ({ dataTransfer: { types, getData: () => data } });
-    const gifts = screen.getByRole("region", { name: "Gifts" });
-    fireEvent.drop(gifts, dropped(["Files"], "x"));
-    fireEvent.drop(gifts, dropped(["application/x-open-maker-design"], "Vase")); // it is there already
-    expect(asked).toEqual([]);
-    fireEvent.drop(gifts, dropped(["application/x-open-maker-design"], "Tray"));
-    expect(asked).toEqual([["/api/groups/put", { design: "Tray", group: "Gifts" }]]);
-  });
-
-  it("say why something could not be done", async () => {
-    server({ "/api/groups/rename": { error: "There is already something called “Gifts”." } });
-    render(<Mine />);
-    await userEvent.click(screen.getByRole("button", { name: "Change Desk" }));
-    await userEvent.click(screen.getByRole("button", { name: "Give it another name" }));
-    await userEvent.keyboard("Gifts{Enter}");
-    expect(await screen.findByRole("alert")).toHaveTextContent("already something called");
-    expect(screen.getByRole("textbox", { name: "Another name for Desk" })).toHaveValue("Gifts");
-  });
 });
