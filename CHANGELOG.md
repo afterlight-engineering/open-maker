@@ -1,10 +1,25 @@
 # What changed
 
-## Next
+## 0.1.1, December 2026
 
-- A cut through a design shows what it took away as a faint shadow. Draw it with the arrow, or press on the design where it should be, also when its parts stand apart.
-- A plugin can bring a theme.
-- *Filament colours* has a card on the page *Plugins*, and can be switched off there.
+**New**
+
+- Cut through a design and you still see what was cut away, as a faint shadow. Move the cut with the arrow in the design, or click the spot where you want it. This also works when the parts are pulled apart.
+- Plugins can add themes.
+- *Filament colours* has its own card on the *Plugins* page, where you can switch it off.
+
+**Better**
+
+- If you send a message while a photo is still being read, it goes out by itself as soon as the photo is ready.
+- When you choose a colour, the design steps back, so you can still see all of it.
+- The list stays open when you leave a design.
+- The settings, *My designs*, *Plugins* and the start page are tidier: everything lines up, and buttons and menus look the same everywhere.
+
+**Installing and updating**
+
+- Updates no longer hang for minutes when one of GitHub's servers doesn't answer.
+- When Open Maker can't check for updates, it tells you whether you're offline or GitHub has a problem. It tries again after ten minutes instead of six hours.
+- Installing works behind a company proxy.
 
 ## 0.1.0, December 2026
 
