@@ -8,7 +8,8 @@
 - Add as many folders as you want, from anywhere, even from a USB stick. Nothing is copied, and taking a folder out of the list deletes nothing.
 - A new design is saved in the folder that is open.
 - Move a design to another folder, even on another disk. It's copied and compared there before the old one goes to the Trash.
-- Each part of a design can have its own colour. Your AI chooses them, and you change them in the *Parts* card. The 3MF says which filament each part is.
+- Each part of a design can have its own colour. Your AI chooses them, or you press the dot beside a part in the *Parts* card and choose one yourself.
+- The 3MF says which filament each part is, so you can print one colour after the other. You don't need a printer with several colours.
 
 **Better**
 
