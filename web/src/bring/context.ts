@@ -31,4 +31,4 @@ export const useAround = () => useContext(AroundTheBox);
 
 const MAC = /Mac/i.test(navigator.userAgent);
 /** A shortcut as one reads it here. */
-export const keys = (letter: string) => (MAC ? `⌘${letter}` : `Ctrl ${letter}`);
+export const keys = (letter: string, shift = false) => (MAC ? `${shift ? "⇧" : ""}⌘${letter}` : `Ctrl ${shift ? "Shift " : ""}${letter}`);

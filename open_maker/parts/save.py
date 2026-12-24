@@ -4,33 +4,33 @@ from __future__ import annotations
 
 import io
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from xml.sax.saxutils import escape
 
 from ..checks import BED_MM
 from ..engine.geometry import binary_stl, viewer_mesh
 from ..filaments.filament import Filament
-from ..files import MADE_WITH, file_name, material_of, pack
+from ..files import MADE_WITH, file_name, materials_of, pack
 from .bed import laid, lying
 from .named import Part
 
 BETWEEN_BEDS_MM = 40.0
 
 
-def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] = BED_MM, filament: Filament | None = None) -> bytes:
-    """Each part is an object with its name, lying as it is printed. No two of them touch.
+def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] = BED_MM, filament: Filament | None = None, dressed: Mapping[str, Filament] | None = None) -> bytes:
+    """Each part is an object with its name, lying as it is printed, in ``filament`` or in its own. No two of them touch.
 
     A 3MF knows one bed. What doesn't fit on it any more lies beside it, where every slicer shows it.
     """
 
     objects, items = [], []
-    material, painted = material_of(filament, len(parts) + 1)
+    material, painted = materials_of([(dressed or {}).get(part.name, filament) for part in parts], len(parts) + 1)
     for at, (name, triangles, place) in enumerate(laid(parts, bed).parts, 1):
         mesh = viewer_mesh(triangles)
         points, corners = mesh["vertices"], mesh["indices"]
         vertices = "".join(f'<vertex x="{points[one]:.5f}" y="{points[one + 1]:.5f}" z="{points[one + 2]:.5f}"/>' for one in range(0, len(points), 3))
         faces = "".join(f'<triangle v1="{corners[one]}" v2="{corners[one + 1]}" v3="{corners[one + 2]}"/>' for one in range(0, len(corners), 3))
-        objects.append(f'<object id="{at}" type="model" name="{_quoted(name)}"{painted}><mesh><vertices>{vertices}</vertices><triangles>{faces}</triangles></mesh></object>')
+        objects.append(f'<object id="{at}" type="model" name="{_quoted(name)}"{painted[at - 1]}><mesh><vertices>{vertices}</vertices><triangles>{faces}</triangles></mesh></object>')
         items.append(f'<item objectid="{at}" transform="1 0 0 0 1 0 0 0 1 {place.x + place.bed * (bed[0] + BETWEEN_BEDS_MM):.3f} {place.y:.3f} 0"/>')
     return pack(
         '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'

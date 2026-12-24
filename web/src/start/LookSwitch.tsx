@@ -5,7 +5,7 @@ export function LookSwitch() {
   const dark = useDark();
   const says = dark ? "Light" : "Dark";
   return (
-    <button type="button" className="look" aria-label={says} title={says} onClick={() => chooseLook(dark ? "light" : "dark")}>
+    <button type="button" className="look" aria-label={says} data-hint={says} onClick={() => chooseLook(dark ? "light" : "dark")}>
       <svg className="sun-and-moon" data-night={dark || undefined} viewBox="1.8 1.8 20.4 20.4" aria-hidden="true">
         <mask id="crescent">
           <rect width="24" height="24" fill="#fff" />

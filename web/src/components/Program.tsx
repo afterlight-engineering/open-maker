@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Version } from "../api/types";
 import { useTyped } from "../lib/typed";
+import { wholeUndo } from "../lib/wholeUndo";
 import { Panel } from "./Panel";
 
 /** The code that draws the design, to read and to change. */
@@ -10,7 +11,7 @@ export function Program({ version, busy, trouble, onDraw, onClose }: { version: 
   return (
     <Panel title={`Code of version ${version.number}`} onClose={onClose} wide>
       <p>It’s written in Python with build123d. Change it and draw it: that makes a new version.</p>
-      <textarea className="code" aria-label="Code" spellCheck={false} value={code} onChange={(event) => setCode(event.target.value)} />
+      <textarea ref={wholeUndo} className="code" aria-label="Code" spellCheck={false} value={code} onChange={(event) => setCode(event.target.value)} />
       {trouble ? <p className="red" role="alert">{trouble}</p> : null}
       <p className="row">
         <button type="button" className="strong" disabled={busy || code === version.code} onClick={async () => { if (await onDraw(code)) onClose(); }}>{busy ? "Drawing" : "Draw it"}</button>

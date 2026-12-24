@@ -127,7 +127,7 @@ function Answer({ one, design, now, last, shown, onShow, onSend, onStop }: Answe
       {last && (one.next?.length || (made && before)) ? (
         <div className="next" role="group" aria-label="What next">
           {made && before ? (
-            shown === before ? <button type="button" className="undo" onClick={() => onShow(made)}><Icon name="redo" size="small" /> Put it back</button> : <button type="button" className="undo" title={`Back to version ${before}`} onClick={() => onShow(before)}><Icon name="undo" size="small" /> Undo</button>
+            shown === before ? <button type="button" className="undo" onClick={() => onShow(made)}><Icon name="redo" size="small" /> Put it back</button> : <button type="button" className="undo" data-hint={`Back to version ${before}`} onClick={() => onShow(before)}><Icon name="undo" size="small" /> Undo</button>
           ) : null}
           {one.next?.map((idea) => <button key={idea} type="button" onClick={() => onSend(idea)}>{idea}</button>)}
         </div>

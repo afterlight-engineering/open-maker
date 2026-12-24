@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { Design, Filament, Filaments } from "../api/types";
-import { colourOf, paint } from "../lib/colours";
+import { colourOf, mainOf, paint, partsOf } from "../lib/colours";
 import { heard, type Now } from "../state";
 import { Colour } from "./Colour";
 import { sample } from "./look";
@@ -68,7 +68,7 @@ describe("more colours", () => {
   it("says once that a screen is no plastic, and names where the colours come from", async () => {
     const card = await open();
     expect(within(card).getAllByText(/never quite the same/)).toHaveLength(1);
-    expect(within(card).getByRole("link", { name: "SpoolmanDB" })).toHaveAttribute("title", "By Donkie");
+    expect(within(card).getByRole("link", { name: "SpoolmanDB" })).toHaveAttribute("data-hint", "By Donkie");
     expect(within(card).getByRole("link", { name: "Open Filament Database" })).toBeVisible();
   });
 
@@ -153,13 +153,13 @@ describe("the colour of a design", () => {
   const nothing = { rests: false, onPaint: vi.fn(), onPicking: vi.fn() };
 
   it("is said by its name, and none of the eight is ringed", () => {
-    render(<Colour design={lemon} hex="#ffcc33" filaments {...nothing} />);
+    render(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} />);
     expect(screen.getByText("Bahama Yellow, Numakers PLA+")).toBeVisible();
     for (const each of screen.getAllByRole("radio")) expect(each).not.toBeChecked();
   });
 
   it("is one of the eight when somebody presses it", async () => {
-    render(<Colour design={{ ...lemon, filament: undefined }} hex="#c0392b" filaments={false} {...nothing} />);
+    render(<Colour filament={undefined} hex="#c0392b" filaments={false} {...nothing} />);
     expect(screen.getByRole("radio", { name: "Red" })).toBeChecked();
     expect(screen.queryByRole("button", { name: "More colours" })).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Olive" }));
@@ -167,15 +167,32 @@ describe("the colour of a design", () => {
   });
 
   it("rests while an AI is at it, like everything in Adjust", () => {
-    render(<Colour design={lemon} hex="#ffcc33" filaments {...nothing} rests />);
+    render(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} rests />);
     for (const each of [...screen.getAllByRole("radio"), screen.getByRole("button", { name: "More colours" })]) expect(each).toBeDisabled();
   });
 
   it("goes into the small pictures too, of this design and of all others in the list", async () => {
     paint("old-1", "#c0392b"); // from before there were filaments: its file says nothing
     const { result } = renderHook(() => useColours(lemon, [{ id: "lemon-1", colour: "#000000" }, { id: "whale-1", colour: "#536c8b" }, { id: "old-1" }]));
-    expect(result.current).toBe(lemon.filament);
+    expect(result.current).toMatchObject(lemon.filament!);
     await waitFor(() => expect([colourOf("lemon-1"), colourOf("whale-1"), colourOf("old-1")]).toEqual(["#ffcc33", "#536c8b", "#c0392b"]));
     expect(renderHook(() => useColours({ ...lemon, id: "old-1", filament: undefined }, null)).result.current.hexes).toEqual(["#c0392b"]);
+  });
+
+  it("is a different one for each part that has its own, also in the small pictures", async () => {
+    const dressed = { Star: one("Numakers", "PLA+", "Bahama Yellow", "#ffcc33"), Ball: one("", "", "Red", "#c0392b") };
+    const { result } = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, [{ id: "cat-1", colour: "#e98b2d", dressed: { Hat: "#c0392b" } }], [{ name: "Tree" }, { name: "Star" }]));
+    expect(result.current.parts).toBe(dressed);
+    expect(renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }])).result.current.parts).toBeUndefined();
+    await waitFor(() => expect(colourOf("tree-1")).toBe("#ffcc33\nBall\t#c0392b\nStar\t#ffcc33"));
+    expect([mainOf(colourOf("cat-1")), ...partsOf(colourOf("cat-1"))]).toEqual(["#e98b2d", ["Hat", "#c0392b"]]);
+  });
+
+  it("of all parts can be chosen again when some have their own, also the one that it has", async () => {
+    render(<Colour filament={lemon.filament} hex="#ffcc33" paintsAll filaments {...nothing} />);
+    expect(screen.getByText("for all parts")).toBeVisible();
+    expect(screen.queryByText(/Bahama Yellow/)).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Red" }));
+    expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));
   });
 });

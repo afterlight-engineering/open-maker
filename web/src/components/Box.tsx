@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AreaSelection, Health } from "../api/types";
 import { Cards, PlusMenu, useAround, useSlash } from "../bring";
 import { useTyped } from "../lib/typed";
+import { wholeUndo } from "../lib/wholeUndo";
 import type { Maker } from "../state";
 import { Icon } from "./Icon";
 import { PickAI, usable } from "./PickAI";
@@ -24,10 +25,12 @@ export interface BoxProps {
   /** Says whether it was sent. */
   onSend: (message: string) => Promise<boolean>;
   onStop: () => void;
+  /** Beside the plus: something quiet about what comes of it. */
+  children?: ReactNode;
 }
 
 /** Where one says what one wants, on the start page and in a design alike: more at the left, at the right whose AI, and send. */
-export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", spot, onSpot, onSettings, onSend, onStop }: BoxProps) {
+export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", spot, onSpot, onSettings, onSend, onStop, children }: BoxProps) {
   const [words, setWords] = useState(given);
   useTyped(`box:${of}`, words, setWords);
   const [needed, setNeeded] = useState(false); // somebody wrote, and there is no AI that could answer
@@ -45,6 +48,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   useEffect(() => {
     if (given || large) field.current?.focus();
   }, [given, large]);
+  useLayoutEffect(() => wholeUndo(field.current), []);
   useLayoutEffect(() => {
     const area = field.current;
     if (!area) return;
@@ -83,7 +87,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
         <Cards />
         {spot ? (
           <div className="along">
-            <button type="button" onClick={() => onSpot(null)} title="Take it away"><img src={spot.image} alt="" /> {spot.what?.says ?? "This spot"} <Icon name="close" size="small" /></button>
+            <button type="button" onClick={() => onSpot(null)} data-hint="Take it away"><img src={spot.image} alt="" /> {spot.what?.says ?? "This spot"} <Icon name="close" size="small" /></button>
           </div>
         ) : null}
         <textarea
@@ -99,14 +103,15 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
         />
         <div className="under">
           <PlusMenu below={large} backTo={field} onCommand={slash.choose} />
+          {children}
           <i className="space" />
           <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />
           {ai && usable(ai) ? <PickModel ai={ai} backTo={field} opener={model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
           {working ? (
             // A second tap of an impatient finger must not stop what it has just sent.
-            <button type="button" className="go" aria-label="Stop" title="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
+            <button type="button" className="go" aria-label="Stop" data-hint="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
           ) : (
-            <button type="submit" className="go" aria-label="Send" title="Send" disabled={!words.trim()}><Icon name="send" /></button>
+            <button type="submit" className="go" aria-label="Send" data-hint="Send" data-hotkey="Enter" disabled={!words.trim()}><Icon name="send" /></button>
           )}
         </div>
       </form>

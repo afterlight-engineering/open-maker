@@ -1,5 +1,23 @@
 # What changed
 
+## 0.1.2, December 2026
+
+**New**
+
+- *My designs* is a file explorer now. Put folders into folders, as deep as you like, and see all of them at the left.
+- Add as many folders as you want, from anywhere, even from a USB stick. Nothing is copied, and taking a folder out of the list deletes nothing.
+- A new design is saved in the folder that is open.
+- Move a design to another folder, even on another disk. It's copied and compared there before the old one goes to the Trash.
+- Each part of a design can have its own colour. Your AI chooses them, or you press the dot beside a part in the *Parts* card and choose one yourself.
+- The 3MF says which filament each part is, so you can print one colour after the other. You don't need a printer with several colours.
+
+**Better**
+
+- In Safari the menus with three dots closed before you could choose anything. Now they work.
+- ⌘Z in a text field takes back what you typed, not one letter at a time.
+- Rest on a button, and a short hint says what it does and which key does the same.
+- The window for choosing a folder opens in your home folder, or where you chose one last. Before, it opened deep inside Open Maker's own files.
+
 ## 0.1.1, December 2026
 
 **New**

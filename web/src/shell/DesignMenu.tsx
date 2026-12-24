@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Tree } from "../explorer/Tree";
+import type { Folders } from "../explorer/useFolders";
+import { same, type Where } from "../explorer/where";
 import { More } from "./More";
 import { Sign, type SignName } from "./signs";
 import type { Actions, FileKind } from "./useActions";
@@ -9,7 +12,7 @@ const KINDS: [FileKind, string][] = [["3mf", "With its size in millimetres"], ["
 
 interface DesignMenuProps {
   one: Listed;
-  groups: string[];
+  folders: Folders;
   does: Actions;
   /** It is on the screen, so it needn't be opened. */
   here?: boolean;
@@ -17,7 +20,7 @@ interface DesignMenuProps {
 }
 
 /** Everything one can do with a design: the same on its tile, on its line in the list, and beside its name when it is open. */
-export function DesignMenu({ one, groups, does, here = false, onRename }: DesignMenuProps) {
+export function DesignMenu({ one, folders, does, here = false, onRename }: DesignMenuProps) {
   return (
     <More says={`More for ${one.title}`}>
       {(close) => (
@@ -35,39 +38,43 @@ export function DesignMenu({ one, groups, does, here = false, onRename }: Design
               <Row sign="delete" says="Delete" apart onPress={then(() => does.delete([one]))} />
             </>
           );
-        }} ones={[one]} groups={groups} does={does} close={close} />
+        }} ones={[one]} folders={folders} does={does} close={close} />
       )}
     </More>
   );
 }
 
 /** For several at once, as a button of its own: only where they go. */
-export function MoveMenu({ ones, groups, does }: { ones: Listed[]; groups: string[]; does: Actions }) {
-  return <More says="Move to a folder" sign="folder">{(close) => <Views ones={ones} groups={groups} does={does} close={close} />}</More>;
+export function MoveMenu({ ones, folders, does }: { ones: Listed[]; folders: Folders; does: Actions }) {
+  return <More says="Move to a folder" sign="folder">{(close) => <Views ones={ones} folders={folders} does={does} close={close} />}</More>;
 }
 
 type View = "first" | "move" | "new" | "save";
 
 /** One list, whose rows can lead to another one in the same place, and back. */
-function Views({ first, ones, groups, does, close }: { first?: (go: (view: View) => void) => ReactNode; ones: Listed[]; groups: string[]; does: Actions; close: () => void }) {
+function Views({ first, ones, folders, does, close }: { first?: (go: (view: View) => void) => ReactNode; ones: Listed[]; folders: Folders; does: Actions; close: () => void }) {
   const [view, setView] = useState<View>(first ? "first" : "move");
   const box = useRef<HTMLDivElement>(null);
   const begun = useRef(false);
   useEffect(() => {
-    if (begun.current) (box.current?.querySelector<HTMLElement>("input") ?? box.current?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+    if (begun.current || view === "move") ["input", "[role=treeitem][tabindex='0']", "button"].map((what) => box.current?.querySelector<HTMLElement>(what)).find(Boolean)?.focus({ preventScroll: true });
     begun.current = true;
   }, [view]);
   const back = (says: string, to: View) => <button type="button" className="go-back" onClick={() => setView(to)}><Sign name="back" size="small" /> <b>{says}</b></button>;
-  const put = (group: string | null) => () => { close(); does.put(ones, group); };
-  const [inside, all] = [ones[0]?.group ?? null, ones.length > 1];
+  const [one, ...others] = ones;
+  const here = one && others.every((other) => same(other, one)) ? one : null; // where all of them lie
+  const put = (to: Where) => {
+    if (!folders.roots.find(({ id }) => id === to.root)?.there) return;
+    close();
+    does.put(ones, to);
+  };
   return (
     <div className="views-of" data-view={view} ref={box}>
       {view === "first" && first ? first(setView) : null}
       {view === "move" ? (
         <>
           {first ? back("Move to a folder", "first") : null}
-          {inside !== null || all ? <Row says={all || inside === null ? "Out of their folders" : `Out of “${inside}”`} onPress={put(null)} /> : null}
-          {groups.filter((name) => all || name !== inside).map((name) => <Row key={name} says={`Into “${name}”`} onPress={put(name)} />)}
+          <Tree folders={folders} label="Into which folder" here={here} onGo={put} />
           <Row says="Into a new folder" more onPress={() => setView("new")} />
         </>
       ) : null}
@@ -87,7 +94,7 @@ function Views({ first, ones, groups, does, close }: { first?: (go: (view: View)
   );
 }
 
-function Row({ sign, says, more = false, apart = false, onPress }: { sign?: SignName; says: string; more?: boolean; apart?: boolean; onPress: () => void }) {
+export function Row({ sign, says, more = false, apart = false, onPress }: { sign?: SignName; says: string; more?: boolean; apart?: boolean; onPress: () => void }) {
   return <button type="button" className={apart ? "apart" : undefined} onClick={onPress}>{sign ? <Sign name={sign} /> : null} <b>{says}</b>{more ? <span><Sign name="into" size="small" /></span> : null}</button>;
 }
 
@@ -101,20 +108,20 @@ function Field({ label, onName }: { label: string; onName: (name: string) => Pro
   );
 }
 
-/** In the place of its name. Saved with Enter or when one leaves it, and as it was with Escape. */
-export function Rename({ one, does, onDone }: { one: Listed; does: Actions; onDone: () => void }) {
+/** In the place of the name of a design or a folder. Saved with Enter or when one leaves it, and as it was with Escape. */
+export function Rename({ name, most = 80, onName, onDone }: { name: string; most?: number; onName: (name: string) => Promise<unknown>; onDone: () => void }) {
   const save = (typed: string) => {
-    if (typed.trim() && typed.trim() !== one.title) void does.rename(one, typed.trim()).then(onDone);
+    if (typed.trim() && typed.trim() !== name) void onName(typed.trim()).then(onDone);
     else onDone();
   };
   return (
     <input
-      className="rename" aria-label={`Another name for ${one.title}`} defaultValue={one.title} maxLength={80} autoFocus
+      className="rename" aria-label={`Another name for ${name}`} defaultValue={name} maxLength={most} autoFocus
       onFocus={(event) => event.target.select()}
       onBlur={(event) => save(event.currentTarget.value)}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Escape") event.currentTarget.value = one.title;
+        if (event.key === "Escape") event.currentTarget.value = name;
         if (event.key === "Escape" || (event.key === "Enter" && !event.nativeEvent.isComposing)) event.currentTarget.blur();
       }}
     />

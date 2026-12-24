@@ -27,7 +27,7 @@ export function YourAI({ ais, does }: { ais: AboutAI[]; does: Maker["ai"] }) {
   const link = (words: string, press: () => void) => <button type="button" className="link" onClick={press}>{words}</button>;
   const out = (words: string, to: string | undefined) => <a className="link" href={to} target="_blank" rel="noopener noreferrer">{words} <Sign name="out" size="small" /></a>;
   const name = (ai: AboutAI) => (
-    <b>{OWN_NAMES[ai.id] ?? ai.name}{ai.version ? <em> {ai.version}</em> : null}{ai.tried || OWN.includes(ai.id) || ai.state === "soon" ? null : <span className="mark" title="None of us has made designs with it yet.">New here</span>}</b>
+    <b>{OWN_NAMES[ai.id] ?? ai.name}{ai.version ? <em> {ai.version}</em> : null}{ai.tried || OWN.includes(ai.id) || ai.state === "soon" ? null : <span className="mark" data-hint="None of us has made designs with it yet.">New here</span>}</b>
   );
   const row = (ai: AboutAI, says: ReactNode, action: ReactNode, more: ReactNode = null) => (
     <div key={ai.id}>

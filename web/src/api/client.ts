@@ -1,8 +1,9 @@
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { Where } from "../explorer/where";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
 
-/** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. */
+/** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
-  constructor(message: string, readonly silent = false) {
+  constructor(message: string, readonly silent = false, readonly code = "") {
     super(message);
   }
 }
@@ -18,8 +19,8 @@ export async function ask<T>(path: string, body?: object, signal: AbortSignal | 
   } catch {
     throw new Trouble(GONE, true);
   }
-  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; traceback?: string } } | null;
-  if (!said?.ok) throw new Trouble([said?.error?.message ?? GONE, said?.error?.traceback].filter(Boolean).join(" "));
+  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; traceback?: string } } | null;
+  if (!said?.ok) throw new Trouble([said?.error?.message ?? GONE, said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code);
   return said.data;
 }
 
@@ -32,7 +33,7 @@ export const api = {
   health: () => ask<Health>("/api/health"),
   designs: () => ask<AllDesigns>("/api/designs"),
   open: (design: string) => ask<WholeDesign>(`/api/designs/${design}`),
-  example: (name: string) => ask<WholeDesign>("/api/examples", { name }),
+  example: (name: string, into: Where | null) => ask<WholeDesign>("/api/examples", { name, ...into }),
   show: (design: string, number: number) => ask<Added>("/api/show", { design, number }),
   /** One version with all that was changed by hand. */
   resize: (design: string, number: number, change: Change) => ask<Added>("/api/resize", { design, number, ...change }),
@@ -53,10 +54,19 @@ export const api = {
   deleted: () => ask<{ deleted: Deleted[] }>("/api/deleted", {}),
   bringBack: (deleted: string[]) => ask<AllDesigns & { back: string[] }>("/api/deleted/back", { deleted }),
   removeForGood: (deleted: string[]) => ask<{ deleted: Deleted[] }>("/api/deleted/remove", { deleted }),
-  newGroup: (name: string) => ask<AllDesigns & { group: string }>("/api/groups/new", { name }),
-  renameGroup: (group: string, name: string) => ask<AllDesigns & { group: string }>("/api/groups/rename", { group, name }),
-  removeGroup: (group: string) => ask<AllDesigns>("/api/groups/remove", { group }),
-  put: (design: string, group: string | null) => ask<AllDesigns & { design: string }>("/api/groups/put", { design, group }),
+  /** Only what lies in this one folder, as it is on the disk now. */
+  lookInto: ({ root, path }: Where) => ask<{ folders: FolderHere[]; designs: DesignInList[] }>("/api/folders/look", { root, path }),
+  /** The `path` is that of the new one. */
+  newFolder: ({ root, path }: Where, name: string) => ask<AllDesigns & { path: string }>("/api/folders/new", { root, path, name }),
+  renameFolder: ({ root, path }: Where, name: string) => ask<AllDesigns & { path: string }>("/api/folders/rename", { root, path, name }),
+  removeFolder: ({ root, path }: Where) => ask<AllDesigns>("/api/folders/remove", { root, path }),
+  showFolder: ({ root, path }: Where) => ask<object>("/api/folders/show", { root, path }),
+  put: (designs: string[], { root, path }: Where) => ask<AllDesigns>("/api/folders/put", { designs, root, path }),
+  /** Opens the computer's own window. `added` is null when nobody chose one, and says where it is when it was in the list already. */
+  askRoot: () => ask<AllDesigns & { added: Where | null }>("/api/roots/ask", {}),
+  addRoot: (folder: string) => ask<AllDesigns & { added: Where | null }>("/api/roots/add", { folder }),
+  /** Out of the list. Nothing is deleted. */
+  removeRoot: (root: string) => ask<AllDesigns>("/api/roots/remove", { root }),
   askFolder: () => ask<{ plan: FolderPlan | null }>("/api/folder/ask", {}),
   planFolder: (folder: string) => ask<{ plan: FolderPlan }>("/api/folder/plan", { folder }),
   useFolder: (folder: string, move: boolean) => ask<{ moved: number; left: number; folder: string; from: string; designs: Kept }>("/api/folder/use", { folder, move }),
@@ -87,7 +97,7 @@ export const api = {
   filaments: () => ask<Filaments>("/api/filaments"),
   findFilaments: (what: { words: string } | { maker: string; line: string }) => ask<FoundFilaments>("/api/filaments/find", what),
   myFilament: (id: string, yes: boolean) => ask<{ mine: Filament[] }>("/api/filaments/mine", { id, yes }),
-  paint: (design: string, { id, name, hexes }: Filament) => ask<{ design: Design }>("/api/filaments/paint", id ? { design, id } : { design, name, hex: hexes[0] }),
+  paint: (design: string, { id, name, hexes }: Filament, part?: string) => ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(id ? { id } : { name, hex: hexes[0] }) }),
 };
 
 export interface Message {
@@ -97,6 +107,9 @@ export interface Message {
   spot?: { min: number[]; max: number[]; facing: string; what?: string };
   /** What goes along, by its number. */
   files?: string[];
+  /** The folder for a new design. Without it, the first one. */
+  root?: string;
+  path?: string;
 }
 
 /** What comes back while the AI works, one after the other. */

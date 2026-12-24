@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -658,6 +659,52 @@ def test_github_is_only_read(answer: str, means: str, tmp_path: Path, monkeypatc
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
     assert release.on_github(release.REPO) == means
     assert (tmp_path / "asked").read_text().split()[:3] == ["repo", "view", release.REPO]
+
+
+GREEN = ("Python", "Page", "Mac, part 1 of 2", "Mac, part 2 of 2", "All checks")
+
+
+@pytest.mark.parametrize(
+    ("said", "means"),
+    [
+        ({}, {"Python", "Page", "Mac", "All checks"}),
+        ({"Page": "SKIPPED"}, {"Python", "Mac", "All checks"}),  # the change couldn't have broken it. So it is looked at here
+        ({"Mac, part 2 of 2": "SKIPPED"}, {"Python", "Page", "All checks"}),
+        ({"All checks": "FAILURE"}, set()),
+        ({"All checks": None}, set()),  # still running
+        ({"files": "0" * 40}, set()),  # what was merged isn't what was tested
+        ({"main": "0" * 40}, set()),  # `main` has gone on, or this folder has something of its own
+        ({"request": None}, set()),  # it came without a pull request
+        ({"gh": "echo 'error connecting to api.github.com' >&2; exit 1"}, set()),
+        ({"gh": "echo '{\"data\": {\"repository\": null}}'"}, set()),
+        ({"gh": "echo 'not at all what we expect'"}, set()),
+    ],
+)
+def test_only_what_github_has_surely_tested_is_left_out(said: dict[str, Any], means: set[str], tmp_path: Path, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    subprocess.run(["git", "-C", str(folder), "-c", "user.name=We", "-c", "user.email=we@example.com", "commit", "-q", "--allow-empty", "-m", "One"], check=True)
+    commit, files = release.run("git", "rev-parse", "HEAD", "HEAD^{tree}", folder=folder).split()
+    runs = [{"name": name, "conclusion": said.get(name, "SUCCESS")} for name in GREEN]
+    last = {"tree": {"oid": said.get("files", files)}, "checkSuites": {"nodes": [{"checkRuns": {"nodes": runs}}]}}
+    merged = said.get("main", commit)
+    requests = [{"mergeCommit": None, "commits": {"nodes": []}}, {"mergeCommit": {"oid": said.get("request", merged)}, "commits": {"nodes": [{"commit": last}]}}]
+    (tmp_path / "answer").write_text(json.dumps({"data": {"repository": {"ref": {"target": {"oid": merged, "associatedPullRequests": {"nodes": requests}}}}}}))
+    (tmp_path / "gh").write_text(f"#!/bin/sh\n{said.get('gh', f'cat {tmp_path}/answer')}\n")
+    (tmp_path / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert release.checked(folder) == means
+
+
+def test_whatever_github_left_out_is_tested_here(monkeypatch: pytest.MonkeyPatch) -> None:
+    def tested(*green: str) -> str:
+        shown: list[str] = []
+        monkeypatch.setattr(release, "show", lambda *command, **_: shown.append(" ".join(command)))
+        release.what_is_left_to_test(set(green))
+        return " ".join(shown)
+
+    assert tested("Python", "Mac", "Page", "All checks") == ""
+    assert "pytest" in tested("Python", "Page") and "pytest" in tested("Mac", "Page") and "npm test" not in tested("Page")
+    assert "npm test" in tested("Python", "Mac") and "run --silent build" in tested("Python", "Mac") and "pytest" not in tested("Python", "Mac")
+    assert "pytest" in tested() and "npm test" in tested()
 
 
 def test_the_passphrase_is_asked_for_at_the_beginning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ours: Ours) -> None:
