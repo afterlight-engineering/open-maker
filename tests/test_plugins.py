@@ -425,7 +425,9 @@ def test_an_update_that_fails_leaves_the_old_one_at_work(tmp_path: Path) -> None
 def test_closed_in_the_middle_nothing_half_is_left(tmp_path: Path) -> None:
     mine, github = slowly(tmp_path, [ENTRY])
     mine.install("hinges")
-    until(lambda: github.at == 2 or github.may.release() is None and github.at == 2)
+    until(lambda: github.at == 1)
+    github.may.release()  # one, or it could be past the second page before anybody looks
+    until(lambda: github.at == 2)
     (mine.folder / "hinges-0123abcd").mkdir(parents=True)  # what lies there when it is closed while it writes
     (mine.folder / "hinges-0123abcd" / "SKILL.md").write_text("half", encoding="utf-8")
     again, _ = plugins(tmp_path, LOOSE, [ENTRY])

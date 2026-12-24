@@ -218,7 +218,7 @@ jobs:
       - name: The locked box is shut, and something is drawn in it
         if: matrix.part == 1
         shell: cmd
-        run: start.cmd --try
+        run: .\start.cmd --try
       - name: A quarter of all tests, with those that draw
         run: uv run --no-sync pytest -q
         env:
