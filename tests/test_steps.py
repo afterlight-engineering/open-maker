@@ -65,6 +65,7 @@ def test_what_an_ai_says_is_read_with_care() -> None:
         ([BOX, {**LID, "do": "exec"}], "Step 2: do has to be one of put, slide"),
         ([BOX, {**LID, "do": ["put"]}], "Step 2: do has to be one of put, slide"),
         ([BOX, {**LID, "parts": ["Lit"]}], "there is no part “Lit”. The parts are Box, Lid"),
+        ([BOX, {**LID, "parts": [None]}], "there is no part “”"),
         ([BOX, {**LID, "parts": ["Lid", "lid"]}], "each once"),
         ([BOX, {**LID, "parts": []}], "which part it is about"),
         ([BOX, LID, LID], "Step 3: “Lid” is there already"),

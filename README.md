@@ -154,7 +154,7 @@ We want Open Maker to take you from a first idea to a finished product, however 
 | --- | --- | --- | --- |
 | **What you can design** | Single objects, and several parts that fit together, come apart and move | | Whole products, with electronics and motors |
 | **How you can make it** | 3D printing in real filament colours, and a STEP file for other workshops | More printers | Laser cutting, sheet metal, CNC milling, moulding |
-| **What you can check first** | A first look at whether it will print and whether the parts fit | Whether it tips over | Strength, movement, heat, and the best way to make it |
+| **What you can check first** | A first look at whether it will print, whether the parts fit, and whether it tips over | How much it can carry | Movement, heat, and the best way to make it |
 
 Only the first column works today. The rest is what we're aiming for, and you can help us get there with [a plugin](#plugins) or [some code](CONTRIBUTING.md).
 
@@ -162,7 +162,7 @@ We're also planning an installer for Windows, more designs to start from, and ac
 
 ## How is it different from Claude's 3D Builds?
 
-3D Builds is part of Claude. You can use it on your phone too, and it can test a design in a simulation. Open Maker runs on your own computer, works with the AI you choose, and lets you read and change its code. Both can design things with several parts, but Open Maker doesn't have simulations yet. Anthropic didn't make Open Maker and doesn't endorse it. [More questions and answers](docs/questions.md)
+3D Builds is part of Claude. You can use it on your phone too, and it can estimate the stress on a design. Open Maker runs on your own computer, works with the AI you choose, and lets you read and change its code. Both can design things with several parts, but Open Maker doesn't estimate stress yet. Anthropic didn't make Open Maker and doesn't endorse it. [More questions and answers](docs/questions.md)
 
 ## Get help, or help out
 

@@ -51,7 +51,7 @@ def _parts(number: int, said: Any, known: dict[str, str]) -> list[str]:
     some = [_words(one) for one in ([said] if isinstance(said, str) else said if isinstance(said, list) else [])]
     if not some or len({one.casefold() for one in some}) != len(some):
         raise _odd(f"Step {number}: say in parts which part it is about, each once.")
-    if wrong := next((one for one in some if one.casefold() not in known), None):
+    if (wrong := next((one for one in some if one.casefold() not in known), None)) is not None:  # it may be an empty word
         raise _odd(f"Step {number}: there is no part “{wrong}”. The parts are {', '.join(known.values())}.")
     return [known[one.casefold()] for one in some]
 

@@ -15,7 +15,7 @@
 .steps > ol button[aria-current] b { color: var(--olive); }
 .steps > ol span { display: block; min-width: 0; overflow-wrap: anywhere; }
 .steps .careful { position: relative; margin-top: var(--x4); padding-left: calc(var(--icon-small) + var(--x6)); font-size: var(--text-small); }
-.steps .careful > .icon { position: absolute; top: var(--x2); left: 0; color: var(--red); }
+.steps .careful > .icon { position: absolute; top: var(--x2); left: 0; color: var(--soft); } /* a tip, and nothing is wrong: so not in red */
 .steps small { display: block; margin-top: var(--x4); }
 .steps > .needs { display: grid; gap: var(--x16); min-height: 0; padding: var(--x4) calc(var(--column) - var(--gap)) var(--x12); overflow-y: auto; scrollbar-width: thin; }
 .needs h3 { margin-bottom: var(--x4); color: var(--soft); font-size: var(--text-small); font-weight: 400; }

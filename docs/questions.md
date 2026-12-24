@@ -2,7 +2,7 @@
 
 ## Is Open Maker an open alternative to Claude's 3D Builds?
 
-For some things, yes. 3D Builds is part of Claude and comes with its paid plans. You can use it on your phone too, and it can test a design in a simulation and estimate the stress on it. Open Maker can't do either of those yet. Both can design things with several parts, and both save STL, 3MF and STEP files.
+For some things, yes. 3D Builds is part of Claude and comes with its paid plans. You can use it on your phone too, and it can estimate the stress on a design. Open Maker can't do either of those yet. Both show whether a design tips over when you push it, and how its parts go together. Both can design things with several parts, and both save STL, 3MF and STEP files.
 
 Open Maker is free. It runs on your own computer, with the AI you choose. It works on Macs today, and on Windows from its source. The code is open, your designs are normal files in a folder on your computer, and you don't need an account with us.
 

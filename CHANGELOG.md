@@ -7,6 +7,13 @@
 - A whole folder can be added for your AI on Windows, too. What is hidden there, and every link, is left out.
 - AIs that npm installed as a script are found on Windows: Codex, Gemini CLI, Copilot CLI and Qwen Code.
 - There is an app for Windows, with an installer. So far one has to [make it from the code](desktop/README.md#on-windows): it isn’t part of a release yet. Once it is, it brings new versions by itself, as on a Mac. Only one with other libraries needs a new installer.
+## 0.1.4, December 2026
+
+**New**
+
+- Your AI can look things up on the web, such as how big a phone is or where the holes of a servo are. You see what it searched for, with the pages. It works with Claude Code and Codex, and you can switch it off under *Settings*, *Your AI*.
+- Press *Put it together* under a design in several parts. Each part moves to its place, one step after the other, with a sentence that says what to do. *What you need* lists the screws, nuts, glue and tools to buy. Your AI writes the steps when it draws the design, or when you ask.
+- Press *Push it*, take the design with the mouse, and push. You see whether it slides, leans or falls, with how many grams, and what would help. Put a phone, pens or a plant on it where they have a place. It's our estimate, not a test.
 
 ## 0.1.3, December 2026
 
