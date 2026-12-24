@@ -1,5 +1,25 @@
 # What changed
 
+## 0.1.5, December 2026
+
+**Better**
+
+- **With your own Anthropic key, *Stop* stops.** Until now it could happen that nothing moved any more, and the design stayed "still working" until you started Open Maker again.
+- When something goes wrong with your key, Open Maker says what it is and what to do: the account has no credit left, a limit is reached, Anthropic is busy, or the line broke off. A key that you type in the settings now counts before one that your Terminal knows.
+- When the page doesn't come up, or something goes wrong on it, it says so after a moment and you can load it again. Until now the window could stay empty.
+- When you move several designs to another folder, they go together. If one of them can't, you hear which one before anything moves.
+- An archived design that you drag a little in *Archived* stays archived. Before, it said so once more, and *Undo* brought it out.
+- *Push it*: a ball, a roll or a cone comes to rest, and then your computer does, too. A very thin wall no longer falls over by itself.
+
+**Safer**
+
+- Whatever a design's program leaves behind in the locked box, Open Maker no longer follows a link in it that leads out. On Windows it was like that already.
+- OpenCode, Cursor and the others that we know keep their rules here, however you write their command.
+
+**What we build on**
+
+- Both apps now bring the licences of everything that is in them. [The list](THIRD_PARTY.md) says what that is, and where its source code lies.
+
 ## 0.1.4, December 2026
 
 **New: Open Maker for Windows, as a beta**
