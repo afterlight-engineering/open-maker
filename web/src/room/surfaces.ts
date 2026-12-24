@@ -82,6 +82,8 @@ export interface Surfaces {
 export const reveal = { far: { value: 1e5 }, middle: { value: new Vector3(0, 60, 0) } };
 
 const known = new WeakMap<WebGLRenderer, Surfaces>();
+/** What every room on one graphics card uses, so nobody who leaves one gives it back. */
+export const forAll = new WeakSet<Material>();
 export function surfacesFor(gl: WebGLRenderer): Surfaces {
   const kept = known.get(gl);
   if (kept) return kept;
@@ -98,6 +100,7 @@ export function surfacesFor(gl: WebGLRenderer): Surfaces {
     screen: (picture, bright) => within(new MeshBasicMaterial({ map: picture, color: new Color("#ffffff").multiplyScalar(bright) })),
     glow: (tone, strong) => within(new MeshBasicMaterial({ color: new Color(tone).multiplyScalar(strong), side: DoubleSide })),
   };
+  for (const one of [made.painted, made.wood, made.glass, made.water]) forAll.add(one);
   known.set(gl, made);
   return made;
 }

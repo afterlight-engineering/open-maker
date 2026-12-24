@@ -37,7 +37,12 @@ export function useMoving(version: Version, size: string | null, second: string 
       }
       try {
         const moving = await ask<Moving>("/api/in-use", { design, number, ...(size ? { size } : {}), ...(second ? { second } : {}) }, stop.signal);
-        setSaid((is) => (is?.of === key && is.moving.ways?.steps === moving.ways?.steps && is.moving.ways?.second === moving.ways?.second ? { of: key, moving: { ...moving, ways: is.moving.ways } } : { of: key, moving }));
+        setSaid((is) => {
+          const before = is?.of === key ? is.moving.ways : null;
+          const same = before?.steps === moving.ways?.steps && before?.second === moving.ways?.second;
+          // it begins to move with the first ways. What comes in while somebody is watching waits until all of it is there
+          return { of: key, moving: before && (same || !moving.over) ? { ...moving, ways: before } : moving };
+        });
         if (moving.size && !moving.over && !moving.trouble) timer = window.setTimeout(() => void look(), AGAIN);
       } catch (error) {
         if (!stop.signal.aborted) setSaid({ of: key, moving: { by: [], size: null, done: 0, of: 0, over: true, trouble: error instanceof Error ? error.message : "", ways: null } });
@@ -74,6 +79,8 @@ export function standing({ parts = [] }: Mesh, bent: Record<string, number> = {}
   return new Map(parts.flatMap(({ name }, at) => (poses[at]!.equals(NOT_BENT) ? [] : [[name, poses[at]!]])));
 }
 
+const kept = new WeakMap<Mesh, Map<string, Float32Array>>(); // the same solids again and again, so that nothing is made twice of them
+
 /** The triangles of the version, solid by solid as the server found them, or part by part while nobody knows better. */
 export function solidsOf(mesh: Mesh, ways: Ways | null, stands: Map<string, Matrix4> = new Map()): Solid[] {
   const all = mesh.indices.length / 3;
@@ -84,13 +91,15 @@ export function solidsOf(mesh: Mesh, ways: Ways | null, stands: Map<string, Matr
     return { part: name, k: 0, first, triangles, middle: [0, 0, 0], changes: false, way: null };
   });
   return (ways?.solids ?? still).map((one) => {
-    const corners = new Float32Array(one.triangles * 9);
-    for (let corner = 0; corner < one.triangles * 3; corner += 1) {
+    const [all, name] = [kept.get(mesh) ?? new Map<string, Float32Array>(), `${one.first}+${one.triangles}`];
+    const corners = all.get(name) ?? new Float32Array(one.triangles * 9);
+    for (let corner = 0; !all.has(name) && corner < one.triangles * 3; corner += 1) {
       const from = mesh.indices[one.first * 3 + corner]! * 3;
       corners[corner * 3] = mesh.vertices[from]!;
       corners[corner * 3 + 1] = mesh.vertices[from + 1]!;
       corners[corner * 3 + 2] = mesh.vertices[from + 2]!;
     }
+    kept.set(mesh, all.set(name, corners));
     const bent = stands.get(one.part);
     return { ...one, corners, ...(bent ? { bent } : {}) };
   });

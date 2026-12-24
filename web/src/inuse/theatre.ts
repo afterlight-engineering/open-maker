@@ -1,6 +1,6 @@
 import {
   ACESFilmicToneMapping, AmbientLight, BackSide, Box3, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, HalfFloatType, HemisphereLight, Matrix4, Mesh,
-  MeshLambertMaterial, MeshPhysicalMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Quaternion, Scene, ShaderMaterial, SphereGeometry, SpotLight, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type DepthTexture,
+  MeshLambertMaterial, MeshPhysicalMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Quaternion, Scene, ShaderMaterial, SphereGeometry, SpotLight, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type DepthTexture, type Light, type Material, type MeshStandardMaterial,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -8,6 +8,8 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Fire, VOLUMES, type Blow } from "./fire";
+import { forAll } from "../room/surfaces";
+import type { Eye } from "../viewer/eye";
 import { Gather, scattered } from "./gather";
 import { placeOnDesk, placeOnFloor, placeOnSill, type Beside, type Place, type PlaceName } from "./place";
 import { Spray } from "./spray";
@@ -78,7 +80,11 @@ export interface Scenario {
 }
 
 const UP = new Vector3(0, 1, 0);
+/** The shadow that the moon throws is so faint beside that of the lamp that every fourth picture is enough. */
+const MOON = 4;
 const CREASE = Math.PI / 7;
+/** How wide the camera sees, in degrees. */
+const FIELD = 28;
 const LOOKS = {
   night: {
     back: ["#1b2034", "#07080d"], floor: "#2b2a30", hemi: ["#7c8fcb", "#17161c", 0.36], lamp: ["#ffd9ac", 4.7], rim: ["#8fa8ff", 2.1], side: ["#ff9a48", 0.95], room: 0.13, bloom: 0.2, exposure: 1,
@@ -91,6 +97,18 @@ const FINISHES: Record<string, Partial<Record<"roughness" | "metalness" | "clear
   // printed plastic shines a little, but its layers scatter it: more, and a black eye turns grey in the sun
   "": { roughness: 0.68, clearcoat: 0, specularIntensity: 0.38 }, silk: { roughness: 0.44, metalness: 0.4, clearcoat: 0.08 }, matte: { roughness: 0.9, clearcoat: 0, specularIntensity: 0.45 }, wood: { roughness: 0.7, clearcoat: 0.12 }, glossy: { roughness: 0.28, metalness: 0.3, clearcoat: 0.6 },
 };
+
+/** The surface of a solid with its edges, for as long as somebody has the solid: the same one stands on the next stage, too. */
+const edged = new WeakMap<Float32Array, BufferGeometry>();
+function surfaceOf(corners: Float32Array): BufferGeometry {
+  const kept = edged.get(corners);
+  if (kept) return kept;
+  const flat = new BufferGeometry();
+  flat.setAttribute("position", new BufferAttribute(corners, 3));
+  const made = toCreasedNormals(flat, CREASE);
+  edged.set(corners, made);
+  return made;
+}
 
 /** A way with its corners rounded off. A program lets a part set out at full speed; in a picture that is a jerk. Both ends stay where they are. */
 function rounded(line: number[][]): number[][] {
@@ -131,9 +149,10 @@ function grained(material: MeshPhysicalMaterial, layers: number[]) {
  * the picture before. So it can be played, and it can be saved as a film picture by picture.
  */
 export class Theatre {
-  readonly camera = new PerspectiveCamera(28, 1, 1, 6000);
+  readonly camera = new PerspectiveCamera(FIELD, 1, 1, 6000);
   private readonly scene = new Scene();
-  private readonly renderer: WebGLRenderer;
+  /** Another stage on the same canvas can go on with it. */
+  readonly renderer: WebGLRenderer;
   private readonly composer: EffectComposer;
   private readonly gather: Gather;
   private readonly model = new Group();
@@ -156,6 +175,10 @@ export class Theatre {
   readonly by = { round: 0, high: 0, near: 1 };
   /** Somebody turned it, or looked at another second, since it was last drawn. */
   moved = true;
+  /** On its way from where somebody has looked until now, from 0 to 1. */
+  from: { eye: Eye; gone: number } | null = null;
+  /** Something in it moves by itself. If not, one good picture is enough. */
+  readonly moves: boolean;
 
   turn(round: number, high: number) {
     this.by.round += round;
@@ -173,22 +196,23 @@ export class Theatre {
   private readonly over = { left: 0, right: 0, top: 0, bottom: 0 };
   private place: Place | null = null;
   private now = 0;
+  private drawn = 0;
+  private exposure = 1;
   private shutter = 0;
 
-  constructor(canvas: HTMLCanvasElement, played: Played, private readonly says: Scenario) {
+  constructor(on: HTMLCanvasElement | WebGLRenderer, played: Played, private readonly says: Scenario) {
     const look = LOOKS[says.light];
-    this.renderer = new WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
+    this.renderer = on instanceof WebGLRenderer ? on : new WebGLRenderer({ canvas: on, antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
     const { renderer, scene, model } = this;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = look.exposure;
+    this.exposure = look.exposure;
     renderer.setClearColor(0x000000, 1);
 
-    const room = new PMREMGenerator(renderer);
-    scene.environment = room.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = look.room;
-
+    const effects = says.effects ?? [];
+    const runs = ({ kind, ...more }: Effect) => !(kind === "glow" || kind === "lights") || ("twinkles" in more && more.twinkles === true);
+    this.moves = says.speed !== 0 || says.round !== undefined || Array.isArray(says.second) || Object.values(says.camera).some(Array.isArray) || effects.some(runs);
     const { long, loops = false } = says;
     const track = (one: Track) => follow(one, long, loops);
     const { round, high, near, side = 0, up = 0 } = says.camera;
@@ -200,9 +224,7 @@ export class Theatre {
     const parts = [...new Set(played.solids.map(({ part }) => part))];
     const boxes: Box3[] = [];
     for (const solid of played.solids) {
-      const flat = new BufferGeometry();
-      flat.setAttribute("position", new BufferAttribute(solid.corners, 3));
-      const surface = toCreasedNormals(flat, CREASE);
+      const surface = surfaceOf(solid.corners);
       boxes.push(boxOf(solid));
       const own = says.parts?.[solid.part];
       const { hex, finish = "", layers = [0, 0, 1] } = own ?? says.colour;
@@ -246,17 +268,17 @@ export class Theatre {
       const night = says.light === "night";
       this.place = says.place === "floor" ? placeOnFloor(renderer, scene, night, half, says.lamp) : says.place === "sill" ? placeOnSill(renderer, scene, night, half, says.beside ?? [], says.lamp) : placeOnDesk(renderer, scene, night, half, says.beside ?? [], says.lamp);
       scene.environment = this.place.around;
-      if (says.light === "day") renderer.toneMappingExposure = 0.8;
+      if (says.light === "day") this.exposure = 0.8;
       scene.environmentIntensity = this.place.lights.aroundStrong * (says.light === "night" ? 1.7 : 1);
     } else this.surroundings(look);
 
-    for (const effect of says.effects ?? []) this.bring(effect, look);
+    for (const effect of effects) this.bring(effect, look);
 
     this.composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
     this.gather = new Gather((_, one, many) => this.take(one, many), (_, depth) => this.volumes(depth));
     this.composer.addPass(this.gather);
     // only lamps and fire shine over their edge. A white cloth in the sun would lie like fog over everything near it
-    this.composer.addPass(new UnrealBloomPass(new Vector2(256, 256), look.bloom, 0.55, says.light === "night" ? 3.4 : 6));
+    if (says.light === "night" || effects.length) this.composer.addPass(new UnrealBloomPass(new Vector2(256, 256), look.bloom, 0.55, says.light === "night" ? 3.4 : 6));
     this.composer.addPass(new OutputPass());
   }
 
@@ -431,8 +453,11 @@ export class Theatre {
   }
 
   private surroundings(look: (typeof LOOKS)["night" | "day"]) {
-    const { scene, radius } = this;
+    const { scene, radius, renderer } = this;
     const { middle } = this.frames[0]!;
+    const room = new PMREMGenerator(renderer);
+    scene.environment = room.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = look.room;
     const [top, foot] = look.back.map((one) => new Color(one)) as [Color, Color];
     const sky = new Mesh(new SphereGeometry(radius * 30, 48, 24), new ShaderMaterial({
       side: BackSide, depthWrite: false, uniforms: { uTop: { value: foot }, uGlow: { value: top } },
@@ -489,18 +514,34 @@ export class Theatre {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Gives back what it took from the graphics card. */
-  dispose() {
+  /** Gives back what it took from the graphics card, but for what the `next` stage goes on with. */
+  dispose(next?: Theatre) {
+    const stays = new Set(next?.travelling.map(({ mesh }) => mesh.geometry));
     this.scene.traverse((one) => {
       if (one instanceof Mesh) {
-        (one.geometry as BufferGeometry).dispose();
-        for (const material of [one.material].flat()) (material as MeshPhysicalMaterial).dispose();
-      }
+        if (!stays.has(one.geometry as BufferGeometry)) (one.geometry as BufferGeometry).dispose();
+        for (const material of [one.material].flat() as Material[]) {
+          if (next && forAll.has(material)) continue;
+          (material as MeshStandardMaterial).map?.dispose();
+          material.dispose();
+        }
+      } else if ("isLight" in one) (one as Light).dispose(); // and its shadow
     });
     this.gather.dispose();
+    for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose();
-    this.scene.environment?.dispose();
-    this.renderer.dispose();
+    if (!this.place) this.scene.environment?.dispose();
+    if (!next) this.renderer.dispose();
+  }
+
+  /** The graphics card gets everything ready for it, while something else is still drawn. Without this it would do so with the first picture, and everybody waits. */
+  async ready() {
+    const { renderer, scene, camera, gather } = this;
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(gather.one); // what is drawn there needs other programs than what is drawn on the screen
+    const done = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(before);
+    await done;
   }
 
   /** Draws the picture of this second. `many`: out of how many it is put together. `shutter`: for how many seconds each stands open. */
@@ -509,6 +550,7 @@ export class Theatre {
     this.moved = false;
     this.shutter = shutter;
     this.gather.many = many;
+    this.renderer.toneMappingExposure = this.exposure;
     this.sky.visible = many > 1;
     const { hemi } = LOOKS[this.says.light];
     this.hemisphere.intensity = hemi[2] * (many > 1 ? 0.3 : 1);
@@ -548,17 +590,27 @@ export class Theatre {
     const { left, right, top, bottom } = this.over;
     const [free, tall] = [Math.max(80, width - left - right), Math.max(80, height - top - bottom)];
     const fits = Math.max(height / tall, (1.05 * height) / free);
-    const away = (radius * this.tracks.near(on) * this.by.near * fits) / Math.tan((camera.fov * Math.PI) / 360);
+    const away = (radius * this.tracks.near(on) * this.by.near * fits) / Math.tan((FIELD * Math.PI) / 360);
     this.eye.set(Math.sin(turn) * Math.cos(up), Math.sin(up), Math.cos(turn) * Math.cos(up)).multiplyScalar(away);
     const beside = new Vector3().crossVectors(UP, this.eye).normalize();
     this.aim.copy(middle).addScaledVector(beside, this.tracks.side(on) * radius).addScaledVector(UP, this.tracks.up(on) * radius);
     this.eye.add(this.aim);
+    let [aside, lower] = [(right - left) / 2, (bottom - top) / 2];
+    let field = FIELD;
+    if (this.from) { // it is still on its way from the other view
+      const { eye, gone } = this.from;
+      this.eye.lerpVectors(eye.position, this.eye, gone);
+      this.aim.lerpVectors(eye.target, this.aim, gone);
+      [aside, lower] = [eye.aside.x + (aside - eye.aside.x) * gone, eye.aside.y + (lower - eye.aside.y) * gone];
+      field = eye.field + (field - eye.field) * gone;
+    }
+    camera.fov = field;
     camera.near = Math.max(1, away * 0.03); // the floor before one's feet is in the picture, too
     camera.far = away + radius * 60;
     camera.position.copy(this.eye);
     camera.up.copy(UP);
     camera.lookAt(this.aim);
-    const [across, down] = [(right - left) / 2, (bottom - top) / 2];
+    const [across, down] = [aside, lower];
     if (many > 1) {
       const point = 1 / renderer.getPixelRatio();
       const [x, y] = [(scattered(one, 2) - 0.5) * point, (scattered(one, 3) - 0.5) * point];
@@ -573,7 +625,7 @@ export class Theatre {
 
     if (this.place) {
       if (many > 1) this.place.lights.shake((which) => scattered(one, [11, 13, 2, 3, 17, 19][which] ?? 7));
-      else this.place.lights.rest();
+      else this.place.lights.rest(this.drawn++ % MOON === 0);
     }
     // the lamp is as wide as a real one, and light comes from all over the sky
     const { lamp, sky } = this;

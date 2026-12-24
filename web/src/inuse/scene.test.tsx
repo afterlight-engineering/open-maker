@@ -5,16 +5,21 @@ import { bring, forget } from "../live/live";
 import { film } from "./film";
 import { useInUse } from "./useInUse";
 
-const drawn = vi.hoisted(() => ({ stages: [] as { says: { light: string; effects?: unknown[]; speed: unknown }; solids: number }[], asked: [] as [string, object][], trouble: false, waits: false }));
+const drawn = vi.hoisted(() => ({ did: [] as string[], stages: [] as { says: { light: string; effects?: unknown[]; speed: unknown }; solids: number }[], asked: [] as [string, object][], trouble: false, waits: false }));
 vi.mock("./theatre", () => ({
   Theatre: class {
     moved = false;
-    constructor(_canvas: unknown, played: { solids: unknown[] }, says: never) {
+    moves: boolean;
+    by = { round: 0, high: 0, near: 1 };
+    renderer = { dispose() {} };
+    constructor(_canvas: unknown, played: { solids: unknown[] }, says: { speed: unknown; effects?: unknown[] }) {
       if (drawn.trouble) throw new Error("no 3D");
-      drawn.stages.push({ says, solids: played.solids.length });
+      this.moves = says.speed !== 0;
+      drawn.stages.push({ says: says as never, solids: played.solids.length });
     }
-    size() {}
-    draw() {}
+    async ready() {}
+    size() { drawn.did.push("size"); }
+    draw(second: number) { drawn.did.push(`draw ${second.toFixed(2)}`); }
     turn() {}
     nearer() {}
     dispose() {}
@@ -29,7 +34,7 @@ const room = { left: 0, right: 0, top: 0, bottom: 0 };
 
 let answers: Record<string, unknown[]>;
 beforeEach(() => {
-  drawn.stages.length = drawn.asked.length = 0;
+  drawn.stages.length = drawn.asked.length = drawn.did.length = 0;
   drawn.trouble = drawn.waits = false;
   answers = {
     "/api/in-use/scene": [{ scene: null }],
@@ -57,15 +62,16 @@ it("shows how far it is, then what moves, and says what changes its shape", asyn
   render(<Page />);
   expect(drawn.asked).toEqual([]); // nothing is drawn before somebody wants to see it
   await userEvent.click(screen.getByRole("button", { name: "In use" }));
+  await screen.findByRole("toolbar", { name: "In use" });
   expect(await screen.findByText("Finding out how it moves, 2 of 13", {}, { timeout: 5000 })).toBeVisible();
   drawn.waits = false;
   expect(await screen.findByText("Jaw: changes its shape as it moves, so it stands still here", {}, { timeout: 5000 })).toBeVisible();
-  expect(drawn.stages.at(-1)).toMatchObject({ solids: 2, says: { light: "day", speed: 0.15, place: "desk" } });
+  await waitFor(() => expect(drawn.stages.at(-1)).toMatchObject({ solids: 2, says: { light: "day", speed: 0.15, place: "desk" } }));
   await userEvent.click(screen.getByRole("button", { name: "What moves it" }));
   await userEvent.click(screen.getByRole("button", { name: "Lid" }));
   await waitFor(() => expect(drawn.asked.at(-1)).toEqual(["/api/in-use", { design: "dragon-1", number: 3, size: "lid" }]));
-  await userEvent.click(screen.getByRole("button", { name: "Done" }));
-  expect(screen.queryByRole("toolbar", { name: "In use" })).toBeNull();
+  await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByRole("toolbar", { name: "In use" })).toBeNull());
 });
 
 it("opens by itself when the AI has made a scene, and plays that", async () => {
@@ -73,11 +79,33 @@ it("opens by itself when the AI has made a scene, and plays that", async () => {
   const { rerender } = render(<Page />);
   rerender(<Page scenes={1} />);
   await waitFor(() => expect(drawn.stages.at(-1)?.says).toMatchObject({ light: "day", long: 8, speed: 1, effects: [{ kind: "snow", strength: 1 }] }), { timeout: 3000 });
-  await userEvent.click(screen.getByRole("button", { name: "Where it stands" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Where it stands" }));
   await userEvent.click(screen.getByRole("button", { name: "Window sill" }));
   await waitFor(() => expect(drawn.stages.at(-1)?.says).toMatchObject({ place: "sill", effects: [{ kind: "snow", strength: 1 }] }));
   await userEvent.click(screen.getByRole("button", { name: "At night" }));
   await waitFor(() => expect(drawn.stages.at(-1)?.says.light).toBe("night"));
+});
+
+it("has no bar for the time, says for three seconds that it is no test, and goes on or back with the arrow keys", async () => {
+  Object.defineProperties(HTMLCanvasElement.prototype, { clientWidth: { configurable: true, value: 800 }, clientHeight: { configurable: true, value: 500 } });
+  answers["/api/in-use"] = [answers["/api/in-use"]![1]!];
+  (answers["/api/in-use"]![0] as { ways: { solids: object[] } }).ways.solids = [still];
+  render(<Page />);
+  await userEvent.click(screen.getByRole("button", { name: "In use" }));
+  expect(await screen.findByText("A scene, not a test")).not.toHaveAttribute("data-gone");
+  expect(screen.queryByRole("slider")).toBeNull();
+  await userEvent.click(await screen.findByRole("button", { name: "Pause" }));
+  const at = () => Number(drawn.did.findLast((one) => one.startsWith("draw"))!.slice(5));
+  await waitFor(() => expect(drawn.did.at(-1)).toMatch(/^draw/));
+  const before = at();
+  await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+  await waitFor(() => expect(at()).toBeCloseTo(before + 0.5, 1));
+  await userEvent.keyboard("{ArrowLeft}");
+  await waitFor(() => expect(at()).toBeCloseTo(before + 0.25, 1));
+  await waitFor(() => expect(screen.getByText("A scene, not a test")).toHaveAttribute("data-gone"), { timeout: 4000 });
+  // whenever it gets another size it is empty, so it is drawn in the same go
+  expect(drawn.did.filter((one, k) => one === "size" && !drawn.did[k + 1]?.startsWith("draw"))).toEqual([]);
+  for (const one of ["clientWidth", "clientHeight"]) Reflect.deleteProperty(HTMLCanvasElement.prototype, one);
 });
 
 it("doesn't run a program from elsewhere, and says when there is no 3D", async () => {
@@ -95,12 +123,12 @@ it("says that a size has to be saved first, and asks nothing while nobody sees t
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
   const { rerender } = render(<Page of={cup} />);
   await userEvent.click(screen.getByRole("button", { name: "In use" }));
-  expect(await screen.findByText("A scene, not a test")).toBeVisible();
-  expect(drawn.asked.map(([path]) => path)).toEqual(["/api/in-use/scene"]);
+  await waitFor(() => expect(drawn.asked.map(([path]) => path)).toEqual(["/api/in-use/scene"]));
   hidden.mockReturnValue(false);
   await waitFor(() => expect(drawn.asked.map(([path]) => path)).toContain("/api/in-use"), { timeout: 3000 });
   bring(cup, { sizes: { wide: 70 }, bent: {} });
   rerender(<Page of={{ ...cup }} />);
+  await screen.findByRole("toolbar", { name: "In use" });
   expect(await screen.findByText("Press Save to see your change here")).toBeVisible();
   act(forget);
   hidden.mockRestore();

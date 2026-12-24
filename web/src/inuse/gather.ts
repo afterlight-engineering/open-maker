@@ -16,7 +16,7 @@ export function scattered(one: number, base: number): number {
 export class Gather extends Pass {
   many = 1;
   /** One of the pictures, and how far away everything in it is. */
-  private readonly one = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(1, 1) });
+  readonly one = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(1, 1) });
   /** What is no surface but a volume, such as a flame. It has to know how far it can be seen. */
   private readonly over = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly add = new ShaderMaterial({

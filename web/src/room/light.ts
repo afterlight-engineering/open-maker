@@ -15,8 +15,8 @@ export interface Lights {
   aroundStrong: number;
   /** For one of many pictures: every light somewhere within its size, and the sky from one side. */
   shake(numbers: (which: number) => number): void;
-  /** For a single picture: each light in its middle, and the sky from everywhere. */
-  rest(): void;
+  /** For a single picture: each light in its middle, and the sky from everywhere. `faint`: the shadow of the moon is drawn anew, too. */
+  rest(faint?: boolean): void;
 }
 
 /** Where the window is, for the whole house: at the upper left, in front. */
@@ -106,13 +106,13 @@ export function lightRoom(make: Surfaces, { dark, bulb, aim, small, reach, middl
       if (glow && small) glow.position.set(small.x + c * 3, small.y + d * 2, small.z + (numbers(1) - 0.5) * 5);
       for (const one of spots) one.shadow.needsUpdate = true;
     },
-    rest() {
+    rest(faint = true) {
       window.position.copy(from);
       if (lamp && bulb) lamp.position.copy(bulb);
       if (glow && small) glow.position.copy(small);
       dome.intensity = 0;
       everywhere.intensity = 1;
-      for (const one of spots) if (one !== dome) one.shadow.needsUpdate = true;
+      for (const one of spots) if (one !== dome && (faint || one !== window || !lamp)) one.shadow.needsUpdate = true;
     },
   };
 }
