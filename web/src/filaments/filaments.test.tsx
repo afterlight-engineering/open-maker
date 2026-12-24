@@ -188,8 +188,9 @@ describe("the colour of a design", () => {
   });
 
   it("of all parts can be chosen again when some have their own, also the one that it has", async () => {
-    render(<Colour filament={undefined} hex="#c0392b" paintsAll filaments={false} {...nothing} />);
+    render(<Colour filament={lemon.filament} hex="#ffcc33" paintsAll filaments {...nothing} />);
     expect(screen.getByText("for all parts")).toBeVisible();
+    expect(screen.queryByText(/Bahama Yellow/)).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));
   });

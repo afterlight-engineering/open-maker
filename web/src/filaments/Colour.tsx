@@ -24,7 +24,7 @@ interface ColourProps {
 
 /** What the design or one of its parts is shown in: the filament that fits it, until somebody chooses another one here. */
 export function Colour({ filament: its, hex, part, paintsAll = false, rests, filaments, onPaint, onPicking }: ColourProps) {
-  const filament = its?.maker ? its : null;
+  const filament = its?.maker && !paintsAll ? its : null; // of many colours, no single one is said to be it
   const chosen = filament || paintsAll ? null : hex;
   const group = useId();
   return (
