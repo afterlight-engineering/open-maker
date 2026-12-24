@@ -1,0 +1,13 @@
+/* The design in use: over the 3D view, and under the panels at its sides */
+.playing { position: absolute; inset: 0; z-index: 4; background: #cfc4ab; }
+.playing[data-light="night"] { background: #2b2430; }
+.playing canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; animation: comes 0.3s ease-out; }
+.playing canvas:active { cursor: grabbing; }
+/* the bar at the top lies on the picture: by day in a dark window, or at night in a light one, nobody could read it */
+.playing::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--bar) + 3 * var(--x16)); background: linear-gradient(color-mix(in srgb, var(--ground) 88%, transparent) 35%, transparent); pointer-events: none; }
+.playing-note { width: fit-content; margin: 0 auto var(--x8); padding: var(--x2) var(--x12); border-radius: var(--r); background: color-mix(in srgb, var(--paper) 78%, transparent); color: var(--body); font-size: var(--text-small); text-align: center; }
+/* with little room the bar has two rows, and nothing of it is cut off */
+.playing .bar { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
+.playing .tools { max-width: 100%; }
+.playing .films { right: 0; left: auto; } /* over its own button */
+@media (prefers-reduced-motion: reduce) { .playing canvas { animation: none; } }

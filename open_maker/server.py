@@ -39,6 +39,8 @@ from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
 from .roots import FIRST, Roots
+from .scene import says as scenes
+from .scene.plays import Plays
 from .settings import Settings
 from .turn import BY_HAND, OVER, Turn, changed, describe, may_run, set_by_hand
 from .updates import SIX_HOURS, Updates
@@ -79,6 +81,7 @@ class Maker:
         where = designs or (Path(kept["folder"]) if kept else usual())
         self.designs = Designs(where, self.settings.mark_key(), kept.get("mark") if kept.get("folder") == str(where) else None)
         self.moving = Moving(self.engine, self.designs)
+        self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings)
         self.filaments = Filaments(self.settings, self.designs)
@@ -258,6 +261,10 @@ class Maker:
             return {"number": design.shown}
         if path == "/api/moving":
             return self.moving.draw(given)
+        if path == "/api/in-use":
+            return self.plays.ask(given)
+        if path == "/api/in-use/scene":
+            return {"scene": scenes.kept(self.designs.open(given.get("design")))}
         if path == "/api/moves":
             return {"slopes": self.ours.moves(self.designs.version(self.designs.open(given.get("design")), given.get("number")).code)}
         if path == "/api/program":

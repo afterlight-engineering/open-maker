@@ -1,0 +1,106 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { Version } from "../api/types";
+import { film } from "./film";
+import { useInUse } from "./useInUse";
+
+const drawn = vi.hoisted(() => ({ stages: [] as { says: { light: string; effects?: unknown[]; speed: unknown }; solids: number }[], asked: [] as [string, object][], trouble: false, waits: false }));
+vi.mock("./theatre", () => ({
+  Theatre: class {
+    moved = false;
+    constructor(_canvas: unknown, played: { solids: unknown[] }, says: never) {
+      if (drawn.trouble) throw new Error("no 3D");
+      drawn.stages.push({ says, solids: played.solids.length });
+    }
+    size() {}
+    draw() {}
+    turn() {}
+    nearer() {}
+    dispose() {}
+  },
+}));
+vi.mock("./film", async (real) => ({ ...(await real<object>()), canFilm: () => true, film: vi.fn() }));
+
+const triangle = { vertices: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2, 0, 2, 1] };
+const version = { design: "dragon-1", number: 3, why: "", ours: true, size_mm: [90, 60, 120], schema: { crank: { label: "Crank" }, lid: { label: "Lid" } }, mesh: { ...triangle, parts: [{ name: "Body", triangles: 1 }, { name: "Jaw", triangles: 1 }] } } as unknown as Version;
+const still = { part: "Body", k: 0, first: 0, triangles: 1, middle: [0, 0, 0], changes: false, way: null };
+const room = { left: 0, right: 0, top: 0, bottom: 0 };
+
+let answers: Record<string, unknown[]>;
+beforeEach(() => {
+  drawn.stages.length = drawn.asked.length = 0;
+  drawn.trouble = drawn.waits = false;
+  answers = {
+    "/api/in-use/scene": [{ scene: null }],
+    "/api/in-use": [
+      { by: ["crank", "lid"], size: "crank", done: 2, of: 13, over: false, trouble: "", ways: null },
+      { by: ["crank", "lid"], size: "crank", done: 13, of: 13, over: true, trouble: "", ways: { size: "crank", round: true, stands: 0, steps: 12, solids: [still, { ...still, part: "Jaw", first: 1, changes: true }] } },
+    ],
+  };
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("fetch", vi.fn(async (path: string, { body }: { body: string }) => {
+    drawn.asked.push([path, JSON.parse(body) as object]);
+    const left = answers[path]!;
+    return { json: async () => ({ ok: true, data: left.length > 1 && !drawn.waits ? left.shift() : left[0] }) };
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function Page({ of = version, scenes = 0 }: { of?: Version; scenes?: number }) {
+  const { button, scene } = useInUse("The dragon", of, { hexes: ["#2f8f6f"], finish: "" }, room, async () => true, scenes);
+  return <>{button}{scene}</>;
+}
+
+it("shows how far it is, then what moves, and says what changes its shape", async () => {
+  drawn.waits = true; // the first answer comes until somebody has read it
+  render(<Page />);
+  expect(drawn.asked).toEqual([]); // nothing is drawn before somebody wants to see it
+  await userEvent.click(screen.getByRole("button", { name: "In use" }));
+  expect(await screen.findByText("Finding out how it moves, 2 of 13", {}, { timeout: 5000 })).toBeVisible();
+  drawn.waits = false;
+  expect(await screen.findByText("Jaw: changes its shape as it moves, so it stands still here", {}, { timeout: 5000 })).toBeVisible();
+  expect(drawn.stages.at(-1)).toMatchObject({ solids: 2, says: { light: "day", speed: 0.15, place: "desk" } });
+  await userEvent.click(screen.getByRole("button", { name: "What moves it" }));
+  await userEvent.click(screen.getByRole("button", { name: "Lid" }));
+  await waitFor(() => expect(drawn.asked.at(-1)).toEqual(["/api/in-use", { design: "dragon-1", number: 3, size: "lid" }]));
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByRole("toolbar", { name: "In use" })).toBeNull();
+});
+
+it("opens by itself when the AI has made a scene, and plays that", async () => {
+  answers["/api/in-use/scene"] = [{ scene: { says: "Fire", light: "day", seconds: 8, moved_by: "crank", speed: [[0, 1]], camera: {}, effects: [{ kind: "snow", strength: 1 }] } }];
+  const { rerender } = render(<Page />);
+  rerender(<Page scenes={1} />);
+  await waitFor(() => expect(drawn.stages.at(-1)?.says).toMatchObject({ light: "day", long: 8, speed: 1, effects: [{ kind: "snow", strength: 1 }] }), { timeout: 3000 });
+  await userEvent.click(screen.getByRole("button", { name: "Where it stands" }));
+  await userEvent.click(screen.getByRole("button", { name: "Window sill" }));
+  await waitFor(() => expect(drawn.stages.at(-1)?.says).toMatchObject({ place: "sill", effects: [{ kind: "snow", strength: 1 }] }));
+  await userEvent.click(screen.getByRole("button", { name: "At night" }));
+  await waitFor(() => expect(drawn.stages.at(-1)?.says.light).toBe("night"));
+});
+
+it("doesn't run a program from elsewhere, and says when there is no 3D", async () => {
+  drawn.trouble = true;
+  render(<Page of={{ ...version, ours: false }} />);
+  await userEvent.click(screen.getByRole("button", { name: "In use" }));
+  expect(await screen.findByText("This browser can’t draw it.")).toBeVisible();
+  expect(drawn.asked.map(([path]) => path)).toEqual(["/api/in-use/scene"]);
+});
+
+it("saves the scene as a film, and says why when it can't", async () => {
+  const saved: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+  Object.assign(URL, { createObjectURL: () => "blob:film", revokeObjectURL: () => undefined });
+  vi.mocked(film).mockImplementationOnce(async (_played, _says, _shape, far) => { far(0.5); await new Promise((go) => setTimeout(go, 60)); return new Blob(); }).mockRejectedValueOnce(new Error("This browser can’t save a film."));
+  render(<Page />);
+  await userEvent.click(screen.getByRole("button", { name: "In use" }));
+  const save = async (shape: RegExp) => {
+    await userEvent.click(await screen.findByRole("button", { name: "Save as a film" }));
+    await userEvent.click(screen.getByRole("button", { name: shape }));
+  };
+  await save(/9:16/);
+  expect(await screen.findByText("Saving the film, 50 %")).toBeVisible();
+  await waitFor(() => expect(saved).toEqual(["The dragon, in use, 9x16.mp4"]));
+  await save(/4:5/);
+  expect(await screen.findByText("This browser can’t save a film.")).toBeVisible();
+});

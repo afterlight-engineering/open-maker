@@ -1,6 +1,6 @@
 """One message to the AI and everything that comes of it: what it may do here, and what the page is told meanwhile.
 
-Whichever AI answers, it gets the same nine tools and no others from Open Maker. They reach this one design, and what the
+Whichever AI answers, it gets the same ten tools and no others from Open Maker. They reach this one design, and what the
 person brought into it, and nothing else on the computer. Open Maker itself keeps the limits, whatever the AI was told: after
 a question it has to stop, and after three failed attempts in a row it gets one last one, for the plainest shape that does the job.
 """
@@ -28,6 +28,7 @@ from .filaments.shelf import Filaments
 from .parts import named
 from .parts import turn as parts
 from .plugins import Plugins
+from .scene import says as scenes
 from .spot import Picture, Spot
 
 MAX_FAILURES = 3
@@ -113,6 +114,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     *brought.TOOLS,
     filament_tool.TOOL,
+    scenes.TOOL,
 ]
 
 
@@ -241,7 +243,7 @@ class Turn:
                 return Answer("Not done: the person pressed Stop.", failed=True)
             if self.over:
                 return Answer(self.over, failed=True)
-            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments}.get(name)
+            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use}.get(name)
             if name in ("list_files", "read_file") and isinstance(given, dict):
                 return self._files(name, given)
             if tool is None or not isinstance(given, dict):
@@ -381,6 +383,14 @@ class Turn:
         if chosen:
             self.line(f"Filament: {name_of(chosen)}", "done")
             self.tell("filament", design=self.design.describe())
+        return Answer(says)
+
+    def _in_use(self, given: dict[str, Any]) -> Answer:
+        try:
+            says = scenes.use(self.design, self._shown(), given, lambda line: self.line(line, "done"))
+        except MakerError as exc:  # no failed drawing
+            return Answer(str(exc), failed=True)
+        self.tell("scene", design=self.design.describe())
         return Answer(says)
 
     # What the AI is given with the message
