@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import type { Deleted } from "../api/types";
+import { FIRST, type Where } from "../explorer/where";
 import { DesignsPage } from "./DesignsPage";
 import { Sidebar } from "./Sidebar";
 import { useActions } from "./useActions";
@@ -23,7 +25,8 @@ function server(answers: Record<string, object>) {
 }
 function Mine({ designs, open = null, deleted = 0 }: { designs: Listed[]; open?: string | null; deleted?: number }) {
   const { does, line, hush } = useActions({ open, ...around });
-  return <><DesignsPage designs={designs} folders={FOLDERS} deleted={deleted} wrong="" open={open} does={does} onAll={around.onAll} onBack={hush} onNew={vi.fn()} onGone={vi.fn()} onClose={vi.fn()} />{line}</>;
+  const [here, go] = useState<Where>(FIRST);
+  return <><DesignsPage designs={designs} folders={{ ...FOLDERS, here, go }} deleted={deleted} wrong="" open={open} does={does} onAll={around.onAll} onBack={hush} onNew={vi.fn()} onGone={vi.fn()} onClose={vi.fn()} />{line}</>;
 }
 const more = async (title: string, then: string) => {
   await userEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
@@ -135,9 +138,7 @@ describe("deleting", () => {
     render(<Mine designs={[one("Vase")]} deleted={1} />);
     await more("Vase", "Delete");
     expect(await screen.findByRole("button", { name: "Undo" })).toBeVisible();
-    const details = screen.getByText("Deleted").closest("details")!;
-    details.open = true;
-    fireEvent(details, new Event("toggle"));
+    await userEvent.click(screen.getByRole("button", { name: "Deleted 1" }));
     await userEvent.click(await screen.findByRole("button", { name: "Bring back" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBeNull());
   });
@@ -146,10 +147,7 @@ describe("deleting", () => {
     const gone: Deleted[] = [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", from: "Open Maker / Gifts", bytes: 2_400_000 }, { key: "k2", design: "tray", title: "Tray", at: "2026-12-23T09:00:00Z", from: "Open Maker", bytes: 700 }];
     const asked = server({ "/api/deleted": { deleted: gone }, "/api/deleted/remove": { deleted: [gone[1]!] }, "/api/designs": all });
     render(<Mine designs={[]} deleted={2} />);
-    fireEvent(screen.getByText("Deleted").closest("details")!, Object.assign(new Event("toggle"), {}));
-    const details = screen.getByText("Deleted").closest("details")!;
-    details.open = true;
-    fireEvent(details, new Event("toggle"));
+    await userEvent.click(screen.getByRole("button", { name: "Deleted 2" }));
     expect(await screen.findByText(/They take 2.4 MB/)).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Remove for good" })[0]!);
     expect(screen.getByRole("alert")).toHaveTextContent("Remove “Vase”? This can’t be undone.");
@@ -168,8 +166,8 @@ describe("archiving", () => {
     const asked = server({ "/api/designs/archive": all });
     const { unmount } = render(<Mine designs={[one("Vase", { archived: true }), one("Tray")]} />);
     expect(within(screen.getByRole("list", { name: "Designs" })).queryByText("Vase")).toBeNull();
-    const away = screen.getByText("Archived").closest("details")!;
-    away.open = true;
+    await userEvent.click(screen.getByRole("button", { name: "Archived 1" }));
+    const away = screen.getByRole("list", { name: "Archived" });
     await userEvent.click(within(away).getByRole("button", { name: /^Vase/ }));
     expect(around.onOpen).toHaveBeenCalledWith("vase");
     expect(asked).toEqual([]);
@@ -197,11 +195,11 @@ describe("several at once", () => {
     await user.keyboard("{/Meta}{Shift>}");
     await user.click(tile("Dog"));
     await user.keyboard("{/Shift}");
-    expect(screen.getByRole("toolbar")).toHaveTextContent("3 chosen");
+    expect(screen.getByRole("toolbar")).toHaveTextContent("3 of 5 chosen");
     expect(tile("Cat")).toHaveAttribute("aria-pressed", "true");
     expect(tile("Elk")).toHaveAttribute("aria-pressed", "false");
     expect(around.onOpen).not.toHaveBeenCalled();
-    await user.keyboard("{Backspace}");
+    await user.keyboard("{Delete}");
     expect(asked).toEqual([["/api/designs/delete", { designs: ["bee", "cat", "dog"] }]]);
     expect(await screen.findByText("3 designs are deleted.")).toBeVisible();
     expect(screen.queryByRole("toolbar")).toBeNull();
@@ -212,7 +210,7 @@ describe("several at once", () => {
     render(<Mine designs={five} />);
     fireEvent.click(tile("Bee"), { metaKey: true });
     await userEvent.click(tile("Cat"));
-    expect(screen.getByRole("toolbar")).toHaveTextContent("2 chosen");
+    expect(screen.getByRole("toolbar")).toHaveTextContent("2 of 5 chosen");
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("toolbar")).toBeNull();
     await userEvent.click(tile("Cat"));
@@ -225,8 +223,32 @@ describe("several at once", () => {
     await userEvent.keyboard("{Delete}");
     fireEvent.click(tile("Bee"), { metaKey: true });
     await more("Bee", "Rename");
-    await userEvent.keyboard("{Backspace}");
+    await userEvent.keyboard("{Delete}");
     expect(asked).toEqual([]);
+  });
+
+  it("on a Mac ⌘⌫ deletes them, as in Finder, and ⌫ alone does nothing", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+    const asked = server({});
+    render(<Mine designs={five} />);
+    fireEvent.click(tile("Bee"), { metaKey: true });
+    await userEvent.keyboard("{Backspace}{Delete}");
+    expect(asked).toEqual([]);
+    await userEvent.keyboard("{Meta>}{Backspace}{/Meta}");
+    expect(asked).toContainEqual(["/api/designs/delete", { designs: ["bee"] }]);
+    vi.restoreAllMocks();
+  });
+
+  it("no key does anything here while the settings or the help lie over it", async () => {
+    const asked = server({});
+    const { rerender } = render(<><Mine designs={five} /><div role="dialog" aria-modal="true" aria-label="Settings" /></>);
+    fireEvent.click(tile("Bee"), { metaKey: true });
+    await userEvent.keyboard("{Delete}{Meta>}a{/Meta}");
+    expect(asked).toEqual([]);
+    expect(screen.getByRole("toolbar")).toHaveTextContent("1 of 5 chosen");
+    rerender(<><Mine designs={five} />{null}</>);
+    await userEvent.keyboard("{Delete}");
+    expect(asked).toContainEqual(["/api/designs/delete", { designs: ["bee"] }]);
   });
 });
 
@@ -247,7 +269,8 @@ it("sorts and searches", async () => {
   render(<Mine designs={[...few, one("Lamp", { size_mm: [300, 1, 1] })]} />);
   const names = () => within(screen.getByRole("list", { name: "Designs" })).getAllByRole("listitem").map((item) => item.querySelector("b")?.textContent);
   const order = async (from: string, to: string) => {
-    await userEvent.click(screen.getByRole("button", { name: `Order: ${from}` }));
+    await userEvent.click(screen.getByRole("button", { name: "Order" }));
+    expect(screen.getByRole("button", { name: from })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByRole("button", { name: to }));
   };
   await order("Last changed", "Largest first");

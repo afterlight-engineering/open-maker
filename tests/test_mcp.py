@@ -64,7 +64,7 @@ def design_of(said: str) -> str:
 def test_what_every_agent_reads_is_short_enough_and_names_the_tools() -> None:
     assert len(ABOUT) < 2000
     names = {tool["name"] for tool in TOOLS}
-    assert names == {"how_to_draw", "list_designs", "read_design", "draw", "resize", "look", "check", "read_plugin", "filaments", "open_window"}
+    assert names == {"how_to_draw", "list_designs", "read_design", "draw", "resize", "look", "check", "read_plugin", "filaments", "in_use", "open_window"}
     assert {"how_to_draw", "draw", "read_design", "open_window"} <= {word for word in names if f"`{word}`" in ABOUT}
     page = how_to_draw()
     assert "def build(p):" in page and "You are not in Open Maker's window" in page and "# How to work" in page

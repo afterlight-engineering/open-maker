@@ -7,6 +7,8 @@ export const FOLDERS: Folders = {
   roots: [{ id: "first", name: "Open Maker", shown: "~/Open Maker", there: true }],
   here: FIRST,
   go: () => undefined,
+  back: undefined,
+  forth: undefined,
   unfolded: [keyOf(FIRST)],
   fold: () => undefined,
   inside: { [keyOf(FIRST)]: [{ name: "Gifts", path: "Gifts", more: false }] },
