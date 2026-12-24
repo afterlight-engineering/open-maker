@@ -12,6 +12,8 @@ commands without a question unless it is told otherwise, and then it asks for Op
     signed_in_when  what it says then, as a pattern
     tool_in_input   its question for a permission doesn't name the tool. Its own note of the call, right before, does
     tells_models    it says which models it has when it is only opened, and never opens a page to sign in for that
+    more            what stands in its environment, so that it asks before it does something of its own
+    rules           files that are put into the empty folder where it starts, with what it may not do
     tried           one of us has made designs with it
     logo            a picture beside this file, unchanged, and only with a yes from its makers. Without it our own sign stands there
 """
@@ -23,7 +25,7 @@ import mimetypes
 import re
 import subprocess
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import programs
@@ -45,6 +47,8 @@ class Known:
     tool_in_input: bool = False
     tells_models: bool = False
     tried: bool = False
+    more: dict[str, str] = field(default_factory=dict)
+    rules: dict[str, str] = field(default_factory=dict)
     logo: str = ""
 
     def command(self) -> list[str] | None:

@@ -4,21 +4,18 @@ import type { AllDesigns, Deleted as One } from "../api/types";
 import { ago } from "../lib/words";
 import { said } from "../state";
 
-/** At the end of My designs: what was deleted, to bring back or to remove for good. Nothing goes from here by itself. */
+/** What was deleted, to bring back or to remove for good. Nothing goes from here by itself. */
 export function Deleted({ count, onAll, onBack }: { count: number; onAll: (all: AllDesigns) => void; onBack?: (() => void) | undefined }) {
-  const [open, setOpen] = useState(false);
   const [ones, setOnes] = useState<One[] | null>(null);
   const [asked, setAsked] = useState<string[]>([]); // for good? Those that one is asked about
   const [wrong, setWrong] = useState("");
   useEffect(() => {
-    if (!open) return;
     let here = true;
     api.deleted().then(({ deleted }) => here && setOnes(deleted), (error: unknown) => here && setWrong(said(error)));
     return () => {
       here = false;
     };
-  }, [open, count]);
-  if (!count) return null;
+  }, [count]);
   const attempt = (work: () => Promise<unknown>) => void work().then(() => { setWrong(""); setAsked([]); }, (error: unknown) => setWrong(said(error)));
   const remove = (keys: string[]) => attempt(async () => {
     setOnes((await api.removeForGood(keys)).deleted);
@@ -29,10 +26,10 @@ export function Deleted({ count, onAll, onBack }: { count: number; onAll: (all: 
   );
   const keys = ones?.map((one) => one.key) ?? [];
   return (
-    <details className="away" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Deleted <small>{count}</small></summary>
+    <>
       {wrong ? <p className="red" role="alert">{wrong}</p> : null}
-      {ones ? (
+      {ones && !ones.length ? <p className="hint">Nothing is deleted.</p> : null}
+      {ones?.length ? (
         <>
           <p className="hint">They take {size(ones.reduce((all, one) => all + one.bytes, 0))} and stay here until you remove them. {ones.length > 1 ? <button type="button" className="link" onClick={() => setAsked(keys)}>Remove all for good</button> : null}</p>
           {asked.length > 1 ? sure(asked, `Remove all ${asked.length}?`) : null}
@@ -51,7 +48,7 @@ export function Deleted({ count, onAll, onBack }: { count: number; onAll: (all: 
           </div>
         </>
       ) : null}
-    </details>
+    </>
   );
 }
 

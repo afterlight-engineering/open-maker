@@ -20,9 +20,11 @@ export interface Now {
   checks: { number: number; rows: CheckRow[] } | null;
   permission: Permission | null;
   trouble: string | null;
+  /** How many scenes the AI has made since the page was opened. */
+  scenes?: number;
 }
 
-const NOTHING: Now = { health: null, design: null, version: null, talk: [], working: false, drawing: false, settling: false, checks: null, permission: null, trouble: null };
+const NOTHING: Now = { health: null, design: null, version: null, talk: [], working: false, drawing: false, settling: false, checks: null, permission: null, trouble: null, scenes: 0 };
 const OPENED = "open-maker.design";
 
 /** One more thing the AI said or did, put into the talk. */
@@ -35,6 +37,8 @@ export function heard(now: Now, event: Heard): Now {
     case "begun":
     case "filament":
       return { ...now, design: event.design };
+    case "scene":
+      return { ...now, design: event.design, scenes: (now.scenes ?? 0) + 1 };
     case "over":
       return { ...saying({ seconds: event.seconds, next: event.next }), design: event.design };
     case "text":

@@ -214,10 +214,10 @@ async function ask(asked: Asked) {
   waiting = asked;
 }
 
-/** The page asks for another folder for the designs (`web/src/shell/FolderChoice.tsx`). It hears the answer as an event, and `null` when nobody chose one. */
+/** The page asks for a folder: another one for the designs (`web/src/shell/FolderChoice.tsx`), or one more in My projects (`DesignsPage.tsx`), so the window can't say what for. It hears the answer as an event, and `null` when nobody chose one. */
 async function chooseFolder() {
   if (!win || !at) return;
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: "Where should Open Maker keep your designs?", buttonLabel: "Choose", properties: ["openDirectory", "createDirectory"] });
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: "Choose a folder", buttonLabel: "Choose", properties: ["openDirectory", "createDirectory"] });
   await win?.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent("open-maker-folder", { detail: ${JSON.stringify(canceled ? null : (filePaths[0] ?? null))} }))`).catch(() => undefined);
 }
 
@@ -304,7 +304,7 @@ function openWindow() {
     return { action: "deny" };
   });
   webContents.on("did-finish-load", () => void lineUp());
-  win.on("resize", lineUpSoon);
+  win.on("resize", () => lineUpSoon());
   let crashed = 0;
   webContents.on("render-process-gone", () => {
     crashed += 1;
@@ -329,20 +329,25 @@ function openWindow() {
 const LIGHTS = { x: 14, high: 14 };
 
 /** The window's own buttons stand in the middle of the page's bar. How high that is says the page: it depends on the window (web/src/sizes.css), and on
- * how large somebody has made everything. */
-async function lineUp() {
-  const says: unknown = await win?.webContents.executeJavaScript('parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar"))').catch(() => undefined);
-  if (!win || typeof says !== "number" || !(says > 0)) return; // start.html has no bar
-  const bar = Math.round(says * win.webContents.getZoomFactor());
+ * how large somebody has made everything. On a slow computer the page hears of both later than the window: as long as it isn't as wide as the window,
+ * its answer is an old one, and it is asked again. */
+async function lineUp(again = 50) {
+  const says: unknown = await win?.webContents.executeJavaScript('[parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar")), innerWidth]').catch(() => undefined);
+  if (!win || !Array.isArray(says)) return;
+  const [high, wide] = says as [number, number];
+  if (!(high > 0)) return; // start.html has no bar
+  const larger = win.webContents.getZoomFactor();
+  const bar = Math.round(high * larger);
   if (MAC) win.setWindowButtonPosition({ x: LIGHTS.x, y: Math.round((bar - LIGHTS.high) / 2) });
   else win.setTitleBarOverlay({ height: bar });
+  if (again > 0 && Math.abs(wide * larger - win.getContentSize()[0]!) > 2 * larger) lineUpSoon(again - 1); // the page counts in whole points of its own
 }
 
 let sizing: NodeJS.Timeout | undefined;
 
-function lineUpSoon() {
+function lineUpSoon(again?: number) {
   clearTimeout(sizing);
-  sizing = setTimeout(() => void lineUp(), 80);
+  sizing = setTimeout(() => void lineUp(again), 80);
 }
 
 /** Larger, smaller, or with 0 as it was. Electron's own menu items do the same, but tell nobody. */

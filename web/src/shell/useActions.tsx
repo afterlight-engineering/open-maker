@@ -12,7 +12,7 @@ const UNDO_SECONDS = 10;
 
 export type FileKind = "3mf" | "stl" | "step";
 
-/** What one can do with designs, from the list, from My designs and from the bar over an open one. */
+/** What one can do with designs, from the list, from My projects and from the bar over an open one. */
 export interface Actions {
   open: (one: Listed) => void;
   rename: (one: Listed, title: string) => Promise<void>;

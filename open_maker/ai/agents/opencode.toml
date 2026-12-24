@@ -5,3 +5,7 @@ get = "https://opencode.ai/docs/"
 sign_in = "opencode auth login"
 tried = true
 tells_models = true
+
+[more]
+# By itself it runs commands, writes files and opens pages without a question. So it is told to ask, and we ask you. Only Open Maker's own tools need no question.
+OPENCODE_PERMISSION = '{"*": "ask", "maker_*": "allow"}'

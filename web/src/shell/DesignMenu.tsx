@@ -109,14 +109,14 @@ function Field({ label, onName }: { label: string; onName: (name: string) => Pro
 }
 
 /** In the place of the name of a design or a folder. Saved with Enter or when one leaves it, and as it was with Escape. */
-export function Rename({ name, most = 80, onName, onDone }: { name: string; most?: number; onName: (name: string) => Promise<unknown>; onDone: () => void }) {
+export function Rename({ name, says = `Another name for ${name}`, most = 80, onName, onDone }: { name: string; says?: string; most?: number; onName: (name: string) => Promise<unknown>; onDone: () => void }) {
   const save = (typed: string) => {
     if (typed.trim() && typed.trim() !== name) void onName(typed.trim()).then(onDone);
     else onDone();
   };
   return (
     <input
-      className="rename" aria-label={`Another name for ${name}`} defaultValue={name} maxLength={most} autoFocus
+      className="rename" aria-label={says} placeholder={name ? undefined : says} defaultValue={name} maxLength={most} autoFocus
       onFocus={(event) => event.target.select()}
       onBlur={(event) => save(event.currentTarget.value)}
       onKeyDown={(event) => {
