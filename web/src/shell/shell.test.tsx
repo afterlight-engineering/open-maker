@@ -16,7 +16,7 @@ import { FOLDERS, NOTHING } from "../test/folders";
 
 const update: Update = { possible: true, on: true, version: null, what: [], passed: null, looked: null, looking: false, state: "", says: "" };
 const ai: AboutAI = { id: "claude-code", name: "Your Claude Code", chosen: true, state: "ready", says: "" };
-const health = { facings: {}, version: "0.1.0", draws: true, why_not: null, designs_folder: "~/Open Maker", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [], examples_state: "here", examples_on: true } satisfies Health;
+const health = { facings: {}, version: "0.1.0", source: "https://example.com/code/0.1.0", draws: true, why_not: null, designs_folder: "~/Open Maker", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [], examples_state: "here", examples_on: true } satisfies Health;
 const designs: Listed[] = Array.from({ length: 7 }, (_, at) => ({ id: `tray-${at}`, title: `Tray ${at}`, versions: at, shown: at, busy: false, changed_at: "2026-12-23T10:00:00Z", root: "first", path: "", archived: false, size_mm: null, news: false }));
 const onClose = vi.fn();
 const does = { open: vi.fn(), rename: vi.fn(), duplicate: vi.fn(), put: vi.fn(), putNew: vi.fn(), show: vi.fn(), save: vi.fn(), archive: vi.fn(), delete: vi.fn() } satisfies Actions;
@@ -264,7 +264,7 @@ describe("the settings", () => {
   it("say who makes Open Maker, and where to find us", () => {
     render(<Settings {...settings} section="about" />);
     expect(screen.getByText(/Afterlight Engineering in Bengaluru, India/)).toBeVisible();
-    for (const [name, to] of [["afterlight.engineering", "https://afterlight.engineering"], ["Open Maker on GitHub", "https://github.com/afterlight-engineering/open-maker"], ["@openmakerapp on X", "https://x.com/openmakerapp"]] as const) {
+    for (const [name, to] of [["afterlight.engineering", "https://afterlight.engineering"], ["Open Maker on GitHub", "https://github.com/afterlight-engineering/open-maker"], ["Source code of this version", "https://example.com/code/0.1.0"], ["GNU AGPL, version 3", "https://github.com/afterlight-engineering/open-maker/blob/main/LICENSE"], ["you may sell it", "https://github.com/afterlight-engineering/open-maker/blob/main/PERMISSIONS.md"], ["@openmakerapp on X", "https://x.com/openmakerapp"]] as const) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", to);
       expect(screen.getByRole("link", { name })).toHaveAttribute("rel", "noopener noreferrer");
     }

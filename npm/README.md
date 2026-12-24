@@ -24,4 +24,4 @@ Just one small file that downloads Open Maker and starts it. Open Maker itself c
 
 Open Maker updates itself, so this package hardly ever changes. Its version number is its own. You'll find your version of Open Maker in its settings.
 
-[The code, the full README and everything it can't do yet](https://github.com/afterlight-engineering/open-maker) · Licence: [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0). It's free to use, but you can't turn it into a product that competes with ours. Your designs are yours, and you can sell them.
+[The code, the full README and everything it can't do yet](https://github.com/afterlight-engineering/open-maker) · Licence: [AGPL-3.0](https://github.com/afterlight-engineering/open-maker/blob/main/LICENSE). It's open source and free to use. [Your designs are yours](https://github.com/afterlight-engineering/open-maker/blob/main/PERMISSIONS.md), and you can sell them.

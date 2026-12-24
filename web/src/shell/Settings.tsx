@@ -55,7 +55,7 @@ export function Settings({ health, section, onSection, ai, printer, onChanged, o
     keyboard: () => <Keyboard />,
     updates: () => <Updates health={health} onChanged={onChanged} />,
     leaves: () => <Leaves health={health} onPart={onSection} />,
-    about: () => <About version={health.version} />,
+    about: () => <About version={health.version} source={health.source} />,
   };
   return (
     <div className="behind" data-going={going || undefined} onPointerDown={(event) => event.target === event.currentTarget && close()}>
@@ -152,7 +152,7 @@ function Leaves({ health: { ais, knows, update, examples_on }, onPart }: { healt
   );
 }
 
-function About({ version }: { version: string }) {
+function About({ version, source }: { version: string; source: string }) {
   const [licences, setLicences] = useState("");
   const read = () => {
     if (licences) return;
@@ -164,9 +164,10 @@ function About({ version }: { version: string }) {
       <p className="links">
         <a href={SHOP} target="_blank" rel="noopener noreferrer">afterlight.engineering</a>
         <a href={CODE} target="_blank" rel="noopener noreferrer">Open Maker on GitHub</a>
+        <a href={source} target="_blank" rel="noopener noreferrer">Source code of this version</a>
         <a href={ON_X} target="_blank" rel="noopener noreferrer">@openmakerapp on X</a>
       </p>
-      <p><small>Open Maker {version} beta, by Opus Aether Private Limited, trading as Afterlight Engineering. Free, with open code, under the <a href={`${CODE}/blob/main/LICENSE.md`} target="_blank" rel="noopener noreferrer">PolyForm Shield License</a>. What you design with it is yours, and you may sell it.</small></p>
+      <p><small>Open Maker {version} beta. Copyright 2026 Opus Aether Private Limited, trading as Afterlight Engineering, and the people who contributed to it. Open source: you may change it and pass it on, under the <a href={`${CODE}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">GNU AGPL, version 3</a>. It comes without any warranty. What you design with it is yours, and <a href={`${CODE}/blob/main/PERMISSIONS.md`} target="_blank" rel="noopener noreferrer">you may sell it</a>.</small></p>
       <details onToggle={(event) => event.currentTarget.open && read()}>
         <summary>What it is made of, and those licences</summary>
         <pre className="licences" tabIndex={0}>{licences || "Reading them"}</pre>

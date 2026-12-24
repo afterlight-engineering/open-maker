@@ -6,7 +6,7 @@
   "homepage": "https://github.com/afterlight-engineering/open-maker#readme",
   "bugs": "https://github.com/afterlight-engineering/open-maker/issues",
   "repository": { "type": "git", "url": "git+https://github.com/afterlight-engineering/open-maker.git", "directory": "npm" },
-  "license": "SEE LICENSE IN LICENSE.md",
+  "license": "AGPL-3.0-only",
   "author": "Afterlight Engineering (https://afterlight.engineering)",
   "type": "module",
   "bin": { "open-maker": "open-maker.js" },

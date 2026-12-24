@@ -67,7 +67,7 @@ it("goes back to what one saw before, not to the version with the number before"
 
 const ai: AboutAI = { id: "claude-code", name: "Claude Code", chosen: true, state: "ready", says: "", models: [], model: "" };
 const codex: AboutAI = { ...ai, id: "codex", name: "Codex", chosen: false, state: "untested" };
-const health = { facings: {}, version: "", draws: true, why_not: null, designs_folder: "", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai, codex], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [{ name: "pen-cup", title: "Pen cup", colour: "Orange", pictures: { day: "/d", night: "/n", shade: "/s" } }], examples_state: "here", examples_on: true } satisfies Health;
+const health = { facings: {}, version: "", source: "", draws: true, why_not: null, designs_folder: "", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai, codex], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [{ name: "pen-cup", title: "Pen cup", colour: "Orange", pictures: { day: "/d", night: "/n", shade: "/s" } }], examples_state: "here", examples_on: true } satisfies Health;
 const model = (id: string, name: string, more: Partial<Model> = {}): Model => ({ id, name, about: "", older: false, thinking: [], ...more });
 const does = { look: vi.fn().mockResolvedValue(undefined), change: vi.fn().mockResolvedValue(undefined), test: vi.fn().mockResolvedValue(undefined) };
 beforeEach(() => vi.clearAllMocks());

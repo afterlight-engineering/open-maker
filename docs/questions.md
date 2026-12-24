@@ -4,17 +4,23 @@
 
 For some things, yes. 3D Builds is part of Claude and comes with its paid plans. You can use it on your phone too, and it can estimate the stress on a design. Open Maker can't do either of those yet. Both show whether a design tips over when you push it, and how its parts go together. Both can design things with several parts, and both save STL, 3MF and STEP files.
 
-Open Maker is free. It runs on your own computer, with the AI you choose. It works on Macs, and in its first version on Windows. The code is open, your designs are normal files in a folder on your computer, and you don't need an account with us.
+Open Maker is free. It runs on your own computer, with the AI you choose. It works on Macs, and in its first version on Windows. It's open source, your designs are normal files in a folder on your computer, and you don't need an account with us.
 
 Anthropic didn't make Open Maker and doesn't endorse it. Claude and 3D Builds belong to Anthropic. What we say here about 3D Builds comes from [its help page](https://support.claude.com/en/articles/19151300-get-started-with-claude-3d-builds), which we read on 23 December 2026.
 
 ## Is it open source?
 
-No, but the code is open. You can read it, change it, share it and use it for free, also at work. There's one thing our licence, [PolyForm Shield](https://polyformproject.org/licenses/shield/1.0.0), doesn't allow: making a product that competes with ours. Open source would have to allow that. If you'd like to offer Open Maker to others as a product or build it into your own shop, [talk to us](https://afterlight.engineering/contact).
+Yes, under the [GNU Affero General Public License, version 3](../LICENSE), AGPL-3.0 for short. You can use it for free, also at work, read it, change it, share it and sell it. If you pass it on, the people who get it must be able to get its source code, under the same licence. The same goes if you change it and let others use your version over a network, for example on a website.
+
+Versions 0.1.0 to 0.1.4 came out under [PolyForm Shield](https://polyformproject.org/licenses/shield/1.0.0), which didn't allow a product that competes with ours. You may now use those versions under the AGPL as well.
+
+## Can I build a product or a service with it?
+
+Yes, even one that competes with ours, as long as you keep to the AGPL and give it [a name and a logo of its own](../TRADEMARKS.md). If you don't want to publish the source code of your version, [talk to us](https://afterlight.engineering/contact) about other terms.
 
 ## Can I sell what I design?
 
-Yes, as a file or as a finished thing, even if we sell something similar. Your designs are yours, and the last part of [our licence](../LICENSE.md) says so.
+Yes, as a file or as a finished thing, even if we sell something similar. Your designs are yours, and the AGPL doesn't change that. [We've put it in writing.](../PERMISSIONS.md)
 
 ## Is it only for 3D printing?
 
