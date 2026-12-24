@@ -19,7 +19,8 @@ after(() => folders.forEach((one) => rmSync(one, { recursive: true, force: true 
 const folder = () => (folders.push(mkdtempSync(join(tmpdir(), "open-maker-new-"))), folders.at(-1));
 const get = async (url) => new Response(readFileSync(fileURLToPath(url)));
 const until = async (what, look, ms = 15_000) => {
-  for (const end = Date.now() + ms; !look(); await wait(50)) if (Date.now() > end) throw new Error(`Waited too long for: ${what}`);
+  const seen = () => { try { return look(); } catch { return false; } }; // while one app takes the place of the other there is none for a moment
+  for (const end = Date.now() + ms; !seen(); await wait(50)) if (Date.now() > end) throw new Error(`Waited too long for: ${what}`);
 };
 
 /** An app that says which one it is. `is`: "bad" doesn't start, "dies" starts for a trial and not afterwards,

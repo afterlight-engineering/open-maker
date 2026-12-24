@@ -176,12 +176,11 @@ test("the window's buttons stand in the middle of the page's bar, in every windo
   const { app, page } = await start();
   const middle = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getWindowButtonPosition().y + 7);
   const factor = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
-  const fits = async () => Math.abs((await middle()) - ((await page.evaluate(() => document.querySelector(".strip").offsetHeight)) * (await factor())) / 2) <= 1;
+  const fits = async () => Math.abs((await middle()) - ((await page.evaluate(() => document.querySelector(".strip").offsetHeight)) * (await factor())) / 2) < 1;
   for (const [width, height] of [[1000, 640], [1440, 900], [1920, 1080], [2560, 1300]]) {
     await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setSize(width, height), [width, height]);
     await until(`the buttons in the middle at ${width}`, fits);
   }
-  await wait(300); // one that was half a point off is put right a moment later
   const before = await middle();
   for (let time = 0; time < 4; time += 1) await menu(app, "Zoom in");
   await until("a larger page", async () => (await factor()) > 1.4);
