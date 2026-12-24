@@ -80,7 +80,7 @@ Did an AI help you? That's fine, it helped us too. Say so in the pull request, r
 
 This part is for the few of us who can publish. `main` only accepts pull requests, so a release starts with one. Describe what's new in CHANGELOG.md, under the new number, and let `uv run python tools/release.py 0.2.0 --number` write that number into the code.
 
-Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --what "What is new, in a sentence"`. It tests, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that.
+Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --what "What is new, in a sentence"`. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that.
 
 ## Your rights and ours
 
