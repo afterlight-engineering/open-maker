@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import socket
 import threading
 from collections import OrderedDict
+from functools import partial
 from typing import Any
 
 from ..engine.errors import MakerError
@@ -33,7 +35,9 @@ class ApiKey:
         self._lock = threading.Lock()
 
     def key(self) -> str | None:
-        return os.environ.get("ANTHROPIC_API_KEY") or self.settings.get("api_key")
+        """The one that was typed in the settings counts before one that the Terminal knows."""
+
+        return self.settings.get("api_key") or os.environ.get("ANTHROPIC_API_KEY")
 
     def models(self) -> list[dict[str, Any]]:
         """Which ones this key may use. Anthropic is asked, and it costs nothing."""
@@ -49,19 +53,19 @@ class ApiKey:
 
     def work(self, turn: Turn, how: How) -> None:
         import anthropic
+        import httpx2
 
         client = anthropic.Anthropic(api_key=self.key())
         told = instructions(self.plugins, turn.designs.knows())  # one for the whole turn, even if a plugin is installed meanwhile
         try:
             self._loop(client, told, turn, how.model or MODEL, how.thinking or THINKING)
-        except anthropic.AuthenticationError as exc:
-            raise MakerError(409, "key_refused", "Anthropic did not accept this key. Check it, or make a new one in their Console.") from exc
-        except anthropic.RateLimitError as exc:
-            raise MakerError(429, "key_limit", "Your key has reached a limit at Anthropic. Wait a moment and send it again.") from exc
         except anthropic.APIStatusError as exc:
-            raise MakerError(502, "api_failed", f"Anthropic answered with an error ({exc.status_code}): {str(exc.message)[:200]}") from exc
+            raise _why(exc, self.key() or "") from exc
         except anthropic.APIConnectionError as exc:
             raise MakerError(502, "offline", "Anthropic could not be reached. Are you online?") from exc
+        except httpx2.TransportError as exc:  # the library passes these on as they are, once an answer has begun
+            if not turn.stopped:
+                raise MakerError(502, "broke_off", "The connection to Anthropic broke off in the middle of the answer. Send it again.") from exc
 
     def _loop(self, client: Any, told: str, turn: Turn, model: str, thinking: str) -> None:
         with self._lock:
@@ -82,7 +86,7 @@ class ApiKey:
                 messages=messages,
                 cache_control={"type": "ephemeral"},
             ) as stream:
-                turn.on_stop(stream.close)
+                turn.on_stop(partial(_hang_up, stream))
                 begun = False
                 for piece in stream.text_stream:
                     turn.text(piece if begun or not turn.said else "\n\n" + piece)
@@ -107,6 +111,42 @@ class ApiKey:
                         self._talks.popitem(last=False)
                 return
         raise MakerError(502, "too_many_steps", "It took too many steps and was stopped. Send a message to go on.")
+
+
+def _hang_up(stream: Any) -> None:
+    """Whoever reads an answer stands still until the next piece comes, and closing the line from here would leave them so for good.
+    Hanging up ends their wait, and they close it themselves."""
+
+    try:
+        stream.response.extensions["network_stream"].get_extra_info("socket").shutdown(socket.SHUT_RDWR)
+    except (KeyError, AttributeError, OSError):  # it is over already
+        stream.close()
+
+
+def _why(exc: Any, key: str) -> MakerError:
+    """What Anthropic answered, in words that say what to do. An error in the middle of an answer comes with the status 200, so its kind
+    counts first. See https://platform.claude.com/docs/en/api/errors."""
+
+    error = exc.body.get("error") if isinstance(exc.body, dict) else None
+    error = error if isinstance(error, dict) else {}
+    kind, said = error.get("type"), str(error.get("message") or "")
+    details = error.get("details")
+    if kind == "authentication_error" or exc.status_code == 401:
+        return MakerError(409, "key_refused", "Anthropic did not accept this key. Check it, or make a new one in their Console.")
+    if kind == "billing_error" or exc.status_code == 402 or "credit balance is too low" in said:
+        return MakerError(409, "key_empty", "Your account at Anthropic has no credit left. Add some in their Console, under Billing, and send it again.")
+    if isinstance(details, dict) and details.get("error_code") == "enforced_spend_limit_reached":
+        return MakerError(429, "key_limit", "Your account has reached its spending limit at Anthropic for this month. Their Console says when it goes on.")
+    if kind == "rate_limit_error" or exc.status_code == 429:
+        return MakerError(429, "key_limit", "Your key has reached a limit at Anthropic. Wait a moment and send it again.")
+    if kind == "overloaded_error" or exc.status_code == 529:
+        return MakerError(502, "api_busy", "Anthropic has too much to do at the moment. Your key is fine. Send it again in a minute.")
+    if kind in ("not_found_error", "permission_error"):
+        return MakerError(409, "key_not_for_this", "This key may not use the model that you chose. Choose another one in the settings, under Your AI.")
+    if kind in ("api_error", "timeout_error") or exc.status_code >= 500:
+        return MakerError(502, "api_failed", "Something went wrong at Anthropic. Your key is fine. Send it again in a minute.")
+    says = (said.replace(key, "…") if key else said)[:300]
+    return MakerError(502, "api_failed", f"Anthropic didn't take this. It says: {says}" if says else f"Anthropic didn't take this, and gave no reason ({exc.status_code}).")
 
 
 def _result(call: str, answer: Any) -> dict[str, Any]:

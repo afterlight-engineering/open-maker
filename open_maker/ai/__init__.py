@@ -37,7 +37,7 @@ TEST = "This only tests whether we understand each other. Use `draw` once: a cub
 TEST_SECONDS = 150
 ASK_AGAIN = 600  # seconds after which an AI is asked for its models once more
 # What says that an AI itself does not work, and not only this one message.
-BROKEN = {"missing", "not_signed_in", "agent_failed", "agent_silent", "agent_ended", "claude_code_failed", "key_refused"}
+BROKEN = {"missing", "not_signed_in", "agent_failed", "agent_silent", "agent_ended", "claude_code_failed", "key_refused", "key_empty"}
 # Named in the list, so that nobody has to wonder. They can't be chosen.
 LOCAL = {
     "id": "local", "name": "A model on this computer", "state": "elsewhere", "get": "https://opencode.ai/docs/providers/",
