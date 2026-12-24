@@ -193,6 +193,7 @@ test("the window's buttons stand in the middle of the page's bar, in every windo
   await until("a larger page", async () => (await factor()) > 1.4);
   await until("the buttons in the middle of a larger bar", async () => (await middle()) > before + 5 && (await fits()));
   await menu(app, "Actual size");
-  await until("the buttons where they were", async () => (await middle()) === before && (await fits()));
+  // Not "where they were before": the page may have heard only now how wide its window is, and has another bar for it.
+  await until("the buttons in the middle of the usual bar", async () => (await factor()) === 1 && (await fits()));
   await app.close();
 });

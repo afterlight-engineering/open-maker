@@ -52,6 +52,7 @@ COPYFILE_XATTR = 1 << 2  # copyfile.h: Finder's tags, and what else belongs to a
 ASK_SECONDS = 15 * 60
 WAIT_SECONDS = 8  # one that an agent started in the background goes by itself within five (mcp_server.py)
 ASKS = ("on run {what, begin}", "activate", "POSIX path of (choose folder with prompt what default location (POSIX file begin as alias))", "end run")
+ON_WINDOWS = (sys.executable, "-I", "-X", "utf8", "-m", "open_maker.ask_windows")
 WHERE = "Where should Open Maker keep your designs?"
 WHICH = "Which folder should stand in My designs?"
 
@@ -134,20 +135,24 @@ class Folder:
     # Asking for one
 
     def ask(self, what: str = WHERE) -> str | None:
-        """macOS's own dialog. ``None`` when the person closes it. It opens where the last folder was that somebody chose, or in their home folder: left to itself, it opens the folder that this program runs in."""
+        """The computer's own dialog. ``None`` when the person closes it. It opens where the last folder was that somebody chose, or in their home folder: left to itself, it opens the folder that this program runs in."""
 
-        if sys.platform != "darwin":
-            raise MakerError(501, "no_dialog", "Open Maker can only ask for a folder on a Mac so far. Start it with --designs and the folder.")
+        if sys.platform not in ("darwin", "win32"):
+            raise MakerError(501, "no_dialog", "Open Maker can only ask for a folder on a Mac or on Windows so far. Start it with --designs and the folder.")
         if not self._asking.acquire(blocking=False):
             raise MakerError(409, "asking", "The window to choose a folder is open already. It may be behind another one.")
         last = self.settings.get("asked_in")
-        begin = Path(last) if isinstance(last, str) and last.startswith("/") and Path(last).is_dir() else Path.home()
+        begin = Path(last) if isinstance(last, str) and Path(last).is_absolute() and Path(last).is_dir() else Path.home()
+        command = ON_WINDOWS if sys.platform == "win32" else (OSASCRIPT, *(word for line in ASKS for word in ("-e", line)))
+        hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
         try:
-            said = subprocess.run([OSASCRIPT, *(word for line in ASKS for word in ("-e", line)), what, str(begin)], capture_output=True, text=True, timeout=ASK_SECONDS, check=False)
+            said = subprocess.run([*command, what, str(begin)], capture_output=True, text=True, encoding="utf-8", timeout=ASK_SECONDS, check=False, **hidden)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise MakerError(500, "no_dialog", "The window to choose a folder did not answer. Try again.") from exc
         finally:
             self._asking.release()
+        if sys.platform == "win32" and said.returncode not in (0, 1):  # 1 is that the person closed it (ask_windows.py)
+            raise MakerError(500, "no_dialog", "Windows could not show the window to choose a folder. Start Open Maker with --designs and the folder.")
         chosen = said.stdout.removesuffix("\n") if said.returncode == 0 else ""
         if chosen:
             self.settings.set(asked_in=str(Path(chosen).parent))  # so that it stands there among its neighbours
