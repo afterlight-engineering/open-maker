@@ -63,7 +63,7 @@ You only wait for what your change can break. `tools/what_changed.sh` decides th
 - **When you change a library:** whether the list of licences is complete.
 - **When you change anything that runs:** all tests on a Mac, including the ones that draw and the ones that try to get out of the locked box. Four Macs share them. If one stays "queued" for a long time, GitHub has no Mac free at the moment. That's not your fault.
 - **When you change the app or anything it shows:** the app's own tests on two more Macs. They don't open a window. You can run them yourself with `npm ci && npm test` in `desktop`.
-- **Nothing runs on Windows there yet.** If you change `engine/box_windows.py` or `system.py`, run the tests on a computer with Windows, `tests/test_box.py` and `tests/test_windows.py` above all.
+- **And all tests on Windows,** for the same changes, on four more computers. If you change `engine/box_windows.py` or `system.py` and have Windows yourself, `tests/test_box.py` and `tests/test_windows.py` tell you the most, and sooner.
 - **When you change code:** GitHub's own search for security holes. It reports what it finds, but it doesn't block the merge.
 
 Once a week we run all of it on `main`, because GitHub's computers change even when our code doesn't. Once a week and after every release, `tools/from_zero.sh` also installs the published version on a Mac that has never seen Open Maker, draws something and removes it again.

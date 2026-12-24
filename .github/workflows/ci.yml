@@ -191,6 +191,40 @@ jobs:
           HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
           PART: ${{ matrix.part }}/4
 
+  windows:
+    name: Windows, part ${{ matrix.part }} of 4
+    needs: changes
+    if: needs.changes.outputs.mac == 'yes' # what needs a Mac needs Windows, too: both run all of these tests
+    runs-on: windows-2025
+    timeout-minutes: 25 # everything takes longer there than on a Mac
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true
+      - name: Python and the libraries where start.cmd puts them, because the locked box may only read there
+        shell: bash
+        run: printf 'UV_PYTHON_INSTALL_DIR=%s\nUV_LINK_MODE=copy\n' "$GITHUB_WORKSPACE\\.open-maker\\python" >> "$GITHUB_ENV"
+      - run: uv sync --locked --group dev
+      - name: The locked box is shut, and something is drawn in it
+        if: matrix.part == 1
+        shell: cmd
+        run: start.cmd --try
+      - name: A quarter of all tests, with those that draw
+        run: uv run --no-sync pytest -q
+        env:
+          HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
+          PART: ${{ matrix.part }}/4
+
   # The app with the real Open Maker behind it, and the real installer. It shows no window.
   app:
     name: App, part ${{ matrix.part }} of 2
@@ -232,7 +266,7 @@ jobs:
 
   all:
     name: All checks
-    needs: [changes, python, page, licences, commits, mac, app]
+    needs: [changes, python, page, licences, commits, mac, windows, app]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
