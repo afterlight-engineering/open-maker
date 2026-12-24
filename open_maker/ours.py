@@ -88,8 +88,9 @@ class OurDesigns:
         self.busy = False
         self._failed_at = 0.0
         self._lock, self._saving = threading.Lock(), threading.Lock()
-        self._files, self._new = self._load(), False
+        self._files, self._new = self._load()
         self._list = self._kept()
+        self._move()
 
     # What there is
 
@@ -147,13 +148,32 @@ class OurDesigns:
 
     # Keeping
 
-    def _load(self) -> dict[str, bytes]:
+    def _load(self) -> tuple[dict[str, bytes], bool]:
+        """What there is, and whether it still has to be written into the one file."""
+
         with contextlib.suppress(OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error), zipfile.ZipFile(self.file) as kept:
-            return {name: kept.read(name) for name in kept.namelist()}
-        before = self.file.with_suffix("")  # the folder of 0.1.0. It stays as it is, for whoever goes back
+            return {name: kept.read(name) for name in kept.namelist()}, False
         with contextlib.suppress(OSError):
-            return {file.name: file.read_bytes() for file in before.iterdir() if file.name == "list.json" or _SHA.match(file.name.split(".")[0])}
-        return {}
+            return {file.name: file.read_bytes() for file in self._before()}, True
+        return {}, False
+
+    def _before(self) -> list[Path]:
+        """The files of 0.1.0, which had a folder for them."""
+
+        folder = self.file.with_suffix("")
+        return [] if folder.is_symlink() else [file for file in folder.iterdir() if file.name == "list.json" or _SHA.match(file.name.split(".")[0])]
+
+    def _move(self) -> None:
+        """From that folder into the one file, without fetching anything again. The folder goes with the next start, when the file
+        was read in its place. So whoever goes back to 0.1.0 after a first look still has them."""
+
+        with contextlib.suppress(OSError, MakerError):
+            if self._new:
+                self._save()
+            elif self._list and self.file.with_suffix("").is_dir():
+                for file in self._before():
+                    file.unlink()
+                self.file.with_suffix("").rmdir()  # and it stays when somebody put something else there
 
     def _save(self) -> None:
         with self._saving:
@@ -164,7 +184,11 @@ class OurDesigns:
             with zipfile.ZipFile(held, "w") as kept:  # not packed once more: that would win nothing
                 for name, content in sorted(self._files.copy().items()):
                     kept.writestr(name, content)
-            write(self.file, held.getvalue())
+            try:
+                write(self.file, held.getvalue())
+            except MakerError:
+                self._new = True  # a full disk: the next time then
+                raise
 
     # Fetching
 

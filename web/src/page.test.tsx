@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readEvents, type Heard } from "./api/client";
 import type { AboutAI, Design, Health, Model, Update, Version } from "./api/types";
@@ -70,6 +70,19 @@ const health = { facings: {}, version: "", draws: true, why_not: null, designs_f
 const model = (id: string, name: string, more: Partial<Model> = {}): Model => ({ id, name, about: "", older: false, thinking: [], ...more });
 const does = { look: vi.fn().mockResolvedValue(undefined), change: vi.fn().mockResolvedValue(undefined), test: vi.fn().mockResolvedValue(undefined) };
 beforeEach(() => vi.clearAllMocks());
+
+it("says at the first start that our designs are coming, and what may hold them up when it takes long", () => {
+  vi.useFakeTimers();
+  const start = { does, onExample: vi.fn(), onMore: vi.fn(), onSettings: vi.fn(), onSend: vi.fn().mockResolvedValue(true) };
+  const coming: Health = { ...health, examples: [], examples_state: "coming" };
+  const { rerender } = render(<Start {...start} health={coming} />);
+  expect(screen.getByText("Our designs are being downloaded.")).toBeVisible();
+  act(() => void vi.advanceTimersByTime(9000));
+  expect(screen.getByText(/still being downloaded. Is a security program asking about Open Maker/)).toBeVisible();
+  rerender(<Start {...start} health={health} />);
+  expect(screen.queryByText(/being downloaded/)).toBeNull();
+  vi.useRealTimers();
+});
 
 describe("the box", () => {
   const nothing = { health, does, working: false, placeholder: "", spot: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn().mockResolvedValue(true), onStop: vi.fn() };

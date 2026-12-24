@@ -196,10 +196,14 @@ def test_the_folder_of_the_first_version_still_counts_and_a_damaged_file_does_no
     with zipfile.ZipFile(ours.file) as kept:
         kept.extractall(before)  # as 0.1.0 had them
     ours.file.unlink()
-    updated = OurDesigns(ours.settings, get=lambda *_: pytest.fail("it is all there"), signer=shelf.signer)
-    assert updated.state() == "here" and updated.drawn("tray")[0] == "Desk tray"
-    for file in before.iterdir():
-        file.unlink()
+    (before / "notes.txt").write_text("somebody's own")
+    for start in (1, 2, 3):
+        updated = OurDesigns(ours.settings, get=lambda *_: pytest.fail("it is all there"), signer=shelf.signer)
+        assert updated.state() == "here" and updated.drawn("tray")[0] == "Desk tray" and len(held(updated)) == 6
+        assert len(list(before.iterdir())) == (7 if start == 1 else 1)  # gone once the one file was read in their place
+    (before / "notes.txt").unlink()
+    OurDesigns(ours.settings, get=shelf.get, signer=shelf.signer)
+    assert not before.exists()
     for damaged in (b"", b"PK\x03\x04 and then nothing", b"no zip at all"):
         ours.file.write_bytes(damaged)
         anew = OurDesigns(ours.settings, get=shelf.get, signer=shelf.signer)

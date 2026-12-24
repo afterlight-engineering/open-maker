@@ -16,12 +16,17 @@
 - The list stays open when you leave a design.
 - The settings, *My designs*, *Plugins* and the start page are tidier: everything lines up, and buttons and menus look the same everywhere.
 
+**The Mac app**
+
+- While something new is being downloaded, the menu says so and shows how far it is.
+- The window's three buttons stand in the middle of the bar, whatever the size of the window or the text.
+
 **Installing and updating**
 
 - Updates no longer hang for minutes when one of GitHub's servers doesn't answer.
 - When Open Maker can't check for updates, it tells you whether you're offline or GitHub has a problem. It tries again after ten minutes instead of six hours.
 - Installing works behind a company proxy.
-- RansomWhere, a guard against ransomware, no longer stops Open Maker the first time you start it. It took our starter designs for encrypted files.
+- RansomWhere no longer mistakes our starter designs for ransomware.
 
 ## 0.1.0, December 2026
 
