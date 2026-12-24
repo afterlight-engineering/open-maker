@@ -157,8 +157,13 @@ test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== 
   await picture(page, "3-design");
 
   const cores = all().filter(({ command }) => command.includes(join(trial, "designs"))).map(({ id }) => id); // before it draws: on Windows this takes seconds
-  void draw(35);
-  await until("the drawing", () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data.busy));
+  const health = () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data);
+  let said = "nothing yet";
+  void draw(35).then((answer) => (said = JSON.stringify(answer ?? "no answer").slice(0, 300)));
+  await until("the second drawing", async () => (await health()).busy, 20_000, async () => {
+    const { busy, draws, why_not } = await health();
+    return `The drawing said ${said}. Open Maker says ${JSON.stringify({ busy, draws, why_not })}. Its programs: ${JSON.stringify(all().filter(({ id, parent }) => cores.includes(id) || cores.includes(parent)))}`;
+  });
   const boxes = await until("the box it is drawn in", () => { const found = all().filter(({ id, parent }) => cores.includes(parent) && !cores.includes(id)).map(({ id }) => id); return found.length ? found : null; });
   await app.evaluate(() => void (globalThis.answer = 1)); // "Stop and quit"
   const ended = new Promise((done) => app.process().once("exit", done));

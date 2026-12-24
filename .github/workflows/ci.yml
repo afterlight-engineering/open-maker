@@ -260,7 +260,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Every second file of its tests
-        run: printf '%s\n' tests/*.test.mjs | awk -v part="$PART" 'NR % 2 == part % 2' | xargs node --test --test-concurrency=1
+        run: printf '%s\n' tests/*.test.mjs | awk -v part="$PART" 'NR % 2 == part % 2' | xargs node --test --test-force-exit --test-concurrency=1
         env:
           PART: ${{ matrix.part }}
 
@@ -269,7 +269,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'yes'
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 10 # it takes two or three
     defaults:
       run:
         working-directory: desktop

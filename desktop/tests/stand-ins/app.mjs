@@ -1,5 +1,5 @@
 // The app itself, started and pressed, without showing a window.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,16 +27,19 @@ export const all = () => {
   return JSON.parse(listed).map((one) => ({ id: String(one.ProcessId), parent: String(one.ParentProcessId), command: one.CommandLine ?? "" })).filter(({ command }) => !command.startsWith("powershell.exe"));
 };
 
-export const until = async (what, look, ms = 20_000) => {
+/** `more` is asked when it gives up, for whoever reads that on another computer. */
+export const until = async (what, look, ms = 20_000, more = null) => {
   for (const end = Date.now() + ms; ; await wait(100)) {
     const found = await Promise.resolve().then(look).catch(() => null);
     if (found) return found;
-    if (Date.now() > end) throw new Error(`Waited too long for: ${what}`);
+    if (Date.now() > end) throw new Error(`Waited too long for: ${what}${more ? `. ${await Promise.resolve().then(more).catch(String)}` : ""}`);
   }
 };
 const started = [];
 const folders = [];
-after(() => started.forEach((one) => one.kill("SIGKILL")));
+/** With all that it started. Ending only the app leaves the others on Windows, and those hold their folders and keep the next tests waiting. */
+const end = (one) => (WINDOWS && one.exitCode === null ? spawnSync("taskkill.exe", ["/PID", String(one.pid), "/T", "/F"], { stdio: "ignore" }) : one.kill("SIGKILL"));
+after(() => started.forEach(end));
 after(() => folders.forEach((one) => rmSync(one, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })));
 export const folder = () => {
   folders.push(mkdtempSync(join(tmpdir(), "open-maker-app-")));
