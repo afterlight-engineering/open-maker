@@ -37,7 +37,7 @@ Or with Node: `npx open-maker`
 
 <sub>Are you the agent? The steps are in [AGENTS.md](AGENTS.md).</sub>
 
-https://github.com/user-attachments/assets/4ffc822f-c050-4b4e-bc19-16f86ff29ec0
+<a href="https://afterlight.engineering/open-maker"><img src="docs/made/film.webp" width="100%" alt="The film: somebody types a sentence into Open Maker, and an old aeroplane engine is drawn. It turns, changes its colours, comes apart, and can be downloaded or printed"></a>
 
 ## Why we made it
 
