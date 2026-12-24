@@ -11,12 +11,11 @@ import json
 import math
 import threading
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from ..designs import Designs, Version, as_json, write
+from ..designs import Designs, Version, as_json
 from ..engine import Engine
 from ..engine.errors import MakerError
 from ..turn import may_run
@@ -118,7 +117,7 @@ class Plays:
                     drawn[CHECK] = check
                     self._where_it_jerks(play, version, drawn, draw, fine)
             if not known:
-                _keep(version, play)
+                self._keep(play)
             if play.second and play.ways:
                 self._aside(play, play.ways, play.second, version, drawn[0.0])
             play.over = True
@@ -164,7 +163,11 @@ class Plays:
         spots = ways.aside(begin, line)
         solids = [{**solid, "second": its} for solid, its in zip(first_ways["solids"], spots, strict=True)]
         play.ways = {**first_ways, "second": second, "solids": solids}
-        _keep(version, play)
+        self._keep(play)
+
+    def _keep(self, play: Play) -> None:
+        with contextlib.suppress(MakerError):  # it plays without that too: when the disk is full, or the design is gone by now
+            self._designs.keep_with(self._designs.open(play.key[0]), play.key[1], _file(play), as_json(play.ways))
 
     def _solids(self, play: Play, version: Version, sizes: dict[str, float]) -> list[ways.Solid]:
         rough = self._engine.rough(version.code, {**version.sizes, **sizes}, play.stopped.is_set)
@@ -184,18 +187,13 @@ def _said(version: Version, size: str, drawn: dict[float, list[ways.Solid]] | wa
     return {"format": FORMAT, "size": size, "sizes": version.sizes, "round": goes_round(about), "stands": round(at, 6), "steps": steps, "solids": solids}
 
 
-def _file(version: Version, play: Play) -> Path:
-    return version.folder / f"moves-{play.size}{f'+{play.second}' if play.second else ''}.json"
-
-
-def _keep(version: Version, play: Play) -> None:
-    with contextlib.suppress(MakerError):  # a full disk doesn't keep it from playing
-        write(_file(version, play), as_json(play.ways))
+def _file(play: Play) -> str:
+    return f"moves-{play.size}{f'+{play.second}' if play.second else ''}.json"
 
 
 def _kept(version: Version, play: Play) -> dict[str, Any] | None:
     try:
-        said = json.loads(_file(version, play).read_text(encoding="utf-8"))
+        said = json.loads((version.folder / _file(play)).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return said if isinstance(said, dict) and said.get("format") == FORMAT and said.get("sizes") == version.sizes else None

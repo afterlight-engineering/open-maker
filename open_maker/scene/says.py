@@ -14,7 +14,7 @@ from collections.abc import Callable
 from itertools import pairwise
 from typing import Any
 
-from ..designs import Design, Version, as_json, write
+from ..designs import Design, Designs, Version
 from ..engine.errors import MakerError
 from .sizes import goes_round, movers
 
@@ -215,10 +215,6 @@ def _effect(given: Any, take: _Held, parts: list[str], seconds: float, large: fl
     return one
 
 
-def keep(design: Design, scene: dict[str, Any]) -> None:
-    write(design.folder / FILE, as_json(scene))
-
-
 def kept(design: Design) -> dict[str, Any] | None:
     try:
         scene = json.loads((design.folder / FILE).read_text(encoding="utf-8"))
@@ -227,13 +223,13 @@ def kept(design: Design) -> dict[str, Any] | None:
     return scene if isinstance(scene, dict) and scene.get("format") == FORMAT else None
 
 
-def use(design: Design, version: Version, given: dict[str, Any], line: Callable[[str], None]) -> str:
+def use(designs: Designs, design: Design, version: Version, given: dict[str, Any], line: Callable[[str], None]) -> str:
     """What the AI is told once the person sees the scene."""
 
     scene, left_out = held(given, version)
     if not any(scene.get(what) for what in ("moved_by", "effects", "camera", "place")):
         raise MakerError(422, "empty_scene", "This design has no size that moves it, and the scene has no place, no effect and no camera. " + " ".join(f"Also: {one}." for one in left_out))
-    keep(design, scene)
+    designs.keep_scene(design, scene)
     line(f"In use: {scene['says'] or 'a new scene'}")
     says = "The person sees the scene in their window now."
     if scene["moved_by"] and not version.ours:

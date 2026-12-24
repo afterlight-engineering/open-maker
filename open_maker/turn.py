@@ -387,7 +387,7 @@ class Turn:
 
     def _in_use(self, given: dict[str, Any]) -> Answer:
         try:
-            says = scenes.use(self.design, self._shown(), given, lambda line: self.line(line, "done"))
+            says = scenes.use(self.designs, self.design, self._shown(), given, lambda line: self.line(line, "done"))
         except MakerError as exc:  # no failed drawing
             return Answer(str(exc), failed=True)
         self.tell("scene", design=self.design.describe())

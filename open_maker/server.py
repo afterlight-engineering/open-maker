@@ -123,7 +123,7 @@ class Maker:
         name = files.file_name(design.title, version.number, "step").removesuffix(".step")
         step = self.engine.step(may_run(version).code, version.sizes, name)
         with contextlib.suppress(MakerError):  # the designs are being moved: then it is made anew the next time
-            self.designs.keep_step(design, version.number, step)
+            self.designs.keep_with(design, version.number, "part.step", step)
         return step
 
     # One message
@@ -353,7 +353,7 @@ class Maker:
         raise MakerError(404, "not_found", "Open Maker has no such address.")
 
     def _explore(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
-        """The folders on the page "My designs"."""
+        """The folders on the page "My projects"."""
 
         root, inside, name = given.get("root"), given.get("path"), given.get("name")
         if path == "/api/folders/look":

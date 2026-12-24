@@ -15,6 +15,7 @@ from open_maker.engine import Drawing, Rough
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
 from open_maker.parts.named import divided
+from open_maker.roots import FIRST
 from open_maker.scene import says, sizes, ways
 from open_maker.scene.plays import SPOTS
 from open_maker.server import Maker
@@ -214,6 +215,38 @@ def test_a_second_size_takes_it_apart_and_somebody_elses_design_is_not_run(maker
         maker.plays.ask(given)
 
 
+def test_what_is_found_out_goes_where_the_design_is_by_then(maker: Maker, machine_there: Any) -> None:
+    design, version = machine_there
+    was, given = design.folder, {"design": design.id, "number": version.number}
+
+    class Slow(Draws):
+        """Somebody does something with the design in the middle of the drawings."""
+
+        def rough(self, code: str, sizes: dict[str, float], stopped: Any) -> Rough | None:
+            if len(self.asked) == 6:
+                does()
+            return super().rough(code, sizes, stopped)
+
+    maker.designs.new_folder(FIRST, "", "Machines")
+    does = lambda: maker.designs.put(design, FIRST, "Machines")  # noqa: E731
+    maker.plays._engine = Slow()  # type: ignore[assignment]
+    assert until_over(maker, given)[-1]["trouble"] == ""
+    assert not was.exists() and design.folder.parent.name == "Machines"
+    assert (design.folder / "1" / "moves-crank.json").is_file()
+
+    (design.folder / "1" / "moves-crank.json").unlink()
+    was, does, maker.plays._engine, maker.plays._now = design.folder, lambda: maker.designs.delete(design), Slow(), None
+    maker.plays.ask(given)
+    began = maker.plays._now
+    with pytest.raises(MakerError, match="is deleted"):
+        until_over(maker, given)
+    for _ in range(300):
+        if began.over:
+            break
+        time.sleep(0.02)
+    assert began.over and began.trouble == "" and not was.exists()
+
+
 def snapping(share: float) -> dict[str, np.ndarray]:
     """A lid that a cam lifts slowly by 45 degrees, and that falls shut within a twentieth of the round. Beside it a wheel that turns evenly."""
 
@@ -310,8 +343,8 @@ def test_the_ai_sets_a_scene_and_the_page_hears_of_it(maker: Maker, machine_ther
 def test_a_design_that_nothing_moves_can_have_a_scene_but_not_an_empty_one(maker: Maker, machine_there: Any) -> None:
     design, version = machine_there
     object.__setattr__(version, "schema", {"wall": version.schema["wall"]})
-    assert says.use(design, version, {"says": "", "effects": [{"kind": "snow"}]}, lambda _line: None)
+    assert says.use(maker.designs, design, version, {"says": "", "effects": [{"kind": "snow"}]}, lambda _line: None)
     with pytest.raises(MakerError, match="no size that moves it"):
-        says.use(design, version, {"says": "Nothing"}, lambda _line: None)
+        says.use(maker.designs, design, version, {"says": "Nothing"}, lambda _line: None)
     turn = Turn(maker.engine, maker.designs, maker.designs.new("Empty"), maker.plugins, "Snow")
     assert turn.use("in_use", {"says": "Snow", "effects": [{"kind": "snow"}]}).failed

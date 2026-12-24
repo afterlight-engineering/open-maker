@@ -52,7 +52,7 @@ ASK_SECONDS = 15 * 60
 WAIT_SECONDS = 8  # one that an agent started in the background goes by itself within five (mcp_server.py)
 ASKS = ("on run {what, begin}", "activate", "POSIX path of (choose folder with prompt what default location (POSIX file begin as alias))", "end run")
 WHERE = "Where should Open Maker keep your designs?"
-WHICH = "Which folder should stand in My designs?"
+WHICH = "Which folder should stand in My projects?"
 
 
 def usual() -> Path:

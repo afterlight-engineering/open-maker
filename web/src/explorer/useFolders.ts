@@ -10,7 +10,7 @@ const NO_ROOTS: Root[] = [];
 
 export interface Folders {
   roots: Root[];
-  /** The one that is open in My designs. */
+  /** The one that is open in My projects. */
   here: Where;
   /** Opens it, and unfolds the way to it. */
   go: (to: Where) => void;
@@ -28,7 +28,7 @@ export interface Folders {
   reading: boolean;
 }
 
-/** The folders at the left of My designs. Each is read when it unfolds, and all of them again whenever something changed. */
+/** The folders at the left of My projects. Each is read when it unfolds, and all of them again whenever something changed. */
 export function useFolders(all: AllDesigns | null): Folders {
   const [trail, setTrail] = useState(() => {
     const key = kept(HERE);
