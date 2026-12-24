@@ -48,7 +48,8 @@ prepare() {
     export UV_CACHE_DIR="$shared/cache"
     if [ ! -x "$uv" ]; then
       echo "Fetching uv $UV_VERSION, which fetches the rest."
-      curl --proto '=https' -fsL "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$uv_for-apple-darwin.tar.gz" -o "$shared/uv.tar.gz" ||
+      # the limits as in install.sh: an address that never answers, and nothing that comes any more
+      curl --proto '=https' -fsL --retry 2 --connect-timeout 10 --speed-limit 1000 --speed-time 20 "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$uv_for-apple-darwin.tar.gz" -o "$shared/uv.tar.gz" ||
         { echo "$offline" >&2; exit 1; }
       echo "$uv_sum  $shared/uv.tar.gz" | shasum -a 256 -c - >/dev/null || { echo "What was fetched is not uv $UV_VERSION. Nothing was started." >&2; exit 1; }
       tar -xzf "$shared/uv.tar.gz" -C "$shared"

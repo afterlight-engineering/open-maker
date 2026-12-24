@@ -310,7 +310,9 @@ describe("the settings", () => {
     expect(screen.getByText("You have the newest version")).toBeVisible();
     expect(screen.getByText("Checked 5 minutes ago")).toBeVisible();
     rerender(looks({ looked: { at, trouble: "This computer is offline." } }));
-    expect(screen.getByText("It tried 5 minutes ago. This computer is offline.")).toBeVisible();
+    expect(screen.getByText("It tried 5 minutes ago. This computer is offline. It tries again in about ten minutes. The version that you have works as before.")).toBeVisible();
+    rerender(looks({ on: false, looked: { at, trouble: "GitHub doesn't answer at the moment." } }));
+    expect(screen.getByText(/at the moment. Press “Check now” to try again./)).toBeVisible();
     rerender(looks({ looked: { at, trouble: "" }, passed: "0.2.0" }));
     expect(screen.getByText("You went back from version 0.2.0")).toBeVisible();
   });
