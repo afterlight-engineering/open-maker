@@ -348,3 +348,8 @@ def test_a_design_that_nothing_moves_can_have_a_scene_but_not_an_empty_one(maker
         says.use(maker.designs, design, version, {"says": "Nothing"}, lambda _line: None)
     turn = Turn(maker.engine, maker.designs, maker.designs.new("Empty"), maker.plugins, "Snow")
     assert turn.use("in_use", {"says": "Snow", "effects": [{"kind": "snow"}]}).failed
+
+
+def test_the_room_keeps_its_lamp_unless_the_design_is_one(machine_there: Any) -> None:
+    assert "room_lamp" not in says.held({"says": "x", "room_lamp": "no"}, machine_there[1])[0]
+    assert says.held({"says": "x", "room_lamp": False}, machine_there[1])[0]["room_lamp"] is False

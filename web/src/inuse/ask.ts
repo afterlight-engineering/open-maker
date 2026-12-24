@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { Matrix4 } from "three";
 import { ask } from "../api/client";
 import type { Mesh, Version } from "../api/types";
+import { posesOf } from "../parts/pose";
 import type { Asked } from "./scenario";
 import type { Solid } from "./theatre";
 import type { Ways } from "./ways";
@@ -59,8 +61,17 @@ export function useAsked(design: string, scenes: number): Asked | null | undefin
   return said?.of === key ? said.scene : undefined;
 }
 
+const NOT_BENT = new Matrix4();
+
+/** Where the joints take each part, by its name: as far as somebody has bent them in the window, or as they stand at first. Only what isn't as it is drawn. */
+export function standing({ parts = [] }: Mesh, bent: Record<string, number> = {}): Map<string, Matrix4> {
+  if (!parts?.some(({ bends }) => bends)) return new Map();
+  const poses = posesOf(parts, undefined, 0, [], parts.map(({ name, bends }) => (bends ? Math.min(bends.to, Math.max(bends.from, bent[name] ?? bends.at)) : 0)));
+  return new Map(parts.flatMap(({ name }, at) => (poses[at]!.equals(NOT_BENT) ? [] : [[name, poses[at]!]])));
+}
+
 /** The triangles of the version, solid by solid as the server found them, or part by part while nobody knows better. */
-export function solidsOf(mesh: Mesh, ways: Ways | null): Solid[] {
+export function solidsOf(mesh: Mesh, ways: Ways | null, stands: Map<string, Matrix4> = new Map()): Solid[] {
   const all = mesh.indices.length / 3;
   let at = 0;
   const still = (mesh.parts?.length ? mesh.parts : [{ name: "", triangles: all }]).map(({ name, triangles }) => {
@@ -76,6 +87,7 @@ export function solidsOf(mesh: Mesh, ways: Ways | null): Solid[] {
       corners[corner * 3 + 1] = mesh.vertices[from + 1]!;
       corners[corner * 3 + 2] = mesh.vertices[from + 2]!;
     }
-    return { ...one, corners };
+    const bent = stands.get(one.part);
+    return { ...one, corners, ...(bent ? { bent } : {}) };
   });
 }

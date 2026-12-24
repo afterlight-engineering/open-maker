@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3 } from "three";
+import { Box3, Matrix4, Quaternion, Vector3 } from "three";
 
 /** A curve that comes back to where it began, as its first waves: the real halves, then the imaginary ones. `open_maker/scene/ways.py` makes them. */
 type Waves = [real: number[][], imaginary: number[][]];
@@ -97,6 +97,16 @@ export function poseAlong({ way, middle }: Travelling, steps: number, share: num
   const there = along(way.at, steps, share);
   at.fromArray(middle).applyQuaternion(spun).negate().add(axis.fromArray(there));
   return into.compose(at, spun, AS_LARGE);
+}
+
+/** Around a solid as it is drawn, or as it is bent. Exactly: a box that is turned would be larger than what is in it. */
+export function boxOf({ corners, bent }: { corners: Float32Array; bent?: Matrix4 }): Box3 {
+  const [box, corner] = [new Box3(), new Vector3()];
+  for (let one = 0; one < corners.length; one += 3) {
+    corner.fromArray(corners, one);
+    box.expandByPoint(bent ? corner.applyMatrix4(bent) : corner);
+  }
+  return box;
 }
 
 /** The same for the solid as the version has it, which may stand anywhere in the round. */

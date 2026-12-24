@@ -12,11 +12,13 @@ import { Gather, scattered } from "./gather";
 import { placeOnDesk, placeOnFloor, placeOnSill, type Beside, type Place, type PlaceName } from "./place";
 import { Spray } from "./spray";
 import { follow, rounds, type Track } from "./tracks";
-import { poseFrom, type Travelling } from "./ways";
+import { boxOf, poseFrom, type Travelling } from "./ways";
 import { Snow, Wisps } from "./weather";
 
 export interface Solid extends Travelling {
   corners: Float32Array;
+  /** Where its joints, and those that carry it, take it from how it is drawn. */
+  bent?: Matrix4;
   /** Where a second size takes it, at even places from its one end to the other: x, y, z and the turn with w first. */
   second?: number[][];
 }
@@ -69,6 +71,8 @@ export interface Scenario {
   /** Where it stands, beside things that everybody knows the size of. Without it there is only a light and a floor. */
   place?: PlaceName;
   beside?: Beside[];
+  /** `false`: the room has no lamp of its own, as the design is one. */
+  lamp?: boolean;
   /** Where the camera is: around it in degrees, how high in degrees, how near (1 just fits), and how far beside the middle it looks. */
   camera: { round: Track; high: Track; near: Track; side?: Track; up?: Track; /** How far the lens is open: what is nearer or further than the middle gets softer. */ open?: number };
 }
@@ -199,8 +203,7 @@ export class Theatre {
       const flat = new BufferGeometry();
       flat.setAttribute("position", new BufferAttribute(solid.corners, 3));
       const surface = toCreasedNormals(flat, CREASE);
-      surface.computeBoundingBox();
-      boxes.push(surface.boundingBox!);
+      boxes.push(boxOf(solid));
       const own = says.parts?.[solid.part];
       const { hex, finish = "", layers = [0, 0, 1] } = own ?? says.colour;
       const plastic = new MeshPhysicalMaterial({ color: hex, metalness: 0, clearcoatRoughness: 0.38, ...FINISHES[""], ...FINISHES[finish] });
@@ -210,6 +213,7 @@ export class Theatre {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       mesh.frustumCulled = false;
+      if (solid.bent) mesh.matrix.copy(solid.bent);
       model.add(mesh);
       this.travelling.push({ solid, second: solid.second && rounded(solid.second), mesh, pose: poseFrom(solid, played) });
     }
@@ -222,8 +226,10 @@ export class Theatre {
     for (let spot = 0; spot < spots; spot += 1) {
       const all = new Box3();
       boxes.forEach((box, one) => {
-        const [x = 0, y = 0, z = 0] = played.solids[one]!.second?.[spot] ?? [];
-        all.union(box.clone().translate(new Vector3(x, y, z)));
+        const { second, bent } = played.solids[one]!;
+        const [x = 0, y = 0, z = 0] = second?.[spot] ?? [];
+        const goes = new Vector3(x, y, z);
+        all.union(box.clone().translate(bent ? goes.applyMatrix4(new Matrix4().extractRotation(bent)) : goes));
       });
       const size = all.getSize(new Vector3());
       this.frames.push({ middle: all.getCenter(new Vector3()).applyMatrix4(model.matrixWorld), radius: size.length() / 2 });
@@ -235,10 +241,10 @@ export class Theatre {
     this.sky = new DirectionalLight(look.hemi[0], 0);
     this.hemisphere = new HemisphereLight(look.hemi[0], look.hemi[1], look.hemi[2]);
     if (says.place) {
-      const { min, max } = new Box3().setFromObject(model);
+      const { min, max } = whole.clone().applyMatrix4(model.matrixWorld);
       const half = { side: Math.max(-min.x, max.x), back: -min.z, front: max.z, high: max.y };
       const night = says.light === "night";
-      this.place = says.place === "floor" ? placeOnFloor(renderer, scene, night, half) : says.place === "sill" ? placeOnSill(renderer, scene, night, half, says.beside ?? []) : placeOnDesk(renderer, scene, night, half, says.beside ?? []);
+      this.place = says.place === "floor" ? placeOnFloor(renderer, scene, night, half, says.lamp) : says.place === "sill" ? placeOnSill(renderer, scene, night, half, says.beside ?? [], says.lamp) : placeOnDesk(renderer, scene, night, half, says.beside ?? [], says.lamp);
       scene.environment = this.place.around;
       if (says.light === "day") renderer.toneMappingExposure = 0.8;
       scene.environmentIntensity = this.place.lights.aroundStrong * (says.light === "night" ? 1.7 : 1);
@@ -310,7 +316,13 @@ export class Theatre {
         break;
       }
       case "glow":
-        for (const { solid, mesh } of this.travelling) if (solid.part === effect.part) this.lightUp(solid.middle, mesh, mesh.material as MeshPhysicalMaterial, { hex: effect.hexes?.[0] ?? "#ffc36b", strength: 2.4 * strength, twinkles: effect.twinkles ?? false }, model);
+        for (const { solid, mesh } of this.travelling) {
+          if (solid.part !== effect.part) continue;
+          const [group, pose] = [new Group(), this.goes([solid.part, solid.k])];
+          const middle = boxOf({ corners: solid.corners }).getCenter(new Vector3()).toArray();
+          this.lightUp(middle, mesh, mesh.material as MeshPhysicalMaterial, { hex: effect.hexes?.[0] ?? "#ffc36b", strength: 2.4 * strength, twinkles: effect.twinkles ?? false }, group);
+          this.carried(group, pose);
+        }
         break;
       case "lights": {
         const [group, bulb, pose] = [new Group(), new SphereGeometry(effect.size / 2, 20, 14), this.goes(effect.on)];
@@ -322,24 +334,30 @@ export class Theatre {
           group.add(mesh);
           this.lightUp(one, mesh, material, { hex, strength: 3 * strength, twinkles: effect.twinkles ?? false }, group);
         });
-        group.matrixAutoUpdate = false;
-        model.add(group);
-        this.effects.push((second) => {
-          pose(second, group.matrix);
-          group.matrixWorldNeedsUpdate = true;
-        });
+        this.carried(group, pose);
         break;
       }
     }
   }
 
-  /** Where a solid has gone at any second, seen from the version, also when it is pulled apart. */
+  /** It goes along with what carries it. */
+  private carried(group: Group, pose: ReturnType<Theatre["goes"]>) {
+    group.matrixAutoUpdate = false;
+    this.model.add(group);
+    this.effects.push((second) => {
+      pose(second, group.matrix);
+      group.matrixWorldNeedsUpdate = true;
+    });
+  }
+
+  /** Where a solid has gone at any second, seen from how it is drawn, also when it is bent or pulled apart. */
   private goes(on: On | undefined): (second: number, into: Matrix4) => Matrix4 {
     const found = on ? this.travelling.find(({ solid }) => solid.part === on[0] && solid.k === on[1]) : undefined;
     if (!found) return (_, into) => into.identity();
     return (second, into) => {
       found.pose(this.share(second), into);
-      return found.second ? into.premultiply(this.along(found.solid, found.second, this.apart(second))) : into;
+      if (found.second) into.premultiply(this.along(found.solid, found.second, this.apart(second)));
+      return found.solid.bent ? into.premultiply(found.solid.bent) : into;
     };
   }
 
@@ -519,6 +537,7 @@ export class Theatre {
     for (const { solid, second: line, mesh, pose } of this.travelling) {
       pose(round, mesh.matrix);
       if (line) mesh.matrix.premultiply(this.along(solid, line, apart));
+      if (solid.bent) mesh.matrix.premultiply(solid.bent);
       mesh.matrixWorldNeedsUpdate = true;
     }
 

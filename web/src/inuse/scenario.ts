@@ -1,6 +1,8 @@
+import { Box3, Vector3 } from "three";
 import type { Paint } from "../filaments/look";
 import type { Version } from "../api/types";
 import type { Beside, PlaceName } from "./place";
+import { boxOf } from "./ways";
 import type { Dress, Effect, On, Scenario, Solid, When } from "./theatre";
 import type { Track } from "./tracks";
 import type { Ways } from "./ways";
@@ -19,6 +21,8 @@ export interface Asked {
   also?: { size: string; over: Points };
   place?: PlaceName;
   beside?: Beside[];
+  /** `false`: the design is a lamp itself. */
+  room_lamp?: boolean;
   camera: { around?: Points; height?: Points; distance?: Points };
   effects: AskedEffect[];
 }
@@ -82,12 +86,22 @@ export function plain(colour: Painted, night: boolean, ways: Ways | null, size: 
   };
 }
 
+/** Beside a lamp of theirs, ours steps aside. The AI may say so too, in whatever language they talk. */
+export const isLamp = (title: string) => /\b(lamp|lantern|night ?light|luminaire)s?\b/i.test(title);
+
+/** How large it is as it stands there, bent at its joints. In mm. */
+export function reachOf(solids: Solid[]): number[] {
+  const all = new Box3();
+  for (const one of solids) all.union(boxOf(one));
+  return all.isEmpty() ? [] : all.getSize(new Vector3()).toArray();
+}
+
 /** One entry holds for the whole scene. */
 const track = (points: Points): Track => (points.length === 1 ? points[0]![1] : points);
 
 /** The scene that somebody asked for. Whatever it doesn't say is as in the plain one. */
 export function asked(scene: Asked, colour: Painted, night: boolean, ways: Ways | null, solids: Solid[], version: Version, place: PlaceName | undefined = scene.place): Scenario {
-  const usual = plain(colour, night, ways, version.size_mm, place);
+  const usual = plain(colour, night, ways, reachOf(solids), place);
   const { speed, also, camera, beside } = scene;
   const by = version.schema[ways?.size ?? ""];
   const round = by && scene.one_round && ways?.size === scene.moved_by ? scene.one_round.map(([at, is]): [number, number] => [at, (is - by.min) / (by.max - by.min || 1)]) : undefined;
@@ -116,7 +130,8 @@ function effect(one: AskedEffect, solids: Solid[]): Effect | null {
   const { kind, strength, part = null, size = 60, towards, colours, twinkles = false } = one;
   if (kind === "snow") return { kind, strength };
   if (kind === "glow") return part || solids.length === 1 ? { kind, part: part ?? solids[0]!.part, strength, twinkles, ...(colours ? { hexes: colours } : {}) } : null;
-  const own = part ? nearest(solids, part, one.at?.[0]) : null;
+  // what is on a bent arm goes along with it, also when nobody said which part it is on
+  const own = part || (one.at?.length && solids.some(({ bent }) => bent)) ? nearest(solids, part, one.at?.[0]) : null;
   const at = one.at?.length ? one.at : own ? [topOf(own)] : [];
   if (!at.length) return null;
   const on: On | undefined = own ? [own.part, own.k] : undefined;
@@ -132,8 +147,8 @@ function effect(one: AskedEffect, solids: Solid[]): Effect | null {
 }
 
 /** A part can be several solids that move differently. The one that lies nearest to the place is meant. */
-function nearest(solids: Solid[], part: string, place: number[] | undefined): Solid | null {
-  const its = solids.filter((one) => one.part === part);
+function nearest(solids: Solid[], part: string | null, place: number[] | undefined): Solid | null {
+  const its = solids.filter((one) => part === null || one.part === part);
   if (!place || its.length < 2) return its[0] ?? null;
   const far = ({ corners }: Solid) => {
     let least = Infinity;

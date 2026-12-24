@@ -51,6 +51,7 @@ TOOL: dict[str, Any] = {
             "light": {"enum": ["night", "day"], "description": "Usually day, with the sun through the window. Night only if they ask for it."},
             "place": {"enum": list(PLACES), "description": "Where one would really put it. " + "; ".join(f"{place}: {what}" for place, what in PLACES.items()) + "."},
             "beside": {"type": "array", "maxItems": MOST_BESIDE, "items": {"enum": list(BESIDE)}, "description": "What stands there too, at its true size, so that one sees how large the design is. Usually a mug, books and glasses. Take what suits the thing."},
+            "room_lamp": {"type": "boolean", "description": "The desk has a lamp of its own. false when the design is a lamp itself, so that there aren't two."},
             "seconds": {"type": "number", "description": f"How long the scene is before it begins again, 6 to {LONGEST:g}. Usually 20."},
             "moved_by": {"type": "string", "description": "The size in PARAMS that moves it, such as a crank from 0 to 360. Leave it out for the likeliest."},
             "speed": _over_time("How many rounds that size makes in a second. One entry for the whole scene, usually 0.15, as calm as a hand turns a crank. More only if they ask for it."),
@@ -76,7 +77,7 @@ TOOL: dict[str, Any] = {
                     "properties": {
                         "kind": {"enum": list(KINDS), "description": "; ".join(f"{kind}: {what}" for kind, what in KINDS.items()) + "."},
                         "part": {"type": "string", "description": "The part it is on, by its name. It goes along with that part."},
-                        "at": {"type": "array", "maxItems": MOST_POINTS, "items": _POINT, "description": "Where it comes out, in the design's own millimetres as it is drawn now. Work it out from the program: for fire the middle of the open mouth. Several places only for lights, smoke and steam."},
+                        "at": {"type": "array", "maxItems": MOST_POINTS, "items": _POINT, "description": "Where it comes out, in the design's own millimetres as the program draws it, with every joint straight: what is on a part is bent along with it. Work it out from the program: for fire the middle of the open mouth. Several places only for lights, smoke and steam."},
                         "towards": {**_POINT, "description": "Which way it flies, such as x 1, y 0, z -0.2. Up if you leave it out."},
                         "size": {"type": "number", "description": "In mm: how long the flame, the jet or the plume is, or how thick a bulb is. A flame about half as long as the design is high."},
                         "strength": {"type": "number", "description": "0.1 to 3, usually 1."},
@@ -145,6 +146,8 @@ def held(given: dict[str, Any], version: Version) -> tuple[dict[str, Any], list[
     beside = [one for one in given.get("beside") or [] if one in BESIDE] if isinstance(given.get("beside"), list) else []
     if beside:
         scene["beside"] = list(dict.fromkeys(beside))[:MOST_BESIDE]
+    if given.get("room_lamp") is False:
+        scene["room_lamp"] = False
     if by and (one_round := _round(given.get("one_round"), take, version.schema[by])):
         scene["one_round"] = one_round
     also = given.get("also")

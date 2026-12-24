@@ -49,7 +49,7 @@ const UP = new Vector3(0, 1, 0);
 /**
  * The design on a desk by the window, on a mat. Books and what is high stand behind it to the left, what one reaches for lies to the right.
  */
-export function placeOnDesk(gl: WebGLRenderer, scene: Scene, night: boolean, half: Half, beside: Beside[]): Place {
+export function placeOnDesk(gl: WebGLRenderer, scene: Scene, night: boolean, half: Half, beside: Beside[], withLamp = true): Place {
   const make = surfacesFor(gl);
   const back = Math.max(half.back, 40);
   const [wide, deep] = [Math.max(300, 2 * half.side + 110), Math.max(210, half.back + half.front + 90)];
@@ -66,7 +66,7 @@ export function placeOnDesk(gl: WebGLRenderer, scene: Scene, night: boolean, hal
   const stands = new Vector3(-(half.side + 80 + ours.reach), 0, half.front + 5);
   const turned = -0.22; // its arm comes forward, so that its light falls on the front of the design
   ours.on.rotation.y = turned;
-  put(room, ours.on, stands);
+  if (withLamp) put(room, ours.on, stands);
 
   const things = beside.slice(0, MOST).map((one) => ({ name: one, ...MADE[one](make, night) }));
   const atTheBack = (one: (typeof things)[number]) => ["books", "plant", "succulent"].includes(one.name);
@@ -87,11 +87,11 @@ export function placeOnDesk(gl: WebGLRenderer, scene: Scene, night: boolean, hal
   });
   scene.add(room);
 
-  return light(make, scene, night, { lamp: ours, stands, turned, middle: new Vector3(0, half.high / 2, middle), reach: 760 });
+  return light(make, scene, night, { lamp: withLamp ? ours : null, stands, turned, middle: new Vector3(0, half.high / 2, middle), reach: 760 });
 }
 
 /** On the floor by the wall, beside a stool of the height of a chair, on which our lamp stands. For what is too large for a desk. */
-export function placeOnFloor(gl: WebGLRenderer, scene: Scene, night: boolean, half: Half): Place {
+export function placeOnFloor(gl: WebGLRenderer, scene: Scene, night: boolean, half: Half, withLamp = true): Place {
   const make = surfacesFor(gl);
   const [middle, wall] = [(half.front - half.back) / 2, -(half.back + 330)];
   const [wide, deep] = [Math.max(560, 2 * half.side + 240), Math.max(400, half.back + half.front + 200)];
@@ -108,17 +108,17 @@ export function placeOnFloor(gl: WebGLRenderer, scene: Scene, night: boolean, ha
   const stands = seat.clone().setY(STOOL.high);
   const turned = -0.5;
   ours.on.rotation.y = turned;
-  put(room, ours.on, stands);
+  if (withLamp) put(room, ours.on, stands);
   const clay = pot(make);
   const plant = pottedPlant(make, 200);
   put(clay, plant.on, new Vector3(0, POT.high - 25, 0));
   put(room, clay, new Vector3(wide / 2 + 60 + POT.wide / 2, 0, wall + 170));
   scene.add(room);
-  return light(make, scene, night, { lamp: ours, stands, turned, middle: new Vector3(0, half.high / 2, middle), reach: Math.max(1500, half.high * 2.6) });
+  return light(make, scene, night, { lamp: withLamp ? ours : null, stands, turned, middle: new Vector3(0, half.high / 2, middle), reach: Math.max(1500, half.high * 2.6) });
 }
 
 /** On a deep window sill, with the garden outside. */
-export function placeOnSill(gl: WebGLRenderer, scene: Scene, night: boolean, half: Half, beside: Beside[]): Place {
+export function placeOnSill(gl: WebGLRenderer, scene: Scene, night: boolean, half: Half, beside: Beside[], withLamp = true): Place {
   const make = surfacesFor(gl);
   const window = -(half.back + 120);
   const edge = Math.max(150, half.front + 70);
@@ -126,7 +126,7 @@ export function placeOnSill(gl: WebGLRenderer, scene: Scene, night: boolean, hal
   const ours = lamp(make, night);
   const stands = new Vector3(-(half.side + 70 + ours.reach), 0, half.front - 10);
   const turned = -0.12;
-  if (night) {
+  if (night && withLamp) {
     ours.on.rotation.y = turned;
     put(room, ours.on, stands);
   }
@@ -140,12 +140,12 @@ export function placeOnSill(gl: WebGLRenderer, scene: Scene, night: boolean, hal
     far[side]! += across + GAP;
   });
   scene.add(room);
-  return light(make, scene, night, { lamp: ours, stands, turned, middle: new Vector3(0, half.high / 2, 0), reach: 1500, sun: THROUGH });
+  return light(make, scene, night, { lamp: withLamp ? ours : null, stands, turned, middle: new Vector3(0, half.high / 2, 0), reach: 1500, sun: THROUGH });
 }
 
-function light(make: Surfaces, scene: Scene, night: boolean, { lamp: ours, stands, turned, middle, reach, sun }: { lamp: Lamp; stands: Vector3; turned: number; middle: Vector3; reach: number; sun?: Vector3 }): Place {
+function light(make: Surfaces, scene: Scene, night: boolean, { lamp: ours, stands, turned, middle, reach, sun }: { lamp: Lamp | null; stands: Vector3; turned: number; middle: Vector3; reach: number; sun?: Vector3 }): Place {
   const move = (point: Vector3) => point.clone().applyAxisAngle(UP, turned).add(stands);
-  const lights = lightRoom(make, { dark: night, bulb: night ? move(ours.bulb) : null, aim: move(ours.aim), small: null, reach, middle, ...(sun ? { sun } : {}) });
+  const lights = lightRoom(make, { dark: night, bulb: night && ours ? move(ours.bulb) : null, aim: ours ? move(ours.aim) : middle, small: null, reach, middle, ...(sun ? { sun } : {}) });
   for (const one of lights.all) {
     one.intensity = (lights.strong.get(one) ?? 0) * (night && one instanceof SpotLight && one.position.y < 1500 ? 1.9 : 1);
     scene.add(one);

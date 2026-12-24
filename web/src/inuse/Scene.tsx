@@ -3,11 +3,12 @@ import type { Version } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { useEscape } from "../lib/keyboard";
+import { useBent } from "../live/live";
 import type { Room } from "../viewer/View";
-import { solidsOf, useAsked, useMoving } from "./ask";
+import { solidsOf, standing, useAsked, useMoving } from "./ask";
 import { canFilm, film, SHAPES, type Shape } from "./film";
 import type { PlaceName } from "./place";
-import { asked, plain, PLACES, type Painted } from "./scenario";
+import { asked, isLamp, plain, PLACES, reachOf, type Painted } from "./scenario";
 import { Theatre } from "./theatre";
 import "./inuse.css";
 
@@ -42,11 +43,16 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
   const [wrong, setWrong] = useState(""); // the stage that could not be built
   const moving = useMoving(version, size ?? scene?.moved_by ?? null, scene?.also?.size ?? null, scene !== undefined);
   const ways = moving?.ways ?? null;
-  const solids = useMemo(() => solidsOf(version.mesh, ways), [version.mesh, ways]);
+  const bent = JSON.stringify(useBent(version).bent); // it stands here as it is bent in the window
+  const solids = useMemo(() => solidsOf(version.mesh, ways, standing(version.mesh, JSON.parse(bent) as Record<string, number>)), [version.mesh, ways, bent]);
   const known = scene !== undefined && (!version.ours || moving !== null); // before that it would be built twice
   const painted = JSON.stringify(colour satisfies Painted); // the page makes the object anew more often than the colours change
-  const says = useMemo(() => (scene ? { ...asked(scene, JSON.parse(painted) as Painted, night, ways, solids, version, place), light: night ? "night" as const : "day" as const } : plain(JSON.parse(painted) as Painted, night, ways, version.size_mm, place)), [scene, painted, night, ways, solids, version, place]);
-  const stage = `${place ?? ""}/${scene === undefined}/${scenes}/${ways?.second ?? ""}/${version.design}/${version.number}/${night}/${ways?.steps ?? 0}/${painted}`;
+  const says = useMemo(() => {
+    const own = { lamp: scene?.room_lamp ?? !isLamp(title), light: night ? "night" as const : "day" as const };
+    const colours = JSON.parse(painted) as Painted;
+    return { ...(scene ? asked(scene, colours, night, ways, solids, version, place) : plain(colours, night, ways, reachOf(solids), place)), ...own };
+  }, [scene, painted, night, ways, solids, version, place, title]);
+  const stage = `${place ?? ""}/${scene === undefined}/${scenes}/${ways?.second ?? ""}/${version.design}/${version.number}/${night}/${ways?.steps ?? 0}/${painted}/${bent}`;
   const [saving, setSaving] = useState<number | null>(null); // how far the film is, from 0 to 1
   const [refused, setRefused] = useState("");
   const stops = useRef<AbortController | null>(null);
