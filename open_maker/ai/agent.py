@@ -60,6 +60,14 @@ class AcpAgent:
     def command(self) -> list[str] | None:
         return self.known.command()
 
+    def _make_folder(self) -> None:
+        """Where it starts: empty, but for what it may not do. Written anew each time, so nobody can have changed it."""
+
+        self.folder.mkdir(parents=True, exist_ok=True)
+        for name, says in self.known.rules.items():
+            (self.folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.folder / name).write_text(says, encoding="utf-8")
+
     def models(self) -> list[dict[str, Any]]:
         """Asked by opening a conversation and closing it again. No message goes to an AI. Only those are asked that are known to
         answer without a sign-in page: another one could open a browser window that nobody wanted."""
@@ -67,7 +75,7 @@ class AcpAgent:
         command = self.command()
         if command is None or not self.known.tells_models or self.known.is_signed_in() is False:
             return []
-        self.folder.mkdir(parents=True, exist_ok=True)
+        self._make_folder()
         try:
             return asyncio.run(self._ask(command))
         except (MakerError, RequestError, OSError, TimeoutError, ConnectionError):
@@ -75,7 +83,7 @@ class AcpAgent:
 
     async def _ask(self, command: list[str]) -> list[dict[str, Any]]:
         with tempfile.TemporaryFile() as complaints:
-            async with spawn_agent_process(_Nobody(), command[0], *command[1:], env=programs.environment(), cwd=self.folder, transport_kwargs={"stderr": complaints.fileno(), "limit": LONGEST_LINE}) as (agent, process):
+            async with spawn_agent_process(_Nobody(), command[0], *command[1:], env={**programs.environment(), **self.known.more}, cwd=self.folder, transport_kwargs={"stderr": complaints.fileno(), "limit": LONGEST_LINE}) as (agent, process):
                 try:
                     async with asyncio.timeout(ASK_SECONDS):
                         me = Implementation(name="open-maker", title="Open Maker", version=__version__)
@@ -92,7 +100,7 @@ class AcpAgent:
         command = self.command()
         if command is None:
             raise MakerError(409, "missing", f"{self.known.name} is not on this computer.")
-        self.folder.mkdir(parents=True, exist_ok=True)
+        self._make_folder()
         word = self.door.open(turn)
         try:
             with tempfile.TemporaryFile() as complaints:
@@ -117,7 +125,7 @@ class AcpAgent:
 
     async def _turn(self, turn: Turn, command: list[str], word: str, how: How, complaints: int) -> None:
         loop, client = asyncio.get_running_loop(), _Page(turn, tool_in_input=self.known.tool_in_input)
-        async with spawn_agent_process(client, command[0], *command[1:], env=programs.environment(), cwd=self.folder, transport_kwargs={"stderr": complaints, "limit": LONGEST_LINE}) as (agent, process):
+        async with spawn_agent_process(client, command[0], *command[1:], env={**programs.environment(), **self.known.more}, cwd=self.folder, transport_kwargs={"stderr": complaints, "limit": LONGEST_LINE}) as (agent, process):
             try:
                 async with asyncio.timeout(BEGIN_SECONDS):
                     me = Implementation(name="open-maker", title="Open Maker", version=__version__)

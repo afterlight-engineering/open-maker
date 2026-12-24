@@ -7,10 +7,12 @@
         colours.json         the parts that have a filament of their own. Beside design.json, because an Open Maker before 0.1.2
                              writes that one anew without them
         talk.json            what you and your AI said
+        in-use.json          the scene that you asked your AI for (scene/says.py)
         1/part.py            the program that draws version 1
         1/part.stl           version 1 as a mesh
         1/version.json       its sizes, how its joints were left, and what it says about itself
         1/part.step          its exact shape, once somebody saved it that way
+        1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
         files/               what you brought along (brought.py)
 
 Designs may also lie in folders of the person's own, as deep as they like: ``Open Maker/Gifts/Diwali/cable-clip-3f9a1c``. Such a
@@ -176,6 +178,7 @@ class Designs:
     MARK = ".open-maker.json"
     KNOWS = "For my AI.txt"  # what the person wants every AI to know, in their own words
     FILAMENTS = "my-filaments.json"  # the ones they have at home
+    SCENE = "in-use.json"  # beside design.json: the scene that was asked for
     BESIDE = (KNOWS, FILAMENTS)  # these files are theirs as well, and go along when the designs move
     MAX_KNOWS = 4000
     DELETED = ".deleted"
@@ -609,7 +612,7 @@ class Designs:
         """For whoever still has it open: another window, or an agent."""
 
         title = next((one["title"] for one in self.deleted() if one["design"] == design_id), None)
-        return MakerError(410, "deleted", f"“{title}” is deleted. You can bring it back in My designs, under Deleted.") if title else None
+        return MakerError(410, "deleted", f"“{title}” is deleted. You can bring it back in My projects, under Deleted.") if title else None
 
     # What every AI should know
 
@@ -802,12 +805,16 @@ class Designs:
             return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {})
 
     @writes
-    def keep_step(self, design: Design, number: int, step: bytes) -> None:
-        """Beside its STL, wherever the design is by now: drawing it took a while."""
+    def keep_with(self, design: Design, number: int, name: str, content: bytes | str) -> None:
+        """Beside this version's STL, wherever the design is by now: drawing it took a while."""
 
         folder = design.folder / str(number)
         if folder.is_dir():
-            write(folder / "part.step", step)
+            write(folder / name, content)
+
+    @writes
+    def keep_scene(self, design: Design, scene: dict[str, Any]) -> None:
+        write(design.folder / self.SCENE, as_json(scene))
 
     def version(self, design: Design, number: Any) -> Version:
         if type(number) is not int or not any(one["number"] == number for one in design.versions):

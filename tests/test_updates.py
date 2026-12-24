@@ -767,6 +767,15 @@ def test_with_the_app_the_list_is_signed_once_more_and_stays_the_same_version(ou
     assert person.uses == "0.1.0" and looks(person, out, monkeypatch)[0].describe()["possible"]
 
 
+def test_the_button_in_the_readme_finds_the_app_of_each_release(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="lead nowhere"):
+        release.under_one_name("0.2.0", tmp_path)
+    app = tmp_path / "Open-Maker-0.2.0-mac-arm64.dmg"
+    app.write_bytes(b"the app")
+    release.under_one_name("0.2.0", tmp_path)
+    assert (tmp_path / "Open-Maker.dmg").samefile(app)
+
+
 def test_a_release_leaves_the_apps_out(ours: Ours) -> None:
     (ours.code / "desktop").mkdir()
     (ours.code / "desktop" / "main.ts").touch()

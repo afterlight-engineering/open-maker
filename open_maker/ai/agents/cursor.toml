@@ -1,6 +1,7 @@
 name = "Cursor"
 program = "cursor-agent"
-start = ["acp"]
+# The folder it starts in is ours, and without a word about it the newest Cursor doesn't begin.
+start = ["acp", "--trust"]
 get = "https://cursor.com/cli"
 sign_in = "cursor-agent login"
 signed_in = ["status"]
@@ -8,3 +9,7 @@ signed_in_when = '(?i)(?<!not )logged in'
 tool_in_input = true
 tried = true
 tells_models = true
+
+[rules]
+# By itself it reads and writes files everywhere without a question. A rule in the folder where it starts counts before all others.
+".cursor/cli.json" = '{"permissions": {"allow": [], "deny": ["Shell(*)", "Read(**)", "Write(**)"]}}'

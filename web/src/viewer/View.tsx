@@ -19,6 +19,7 @@ import { Held } from "./Held";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
 import { sizeOf, type PartGeometry } from "./geometry";
+import { seenBy } from "./eye";
 import { easeOutQuint, useReducedMotion } from "./motion";
 
 export type From = "corner" | "front" | "side" | "top";
@@ -115,6 +116,11 @@ function Camera({ of, geometry, room, look, still, measured, spread }: { of: str
       stop();
     };
   }, [camera, store, still, room.left, room.right, room.top, room.bottom, invalidate]);
+
+  useEffect(() => seenBy(() => {
+    const orbit = controls as unknown as OrbitControlsImpl | null;
+    return orbit && offset.current ? { position: camera.position.clone(), target: orbit.target.clone(), field: (camera as PerspectiveCamera).fov, aside: { ...offset.current } } : null;
+  }), [camera, controls]);
 
   useEffect(() => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
