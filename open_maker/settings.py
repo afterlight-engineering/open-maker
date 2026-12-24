@@ -19,6 +19,8 @@ def usual_folder() -> Path:
 
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "Open Maker"
+    if sys.platform == "win32":  # only you, Windows itself and its administrators can read in there
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Open Maker"
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "open-maker"
 
 
@@ -77,7 +79,7 @@ class Settings:
 def private(path: Path, text: str) -> None:
     beside = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
     try:
-        with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
+        with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8", newline="") as file:  # as it is: Windows would write its own line ends
             file.write(text)
             file.flush()
             os.fsync(file.fileno())  # or after a power cut the new name could stand for an empty file

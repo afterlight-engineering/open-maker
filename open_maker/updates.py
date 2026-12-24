@@ -26,6 +26,7 @@ from typing import Any
 from .engine.errors import MakerError
 from .plugins import fetch
 from .settings import Settings
+from .system import ssh_keygen
 
 ROOT = Path(__file__).resolve().parents[1]
 A_WHILE = 10 * 60.0  # whoever opens the page again and again does not make it ask each time
@@ -114,7 +115,7 @@ class Updates:
             signers, signed = Path(held) / "signers", Path(held) / "latest.sig"
             signers.write_text(signer[1] + "\n", encoding="utf-8")
             signed.write_bytes(signature)
-            command = ["/usr/bin/ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", "open-maker", "-n", "open-maker-release", "-s", str(signed)]
+            command = [ssh_keygen(), "-Y", "verify", "-f", str(signers), "-I", "open-maker", "-n", "open-maker-release", "-s", str(signed)]
             if subprocess.run(command, input=text, capture_output=True, timeout=20, check=False).returncode:
                 raise ValueError("This list is not signed by us.")
         return read_list(text.decode("utf-8"))

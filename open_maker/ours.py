@@ -31,6 +31,7 @@ from .engine.program import params_for, validate_source
 from .engine.stl import read_stl_bytes
 from .parts import named
 from .settings import Settings
+from .system import ssh_keygen
 
 FROM = "https://afterlight.engineering/open-maker/designs"
 SIGNER = "open-maker ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOnI+Ycu+5qiyi0is+69PuuVOXrZBGmRjp3PnmLp4NP0"  # the public half of the key that signs our releases
@@ -208,7 +209,7 @@ class OurDesigns:
             signers, signed = Path(held) / "signers", Path(held) / "list.json.sig"
             signers.write_text(self.signer + "\n", encoding="utf-8")
             signed.write_bytes(signature)
-            command = ["/usr/bin/ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", "open-maker", "-n", PURPOSE, "-s", str(signed)]
+            command = [ssh_keygen(), "-Y", "verify", "-f", str(signers), "-I", "open-maker", "-n", PURPOSE, "-s", str(signed)]
             return subprocess.run(command, input=text, capture_output=True, timeout=20, check=False).returncode == 0
 
     def _kept(self) -> list[dict[str, Any]]:

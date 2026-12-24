@@ -11,7 +11,6 @@ The person chooses it in the Mac's own window, so no page and no AI can name one
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import re
@@ -25,6 +24,9 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from .engine.errors import MakerError
+
+if sys.platform != "win32":
+    import fcntl
 
 MAX_LISTED, MAX_DEPTH, MAX_LOOKED_AT = 300, 6, 20_000
 CHOOSE_SECONDS = 280
@@ -76,6 +78,10 @@ _SECRET = re.compile(
 )
 
 
+def _only_on_a_mac() -> MakerError:
+    return MakerError(501, "only_on_a_mac", "A folder can only be added on a Mac for now.")
+
+
 class Found(NamedTuple):
     path: str  # from the folder on, with slashes
     bytes: int
@@ -88,7 +94,7 @@ def choose(begin: Path, running: Callable[[subprocess.Popen[str]], None] = lambd
     """
 
     if sys.platform != "darwin":
-        raise MakerError(501, "only_on_a_mac", "A folder can only be added on a Mac for now.")
+        raise _only_on_a_mac()
     failed = MakerError(502, "no_window", "The window for choosing a folder could not be shown, or it ended by itself. Nothing was added. You can try it again.")
     try:
         process = subprocess.Popen([OSASCRIPT, "-l", "JavaScript", "-e", WINDOW, TITLE, SENTENCE, BUTTON, str(begin)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -121,6 +127,8 @@ def end(process: subprocess.Popen[str]) -> None:
 def allowed(folder: Path, *ours: Path) -> Path:
     """The folder with every link in its path resolved, or a ``MakerError`` that says why it can't be this one."""
 
+    if sys.platform == "win32":
+        raise _only_on_a_mac()
     try:
         folder = folder.resolve(strict=True)
         home = Path.home().resolve()
@@ -198,6 +206,8 @@ def files(root: Path) -> tuple[list[Found], bool]:
 def copy_out(root: Path, wanted: str, to: Path, most_bytes: int) -> str:
     """A copy of one file in ``root``, for whatever reads it next, and its path in there. Raises when it lies elsewhere."""
 
+    if sys.platform == "win32":  # nobody has tried the ways around these rules there, and there are others
+        raise _only_on_a_mac()
     not_there = MakerError(404, "no_file", "There is no such file here. `list_files` says which there are.")
     asked = PurePosixPath(wanted)
     if not wanted or "\0" in wanted or asked.is_absolute() or ".." in asked.parts or private(asked):

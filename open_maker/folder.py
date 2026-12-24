@@ -29,10 +29,11 @@ from typing import Any
 from .designs import Designs, write
 from .engine.errors import MakerError
 from .settings import Settings
+from .system import WINDOWS, lock
 
 try:
     import fcntl
-except ImportError:  # Windows has none
+except ImportError:  # Windows has none. For a lock it has its own (system.py)
     fcntl = None  # type: ignore[assignment]
 
 NAME = "Open Maker"
@@ -54,7 +55,7 @@ def usual() -> Path:
 
 def shown(path: Path) -> str:
     home = str(Path.home())
-    return f"~{str(path)[len(home) :]}" if str(path) == home or str(path).startswith(f"{home}/") else str(path)
+    return f"~{str(path)[len(home) :]}" if str(path) == home or str(path).startswith(f"{home}{os.sep}") else str(path)
 
 
 class Folder:
@@ -90,24 +91,12 @@ class Folder:
     def _alone(self) -> bool:
         """Whether no other Open Maker runs with these settings, and none can begin to move or to tidy up meanwhile."""
 
-        if self._lock is None or fcntl is None:
-            return True
-        try:
-            fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return False
-        return True
+        return self._lock is None or lock(self._lock, alone=True)
 
     def _together(self) -> bool:
         """Beside others, as long as none of them moves anything."""
 
-        if self._lock is None or fcntl is None:
-            return True
-        try:
-            fcntl.flock(self._lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except OSError:
-            return False
-        return True
+        return self._lock is None or lock(self._lock, alone=False)
 
     def _within(self, seconds: float, does: Callable[[], bool]) -> bool:
         until = time.monotonic() + seconds
@@ -160,7 +149,7 @@ class Folder:
         return {"folder": str(to), "shown": shown(to), "here": 0 if gone else len(self.designs.places()), "there": len(Designs(to, b"").places()), "from": shown(self.designs.folder)}
 
     def _target(self, chosen: Any) -> Path:
-        if not isinstance(chosen, str) or not chosen.startswith("/"):
+        if not isinstance(chosen, str) or not Path(chosen).is_absolute():
             raise MakerError(422, "no_folder", "Choose a folder.")
         to, now, gone = Path(chosen).resolve(), self.designs.folder.resolve(), self.designs.gone()
         planned = to.name == NAME and not to.exists() and to.parent.is_dir()  # what `plan` has answered, and is made now
@@ -486,7 +475,9 @@ def _same(folder: Path, signs: dict[str, str]) -> bool:
 def _sync(path: Path, whole: bool = False) -> None:
     """To the disk. ``whole``: out of the memory of the disk itself, too, for everything until now. That takes a moment, so it is done once."""
 
-    handle = os.open(path, os.O_RDONLY)
+    if WINDOWS and path.is_dir():  # it writes the names in a folder down by itself
+        return
+    handle = os.open(path, os.O_RDWR | os.O_BINARY if WINDOWS else os.O_RDONLY)  # as text, Windows would cut a last byte of 26 off
     try:
         os.fsync(handle)
         if whole and hasattr(fcntl, "F_FULLFSYNC"):

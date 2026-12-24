@@ -1,0 +1,125 @@
+"""What a Mac and Windows do each in their own way, and the box has nothing to do with: a lock on a file, whether a program
+still runs, how to end one together with what it started, and where a program of the system lies."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+WINDOWS = sys.platform == "win32"
+
+if WINDOWS:
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class _Where(ctypes.Structure):
+        _fields_ = [("internal", ctypes.c_size_t), ("high", ctypes.c_size_t), ("offset", wintypes.DWORD), ("offset_high", wintypes.DWORD), ("event", wintypes.HANDLE)]
+
+    _kernel.LockFileEx.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p)
+    _kernel.UnlockFileEx.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p)
+    _kernel.OpenProcess.restype = wintypes.HANDLE
+    _kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    _kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    _kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    _kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+    class _Entry(ctypes.Structure):
+        _fields_ = [
+            ("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("pid", wintypes.DWORD), ("heap", ctypes.c_size_t), ("module", wintypes.DWORD),
+            ("threads", wintypes.DWORD), ("parent", wintypes.DWORD), ("priority", wintypes.LONG), ("flags", wintypes.DWORD), ("name", wintypes.WCHAR * 260),
+        ]  # fmt: skip
+
+    _kernel.Process32FirstW.argtypes = _kernel.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
+else:
+    import fcntl
+
+
+def lock(file: int, *, alone: bool, wait: bool = False) -> bool:
+    """Hold this file, ``alone`` or together with others who hold it that way. It is let go when the file is closed."""
+
+    if WINDOWS:
+        handle, place = msvcrt.get_osfhandle(file), _Where(offset_high=0x40000000)  # far behind anything that is in it
+        _kernel.UnlockFileEx(handle, 0, 1, 0, ctypes.byref(place))  # what this one held before; it would stand in its own way
+        return bool(_kernel.LockFileEx(handle, 2 * alone + (not wait), 0, 1, 0, ctypes.byref(place)))
+    try:
+        fcntl.flock(file, (fcntl.LOCK_EX if alone else fcntl.LOCK_SH) | (0 if wait else fcntl.LOCK_NB))
+    except OSError:
+        return False
+    return True
+
+
+def runs(pid: int) -> None:
+    """Raises ``ProcessLookupError`` when no program has this number. Python's own way for it would end that program on Windows."""
+
+    if not WINDOWS:
+        os.kill(pid, 0)
+        return
+    handle = _kernel.OpenProcess(0x100000, False, pid)
+    if not handle:
+        if ctypes.get_last_error() == 5:
+            raise PermissionError(pid)
+        raise ProcessLookupError(pid)
+    try:
+        if _kernel.WaitForSingleObject(handle, 0) == 0:
+            raise ProcessLookupError(pid)
+    finally:
+        _kernel.CloseHandle(handle)
+
+
+def parents() -> dict[int, int]:
+    """Which program was started by which: the number of each, and of the one that started it."""
+
+    if WINDOWS:
+        found, entry = {}, _Entry(size=ctypes.sizeof(_Entry))
+        shot = _kernel.CreateToolhelp32Snapshot(2, 0)
+        more = _kernel.Process32FirstW(shot, ctypes.byref(entry))
+        while more:
+            found[entry.pid] = entry.parent
+            more = _kernel.Process32NextW(shot, ctypes.byref(entry))
+        _kernel.CloseHandle(shot)
+        return found
+    try:
+        listed = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=10, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return {int(pid): int(parent) for pid, parent in (line.split() for line in listed.splitlines() if len(line.split()) == 2)}
+
+
+def end(process: subprocess.Popen, seconds: float = 3) -> None:
+    """Ask it to end, then make it. Together with what it started itself. On Windows there is no asking."""
+
+    if WINDOWS:
+        if process.poll() is None:
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                subprocess.run([of_windows("taskkill.exe"), "/T", "/F", "/PID", str(process.pid)], stdin=subprocess.DEVNULL, capture_output=True, timeout=20, check=False, creationflags=subprocess.CREATE_NO_WINDOW)
+            with contextlib.suppress(OSError):
+                process.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(seconds)
+        return
+    for sign in (signal.SIGTERM, signal.SIGKILL):
+        if process.poll() is not None:
+            return
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, sign)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(seconds)
+
+
+def of_windows(*names: str) -> str:
+    """A program of Windows itself, by its whole path: never one of the same name that lies somewhere else."""
+
+    return str(Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", *names))
+
+
+def ssh_keygen() -> str:
+    """It looks at our signatures. Both systems bring it along."""
+
+    return of_windows("OpenSSH", "ssh-keygen.exe") if WINDOWS else "/usr/bin/ssh-keygen"

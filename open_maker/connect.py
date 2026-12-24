@@ -12,6 +12,7 @@ documentation leaves it open, nothing is guessed: the lines to paste are printed
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import hashlib
 import json
@@ -411,7 +412,13 @@ class Yaml:
         if block is None:
             return None
         found = re.search(r"^\s*(?:command|cmd):[ \t]*(.*?)[ \t\r]*$", "".join(lines[block[0] : block[1]]), re.MULTILINE)
-        return {"command": found[1].strip("\"'") if found else ""}
+        return {"command": self._said(found[1]) if found else ""}
+
+    @staticmethod
+    def _said(value: str) -> str:
+        with contextlib.suppress(ValueError):  # a path of Windows, whose \\ we wrote twice
+            return str(json.loads(value)) if value.startswith('"') else value.strip("'")
+        return value.strip("\"'")
 
     def missing(self, text: str) -> int:
         return int(self._look(text)[1] is None)
@@ -534,10 +541,17 @@ AGENTS = (
 )  # fmt: skip
 
 
+# Where these two keep it on Windows, from the folder for the settings of programs. The others have it in the home folder there, too.
+# https://modelcontextprotocol.io/docs/develop/connect-local-servers and https://goose-docs.ai/docs/guides/config-files
+ON_WINDOWS = {"claude-desktop": "Claude/claude_desktop_config.json", "goose": "Block/goose/config/config.yaml"}
+
+
 def _file(agent: Agent) -> Path:
     variable, inside = agent.moved_by
     moved = os.environ.get(variable, "").strip() if variable else ""
     file = Path(moved).expanduser() / inside if moved else Path.home() / agent.file
+    if sys.platform == "win32" and not moved and agent.id in ON_WINDOWS:
+        file = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / ON_WINDOWS[agent.id]
     if agent.id == "opencode" and not file.exists() and file.with_suffix(".jsonc").exists():
         file = file.with_suffix(".jsonc")
     return file.resolve()  # a link stays a link, and what it leads to is changed
@@ -548,13 +562,13 @@ def _is_here(agent: Agent) -> bool:
         place = Path(sign).expanduser()
         if place.is_absolute() and any(place.parent.glob(place.name)) or "/" not in sign and programs.find(sign):
             return True
-    return False
+    return sys.platform == "win32" and agent.id in ON_WINDOWS and _file(agent).parent.is_dir()
 
 
 def _start(given: argparse.Namespace) -> tuple[str, list[str]]:
     """What the agent has to start. It should still be there after an update."""
 
-    home, here = os.environ.get("OPEN_MAKER_HOME"), Path(sys.executable).with_name("open-maker")
+    home, here = os.environ.get("OPEN_MAKER_HOME"), Path(sys.executable).with_name("open-maker.exe" if sys.platform == "win32" else "open-maker")
     lasting = Path(home) / "current/.venv/bin/open-maker" if home else here
     command = [str(lasting)] if lasting.is_file() else [str(here)] if here.is_file() else [sys.executable, "-I", "-m", "open_maker"]
     more = ["mcp"]

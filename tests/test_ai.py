@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import shlex
 import struct
 import sys
@@ -17,7 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from conftest import TRAY, Ask, draws, events
+from conftest import PLAIN_PATH, TRAY, Ask, a_program, draws, events
 
 from open_maker.ai import INSTRUCTIONS, instructions
 from open_maker.ai.agent import _ours_by_input
@@ -50,9 +51,8 @@ def standing_in(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> P
 
     program = tmp_path / "bin" / name
     program.parent.mkdir(exist_ok=True)
-    program.write_text((STANDINS / name).read_text(encoding="utf-8").replace("#!PYTHON", f"#!{sys.executable}"), encoding="utf-8")
-    program.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{program.parent}:/usr/bin:/bin")
+    a_program(program, (STANDINS / name).read_text(encoding="utf-8").removeprefix("#!PYTHON\n"))
+    monkeypatch.setenv("PATH", f"{program.parent}{os.pathsep}{PLAIN_PATH}")
     monkeypatch.setenv("STANDIN_NOTES", str(tmp_path / f"notes-{name}"))
     monkeypatch.setenv("STANDIN_PROGRAM", TRAY)
     return tmp_path / f"notes-{name}"
@@ -278,12 +278,11 @@ def test_an_ai_is_ready_once_it_has_drawn_something_here(ask: Ask, maker: Maker,
 def test_an_ai_that_we_have_tried_goes_before_one_that_nobody_has(ask: Ask, maker: Maker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     folder = tmp_path / "later"
     folder.mkdir()
-    (folder / "gemini").write_text("#!/bin/sh\nexit 1\n")
-    (folder / "gemini").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    a_program(folder / "gemini", "raise SystemExit(1)\n")
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{PLAIN_PATH}")
     assert state(ask, "gemini")["chosen"]  # it is alone
     standing_in("codex", tmp_path, monkeypatch)
-    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:/usr/bin:/bin:{folder}")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path / "bin"), PLAIN_PATH, str(folder)]))
     assert state(ask, "codex")["chosen"] and not state(ask, "gemini")["chosen"]
     maker.settings.set(ai_found="gemini", tests={"gemini": {"with": ""}})
     assert state(ask, "gemini")["state"] == "ready" and state(ask, "gemini")["chosen"]  # it has drawn here
@@ -373,13 +372,12 @@ def test_a_key_is_offered_the_models_that_can_do_it() -> None:
 def test_no_sign_in_opens_by_itself(ask: Ask, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     program = tmp_path / "bin" / "gemini"
     program.parent.mkdir()
-    program.write_text(f'#!/bin/sh\nenv >> "{tmp_path}/env"\n', encoding="utf-8")
-    program.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{program.parent}:/usr/bin:/bin")
+    a_program(program, f"import os\nwith open({str(tmp_path / 'env')!r}, 'a') as file:\n    file.write('A RUN\\n' + ''.join(f'{{name}}={{value}}\\n' for name, value in os.environ.items()))\n")
+    monkeypatch.setenv("PATH", f"{program.parent}{os.pathsep}{PLAIN_PATH}")
     ask("/api/ai/look", {})
     after_its_test(ask, "gemini")  # it ends at once, so it fails
     runs = (tmp_path / "env").read_text(encoding="utf-8")
-    assert runs.count("PWD=") >= 2 and runs.count("NO_OPEN_BROWSER=1") == runs.count("DEBIAN_FRONTEND=noninteractive") == runs.count("PWD=") - runs.count("OLDPWD=")
+    assert runs.count("A RUN") >= 2 and runs.count("NO_OPEN_BROWSER=1") == runs.count("DEBIAN_FRONTEND=noninteractive") == runs.count("A RUN")
 
 
 def test_every_agent_has_a_page_that_says_how_to_get_it() -> None:

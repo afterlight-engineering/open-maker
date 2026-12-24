@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import atexit
 import json
 import os
+import shutil
+import subprocess
+import sys
+import tempfile
 import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +37,10 @@ def build(p):
 cannot = why_not()
 if cannot and os.environ.get("HAS_TO_DRAW"):  # on GitHub's Mac: there a test that is left out would look like one that passed
     raise pytest.UsageError(f"Nothing can be drawn here: {cannot}")
+_git = shutil.which("git")
+PLAIN_PATH = os.pathsep.join([str(Path(os.environ["SYSTEMROOT"], "System32")), *([str(Path(_git).parent)] if _git else [])]) if sys.platform == "win32" else "/usr/bin:/bin"
+needs_a_shell = pytest.mark.skipif(sys.platform == "win32", reason="its stand-in for another program is a script for /bin/sh")
+needs_links = pytest.mark.skipif(sys.platform == "win32", reason="on Windows only an administrator may make a link")
 draws = pytest.mark.skipif(cannot is not None, reason=f"nothing is drawn here: {cannot}")
 
 
@@ -46,12 +56,43 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     items[:] = items[part - 1 :: parts]
 
 
+def a_program(at: Path, does: str) -> Path:
+    """Something that can be started under this name. ``does`` is Python. Windows starts no script by its first line, so there
+    it gets a small program in front of it, made by the compiler that Windows brings along."""
+
+    if sys.platform != "win32":
+        at.write_text(f"#!{sys.executable}\n{does}", encoding="utf-8")
+        at.chmod(0o755)
+        return at
+    at.with_suffix(".py").write_text(does, encoding="utf-8")
+    return Path(shutil.copy(_starter(), at.with_suffix(".exe")))
+
+
+@lru_cache(maxsize=1)
+def _starter() -> Path:
+    folder = Path(tempfile.mkdtemp(prefix="open-maker-tests-"))
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    says = """using System; using System.Diagnostics; using System.Reflection;
+class Starter { static int Main() {
+  string all = Environment.CommandLine; int at = all[0] == '"' ? all.IndexOf('"', 1) + 1 : (all + " ").IndexOf(' ');
+  var how = new ProcessStartInfo(@"PYTHON", "\\"" + System.IO.Path.ChangeExtension(Assembly.GetExecutingAssembly().Location, ".py") + "\\"" + all.Substring(at));
+  how.UseShellExecute = false; using (var one = Process.Start(how)) { one.WaitForExit(); return one.ExitCode; } } }"""
+    (folder / "starter.cs").write_text(says.replace("PYTHON", sys.executable), encoding="utf-8")
+    compiler = Path(os.environ["SYSTEMROOT"], "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe")
+    subprocess.run([str(compiler), "/nologo", f"/out:{folder / 'starter.exe'}", str(folder / "starter.cs")], check=True, capture_output=True)
+    return folder / "starter.exe"
+
+
 @pytest.fixture(autouse=True)
 def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """No test reaches a real AI, a real key or a real home folder, and none opens a window on somebody's screen."""
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    if sys.platform == "win32":
+        monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "home" / "AppData" / "Local"))
+        monkeypatch.setenv("APPDATA", str(tmp_path / "home" / "AppData" / "Roaming"))
+    monkeypatch.setenv("PATH", PLAIN_PATH)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr("open_maker.ai.programs.USUAL", ())
     monkeypatch.setattr("open_maker.folder.OSASCRIPT", "/usr/bin/false")

@@ -10,6 +10,7 @@ import contextlib
 import hmac
 import json
 import mimetypes
+import os
 import re
 import subprocess
 import sys
@@ -307,6 +308,8 @@ class Maker:
             folder = self.designs.open(given["design"]).folder if given.get("design") else self.designs.folder
             if sys.platform == "darwin":
                 subprocess.run(["/usr/bin/open", str(folder)], check=False)
+            elif sys.platform == "win32":
+                os.startfile(folder)  # noqa: S606 - a folder of the designs, in the Explorer
             return {}
         if path == "/api/ai":
             self.ais.change(given)

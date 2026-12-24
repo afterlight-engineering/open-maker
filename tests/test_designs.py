@@ -7,6 +7,7 @@ import json
 import math
 import re
 import stat
+import sys
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
@@ -201,7 +202,8 @@ def test_a_design_is_only_found_inside_its_folder(maker: Maker, tmp_path: Path) 
     (tmp_path / "elsewhere").mkdir()
     (tmp_path / "elsewhere" / "design.json").write_text("{}", encoding="utf-8")
     maker.designs.folder.mkdir()
-    (maker.designs.folder / "link").symlink_to(tmp_path / "elsewhere")
+    if sys.platform != "win32":  # there only an administrator may make a link
+        (maker.designs.folder / "link").symlink_to(tmp_path / "elsewhere")
     for name in ("../elsewhere", "..", "", "link", "a/b", None, 7):
         with pytest.raises(MakerError):
             maker.designs.open(name)
@@ -246,7 +248,7 @@ def test_the_page_may_call_nobody_else(server) -> None:  # noqa: ANN001
 def test_a_key_is_kept_where_only_you_can_read_it(ask: Ask, maker: Maker) -> None:
     assert ask("/api/ai", {"api_key": "sk-test-1234", "id": "api-key"})[0] == 200
     file = maker.settings.folder / "settings.json"
-    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    assert sys.platform == "win32" or stat.S_IMODE(file.stat().st_mode) == 0o600  # there the home folder is closed to others
     status, said = ask("/api/health")
     assert "1234" not in json.dumps(said)  # not even how it ends
     assert next(one for one in said["data"]["ais"] if one["id"] == "api-key")["can_forget"]

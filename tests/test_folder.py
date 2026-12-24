@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -12,6 +13,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from conftest import a_program, needs_a_shell, needs_links
 
 from open_maker import folder as module
 from open_maker.designs import Designs
@@ -23,6 +25,8 @@ from open_maker.server import Maker
 from open_maker.settings import Settings
 
 on_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="needs a disk of its own, which macOS makes from a file")
+forks = pytest.mark.skipif(sys.platform == "win32", reason="Windows can't split a program in two, and that is how this test cuts one off")
+shuts = pytest.mark.skipif(sys.platform == "win32", reason="Windows doesn't close a folder this way")
 
 
 @pytest.fixture(autouse=True)
@@ -33,8 +37,11 @@ def trash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     bin_.mkdir()
     (tmp_path / "trash").mkdir()
     program = bin_ / "trash"
-    program.write_text(f'#!/bin/sh\nshift\nfor one in "$@"; do\n  to="{tmp_path}/trash/${{one##*/}}"\n  [ -e "$to" ] && to="$to $$"  # like macOS, which gives a second one another name\n  mv "$one" "$to" || exit 1\ndone\n')
-    program.chmod(0o755)
+    program = a_program(program, f"""import os, shutil, sys
+for one in sys.argv[2:]:
+    to = os.path.join({str(tmp_path / 'trash')!r}, os.path.basename(one))
+    shutil.move(one, f"{{to}} {{os.getpid()}}" if os.path.exists(to) else to)  # like macOS, which gives a second one another name
+""")
     monkeypatch.setattr(module, "TRASH", str(program))
     monkeypatch.setattr(module, "ROOM_TO_SPARE", 0)
     return tmp_path / "trash"
@@ -116,6 +123,7 @@ def test_a_folder_that_makes_no_sense_is_refused(kept: Kept, tmp_path: Path) -> 
         kept.folder.plan(str(taken))
 
 
+@needs_a_shell
 def test_macos_asks_for_the_folder_and_somebody_may_close_the_window(kept: Kept, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     asks = tmp_path / "bin" / "osascript"
     monkeypatch.setattr(module, "OSASCRIPT", str(asks))
@@ -132,15 +140,28 @@ def test_macos_asks_for_the_folder_and_somebody_may_close_the_window(kept: Kept,
 def test_moving_takes_everything_along_and_the_old_ones_go_to_the_trash(kept: Kept, tmp_path: Path, trash: Path) -> None:
     design = next(iter(kept.has()))
     (kept.designs.folder / design / "my own notes.txt").write_text("mine")
-    (kept.designs.folder / design / "link").symlink_to("/nowhere/at/all")
+    links = sys.platform != "win32"  # there only an administrator may make one
+    if links:
+        (kept.designs.folder / design / "link").symlink_to("/nowhere/at/all")
     before = kept.has()
     said = kept.folder.use(str(new(tmp_path)), True)
     assert (said["moved"], said["left"]) == (3, 0)
     assert kept.designs.folder == tmp_path / "new" and kept.has() == before
-    assert os.readlink(tmp_path / "new" / design / "link") == "/nowhere/at/all"
+    assert not links or os.readlink(tmp_path / "new" / design / "link") == "/nowhere/at/all"
     assert not (tmp_path / "old").exists() and everything(trash / "old") == before
     kept.draws("One more")
     assert len(kept.start().designs.all()) == 4 and kept.folder.note is None and not leftovers(tmp_path / "new")
+
+
+def test_a_file_comes_along_to_its_last_byte_whatever_that_is(kept: Kept, tmp_path: Path, trash: Path) -> None:
+    """Windows takes a last byte of 26 for the end of a text, and cuts it off when a file is opened as one."""
+
+    design = next(iter(kept.has()))
+    for last in (0, 10, 13, 26, 255):
+        (kept.designs.folder / design / f"{last}.bin").write_bytes(b"mine" + bytes([last]))
+    before = kept.has()
+    kept.folder.use(str(new(tmp_path)), True)
+    assert kept.has() == before
 
 
 def test_what_is_not_a_design_stays_where_it_is(kept: Kept, tmp_path: Path, trash: Path) -> None:
@@ -241,13 +262,14 @@ def test_the_very_first_start_has_no_folder_and_that_is_fine(tmp_path: Path) -> 
 
 def test_all_designs_may_be_deleted_in_finder(kept: Kept) -> None:
     for path in kept.designs.places():
-        subprocess.run(["/bin/rm", "-r", str(path)], check=True)
+        shutil.rmtree(path)
     assert kept.start().folder.describe()["there"] is True and kept.designs.all() == []
 
 
 # A stop in the middle
 
 
+@forks
 @pytest.mark.filterwarnings("ignore:.*fork:DeprecationWarning")  # the child only moves files, and ends
 def test_a_stop_at_any_step_loses_nothing(tmp_path: Path, trash: Path) -> None:
     """The move is ended at its first step, at its second, and so on, as if the computer had been switched off there."""
@@ -483,6 +505,7 @@ def test_a_drawing_for_a_design_that_stayed_behind_is_not_written_anywhere(kept:
     assert kept.designs.all() == [] and "Lost" not in (tmp_path / "old" / design.id / "design.json").read_text(encoding="utf-8")
 
 
+@shuts
 def test_what_cannot_be_looked_into_is_not_taken_for_empty(kept: Kept, tmp_path: Path) -> None:
     shut = kept.designs.places()[0] / "my own"
     shut.mkdir()
@@ -496,6 +519,7 @@ def test_what_cannot_be_looked_into_is_not_taken_for_empty(kept: Kept, tmp_path:
     assert (shut / "important.txt").read_text() == "yes" and list((tmp_path / "new").iterdir()) == []
 
 
+@needs_links
 def test_a_link_that_leads_somewhere_else_is_noticed(kept: Kept, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (kept.designs.places()[0] / "link").symlink_to("/right")
     links = os.symlink
@@ -605,6 +629,7 @@ def _cut_off(kept: Kept, target: Path, where: str) -> None:
     assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 9
 
 
+@forks
 @pytest.mark.filterwarnings("ignore:.*fork:DeprecationWarning")
 def test_a_copy_that_was_damaged_by_the_power_cut_is_not_trusted(kept: Kept, tmp_path: Path) -> None:
     before, target = kept.has(), new(tmp_path)
@@ -614,6 +639,7 @@ def test_a_copy_that_was_damaged_by_the_power_cut_is_not_trusted(kept: Kept, tmp
     assert "Nothing was changed" in (kept.folder.note or "") and not leftovers(target)
 
 
+@forks
 @pytest.mark.filterwarnings("ignore:.*fork:DeprecationWarning")
 def test_it_starts_also_when_tidying_up_is_not_possible(kept: Kept, tmp_path: Path) -> None:
     before, target = kept.has(), new(tmp_path)
@@ -645,6 +671,7 @@ def test_a_full_disk_under_the_settings_is_named_right(kept: Kept, tmp_path: Pat
     assert kept.has() == before and kept.designs.folder == tmp_path / "old"
 
 
+@shuts
 def test_something_that_cannot_be_looked_into_does_not_spoil_a_move(kept: Kept, tmp_path: Path) -> None:
     shut = new(kept.designs.folder, "Not mine")
     shut.chmod(0o300)
@@ -655,6 +682,7 @@ def test_something_that_cannot_be_looked_into_does_not_spoil_a_move(kept: Kept, 
     assert shut.is_dir()
 
 
+@needs_links
 def test_an_old_folder_that_is_a_link(kept: Kept, tmp_path: Path, trash: Path) -> None:
     (tmp_path / "old").rename(tmp_path / "real")
     (tmp_path / "old").symlink_to(tmp_path / "real")
@@ -753,6 +781,7 @@ def test_a_move_that_fails_leaves_no_text_behind(kept: Kept, tmp_path: Path, mon
     assert kept.designs.knows() == "PETG"
 
 
+@needs_links
 def test_what_an_ai_should_know_is_only_a_plain_file_and_not_too_long(kept: Kept, tmp_path: Path) -> None:
     (tmp_path / "secret").write_text("my key")
     file = kept.designs.folder / Designs.KNOWS
@@ -806,7 +835,7 @@ def test_what_one_does_in_finder_shows_here(kept: Kept) -> None:
     designs.say(tray, {"who": "you", "text": "Where am I?"})
     assert tray.folder.parent.name == "Desk" and len(designs.talk(designs.open(tray.id))) == 2
     assert names(designs)["Desk tray"] == "Desk" and len(designs.places()) == 3
-    subprocess.run(["/bin/rm", "-r", str(tray.folder)], check=True)
+    shutil.rmtree(tray.folder)
     with pytest.raises(MakerError, match="not in the folder of your designs any more"):
         designs.say(tray, {"who": "you", "text": "Hello?"})
     assert not tray.folder.exists()  # and nothing half comes back
@@ -815,13 +844,13 @@ def test_what_one_does_in_finder_shows_here(kept: Kept) -> None:
 def test_a_copy_in_another_folder_is_a_design_of_its_own(kept: Kept) -> None:
     designs, root = kept.designs, kept.designs.folder
     tray = designs.open(next(path.name for path in designs.places() if path.name.startswith("desk")))
-    subprocess.run(["/bin/cp", "-R", str(tray.folder), str(new(root, "Gifts") / tray.id)], check=True)
+    shutil.copytree(tray.folder, new(root, "Gifts") / tray.id)
     ids = {one["id"]: one["group"] for one in designs.all() if one["title"] == "Desk tray"}
     other = next(name for name in ids if name != tray.id)
     assert ids == {tray.id: None, other: "Gifts"}
     designs.add(designs.open(tray.id), Drawing("# mine", {}, {}, [((0, 0, 0), (1, 0, 0), (0, 1, 1))], b"", ()), "Only here")
     assert (len(designs.open(tray.id).versions), len(designs.open(other).versions)) == (3, 2)
-    subprocess.run(["/bin/rm", "-r", str(root / tray.id)], check=True)
+    shutil.rmtree(root / tray.id)
     left = designs.open(tray.id)  # the one that is left has the plain name now
     assert left.folder.parent.name == "Gifts" and len(left.versions) == 2
     designs.rename(left, "Gift")
