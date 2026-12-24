@@ -4,11 +4,15 @@
 
 **What you'll need:** a Mac with macOS 12 or newer, and 2 GB of free space. You won't be asked for your password.
 
-There are three ways to get Open Maker: the line for the Terminal in [the README](../README.md#install), `npx open-maker` if you have Node.js, and the [Mac app](#as-an-app). They all give you the same Open Maker.
+There are three ways to get Open Maker: the [Mac app](#as-an-app), `npx open-maker` if you have Node.js, and the [line for the Terminal](#in-the-terminal). They all give you the same Open Maker.
 
 ## In the Terminal
 
-The line from the README downloads Python and the drawing library, about 170 MB. Then it checks that Open Maker can draw on your Mac, and opens it in your browser.
+```sh
+curl -fsSL https://github.com/afterlight-engineering/open-maker/releases/latest/download/install.sh | sh
+```
+
+This line downloads Python and the drawing library, about 170 MB. Then it checks that Open Maker can draw on your Mac, and opens it in your browser.
 
 - **Keep the Terminal window open** while you're using Open Maker. To stop it, press Ctrl+C there or close the window. Nothing keeps running after that.
 - **To start it again later,** type `~/.open-maker/open-maker` in the Terminal. If the folder `~/.local/bin` is on your path, `open-maker` is enough, because the installer puts a link there.
@@ -17,7 +21,7 @@ The line from the README downloads Python and the drawing library, about 170 MB.
 
 The app is for Macs with Apple silicon and macOS 13 or newer. It's the same Open Maker, in a window of its own. Everything it needs is already inside, so the first start works without internet and takes less than a minute.
 
-1. Download `Open-Maker-…-mac-arm64.dmg` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest). Open it and drag Open Maker into Applications.
+1. [Download it](https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg). Open the file and drag Open Maker into Applications.
 2. Open the app. macOS will stop it, because we don't pay for Apple's signature yet. Go to *System Settings*, then *Privacy & Security*, scroll down, click *Open Anyway* and then *Open*. [Apple explains it here](https://support.apple.com/en-us/102445). You only have to do this once.
 
 You can use the app and the Terminal on the same Mac. They share one Open Maker in `~/.open-maker`, with the same designs and the same version, and both update in the same way. Sometimes the app's own window gets an update, too. Then the app asks you before it downloads it.
