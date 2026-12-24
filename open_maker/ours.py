@@ -2,14 +2,19 @@
 
 That happens when somebody opens the page for the first time, and then once a day, for new ones, unless they switch that off.
 Everything that was
-fetched stays in a folder beside the settings, so the designs open without internet too. A design is a program, so nothing
+fetched stays beside the settings, so the designs open without internet too. A design is a program, so nothing
 is taken that we haven't signed: the list is signed, and it names each file by its SHA-256. As with every other program,
 this one runs in the locked box.
+
+It stays in one file, an ordinary zip. Until 0.1.0 it was 86 small ones, tightly packed and named by their checksums, all within
+seconds. That is what a program looks like that encrypts a disk, and RansomWhere stopped Open Maker in its very first start.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import lzma
 import os
@@ -20,6 +25,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -77,10 +84,11 @@ class OurDesigns:
     def __init__(self, settings: Settings, get: Callable[[str, int], bytes] = fetch, signer: str = SIGNER) -> None:
         self.settings, self._get, self.signer = settings, get, signer
         self.where = os.environ.get("OPEN_MAKER_DESIGNS") or FROM
-        self.folder = settings.folder / "our-designs"
+        self.file = settings.folder / "our-designs.zip"
         self.busy = False
         self._failed_at = 0.0
-        self._lock = threading.Lock()
+        self._lock, self._saving = threading.Lock(), threading.Lock()
+        self._files, self._new = self._load(), False
         self._list = self._kept()
 
     # What there is
@@ -100,7 +108,7 @@ class OurDesigns:
         one = self._one(name)
         if kind not in PICTURES:
             raise MakerError(404, "unknown_picture", "There is no such picture.")
-        return self._file(one, kind).read_bytes()
+        return self._files[self._name(one, kind)]
 
     def drawn(self, name: str) -> tuple[str, Drawing]:
         """Its title, and the design as it was drawn by us. When it isn't here yet, it is fetched now."""
@@ -108,9 +116,10 @@ class OurDesigns:
         one = self._one(name)
         for kind in ("program", "shape"):
             self._fetch(one, kind)
+        self._save()
         try:
-            stl = lzma.LZMADecompressor().decompress(self._file(one, "shape").read_bytes(), MAX_SHAPE)
-            code = self._file(one, "program").read_text(encoding="utf-8")
+            stl = lzma.LZMADecompressor().decompress(self._files[self._name(one, "shape")], MAX_SHAPE)
+            code = self._files[self._name(one, "program")].decode("utf-8")
             schema = validate_source(code)
             triangles = read_stl_bytes(stl)[1]
             parts = named.of(one["parts"], triangles)
@@ -132,8 +141,30 @@ class OurDesigns:
             raise MakerError(404, "unknown_example", "There is no such design of ours.")
         return found
 
-    def _file(self, one: dict[str, Any], kind: str) -> Path:
-        return self.folder / f"{one['files'][kind]}.{KINDS[kind]}"
+    @staticmethod
+    def _name(one: dict[str, Any], kind: str) -> str:
+        return f"{one['files'][kind]}.{KINDS[kind]}"
+
+    # Keeping
+
+    def _load(self) -> dict[str, bytes]:
+        with contextlib.suppress(OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error), zipfile.ZipFile(self.file) as kept:
+            return {name: kept.read(name) for name in kept.namelist()}
+        before = self.file.with_suffix("")  # the folder of 0.1.0. It stays as it is, for whoever goes back
+        with contextlib.suppress(OSError):
+            return {file.name: file.read_bytes() for file in before.iterdir() if file.name == "list.json" or _SHA.match(file.name.split(".")[0])}
+        return {}
+
+    def _save(self) -> None:
+        with self._saving:
+            if not self._new:
+                return
+            self._new = False
+            held = io.BytesIO()
+            with zipfile.ZipFile(held, "w") as kept:  # not packed once more: that would win nothing
+                for name, content in sorted(self._files.copy().items()):
+                    kept.writestr(name, content)
+            write(self.file, held.getvalue())
 
     # Fetching
 
@@ -164,13 +195,18 @@ class OurDesigns:
                 if not self._signed(text, signature):
                     raise MakerError(502, "not_signed", "The list of our designs is not signed by us.")
                 found = read_list(text)
-                self.folder.mkdir(exist_ok=True)
-                self._fetch_all(found, PICTURES)
-                write(self.folder / "list.json", text)
-                self._list = found
+                try:
+                    self._fetch_all(found, PICTURES)
+                    self._put("list.json", text)
+                    self._list = found
+                finally:
+                    self._save()  # also when something is missing: then the next try needs only that
                 self.settings.set(designs_looked_at=time.time())
-                self._fetch_all(found, ("program", "shape"))  # what is needed to open them, so that they are here without internet too
-                self._tidy()
+                try:
+                    self._fetch_all(found, ("program", "shape"))  # what is needed to open them, so that they are here without internet too
+                    self._tidy()
+                finally:
+                    self._save()
             except (MakerError, OSError, ValueError, subprocess.SubprocessError):
                 self._failed_at = time.time()  # no internet, no list or no signature: what was here stays
             finally:
@@ -202,13 +238,17 @@ class OurDesigns:
             raise wrong[0]
 
     def _fetch(self, one: dict[str, Any], kind: str) -> None:
-        file, wanted = self._file(one, kind), one["files"][kind]
-        if file.is_file():
+        name, wanted = self._name(one, kind), one["files"][kind]
+        if name in self._files:
             return
-        content = self._get(f"{self.where}/{wanted}.{KINDS[kind]}", MAX_FILE)
+        content = self._get(f"{self.where}/{name}", MAX_FILE)
         if hashlib.sha256(content).hexdigest() != wanted:
             raise MakerError(502, "not_fetched", "This design did not arrive whole. Try it again.")
-        write(file, content)
+        self._put(name, content)
+
+    def _put(self, name: str, content: bytes) -> None:
+        if self._files.get(name) != content:
+            self._files[name], self._new = content, True
 
     def _signed(self, text: bytes, signature: bytes) -> bool:
         with tempfile.TemporaryDirectory(prefix="open-maker-") as held:
@@ -220,18 +260,18 @@ class OurDesigns:
 
     def _kept(self) -> list[dict[str, Any]]:
         try:
-            found = read_list((self.folder / "list.json").read_bytes())
-        except (OSError, ValueError):
+            found = read_list(self._files["list.json"])
+        except (KeyError, ValueError):
             return []
-        return [one for one in found if all(self._file(one, kind).is_file() for kind in PICTURES)]
+        return [one for one in found if all(self._name(one, kind) in self._files for kind in PICTURES)]
 
     def _tidy(self) -> None:
         """Files of designs that are no longer on our list."""
 
-        used = {self._file(one, kind).name for one in self._list for kind in KINDS} | {"list.json"}
-        for file in self.folder.iterdir():
-            if file.name not in used and _SHA.match(file.name.split(".")[0]):
-                file.unlink(missing_ok=True)
+        used = {self._name(one, kind) for one in self._list for kind in KINDS} | {"list.json"}
+        for name in self._files.keys() - used:
+            del self._files[name]
+            self._new = True
 
 
 def _moves(given: Any) -> dict[str, list[float]]:

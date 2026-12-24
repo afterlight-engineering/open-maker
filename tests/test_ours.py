@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 import urllib.error
+import zipfile
 from collections.abc import Callable
 from email.message import Message
 from pathlib import Path
@@ -138,20 +139,73 @@ def test_only_what_we_signed_for_this_purpose_counts(ours: OurDesigns, shelf: Sh
 def test_a_file_that_was_changed_on_the_way_is_not_taken(ours: OurDesigns, shelf: Shelf) -> None:
     ours.look()
     program = next(shelf.folder.glob("*.py"))
-    (ours.folder / program.name).unlink()
+    del ours._files[program.name]
     program.write_text(TRAY + "\nimport os\n", encoding="utf-8")
     with pytest.raises(MakerError, match="did not arrive whole"):
         ours.drawn("tray")
-    assert not (ours.folder / program.name).exists()
+    assert program.name not in ours._files
 
 
 @draws
 def test_a_design_that_we_take_off_the_list_goes_with_its_files(ours: OurDesigns, shelf: Shelf) -> None:
     ours.look()
-    assert len(list(ours.folder.iterdir())) == 6
+    assert len(held(ours)) == 6
     shelf.sign([])
     ours.look()
-    assert ours.all() == [] and [file.name for file in ours.folder.iterdir()] == ["list.json"]
+    assert ours.all() == [] and held(ours) == ["list.json"]
+
+
+def held(ours: OurDesigns) -> list[str]:
+    with zipfile.ZipFile(ours.file) as kept:
+        return kept.namelist()
+
+
+@draws
+def test_they_are_kept_in_one_file_that_is_seldom_written(ours: OurDesigns, shelf: Shelf, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Many small packed files at once look like somebody who encrypts the disk, and a guard program stops us."""
+
+    written = list[Path]()
+    monkeypatch.setattr("open_maker.ours.write", lambda path, content: (written.append(path), path.write_bytes(content)))
+    ours.look()
+    assert written == [ours.file] * 2 and not ours.file.with_suffix("").exists()  # first what the start page shows, and then the rest
+    ours.look()
+    ours.drawn("tray")
+    assert len(written) == 2  # there was nothing new
+    again = OurDesigns(ours.settings, get=lambda *_: pytest.fail("it asked for it once more"), signer=shelf.signer)
+    assert again.state() == "here" and again.drawn("tray")[0] == "Desk tray" and again.picture("tray", "day") == shelf.files["day"]
+
+
+@draws
+def test_what_came_stays_when_the_rest_is_missing(ours: OurDesigns, shelf: Shelf) -> None:
+    night = next(shelf.folder.glob(f"{hashlib.sha256(shelf.files['night']).hexdigest()}*"))
+    night.rename(shelf.folder / "away")
+    ours.look()
+    assert ours.state() == "missing"
+    came = held(ours)
+    (shelf.folder / "away").rename(night)
+    shelf.asked.clear()
+    again = OurDesigns(ours.settings, get=shelf.get, signer=shelf.signer)
+    again.look()
+    assert again.state() == "here" and not set(came) & set(shelf.asked)
+
+
+@draws
+def test_the_folder_of_the_first_version_still_counts_and_a_damaged_file_does_not(ours: OurDesigns, shelf: Shelf) -> None:
+    ours.look()
+    before = ours.file.with_suffix("")
+    with zipfile.ZipFile(ours.file) as kept:
+        kept.extractall(before)  # as 0.1.0 had them
+    ours.file.unlink()
+    updated = OurDesigns(ours.settings, get=lambda *_: pytest.fail("it is all there"), signer=shelf.signer)
+    assert updated.state() == "here" and updated.drawn("tray")[0] == "Desk tray"
+    for file in before.iterdir():
+        file.unlink()
+    for damaged in (b"", b"PK\x03\x04 and then nothing", b"no zip at all"):
+        ours.file.write_bytes(damaged)
+        anew = OurDesigns(ours.settings, get=shelf.get, signer=shelf.signer)
+        assert anew.state() == "missing"
+        anew.look()
+        assert anew.state() == "here" and len(held(anew)) == 6
 
 
 @draws
