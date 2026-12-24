@@ -2,6 +2,7 @@
 // disk images that are never shown in Finder.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import http from "node:http";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import { after, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { bring, hindered, itself, look, NAME, newestApp, ours as who } from "../src/new-app.ts";
+import { launch, menu, PACKED, until as soon } from "./stand-ins/app.mjs";
 import { Ours } from "./stand-ins/release.mjs";
 
 const skip = process.platform !== "darwin";
@@ -131,4 +133,53 @@ test("the new one takes its place when the old one has ended, and the old one co
   assert.equal(itself(join(now.old, "Contents", "MacOS", "Open Maker")), now.old);
   assert.equal(itself("/usr/local/bin/electron"), null);
   assert.ok(statSync(now.old).isDirectory());
+});
+
+test("while something new is fetched the menu says so, and whoever asks hears how far it is", { skip: skip || PACKED !== undefined }, async () => {
+  const at = folder();
+  const ours = new Ours(join(at, "ours"));
+  const inside = ours.app(ours.release("0.1.0", { is: "long" }));
+  const next = ours.release("0.2.0", { is: "long", window: 2, apps: [image(at, "0.2.0")] });
+  let go;
+  const whole = new Promise((done) => (go = done));
+  const github = http.createServer(async (asked, answer) => {
+    const what = readFileSync(join(next.folder, asked.url.slice(1)));
+    answer.writeHead(200, { "Content-Length": what.length });
+    if (!asked.url.endsWith(".dmg")) return answer.end(what);
+    const half = Math.ceil(what.length / 2);
+    answer.write(what.subarray(0, half));
+    await whole;
+    return answer.end(what.subarray(half));
+  });
+  await new Promise((done) => github.listen(0, "127.0.0.1", done));
+  after(() => github.closeAllConnections());
+  after(() => github.close());
+  const old = app(join(at, "Applications"), "0.1.0");
+  const { app: window, page } = await launch(join(at, "trial"), { OPEN_MAKER_BRINGS: inside, OPEN_MAKER_FROM: `http://127.0.0.1:${github.address().port}`, OPEN_MAKER_PLACE: old });
+  await page.getByText("Version 0.1.0", { exact: true }).waitFor();
+  const says = (label) => window.evaluate(({ Menu }, label) => Menu.getApplicationMenu().items.flatMap((one) => one.submenu?.items ?? []).find((one) => one.label === label)?.enabled ?? "not there", label);
+  const asked = () => window.evaluate(() => globalThis.asked);
+
+  await window.evaluate(() => void (globalThis.answers = [0, 0, 1, 1])); // Get it, OK, and two times: When I quit
+  await menu(window, "Look for a new app…");
+  await soon("half of it", async () => (await says("Fetching the new app… 50%")) === false);
+  assert.equal(await says("Look for a new app…"), "not there");
+  await page.evaluate(() => void (window.location.href = "open-maker:new-app")); // the button in the settings
+  await soon("the answer", async () => (await asked()).length === 2);
+  assert.equal((await asked())[1], "The new app is being fetched. 50% of it is here.");
+  go();
+  await soon("the new app", async () => (await asked()).length === 3);
+  assert.equal(await says("Look for a new app…"), true);
+  await menu(window, "Look for a new app…");
+  await soon("the same question once more", async () => (await asked()).length === 4);
+  assert.deepEqual((await asked()).slice(2), ["The new app is ready.", "The new app is ready."]);
+
+  await page.evaluate(() => void fetch("/api/update", { method: "POST" })); // now Open Maker itself
+  await menu(window, "Check for updates…");
+  await soon("the word for it", async () => (await says("Fetching a new version…")) === false);
+  assert.equal(await says("Check for updates…"), "not there");
+  await page.getByText("Version 0.2.0", { exact: true }).waitFor();
+  await soon("the menu as it was", async () => (await says("Check for updates…")) === true);
+  await window.close();
+  await until("the swap", () => version(old) === "0.2.0");
 });
