@@ -43,7 +43,7 @@ PARTS: dict[str, Any] = {
 }  # fmt: skip
 TOOL: dict[str, Any] = {
     "name": "filaments",
-    "description": "Another colour for the design, when the person asks for one and for nothing else: give it as `colour`, and nothing has to be drawn. Or find real filaments by maker, material and words, and choose one with `choose`. Not needed after `draw`, which takes the colour itself. Take temperatures and other values of a material only from its answer.",
+    "description": "Another colour for the design, or for one `part` of it, when the person asks for one and for nothing else: give it as `colour`, and nothing has to be drawn. For several parts, call it once for each. Or find real filaments by maker, material and words, and choose one with `choose`. Not needed after `draw`, which takes the colour itself. Take temperatures and other values of a material only from its answer.",
     "input_schema": {
         "type": "object",
         "additionalProperties": False,

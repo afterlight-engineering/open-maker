@@ -405,9 +405,9 @@ class Turn:
         if self.design.filament and self.design.filament["maker"]:
             whose = "They chose its filament themselves, and it stays until they ask for another one" if self.design.painted else "It is shown in the real filament nearest to its colour"
             says.append(f"({whose}: {filament_tool.about(self.design.filament)})")
-        if self.design.dressed and self.design.shown:
+        if self.design.shown and version.parts:  # an AI whose conversation began before 0.1.2 is sure that a design has one colour
             own = [f"{part['name']} in {name_of(one)}{', which they chose themselves' if one.get('by_hand') else ''}" for part in version.parts if (one := self.design.dressed.get(part["name"]))]
-            says.append(f"(Parts with a colour of their own: {'; '.join(own) or 'none in this version'}.)")
+            says.append(f"(Each part can have a colour of its own, with `part` in `filaments` and nothing drawn. {'So far: ' + '; '.join(own) if own else 'So far none has'}.)")
         if self.along:
             says.append(self.along.in_words(whole=whole))
         return "\n".join(part for part in says if part)

@@ -204,7 +204,7 @@ def test_the_ai_dresses_the_parts_and_the_person_changes_them(maker: Maker, ask:
     design = first.design
     assert says.startswith("Shown in Numakers") and "“Star” is shown in Numakers · PLA+ · Bahama Yellow." in says
     assert worn(design) == {"Star": "Bahama Yellow"}  # there is no bell
-    assert "Star in Numakers · PLA+ · Bahama Yellow." in first.context(whole=False)
+    assert "So far: Star in Numakers · PLA+ · Bahama Yellow." in first.context(whole=False)
 
     assert ask("/api/filaments/paint", {"design": design.id, "part": "Star", "name": "Red", "hex": "#c0392b"})[1]["data"]["design"]["dressed"]["Star"]["name"] == "Red"
     dress(turn(maker, "a little taller", design), {"part": "Star", **LEMON}, {"part": "Tree", **ORANGE})
@@ -228,6 +228,7 @@ def test_one_colour_for_all_of_it_takes_the_ones_of_the_parts_away_and_stays(mak
 def test_the_ai_can_paint_one_part_without_a_drawing(maker: Maker) -> None:
     now = turn(maker, "a small tree with a star")
     dress(now)
+    assert "Each part can have a colour of its own" in now.context(whole=False)  # its conversation may be from before there were any
     assert not now.use("filaments", {"colour": LEMON, "part": "Star"}).failed and worn(now.design) == {"Star": "Bahama Yellow"}
     wrong = now.use("filaments", {"choose": "numakers/pla-plus/thanos-purple", "part": "Bell"})
     assert wrong.failed and "Its parts are: Tree, Star." in wrong.text
