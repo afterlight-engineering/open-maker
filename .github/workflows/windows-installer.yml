@@ -58,7 +58,8 @@ jobs:
           foreach ($second in 1..120) { if (Test-Path $running) { break }; Start-Sleep 1 }
           if (-not (Test-Path $running)) { throw 'The window does not start Open Maker.' }
           "The window started Open Maker after $second seconds"
-          taskkill /PID $window.Id /T /F | Out-Null
+          taskkill /PID $window.Id /T /F 2>&1 | Out-Null
+          $global:LASTEXITCODE = 0 # some of what it started has ended by itself already, and that is no fault
           Start-Sleep 5
           Start-Process (Join-Path $app.Directory 'Uninstall Open Maker.exe') -ArgumentList /S -Wait
           foreach ($second in 1..60) { if (-not (Test-Path $app.FullName)) { break }; Start-Sleep 1 }
