@@ -247,6 +247,26 @@ def test_what_is_found_out_goes_where_the_design_is_by_then(maker: Maker, machin
     assert began.over and began.trouble == "" and not was.exists()
 
 
+def test_two_windows_with_two_designs_dont_take_the_turn_from_each_other(maker: Maker, machine_there: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    design, version = machine_there
+    draws_ = Draws()
+    slow = draws_.rough
+    monkeypatch.setattr(draws_, "rough", lambda *given: (time.sleep(0.05), slow(*given))[1])
+    maker.plays._engine = draws_  # type: ignore[assignment]
+    first, second = ({"design": one.id, "number": version.number} for one in (design, maker.designs.duplicate(design)))
+    while maker.plays.ask(first)["done"] < ways.STEPS // 2:
+        assert maker.plays.ask(second)["done"] == 0
+        time.sleep(0.02)
+    assert until_over(maker, second)[-1]["ways"]  # once the first one is over, although nobody asks for that any more
+    assert len(draws_.asked) == 2 * (ways.STEPS + 2)  # nothing was begun twice
+
+    (version.folder / "moves-crank.json").unlink()
+    maker.plays._now = None
+    maker.plays.ask(first)
+    monkeypatch.setattr("open_maker.scene.plays.LEFT", 0.0)  # its window was closed
+    assert until_over(maker, second)[-1]["over"]
+
+
 def snapping(share: float) -> dict[str, np.ndarray]:
     """A lid that a cam lifts slowly by 45 degrees, and that falls shut within a twentieth of the round. Beside it a wheel that turns evenly."""
 

@@ -10,6 +10,7 @@ import contextlib
 import json
 import math
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -28,6 +29,7 @@ CORNER_MM = 0.5  # the same for the one corner that is farthest off
 CHECK = 7 / 24  # of a round: between two places, where it is seen whether one curve is right for all of it
 TICKS = 16  # so finely one twelfth of a round can be divided. What jerks more than that is a jump
 MOST = 64  # drawings for one round
+LEFT = 3.0  # seconds without a question: then nobody looks at that design any more. The page asks more than once a second
 SPOTS = 16  # so many places of a second size, evenly from its one end to its other
 
 
@@ -40,6 +42,7 @@ class Play:
         self.ways: dict[str, Any] | None = None
         self.trouble = ""
         self.over = False
+        self.asked = time.monotonic()
         self.stopped = threading.Event()
 
     def describe(self) -> dict[str, Any]:
@@ -64,10 +67,14 @@ class Plays:
             raise MakerError(422, "bad_size", "This design has no size of that name.")
         play = Play(str(given.get("design")), version.number, str(size), second)
         with self._lock:
-            if self._now is None or self._now.key != play.key or (self._now.trouble and given.get("again") is True):
+            now = self._now
+            if now is None or now.key != play.key or (now.trouble and given.get("again") is True):
+                if now and now.key[0] != play.key[0] and not now.over and not now.trouble and time.monotonic() - now.asked < LEFT:
+                    return {"by": by, **play.describe()}  # somebody looks at the other one, in another window: this one waits for its turn
                 self._begin(play, version)
             else:
-                play = self._now
+                play = now
+            play.asked = time.monotonic()
             return {"by": by, **play.describe()}
 
     def _begin(self, play: Play, version: Version) -> None:
