@@ -31,13 +31,14 @@ from .engine.geometry import is_number
 from .engine.native import Native
 from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
-from .folder import Folder, shown, usual
+from .folder import WHICH, Folder, shown, usual
 from .moving import Moving
 from .ours import OurDesigns
 from .parts import named
 from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
+from .roots import FIRST, Roots
 from .settings import Settings
 from .turn import BY_HAND, OVER, Turn, changed, describe, may_run, set_by_hand
 from .updates import SIX_HOURS, Updates
@@ -89,6 +90,7 @@ class Maker:
         self.turns: dict[str, Turn] = {}  # one for each design that an AI is working on
         self._lock = threading.Lock()
         self.folder = Folder(self.settings, self.designs, self._stand_still, given=self.given)
+        self.roots = Roots(self.settings, self.designs, shown)
 
     def about(self) -> dict[str, Any]:
         reason = self.engine.why_not()
@@ -128,7 +130,7 @@ class Maker:
             raise MakerError(422, "bad_message", f"Write a message of 1 to {MAX_MESSAGE} letters.")
         (ai, how), where = self.ais.for_a_turn(), spot.spot(given.get("spot"))
         items = self.brought.check(given.get("files"))
-        design = self.designs.new(message) if given.get("design") is None else self.designs.open(given["design"])
+        design = self.designs.new(message, *_folder(given)) if given.get("design") is None else self.designs.open(given["design"])
         if given.get("shown") is not None:
             self.designs.show(design, given["shown"])
         turn = Turn(self.engine, self.designs, design, self.plugins, message.strip(), where)
@@ -185,7 +187,10 @@ class Maker:
                 self.turns.pop(turn.design.id, None)
 
     def listed(self) -> dict[str, Any]:
-        return {"designs": [{**one, "busy": one["id"] in self.turns} for one in self.designs.all()], "groups": self.designs.groups(), "deleted_ones": len(self.designs.boxes())}
+        return {"designs": self._with_turns(self.designs.all()), "roots": self.roots.describe(), "deleted_ones": self.designs.deleted_ones(), "reading": self.designs.reading}
+
+    def _with_turns(self, listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{**one, "busy": one["id"] in self.turns} for one in listed]
 
     def _stand_still(self) -> None:
         """For a move: nobody is in the middle of something, and nobody begins anything before it is over."""
@@ -234,7 +239,7 @@ class Maker:
             untouched = self.designs.untouched(drawn.program)
             if untouched:
                 return self.whole(untouched)
-            design = self.designs.new(title)
+            design = self.designs.new(title, *_folder(given))
             self.designs.add(design, drawn, "A design of ours to start from")
             dress(self.filaments, design, next((one["colour"] for one in self.ours.all() if one["name"] == given["name"]), ""))
             return self.whole(design)
@@ -288,18 +293,8 @@ class Maker:
             for key in _some(given.get("deleted")):
                 self.designs.remove(key)
             return {"deleted": self.designs.deleted()}
-        if path == "/api/groups/new":
-            return {"group": self.designs.new_group(given.get("name")), **self.listed()}
-        if path == "/api/groups/rename":
-            return {"group": self.designs.rename_group(given.get("group"), given.get("name")), **self.listed()}
-        if path == "/api/groups/remove":
-            self.designs.remove_group(given.get("group"))
-            return self.listed()
-        if path == "/api/groups/put":
-            design = self.designs.open(given.get("design"))
-            if design.id in self.turns:
-                raise MakerError(409, "busy", "Your AI is still working on this design. Move it when it is done.")
-            return {"design": self.designs.put(design, given.get("group")), **self.listed()}
+        if path.startswith(("/api/folders/", "/api/roots/")):
+            return self._explore(path, given)
         if path == "/api/folder/ask":
             chosen = self.folder.ask()
             return {"plan": self.folder.plan(chosen) if chosen else None}
@@ -315,9 +310,7 @@ class Maker:
         if path == "/api/folder":
             self.designs.has_to_be_there()
             self.designs.folder.mkdir(parents=True, exist_ok=True)
-            folder = self.designs.open(given["design"]).folder if given.get("design") else self.designs.folder
-            if sys.platform == "darwin":
-                subprocess.run(["/usr/bin/open", str(folder)], check=False)
+            _in_finder(self.designs.open(given["design"]).folder if given.get("design") else self.designs.folder)
             return {}
         if path == "/api/ai":
             self.ais.change(given)
@@ -351,6 +344,38 @@ class Maker:
             return self.updates.describe()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
 
+    def _explore(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
+        """The folders on the page "My designs"."""
+
+        root, inside, name = given.get("root"), given.get("path"), given.get("name")
+        if path == "/api/folders/look":
+            here = self.designs.look(root, inside)
+            return {**here, "designs": self._with_turns(here["designs"])}
+        if path == "/api/folders/new":
+            return {"path": self.designs.new_folder(root, inside, name), **self.listed()}
+        if path == "/api/folders/rename":
+            return {"path": self.designs.rename_folder(root, inside, name), **self.listed()}
+        if path == "/api/folders/remove":
+            self.designs.remove_folder(root, inside)
+            return self.listed()
+        if path == "/api/folders/show":
+            _in_finder(self.designs.folder_of(root, inside))
+            return {}
+        if path == "/api/folders/put":
+            self.designs.folder_of(root, inside)  # before the first one is moved
+            for design in self._several(given):
+                if design.id in self.turns:
+                    raise MakerError(409, "busy", f"Your AI is still working on “{design.title}”. Move it when it is done.")
+                self.designs.put(design, root, inside)
+            return self.listed()
+        if path in ("/api/roots/ask", "/api/roots/add"):
+            chosen = self.folder.ask(WHICH) if path == "/api/roots/ask" else given.get("folder")
+            return {"added": self.roots.add(chosen) if chosen else None, **self.listed()}
+        if path == "/api/roots/remove":
+            self.roots.remove(root)
+            return self.listed()
+        raise MakerError(404, "not_found", "Open Maker has no such address.")
+
     def _resized(self, design: Design, before: Version, sizes: dict[str, float], bent: dict[str, float]) -> Version:
         """One version with everything that somebody changed by hand. Bending alone changes no shape, so nothing is drawn for it."""
 
@@ -373,6 +398,17 @@ class Maker:
 
     def _added(self, design: Design, version: Any) -> dict[str, Any]:
         return {"design": design.describe(), "version": describe(self.designs, design, version)}
+
+
+def _folder(given: dict[str, Any]) -> tuple[Any, Any]:
+    """Where a new design belongs: into the folder that is open, or else into the first one."""
+
+    return given.get("root", FIRST), given.get("path", "")
+
+
+def _in_finder(folder: Path) -> None:
+    if sys.platform == "darwin":
+        subprocess.run(["/usr/bin/open", str(folder)], check=False)
 
 
 def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], dict[str, float]]:

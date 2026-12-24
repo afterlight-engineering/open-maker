@@ -42,14 +42,14 @@ def titles(maker: Maker) -> list[str]:
 
 def test_a_deleted_design_comes_back_as_it_was(ask: Ask, maker: Maker) -> None:
     vase, tray = made(maker, "Vase"), made(maker, "Tray")
-    maker.designs.new_group("Gifts")
-    maker.designs.put(vase, "Gifts")
+    maker.designs.new_folder("first", "", "Gifts")
+    maker.designs.put(vase, "first", "Gifts")
     place, before = vase.folder, files(vase.folder)
     status, said = ask("/api/designs/delete", {"designs": [vase.id]})
     assert status == 200 and [one["title"] for one in said["data"]["designs"]] == ["Tray"] and said["data"]["deleted_ones"] == 1
     assert not place.exists()
     (one,) = ask("/api/deleted", {})[1]["data"]["deleted"]
-    assert (one["title"], one["design"], one["group"]) == ("Vase", vase.id, "Gifts") and one["bytes"] > 1000
+    assert (one["title"], one["design"], one["from"]) == ("Vase", vase.id, "designs / Gifts") and one["bytes"] > 1000
     said = ask("/api/deleted/back", {"deleted": said["data"]["deleted"]})[1]["data"]
     assert said["back"] == [vase.id] and said["deleted_ones"] == 0
     assert files(place) == before and titles(maker) == ["Tray", "Vase"]
@@ -70,8 +70,8 @@ def test_whoever_still_has_it_open_hears_that_it_is_deleted(ask: Ask, maker: Mak
 
 def test_its_place_or_its_folder_may_be_gone_when_it_comes_back(maker: Maker) -> None:
     vase = made(maker, "Vase")
-    maker.designs.new_group("Gifts")
-    maker.designs.put(vase, "Gifts")
+    maker.designs.new_folder("first", "", "Gifts")
+    maker.designs.put(vase, "first", "Gifts")
     copy = vase.folder.parent / "copy"
     shutil.copytree(vase.folder, copy)
     key = maker.designs.delete(vase)
@@ -79,9 +79,9 @@ def test_its_place_or_its_folder_may_be_gone_when_it_comes_back(maker: Maker) ->
     back = maker.designs.bring_back(key)
     assert back != vase.id and back.startswith(vase.id) and len(maker.designs.all()) == 2
     keys = [maker.designs.delete(maker.designs.open(one["id"])) for one in maker.designs.all()]
-    maker.designs.remove_group("Gifts")
+    maker.designs.remove_folder("first", "Gifts")
     assert len({maker.designs.bring_back(key) for key in keys}) == 2
-    assert [one["group"] for one in maker.designs.all()] == [None, None] and maker.designs.deleted() == []
+    assert [one["path"] for one in maker.designs.all()] == ["", ""] and maker.designs.deleted() == []
 
 
 def test_the_same_name_can_be_deleted_twice(maker: Maker) -> None:
@@ -186,8 +186,8 @@ def test_an_archived_one_stays_so_until_it_is_brought_back(ask: Ask, maker: Make
 
 def test_a_second_one_has_the_versions_and_not_the_conversation(ask: Ask, maker: Maker) -> None:
     vase = made(maker, "Vase")
-    maker.designs.new_group("Gifts")
-    maker.designs.put(vase, "Gifts")
+    maker.designs.new_folder("first", "", "Gifts")
+    maker.designs.put(vase, "first", "Gifts")
     before = files(vase.folder)
     said = ask("/api/designs/duplicate", {"design": vase.id})[1]["data"]
     twin = maker.designs.open(said["design"])
