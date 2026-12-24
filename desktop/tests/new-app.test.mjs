@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import http from "node:http";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -143,8 +143,9 @@ test("while something new is fetched the menu says so, and whoever asks hears ho
   const next = ours.release("0.2.0", { is: "long", window: number + 1, apps: [image(at, "0.2.0")] });
   let go;
   const whole = new Promise((done) => (go = done));
+  const files = new Map(readdirSync(next.folder).map((name) => [`/${name}`, join(next.folder, name)])); // and nothing else, whatever is asked for
   const github = http.createServer(async (asked, answer) => {
-    const what = readFileSync(join(next.folder, asked.url.slice(1)));
+    const what = readFileSync(files.get(asked.url));
     answer.writeHead(200, { "Content-Length": what.length });
     if (!asked.url.endsWith(".dmg")) return answer.end(what);
     const half = Math.ceil(what.length / 2);

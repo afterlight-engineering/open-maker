@@ -55,7 +55,10 @@ export async function launch(trial, more = {}) {
     };
   });
   started.push(app.process());
-  return { app, page: await app.firstWindow() };
+  const page = await app.firstWindow();
+  // The same for every Mac: on a small screen, like that of GitHub's, the window is narrow and the list folds away, as it should.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1440, 900));
+  return { app, page };
 }
 
 export const menu = (app, label) => app.evaluate(({ Menu }, label) => Menu.getApplicationMenu().items.flatMap((one) => one.submenu?.items ?? []).find((one) => one.label === label).click(), label);
