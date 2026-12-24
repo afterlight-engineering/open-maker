@@ -50,7 +50,7 @@ export function MoreColours({ chosen, onChoose, rests = false, onOpen }: MoreCol
   };
   const open = () => {
     const button = opener.current!.getBoundingClientRect();
-    const panel = (opener.current!.closest(".adjust") ?? opener.current!).getBoundingClientRect();
+    const panel = (opener.current!.closest(".card") ?? opener.current!).getBoundingClientRect();
     const { width, high, edge } = sizes();
     setPlace({ left: Math.max(edge, Math.min(panel.right + edge, window.innerWidth - width - edge)), top: Math.max(edge, Math.min(button.top - high / 3, window.innerHeight - high - edge)), width, maxHeight: high });
   };
@@ -153,13 +153,13 @@ function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
     <div ref={card} className="card filaments" role="dialog" aria-label="More colours" style={{ ...place }} onKeyDown={around}>
       <div className="filament-search">
         <input type="search" value={words} placeholder="Search, such as matte green" aria-label="Search a filament" spellCheck={false} autoComplete="off" onChange={(event) => setWords(event.target.value)} />
-        <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>
+        <button type="button" className="icon-button" aria-label="Close" data-hint="Close" onClick={onClose}><Icon name="close" /></button>
       </div>
       {wanted ? null : (
         <>
           <div className="filament-makers">
             <div className="choice" role="group" aria-label="Maker">
-              {mine.length ? <button type="button" aria-label="My filaments" title="My filaments" aria-pressed={maker === MINE} onClick={() => go(MINE)}>Mine</button> : null}
+              {mine.length ? <button type="button" aria-label="My filaments" data-hint="My filaments" aria-pressed={maker === MINE} onClick={() => go(MINE)}>Mine</button> : null}
               {usual.map(({ name }) => <button key={name} type="button" aria-pressed={maker === name} onClick={() => go(name)}>{name}</button>)}
             </div>
             <Pop className="drop" listClass="filament-list" label="Other makers" button={<><span>{others.some(({ name }) => name === maker) ? maker : "Others"}</span><Icon name="down" size="small" /></>}>
@@ -185,12 +185,12 @@ function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
           <p className="its-filament">
             <i className="sample" style={{ background: sample(chosen) }} />
             <span><b>{chosen.name}</b><small>{[chosen.maker, chosen.line].join(" · ")}</small><small>{valuesOf(chosen)}</small></span>
-            <button type="button" className="icon-button" aria-pressed={starred} aria-label={starred ? "Take it out of My filaments" : "Put it into My filaments"} title={starred ? "Take it out of My filaments" : "Put it into My filaments"} onClick={star}><Star full={starred} /></button>
+            <button type="button" className="icon-button" aria-pressed={starred} aria-label={starred ? "Take it out of My filaments" : "Put it into My filaments"} data-hint={starred ? "Take it out of My filaments" : "Put it into My filaments"} onClick={star}><Star full={starred} /></button>
           </p>
         ) : <p className="hint">Press a colour to see your design in it.</p>}
         <p className="hint">
           Colours on a screen and in plastic are never quite the same.
-          {all?.sources.length ? <> From {all.sources.map(({ name, by, link }, at) => <span key={name}>{at ? ", compared with " : ""}<a href={link} target="_blank" rel="noopener noreferrer" title={`By ${by}`}>{name}</a></span>)}.</> : null}
+          {all?.sources.length ? <> From {all.sources.map(({ name, by, link }, at) => <span key={name}>{at ? ", compared with " : ""}<a href={link} target="_blank" rel="noopener noreferrer" data-hint={`By ${by}`}>{name}</a></span>)}.</> : null}
         </p>
       </div>
     </div>
@@ -237,7 +237,7 @@ function Samples({ groups, named, chosen, onChoose, children }: SamplesProps) {
             {colours.map((one) => {
               const says = [maker ? one.name : nameOf(one), FINISHES[one.finish]].filter(Boolean).join(", ");
               return (
-                <button key={one.id} type="button" role="radio" aria-checked={one.id === chosen?.id} aria-label={says} title={says} tabIndex={one.id === stop ? 0 : -1} onClick={() => onChoose(one)} onFocus={() => { setReached(one.id); setPointed(one.id); }} onPointerEnter={() => setPointed(one.id)}>
+                <button key={one.id} type="button" role="radio" aria-checked={one.id === chosen?.id} aria-label={says} data-hint={says} tabIndex={one.id === stop ? 0 : -1} onClick={() => onChoose(one)} onFocus={() => { setReached(one.id); setPointed(one.id); }} onPointerEnter={() => setPointed(one.id)}>
                   <i className="sample" style={{ background: sample(one) }} data-pale={pale(one.hexes[0]!) || undefined}>{one.id === chosen?.id ? <Sign name="tick" /> : null}</i>
                 </button>
               );

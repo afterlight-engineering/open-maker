@@ -1,7 +1,7 @@
 {
   "name": "open-maker-app",
   "productName": "Open Maker",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "window": 2,
   "private": true,
   "description": "Open Maker as an app for the Mac and Windows.",

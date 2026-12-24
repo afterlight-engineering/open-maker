@@ -63,7 +63,7 @@ export function useRelaunch(health: Health | null, busy: boolean, onChanged: () 
 export function Relaunch({ of: { ready, says, go } }: { of: Relaunches }) {
   if (!ready) return null;
   return (
-    <button type="button" className="relaunch" title={ready.what.join("\n") || undefined} disabled={says === "Starting again" || says === "As soon as your AI is done"} onClick={go}>
+    <button type="button" className="relaunch" data-hint={ready.what.join("\n") || undefined} disabled={says === "Starting again" || says === "As soon as your AI is done"} onClick={go}>
       <span><b>Relaunch to update</b><small role="status">{says ?? `Version ${ready.version} is ready`}</small></span>
       <Sign name="go" />
     </button>

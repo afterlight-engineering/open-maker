@@ -169,7 +169,7 @@ function Shape({ geometry, surface, colour, cut, dimmed, dark }: ShapeProps) {
       <mesh ref={surface} geometry={geometry.surface} castShadow>
         <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
-      {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} /> : null}
+      {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
       <lineSegments geometry={geometry.edges}>
         <lineBasicMaterial color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
       </lineSegments>

@@ -79,4 +79,4 @@ def stands(designs: Designs, design: Design, version: Version) -> bytes:
 
 def three_mf(designs: Designs, design: Design, version: Version) -> bytes:
     parts = _parts(designs, design, version)
-    return save.three_mf(parts, design.title, filament=design.filament) if parts else files.three_mf(designs.triangles(design, version), design.title, design.filament)
+    return save.three_mf(parts, design.title, filament=design.filament, dressed=design.dressed) if parts else files.three_mf(designs.triangles(design, version), design.title, design.filament)

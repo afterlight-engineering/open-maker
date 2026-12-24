@@ -19,7 +19,7 @@ export function Printed({ version, title, page, onOpen, wait }: { version: Versi
   const address = `/api/designs/${version.design}/${version.number}.3mf`;
   const file = fileName(title, version.number, "3mf");
   return (
-    <Pop className="text-button" listClass="have" label="Have it printed" title="Afterlight Engineering prints it and sends it to you" onOpen={() => { setSaved(""); onOpen(); }} stays button={<><Sun /> Have it printed</>}>
+    <Pop className="text-button" listClass="have" label="Have it printed" hint="Afterlight Engineering prints it and sends it to you" onOpen={() => { setSaved(""); onOpen(); }} stays button={<><Sun /> Have it printed</>}>
       {(close) => wait ?? (saved ? (
         <>
           <h3>Your file is saved</h3>

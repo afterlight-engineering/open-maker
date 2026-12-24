@@ -10,19 +10,25 @@ import { DRAWN_OVER, useTint } from "./Pointer";
 
 const PRESS = 5;
 
-/** The colour of a cut face: the design's own, flat and clearly lighter, or darker when it is light already. So it is no part of the outside, in any plastic. */
-export function insideOf(colour: string): Color {
-  const { h, s, l } = new Color(colour).getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace);
-  return new Color().setHSL(h, s * 0.9, l > 0.55 ? l * 0.62 : l + (1 - l) * 0.42, SRGBColorSpace);
+/**
+ * The colour of a cut face: the plastic's own, flat, with some white in it, or some black when it is light already. In one colour it is clearly no part
+ * of the outside. With `several` it stays nearer to its own, so that one sees which part it belongs to.
+ */
+export function insideOf(colour: string, several = false): Color {
+  const { r, g, b } = new Color(colour).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace);
+  const much = several ? 0.15 : 0.4;
+  const white = (Math.max(r, g, b) + Math.min(r, g, b)) / 2 > 0.55 ? 0 : much;
+  const [red, green, blue] = [r, g, b].map((one) => one * (1 - much) + white) as [number, number, number];
+  return new Color().setRGB(red, green, blue, SRGBColorSpace);
 }
 
 /** The cut face, and what was taken away as a faint shadow of itself. */
-export function CutAway({ geometry, plane, colour }: { geometry: PartGeometry; plane: Plane; colour: string }) {
+export function CutAway({ geometry, plane, colour, several }: { geometry: PartGeometry; plane: Plane; colour: string; several: boolean }) {
   const away = [plane.clone().negate()];
   return (
     <>
       <mesh geometry={geometry.surface} layers={DRAWN_OVER}>
-        <meshBasicMaterial color={insideOf(colour)} side={BackSide} clippingPlanes={[plane]} polygonOffset polygonOffsetFactor={2} polygonOffsetUnits={2} />
+        <meshBasicMaterial color={insideOf(colour, several)} side={BackSide} clippingPlanes={[plane]} polygonOffset polygonOffsetFactor={2} polygonOffsetUnits={2} />
       </mesh>
       {/* first only how far away it is: so that one sees one skin of it, and not all that lies behind each other */}
       <mesh geometry={geometry.surface} layers={DRAWN_OVER} renderOrder={2}>

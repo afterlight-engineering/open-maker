@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
+import { keys } from "../bring/context";
 import { OpenMaker } from "../components/Icon";
 import { size } from "../lib/sizes";
 import { useFollow, useWidths } from "../lib/widths";
@@ -91,8 +92,8 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   return (
     <div className="window" data-app={APP} data-design={designOpen || undefined} data-busy={busy || undefined} inert={under}>
       <header className="strip">
-        <button type="button" className="icon-button" data-news={(folded && news) || undefined} aria-label={button} title={button} aria-expanded={!folded} onPointerDown={(event) => event.stopPropagation()} onClick={onFold}><Sign name="list" /></button>
-        <button type="button" className="text-button brand" title="A new design" onClick={onNew}><OpenMaker /> <b>Open Maker</b></button>
+        <button type="button" className="icon-button" data-news={(folded && news) || undefined} aria-label={button} data-hint={button} data-hotkey={keys("B")} aria-expanded={!folded} onPointerDown={(event) => event.stopPropagation()} onClick={onFold}><Sign name="list" /></button>
+        <button type="button" className="text-button brand" data-hint="A new design" onClick={onNew}><OpenMaker /> <b>Open Maker</b></button>
         {bar}
       </header>
       <Group orientation="horizontal" onLayoutChanged={onLayoutChanged}>

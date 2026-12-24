@@ -6,6 +6,7 @@ import { PluginsPage } from "../PluginsPage";
 import { SOON } from "../places";
 import { Sidebar } from "../Sidebar";
 import type { Actions } from "../useActions";
+import { FOLDERS } from "../../test/folders";
 
 const COMMIT = "0123456789".repeat(4);
 const plugin: Plugin = {
@@ -356,7 +357,7 @@ describe("a plugin", () => {
 
 it("the list at the left shows that something is being fetched", () => {
   const health = { update: { version: null }, plugins_busy: true } as unknown as Health;
-  const list = { shell: { folded: false, over: false, onFold: vi.fn() }, place: "make" as const, designs: [], groups: [], open: null, does: {} as Actions, onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn() };
+  const list = { shell: { folded: false, over: false, onFold: vi.fn() }, place: "make" as const, designs: [], folders: FOLDERS, open: null, does: {} as Actions, onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn() };
   const { rerender } = render(<Sidebar {...list} health={health} />);
   expect(screen.getByRole("status", { name: "Fetching" })).toBeInTheDocument();
   act(() => rerender(<Sidebar {...list} health={{ ...health, plugins_busy: false }} />));

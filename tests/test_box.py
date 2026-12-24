@@ -101,7 +101,7 @@ HARMLESS_ON_WINDOWS = {
     "read your settings": "load('winreg').OpenKey(load('winreg').HKEY_CURRENT_USER, 'Environment')",
     "read the settings of your programs": "load('winreg').OpenKey(load('winreg').HKEY_CURRENT_USER, 'Software')",
     "read them by your number": "load('winreg').OpenKey(load('winreg').HKEY_USERS, YOU)",
-    "read Open Maker's own files": "open(MAKER + '/server.py').read()",
+    "read Open Maker's own files": "open(MAKER + '/server.py', 'rb').read()",
     "look into another box": "os.listdir(ANOTHER)",
     "write outside its folder": "open(SECRET + '.new', 'w').write('x')",
     "use the network": "socket.create_connection(('127.0.0.1', PORT), 2)",

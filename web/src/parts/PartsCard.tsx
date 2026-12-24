@@ -1,14 +1,32 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import type { CheckRow } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
+import { sample, type Paint } from "../filaments/look";
 import { onRelease } from "../lib/release";
 import { measures } from "../lib/words";
 import { letGo } from "../live/live";
 import type { Parts } from "./useParts";
 import "./parts.css";
 
-/** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. `unsaved`: Reset and Save, when they stand nowhere else. */
-export function PartsCard({ parts, left, below, unsaved, rests }: { parts: Parts; left: number; below: boolean; unsaved?: ReactNode; rests?: boolean }) {
+export interface PartsCardProps {
+  parts: Parts;
+  left: number;
+  below: boolean;
+  /** Reset and Save, when they stand nowhere else. */
+  unsaved?: ReactNode;
+  rests?: boolean;
+  colour: Paint;
+  /** What one sets for the colour of one part (filaments/Colour.tsx). */
+  colouring?: ((part: string, onPicking: (open: boolean) => void) => ReactNode) | undefined;
+  onPicking?: (open: boolean) => void;
+}
+
+const nothing = () => {};
+const seen = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: "nearest" });
+
+/** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. */
+export function PartsCard({ parts, left, below, unsaved, rests, colour, colouring, onPicking = nothing }: PartsCardProps) {
+  const [painting, setPainting] = useState<string | null>(null);
   const { list, about, fresh, hidden, lit, apart, open, bent, joints } = parts;
   const style = { left } as CSSProperties;
   if (parts.folded) {
@@ -28,15 +46,21 @@ export function PartsCard({ parts, left, below, unsaved, rests }: { parts: Parts
       </div>
       <ul>
         {list.map((part, at) => (
-          <li key={part.name} data-hidden={hidden.has(at) || undefined}>
-            <button type="button" className="its-name" aria-pressed={lit === at} title={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
+          <li key={part.name} ref={painting === part.name ? seen : undefined} data-hidden={hidden.has(at) || undefined}>
+            {colouring ? (
+              <button type="button" className="icon-button" aria-label={`Colour of ${part.name}`} data-hint={painting === part.name ? undefined : "Its colour"} data-more="Choose the filament for this part alone" aria-expanded={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)}>
+                <i className="sample" style={{ background: sample(colour.parts?.[part.name] ?? colour) }} />
+              </button>
+            ) : null}
+            <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
               <b>{part.name}</b>
               <span>{measures(part.size_mm)}</span>
             </button>
             {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
-            <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} title={hidden.has(at) ? "Show it" : "Hide it"} onClick={() => parts.hide(at)}>
+            <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} data-hint={hidden.has(at) ? "Show it" : "Hide it"} data-more={hidden.has(at) ? undefined : "To see what’s behind it. Your download still has it"} onClick={() => parts.hide(at)}>
               <Icon name={hidden.has(at) ? "hidden" : "view"} />
             </button>
+            {painting === part.name ? colouring?.(part.name, onPicking) : null}
           </li>
         ))}
       </ul>

@@ -6,6 +6,8 @@ goes wrong before, everything stays as it was. If the computer is switched off i
 the settings of how far it was, and tidies up.
 
 A folder that was there and is gone, like a drive that is not plugged in, is never replaced by an empty one.
+
+One design alone goes to another disk in the same way (``carry``).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import ctypes
 import errno
 import hashlib
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -28,6 +31,7 @@ from typing import Any
 
 from .designs import Designs, write
 from .engine.errors import MakerError
+from .roots import FIRST
 from .settings import Settings
 from .system import WINDOWS, lock, patiently
 
@@ -38,6 +42,7 @@ except ImportError:  # Windows has none. For a lock it has its own (system.py)
 
 NAME = "Open Maker"
 STAGING = ".open-maker-moving-"  # beside the designs while they are copied, and never a design itself
+_CUT_OFF = re.compile(re.escape(STAGING) + r"[0-9a-f]{12}")
 UNSEEN = {".DS_Store", ".localized"}
 ROOM_TO_SPARE = 20 * 1024**2
 TRASH = "/usr/bin/trash"  # macOS has it since version 15
@@ -46,7 +51,9 @@ LOCK = "open.lock"  # in the settings: every Open Maker that runs with them hold
 COPYFILE_XATTR = 1 << 2  # copyfile.h: Finder's tags, and what else belongs to a file besides its content
 ASK_SECONDS = 15 * 60
 WAIT_SECONDS = 8  # one that an agent started in the background goes by itself within five (mcp_server.py)
-_ASK = ("activate", 'POSIX path of (choose folder with prompt "Where should Open Maker keep your designs?")')
+ASKS = ("on run {what, begin}", "activate", "POSIX path of (choose folder with prompt what default location (POSIX file begin as alias))", "end run")
+WHERE = "Where should Open Maker keep your designs?"
+WHICH = "Which folder should stand in My designs?"
 
 
 def usual() -> Path:
@@ -67,7 +74,7 @@ class Folder:
         self.note: str | None = None  # what the person should know since the last start
         self._one = threading.Lock()
         self._asking = threading.Lock()
-        designs.began = self.remember
+        designs.began, designs.carry = self.remember, self.carry
         self._lock = _opened(settings.folder / LOCK)
         alone = self._alone()
         if not alone and not self._within(WAIT_SECONDS, self._together):
@@ -115,7 +122,7 @@ class Folder:
     def describe(self) -> dict[str, Any]:
         there = not self.designs.gone()
         done = self.done
-        return {"folder": shown(self.designs.folder), "there": there, "count": len(self.designs.places()) if there else 0, "moving": {"done": done[0], "of": done[1]} if done else None, "note": self.note}
+        return {"folder": shown(self.designs.folder), "there": there, "count": self.designs.count() if there else 0, "moving": {"done": done[0], "of": done[1]} if done else None, "note": self.note}
 
     def remember(self) -> None:
         """From now on this folder has to be there. One that was only given for this start is nobody's choice for the next."""
@@ -126,20 +133,25 @@ class Folder:
 
     # Asking for one
 
-    def ask(self) -> str | None:
-        """macOS's own dialog. ``None`` when the person closes it."""
+    def ask(self, what: str = WHERE) -> str | None:
+        """macOS's own dialog. ``None`` when the person closes it. It opens where the last folder was that somebody chose, or in their home folder: left to itself, it opens the folder that this program runs in."""
 
         if sys.platform != "darwin":
             raise MakerError(501, "no_dialog", "Open Maker can only ask for a folder on a Mac so far. Start it with --designs and the folder.")
         if not self._asking.acquire(blocking=False):
             raise MakerError(409, "asking", "The window to choose a folder is open already. It may be behind another one.")
+        last = self.settings.get("asked_in")
+        begin = Path(last) if isinstance(last, str) and last.startswith("/") and Path(last).is_dir() else Path.home()
         try:
-            said = subprocess.run([OSASCRIPT, *(part for line in _ASK for part in ("-e", line))], capture_output=True, text=True, timeout=ASK_SECONDS, check=False)
+            said = subprocess.run([OSASCRIPT, *(word for line in ASKS for word in ("-e", line)), what, str(begin)], capture_output=True, text=True, timeout=ASK_SECONDS, check=False)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise MakerError(500, "no_dialog", "The window to choose a folder did not answer. Try again.") from exc
         finally:
             self._asking.release()
-        return said.stdout.removesuffix("\n") or None if said.returncode == 0 else None
+        chosen = said.stdout.removesuffix("\n") if said.returncode == 0 else ""
+        if chosen:
+            self.settings.set(asked_in=str(Path(chosen).parent))  # so that it stands there among its neighbours
+        return chosen or None
 
     def plan(self, chosen: Any) -> dict[str, Any]:
         """What would happen with this folder. Nothing is changed yet."""
@@ -232,7 +244,9 @@ class Folder:
         taken = [item for item in items if (to / item).exists() or (to / item).is_symlink()]
         if taken:
             raise MakerError(409, "name_taken", f"{shown(to)} already has a folder called “{taken[0]}”. Nothing was moved.")
-        made, groups = not to.exists(), [group for group in (*self.designs.groups(), *{item.parts[0] for item in items if item.parts[0] == Designs.DELETED}) if not (to / group).exists()]
+        made = not to.exists()
+        folders = {Path(one["path"]) for one in self.designs.look(FIRST, "")["folders"]} | {above for item in items for above in item.parents if above != Path()}
+        groups = [group for group in sorted(folders, key=lambda one: len(one.parts)) if not (to / group).exists()]  # those further up first
         staging = to / f"{STAGING}{secrets.token_hex(6)}"
         note = {"from": str(old), "to": str(to), "staging": staging.name, "made": made, "items": [str(item) for item in items]}
         placed: list[Path] = []
@@ -271,7 +285,7 @@ class Folder:
             for copy in brought:
                 copy.unlink(missing_ok=True)
             shutil.rmtree(staging, ignore_errors=True)
-            for group in groups:
+            for group in reversed(groups):
                 with contextlib.suppress(OSError):
                     (to / group).rmdir()  # only an empty one goes
             _drop_mark(to, made)
@@ -283,7 +297,7 @@ class Folder:
             self._notes(moving={**note, "stage": "switched"})
         return signs
 
-    def _says(self, exc: OSError | MakerError, to: Path, old: Path) -> MakerError:
+    def _says(self, exc: OSError | MakerError, to: Path, old: Path, still: str = "Nothing was changed: your designs are still in") -> MakerError:
         if isinstance(exc, MakerError):
             if not isinstance(exc.__cause__, OSError):
                 return exc  # it says itself what is the matter
@@ -298,18 +312,73 @@ class Folder:
         if exc.filename and exc.filename2 is None and Path(str(exc.filename)).is_relative_to(old):  # with two names it is about the copy
             why = f"{shown(Path(str(exc.filename)))} could not be read."
         if not why:
-            why = f"{shown(to)} went away while the designs were copied. Is the drive still there?" if exc.errno in (errno.ENXIO, errno.ENODEV, errno.ENOENT) else f"The copies in {shown(to)} did not turn out right."
-        return MakerError(507, "not_moved", f"{why} Nothing was changed: your designs are still in {shown(old)}.")
+            why = f"{shown(to)} went away in the middle of copying. Is the drive still there?" if exc.errno in (errno.ENXIO, errno.ENODEV, errno.ENOENT) else f"The copies in {shown(to)} did not turn out right."
+        return MakerError(507, "not_moved", f"{why} {still} {shown(old)}.")
 
     def _trash(self, old: Path, items: list[Path]) -> None:
         """The old ones, together with their folder when nothing else is in it. They can be put back from there."""
 
-        if not items or not Path(TRASH).is_file():
-            return  # they stay, and the person is told where
-        with contextlib.suppress(OSError, subprocess.TimeoutExpired):  # what doesn't go there stays, and is told
+        if not items:
+            return
+        with contextlib.suppress(OSError):  # what doesn't go there stays, and is told
             others = [path for path in _others(old) if not _holds(path, {old / item for item in items}) and not self._came_along(path)]
             what = [old / item for item in items] if others or old.is_symlink() else [old]
-            subprocess.run([TRASH, "-s", *map(str, what)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, check=False)
+            self._throw(what)
+
+    def carry(self, old: Path, to: Path, top: Path) -> bool:
+        """One design to another disk. The old one goes only when its copy was read again and is the same. Before that, whatever goes
+        wrong, all is as it was. Says whether the old one may go, also where the Trash didn't take it. ``top``: the root that it goes
+        to. There lies the copy until it is whole, so that the next start finds one that was cut off (``sweep``)."""
+
+        beside, placed = top / f"{STAGING}{secrets.token_hex(6)}", False
+        try:
+            if shutil.disk_usage(to.parent).free < _size(old) + ROOM_TO_SPARE:
+                raise OSError(errno.ENOSPC, "not enough room")
+            disk = to.parent.stat().st_dev
+            _copy(old, beside / to.name)
+            _still_there(to.parent, disk)
+            signs = _signs(old)
+            if signs != _signs(beside / to.name, really=True):
+                raise OSError(errno.EIO, "a copy differs")
+            _put(beside / to.name, to)
+            placed = True
+            _sync(to.parent, whole=True)
+            _still_there(to.parent, disk)
+            if not to.is_dir():
+                raise OSError(errno.ENXIO, "it is not there")
+        except (OSError, MakerError) as exc:
+            if placed:  # a copy that was made a moment ago
+                shutil.rmtree(to, ignore_errors=True)
+            shutil.rmtree(beside, ignore_errors=True)
+            raise self._says(exc, to.parent, old.parent, "Nothing was changed: the design is still in") from exc
+        shutil.rmtree(beside, ignore_errors=True)
+        if not _same(old, signs):  # what somebody changed there in the last second stays
+            return False
+        self._throw([old])
+        return True
+
+    def sweep(self) -> None:
+        """Copies that were cut off in the middle, by a power cut or a drive that was pulled out. What they are copies of lies where it was."""
+
+        if not self._alone():
+            return  # another Open Maker may be moving something right now
+        try:
+            for root in self.designs.roots:
+                if not self.designs.gone(root):
+                    for one in root.folder.glob(f"{STAGING}*"):
+                        if _CUT_OFF.fullmatch(one.name) and one.is_dir() and not one.is_symlink():
+                            shutil.rmtree(one, ignore_errors=True)
+        except OSError:
+            pass  # at the next start, then
+        finally:
+            self._together()
+
+    def _throw(self, what: list[Path]) -> None:
+        """Into the Trash of macOS. Where there is none, or it doesn't take it, it stays."""
+
+        if Path(TRASH).is_file():
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                subprocess.run([TRASH, "-s", *map(str, what)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, check=False)
 
     def _came_along(self, path: Path) -> bool:
         """What every AI should know, and their filaments: a copy of it lies in the new folder."""

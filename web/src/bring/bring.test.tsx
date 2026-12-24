@@ -83,7 +83,7 @@ const ai: AboutAI = { id: "claude-code", name: "Claude Code", chosen: true, stat
 const health = { ais: [ai], message_chars: 100, takes } as unknown as Health;
 const onSend = vi.fn().mockResolvedValue(true);
 const onPlugins = vi.fn();
-const own: Listed = { id: "tray-1", title: "Tray", versions: 2, shown: 2, busy: false, changed_at: "", group: null, archived: false, size_mm: null, news: false };
+const own: Listed = { id: "tray-1", title: "Tray", versions: 2, shown: 2, busy: false, changed_at: "", root: "first", path: "", archived: false, size_mm: null, news: false };
 
 /** The box with everything around it, as the window has it. */
 function Whole({ design = null, around = {} }: { design?: string | null; around?: Partial<Around> }) {

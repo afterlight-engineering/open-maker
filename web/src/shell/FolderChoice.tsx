@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { FolderPlan, Health, Kept } from "../api/types";
+import { chosenInApp } from "../explorer/choose";
 import { useEscape } from "../lib/keyboard";
 import { said } from "../state";
 import { Page } from "./Page";
@@ -12,10 +13,7 @@ const many = (count: number) => (count === 1 ? "design" : `${count} designs`);
 /** The computer's own window to choose a folder: in the app the app's, else the server asks for it. */
 async function ask(): Promise<FolderPlan | null> {
   if (!APP) return (await api.askFolder()).plan;
-  const folder = await new Promise<string | null>((done) => {
-    window.addEventListener("open-maker-folder", (event) => done((event as CustomEvent<string | null>).detail), { once: true });
-    window.open("open-maker:folder"); // `desktop/src/main.ts` hears it, and opens no page
-  });
+  const folder = await chosenInApp();
   return folder ? (await api.planFolder(folder)).plan : null;
 }
 
@@ -78,7 +76,7 @@ export function FolderChoice({ folder, onChanged }: FolderChoiceProps) {
   return (
     <>
       <div className="kept">
-        {folder ? <><b title={folder}><Sign name="folder" size="small" /> {folder.split(/[\\/]/).at(-1)}</b> <button type="button" className="done" disabled={moving} onClick={show}>Show in {FILES}</button></> : null}
+        {folder ? <><b data-hint={folder}><Sign name="folder" size="small" /> {folder.split(/[\\/]/).at(-1)}</b> <button type="button" className="done" disabled={moving} onClick={show}>Show in {FILES}</button></> : null}
         <button type="button" className="done" disabled={step.at === "asking" || moving} onClick={() => void choose()}>{step.at === "asking" ? "Choose it in the other window" : "Change folder"}</button>
       </div>
       {moving ? <p role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{step.kept ? `Copying and comparing: ${step.kept.done} of ${step.kept.of}` : "One moment"}</p> : null}

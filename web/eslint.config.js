@@ -10,6 +10,6 @@ export default tseslint.config(
     files: ["**/*.{ts,tsx}"],
     languageOptions: { ecmaVersion: 2022, globals: globals.browser },
     plugins: { "react-hooks": reactHooks },
-    rules: { ...reactHooks.configs.recommended.rules, "no-console": "error" },
+    rules: { ...reactHooks.configs.recommended.rules, "no-console": "error", "no-restricted-syntax": ["error", { selector: "JSXOpeningElement[name.name=/^[a-z]/] > JSXAttribute[name.name='title']", message: "Write data-hint: the window shows its own hints (hints/Hints.tsx)." }] },
   },
 );

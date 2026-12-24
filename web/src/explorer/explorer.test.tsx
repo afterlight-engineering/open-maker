@@ -1,0 +1,362 @@
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { DesignInList, Root } from "../api/types";
+import { DesignsPage, useActions, useDesigns } from "../shell";
+import { Start } from "../components/Start";
+import { useMaker } from "../state";
+import { useFolders } from "./useFolders";
+import { nameOf, way, wayOf, whereOf, keyOf, within as liesIn, type Where } from "./where";
+
+const DRAGGED = "application/x-open-maker-design";
+
+/** A small Open Maker: folders and designs that can be made, moved and renamed. It keeps what it was asked to change. */
+function maker() {
+  const roots: Root[] = [{ id: "first", name: "Open Maker", shown: "~/Open Maker", there: true }, { id: "c1", name: "Client work", shown: "~/Desktop/Client work", there: true }, { id: "a1", name: "Archive", shown: "/Volumes/Stick/Archive", there: false }];
+  const folders = new Set(["first/Gifts", "first/Gifts/Diwali", "first/Gifts/Diwali/Lamps", "first/Workshop", "c1/Hotel"]);
+  const one = (title: string, root: string, path: string, more: Partial<DesignInList> = {}): DesignInList => ({ id: title.toLowerCase(), title, versions: 1, shown: 1, busy: false, changed_at: "2026-12-24T10:00:00Z", root, path, archived: false, size_mm: [10, 10, 10], ...more });
+  const designs = [one("Tray", "first", ""), one("Vase", "first", "Gifts"), one("Cup", "first", "Gifts"), one("Lantern", "first", "Gifts/Diwali/Lamps"), one("Number", "c1", "Hotel")];
+  const asked: [string, unknown][] = [];
+  const state = { roots, folders, designs, asked, wrong: "", added: { root: "c1", path: "Hotel" } as Where | null, reading: false, pulled: false, waits: Promise.resolve() as Promise<void>, looked: [] as string[] };
+  const under = (key: string) => [...state.folders].filter((one) => one.startsWith(key.endsWith("/") ? key : `${key}/`));
+  const answer = (path: string, { root, path: at, name, designs: ids }: { root: string; path: string; name: string; designs: string[] }): object | string => {
+    const key = `${root}/${at}`;
+    const all = () => ({ designs: [...state.designs], roots: [...state.roots], deleted_ones: 0, reading: state.reading });
+    if (path === "/api/designs") return all();
+    if (path === "/api/folders/look") {
+      state.looked.push(key);
+      if (state.pulled) return "Its drive is gone.|folder_gone";
+      if (at && !state.folders.has(key)) return "This folder is not there any more.|unknown_folder";
+      const here = under(key).filter((one) => !one.slice(key.length + (at ? 1 : 0)).includes("/")).sort();
+      return { folders: here.map((one) => ({ name: one.split("/").at(-1), path: whereOf(one).path, more: under(one).length > 0 })), designs: [] };
+    }
+    asked.push([path, JSON.parse(JSON.stringify({ root, path: at, name, designs: ids }))]);
+    if (state.wrong) return state.wrong;
+    const made = at ? `${at}/${name}` : name;
+    if (path === "/api/folders/new") state.folders.add(`${root}/${made}`);
+    if (path === "/api/folders/rename") {
+      const to = [...at.split("/").slice(0, -1), name].join("/");
+      state.folders = new Set([...state.folders].map((one) => (liesIn(whereOf(one), { root, path: at }) ? `${root}/${to}${one.slice(key.length)}` : one)));
+      state.designs = state.designs.map((one) => (liesIn(one, { root, path: at }) ? { ...one, path: to + one.path.slice(at.length) } : one));
+      return { ...all(), path: to };
+    }
+    if (path === "/api/folders/remove") state.folders.delete(key);
+    if (path === "/api/folders/put") state.designs = state.designs.map((one) => (ids.includes(one.id) ? { ...one, root, path: at } : one));
+    if (path === "/api/roots/remove") [state.roots, state.designs] = [state.roots.filter((one) => one.id !== root), state.designs.filter((one) => one.root !== root)];
+    return { ...all(), path: made, added: state.added };
+  };
+  vi.stubGlobal("fetch", vi.fn(async (path: string, more?: { body: string }) => {
+    if (path.endsWith(".stands")) return new Response(null, { status: 404 }); // the small pictures
+    if (path === "/api/folders/put") await state.waits;
+    const data = answer(path, more ? JSON.parse(more.body) : {});
+    return new Response(JSON.stringify(typeof data === "string" ? { ok: false, error: { message: data.split("|")[0], code: data.split("|")[1] } } : { ok: true, data }));
+  }));
+  return state;
+}
+
+const [onNew, onGone] = [vi.fn(), vi.fn()];
+function Mine({ open = null }: { open?: string | null }) {
+  const { all, designs, deleted, wrong, onAll } = useDesigns(null, false);
+  const folders = useFolders(all);
+  const { does, line } = useActions({ open, onAll, onOpen: vi.fn(), onGone, onRename: vi.fn(), onSave: vi.fn() });
+  return <><DesignsPage designs={designs} folders={folders} deleted={deleted} wrong={wrong} open={open} does={does} onAll={onAll} onNew={onNew} onGone={onGone} onClose={vi.fn()} />{line}</>;
+}
+const tree = () => within(screen.getByRole("tree", { name: "Folders" }));
+const branch = (name: string) => tree().getByRole("treeitem", { name });
+/** What can be seen in the tree, each as far in as it lies, and the open one with a star. */
+const seen = () => tree().getAllByRole("treeitem").map((one) => "-".repeat(Number(one.getAttribute("aria-level")) - 1) + one.getAttribute("aria-label") + (one.getAttribute("aria-current") ? "*" : ""));
+const designs = () => within(screen.getByRole("region", { name: "My designs" })).queryAllByRole("list", { name: "Designs" }).flatMap((list) => within(list).getAllByRole("listitem").map((one) => one.querySelector("b")?.textContent));
+const more = async (name: string, then: string) => {
+  await userEvent.click(tree().getByRole("button", { name: `More for ${name}` }));
+  await userEvent.click(screen.getByRole("button", { name: then }));
+};
+/** The page, with the first folder read. */
+async function page(open?: string) {
+  const state = maker();
+  render(<Mine {...(open ? { open } : {})} />);
+  await waitFor(() => expect(branch("Gifts")).toBeVisible());
+  return state;
+}
+async function gifts() {
+  const state = await page();
+  await userEvent.click(branch("Gifts"));
+  await waitFor(() => expect(branch("Diwali")).toBeVisible());
+  return state;
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("knows the way to a folder", () => {
+  const roots = [{ id: "first", name: "Open Maker", shown: "", there: true }];
+  const lamps = { root: "first", path: "Gifts/Diwali" };
+  expect(way(lamps).map(keyOf)).toEqual(["first/", "first/Gifts", "first/Gifts/Diwali"]);
+  expect(way(lamps).map(keyOf).map(whereOf)).toEqual(way(lamps));
+  expect(wayOf(lamps, roots)).toBe("Open Maker / Gifts / Diwali");
+  expect(nameOf({ root: "first", path: "" }, roots)).toBe("Open Maker");
+  expect(liesIn(lamps, { root: "first", path: "Gifts" })).toBe(true);
+  expect(liesIn({ root: "first", path: "Gifts 2" }, { root: "first", path: "Gifts" })).toBe(false);
+  expect(liesIn(lamps, { root: "c1", path: "" })).toBe(false);
+});
+
+describe("the tree", () => {
+  it("reads a folder when it opens, and shows only what lies in it", async () => {
+    const { looked } = await page();
+    expect(seen()).toEqual(["Open Maker*", "-Gifts", "-Workshop", "Client work", "Archive, not plugged in"]);
+    expect(designs()).toEqual(["Tray"]);
+    expect(looked).toEqual(["first/"]);
+    await userEvent.click(branch("Gifts"));
+    await waitFor(() => expect(seen()).toEqual(["Open Maker", "-Gifts*", "--Diwali", "-Workshop", "Client work", "Archive, not plugged in"]));
+    expect(designs()).toEqual(["Vase", "Cup"]);
+    expect(within(screen.getByRole("list", { name: "Folders in it" })).getByRole("button", { name: "Diwali 1" })).toBeVisible(); // the one in Lamps counts
+    expect(looked).not.toContain("a1/");
+  });
+
+  it("is walked through with the arrow keys", async () => {
+    await page();
+    act(() => branch("Open Maker").focus());
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await waitFor(() => expect(seen()).toContain("--Diwali"));
+    expect(seen()[0]).toBe("Open Maker*"); // it only unfolds
+    await userEvent.keyboard("{ArrowRight}");
+    expect(branch("Diwali")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(seen()).toContain("--Diwali*"));
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(branch("Gifts")).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(branch("Gifts")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.keyboard("{End}");
+    expect(branch("Archive, not plugged in")).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    expect(branch("Open Maker")).toHaveFocus();
+    expect(tree().getAllByRole("treeitem").filter((one) => one.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it("remembers what was open and unfolded", async () => {
+    const state = maker();
+    const { unmount } = render(<Mine />);
+    await waitFor(() => expect(branch("Gifts")).toBeVisible());
+    await userEvent.click(branch("Gifts"));
+    await waitFor(() => expect(branch("Diwali")).toBeVisible());
+    unmount();
+    render(<Mine />);
+    await waitFor(() => expect(seen()).toEqual(["Open Maker", "-Gifts*", "--Diwali", "-Workshop", "Client work", "Archive, not plugged in"]));
+    state.pulled = true; // its drive went at this very moment: nobody forgets anything
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(state.looked.length).toBeGreaterThan(5));
+    expect(seen()).toContain("-Gifts*");
+    state.pulled = false;
+    state.folders = new Set(["first/Workshop"]); // deleted in Finder meanwhile
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(seen()).toEqual(["Open Maker*", "-Workshop", "Client work", "Archive, not plugged in"]));
+  });
+
+  it("says what to do about a folder that isn't there", async () => {
+    await page();
+    await userEvent.click(branch("Archive, not plugged in"));
+    expect(screen.getByText(/isn’t there right now/)).toHaveTextContent("/Volumes/Stick/Archive");
+    expect(screen.getByRole("button", { name: "New folder" })).toBeDisabled();
+    await userEvent.click(tree().getByRole("button", { name: "More for Archive" }));
+    expect(screen.getAllByRole("button", { name: /Rename|Show in|New folder in it|Take out of the list/ }).map((one) => one.textContent?.trim())).toEqual(["Take out of the list"]);
+  });
+});
+
+describe("folders", () => {
+  it("are made in the one that is open, or in the one that was pointed at", async () => {
+    const { asked } = await gifts();
+    await userEvent.click(screen.getByRole("button", { name: "New folder" }));
+    await userEvent.keyboard("Birthdays{Enter}");
+    await waitFor(() => expect(branch("Birthdays")).toBeVisible());
+    await more("Workshop", "New folder in it");
+    await userEvent.keyboard("Jigs{Enter}");
+    await waitFor(() => expect(seen()).toContain("--Jigs"));
+    expect(asked).toEqual([["/api/folders/new", { root: "first", path: "Gifts", name: "Birthdays" }], ["/api/folders/new", { root: "first", path: "Workshop", name: "Jigs" }]]);
+    expect(seen()).toContain("-Workshop*");
+  });
+
+  it("get another name, and stay open under it", async () => {
+    const { asked } = await gifts();
+    await userEvent.click(branch("Diwali"));
+    await more("Gifts", "Rename");
+    await userEvent.keyboard("Presents{Enter}");
+    await waitFor(() => expect(seen()).toEqual(["Open Maker", "-Presents", "--Diwali*", "---Lamps", "-Workshop", "Client work", "Archive, not plugged in"]));
+    expect(asked).toEqual([["/api/folders/rename", { root: "first", path: "Gifts", name: "Presents" }]]);
+  });
+
+  it("say why something can't be done", async () => {
+    const state = await gifts();
+    state.wrong = "There is already something called “Workshop”.";
+    fireEvent.contextMenu(branch("Gifts"));
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await userEvent.keyboard("Workshop{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("already something called");
+    expect(branch("Gifts")).toBeVisible();
+  });
+
+  it("can be removed only when they are empty", async () => {
+    const { asked } = await gifts();
+    await userEvent.click(tree().getByRole("button", { name: "More for Diwali" }));
+    expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await more("Workshop", "Remove this empty folder");
+    await waitFor(() => expect(seen()).not.toContain("-Workshop"));
+    expect(asked).toEqual([["/api/folders/remove", { root: "first", path: "Workshop" }]]);
+  });
+
+  it("from elsewhere are added, and taken out of the list again", async () => {
+    const { asked } = await page("number");
+    await userEvent.click(screen.getByRole("button", { name: "Add folder" }));
+    await waitFor(() => expect(seen()).toContain("-Hotel*")); // it was in the list already, and is shown
+    await userEvent.click(tree().getByRole("button", { name: "More for Open Maker" }));
+    expect(screen.queryByRole("button", { name: /Rename|Take out/ })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await more("Client work", "Take out of the list");
+    expect(await screen.findByText("“Client work” is out of the list. Everything in it is still where it was.")).toBeVisible();
+    expect(seen()).toEqual(["Open Maker*", "-Gifts", "-Workshop", "Archive, not plugged in"]);
+    expect(onGone).toHaveBeenCalledOnce(); // the open design lay in it
+    expect(asked.map(([path]) => path)).toEqual(["/api/roots/ask", "/api/roots/remove"]);
+  });
+
+  it("nothing happens when nobody chose one", async () => {
+    const state = await page();
+    state.added = null;
+    await userEvent.click(screen.getByRole("button", { name: "Add folder" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add folder" })).toBeEnabled());
+    expect(seen()[0]).toBe("Open Maker*");
+  });
+});
+
+describe("designs", () => {
+  const moveTo = (name: string) => userEvent.click(within(screen.getByRole("tree", { name: "Into which folder" })).getByRole("treeitem", { name }));
+
+  it("are moved from their menu, and back with Undo", async () => {
+    const { asked } = await gifts();
+    await userEvent.click(screen.getByRole("button", { name: "More for Vase" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to a folder" }));
+    expect(within(screen.getByRole("tree", { name: "Into which folder" })).getByRole("treeitem", { name: "Gifts" })).toHaveFocus();
+    await moveTo("Archive, not plugged in"); // nothing can go there
+    await moveTo("Workshop");
+    expect(await screen.findByText("“Vase” is in “Workshop” now.")).toBeVisible();
+    expect(designs()).toEqual(["Cup"]);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(designs()).toEqual(["Vase", "Cup"]));
+    expect(asked).toEqual([["/api/folders/put", { designs: ["vase"], root: "first", path: "Workshop" }], ["/api/folders/put", { designs: ["vase"], root: "first", path: "Gifts" }]]);
+  });
+
+  it("say that they are moving to another disk, for as long as it takes", async () => {
+    const state = await gifts();
+    let arrive = () => undefined as void;
+    state.waits = new Promise((done) => (arrive = done));
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Vase/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to a folder" }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(within(screen.getByRole("tree", { name: "Into which folder" })).getByRole("treeitem", { name: "Client work" }));
+    expect(await screen.findByText(/^Moving “Vase”/)).toBeVisible();
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(screen.getByText(/^Moving “Vase”/)).toBeVisible();
+    await act(async () => arrive());
+    expect(await screen.findByText("“Vase” is in “Client work” now.")).toBeVisible();
+  });
+
+  it("go into a new folder beside them", async () => {
+    const { asked } = await gifts();
+    await userEvent.click(screen.getByRole("button", { name: "More for Cup" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to a folder" }));
+    await userEvent.click(screen.getByRole("button", { name: "Into a new folder" }));
+    await userEvent.keyboard("For Maya{Enter}");
+    await waitFor(() => expect(designs()).toEqual(["Vase"]));
+    expect(asked).toEqual([["/api/folders/new", { root: "first", path: "Gifts", name: "For Maya" }], ["/api/folders/put", { designs: ["cup"], root: "first", path: "Gifts/For Maya" }]]);
+  });
+
+  it("are dropped on a folder, all the chosen ones together, and nothing else can be", async () => {
+    const { asked } = await gifts();
+    const held = (id: string, types = [DRAGGED]) => ({ dataTransfer: { types, getData: () => id } });
+    fireEvent.drop(branch("Workshop"), held("x", ["Files"]));
+    fireEvent.drop(branch("Gifts"), held("vase")); // it is there already
+    expect(asked).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: /^Vase/ }), { metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /^Cup/ }), { metaKey: true });
+    fireEvent.dragEnter(branch("Workshop"), held("cup"));
+    expect(branch("Workshop")).toHaveAttribute("data-over");
+    fireEvent.drop(branch("Workshop"), held("cup"));
+    expect(branch("Workshop")).not.toHaveAttribute("data-over");
+    expect(await screen.findByText("2 designs are in “Workshop” now.")).toBeVisible();
+    expect(asked).toEqual([["/api/folders/put", { designs: ["vase", "cup"], root: "first", path: "Workshop" }]]);
+  });
+
+  it("unfold a folder that they are held over for a moment", async () => {
+    await page();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.dragEnter(branch("Gifts"), { dataTransfer: { types: [DRAGGED] } });
+    expect(branch("Gifts")).toHaveAttribute("aria-expanded", "false");
+    act(() => void vi.advanceTimersByTime(700));
+    expect(branch("Gifts")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("are found in every folder, and each says where it lies", async () => {
+    await page();
+    await userEvent.type(screen.getByRole("searchbox"), "n");
+    expect(designs()).toEqual(["Lantern", "Number"]);
+    expect(screen.getByRole("button", { name: /^Number/ })).toHaveTextContent("Client work / Hotel");
+    expect(screen.queryByRole("list", { name: "Folders in it" })).toBeNull();
+    await userEvent.click(branch("Workshop")); // whoever goes somewhere doesn't search any more
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getByText(/nothing in here yet/)).toBeVisible();
+  });
+
+  it("are let go when another folder opens", async () => {
+    await gifts();
+    fireEvent.click(screen.getByRole("button", { name: /^Vase/ }), { metaKey: true });
+    expect(screen.getByRole("toolbar")).toHaveTextContent("1 chosen");
+    await userEvent.click(branch("Workshop"));
+    await userEvent.click(branch("Gifts"));
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("new ones begin in the open folder, and are saved there", async () => {
+    await gifts();
+    await userEvent.click(screen.getByRole("button", { name: "New design" }));
+    const into = { root: "first", path: "Gifts" };
+    expect(onNew).toHaveBeenCalledWith(into);
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (path: string, more?: { body: string }) => {
+      if (path === "/api/say" || path === "/api/examples") sent.push(JSON.parse(more!.body));
+      return new Response(JSON.stringify({ ok: false, error: { message: "No" } }), { status: 400 });
+    }));
+    const { result } = renderHook(useMaker);
+    await act(async () => void (await result.current.send("A lamp", null, [], into)));
+    await act(async () => void (await result.current.example("lantern", into)));
+    await act(async () => void (await result.current.example("lantern")));
+    expect(sent).toEqual([{ message: "A lamp", ...into }, { name: "lantern", ...into }, { name: "lantern" }]);
+  });
+
+  it("the start page says where the new one will lie, and that can be taken away", async () => {
+    const onInto = vi.fn();
+    const start = { health: null, does: { look: vi.fn(), change: vi.fn(), test: vi.fn() }, onExample: vi.fn(), onMore: vi.fn(), onSettings: vi.fn(), onSend: vi.fn(), onInto };
+    const { rerender } = render(<Start {...start} into="Gifts" />);
+    expect(screen.getByText("in Gifts")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Not in Gifts" }));
+    expect(onInto).toHaveBeenCalledOnce();
+    rerender(<Start {...start} into={null} />);
+    expect(screen.queryByText("in Gifts")).toBeNull();
+  });
+
+  it("come one after the other while a large folder is looked through", async () => {
+    const state = maker();
+    state.reading = true;
+    const [last] = state.designs.splice(0, 1);
+    render(<Mine />);
+    expect(await screen.findByText("Still looking through your folders")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Gifts" })).toHaveTextContent(/^Gifts$/); // no number that is wrong a moment later
+    state.designs.unshift(last!);
+    state.reading = false;
+    await waitFor(() => expect(designs()).toEqual(["Tray"]), { timeout: 2500 });
+    expect(screen.getByRole("button", { name: "Gifts 3" })).toBeVisible();
+    expect(screen.queryByText("Still looking through your folders")).toBeNull();
+  });
+});

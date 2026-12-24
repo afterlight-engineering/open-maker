@@ -39,7 +39,7 @@ export function Deleted({ count, onAll, onBack }: { count: number; onAll: (all: 
           <div className="rows">
             {ones.map((one) => (
               <div key={one.key}>
-                <p><b>{one.title}</b><small>Deleted {ago(one.at)}{one.group ? `, from “${one.group}”` : ""}, {size(one.bytes)}</small></p>
+                <p><b>{one.title}</b><small>Deleted {ago(one.at)}, from {one.from}, {size(one.bytes)}</small></p>
                 {asked.length === 1 && asked[0] === one.key ? sure([one.key], `Remove “${one.title}”?`) : (
                   <>
                     <button type="button" className="done" onClick={() => attempt(async () => { onAll(await api.bringBack([one.key])); onBack?.(); })}>Bring back</button>

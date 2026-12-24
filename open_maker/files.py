@@ -6,6 +6,7 @@ import io
 import re
 import unicodedata
 import zipfile
+from collections.abc import Sequence
 from xml.sax.saxutils import escape
 
 from .engine.geometry import viewer_mesh
@@ -38,7 +39,7 @@ def three_mf(triangles: list[Triangle], title: str, filament: Filament | None = 
     vertices = "".join(f'<vertex x="{points[at]:.5f}" y="{points[at + 1]:.5f}" z="{points[at + 2]:.5f}"/>' for at in range(0, len(points), 3))
     faces = "".join(f'<triangle v1="{corners[at]}" v2="{corners[at + 1]}" v3="{corners[at + 2]}"/>' for at in range(0, len(corners), 3))
     name = escape(title, {'"': "&quot;"})
-    material, painted = material_of(filament, 2)
+    material, [painted] = materials_of([filament], 2)
     model = (
         '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
         f'<metadata name="Title">{name}</metadata><metadata name="Application">{MADE_WITH}</metadata>'
@@ -48,13 +49,20 @@ def three_mf(triangles: list[Triangle], title: str, filament: Filament | None = 
     return pack(model)
 
 
-def material_of(filament: Filament | None, number: int) -> tuple[str, str]:
-    """The filament as a material of the 3MF, and what an object says that is made of it."""
+def materials_of(filaments: Sequence[Filament | None], number: int) -> tuple[str, list[str]]:
+    """The filaments as materials of the 3MF, each once, and what each object says that is made of its own."""
 
-    if not filament:
-        return "", ""
-    called = escape(" ".join(part for part in (filament["maker"], filament["line"], filament["name"]) if part), {'"': "&quot;"})
-    return f'<basematerials id="{number}"><base name="{called}" displaycolor="{filament["hexes"][0].upper()}"/></basematerials>', f' pid="{number}" pindex="0"'
+    bases: list[str] = []
+    painted = []
+    for one in filaments:
+        if not one:
+            painted.append("")
+            continue
+        called = escape(" ".join(part for part in (one["maker"], one["line"], one["name"]) if part), {'"': "&quot;"})
+        base = f'<base name="{called}" displaycolor="{one["hexes"][0].upper()}"/>'
+        bases += [base] if base not in bases else []
+        painted.append(f' pid="{number}" pindex="{bases.index(base)}"')
+    return f'<basematerials id="{number}">{"".join(bases)}</basematerials>' if bases else "", painted
 
 
 def pack(model: str) -> bytes:

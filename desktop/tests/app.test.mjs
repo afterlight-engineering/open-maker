@@ -159,8 +159,7 @@ test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== 
   void draw(35);
   const cores = all().filter(({ command }) => command.includes(join(trial, "designs"))).map(({ id }) => id);
   await until("the drawing", () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data.busy));
-  const boxes = all().filter(({ id, parent }) => cores.includes(parent) && !cores.includes(id)).map(({ id }) => id);
-  assert.ok(boxes.length > 0);
+  const boxes = await until("the box it is drawn in", () => { const found = all().filter(({ id, parent }) => cores.includes(parent) && !cores.includes(id)).map(({ id }) => id); return found.length ? found : null; });
   await app.evaluate(() => void (globalThis.answer = 1)); // "Stop and quit"
   const ended = new Promise((done) => app.process().once("exit", done));
   await app.evaluate(({ app }) => app.quit()).catch(() => undefined);
@@ -169,7 +168,7 @@ test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== 
 });
 
 test("without a window it rests, and comes back with one", { skip: process.platform !== "darwin" }, async () => {
-  const { app, page, trial } = await start(folder(), { OPEN_MAKER_REST: "2000" });
+  const { app, page, trial } = await start(folder(), { OPEN_MAKER_REST: "5000" });
   await page.close();
   await wait(700);
   assert.ok(left(trial), "it ended with its window");

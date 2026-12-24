@@ -61,7 +61,7 @@ export const Sun = () => (
 
 export function IconButton({ icon, label, ...rest }: { icon: IconName; label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className="icon-button" aria-label={label} title={label} {...rest}>
+    <button type="button" className="icon-button" aria-label={label} data-hint={label} {...rest}>
       <Icon name={icon} />
     </button>
   );

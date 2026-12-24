@@ -4,6 +4,8 @@
       cable-clip-3f9a1c/
         design.json          its title, its versions, which one is shown, the filament that was chosen for it, and what was
                              changed by hand and not saved yet
+        colours.json         the parts that have a filament of their own. Beside design.json, because an Open Maker before 0.1.2
+                             writes that one anew without them
         talk.json            what you and your AI said
         1/part.py            the program that draws version 1
         1/part.stl           version 1 as a mesh
@@ -11,8 +13,9 @@
         1/part.step          its exact shape, once somebody saved it that way
         files/               what you brought along (brought.py)
 
-Designs may also lie in folders of the person's own, one level deep: ``Open Maker/Gifts/cable-clip-3f9a1c``. Such a folder is
-nothing but a folder. It can be made, renamed and filled in Finder as well as on the page.
+Designs may also lie in folders of the person's own, as deep as they like: ``Open Maker/Gifts/Diwali/cable-clip-3f9a1c``. Such a
+folder is nothing but a folder. It can be made, renamed and filled in Finder as well as on the page. And beside this first one the
+person may add others, wherever they are (``roots.py``).
 
 Lengths are millimetres, and Z points up. ``format`` is the number of this layout, so that a later Open Maker can still open
 what this one saved. ``parts`` is empty for a design in one part. Otherwise it names each and says how many of the triangles
@@ -55,6 +58,7 @@ from .engine.geometry import is_number, size_mm
 from .engine.stl import Triangle, read_stl_bytes
 from .filaments.filament import Filament, sound
 from .parts import named
+from .roots import FIRST, Root, Walk, folders_in, is_design, walk, within
 from .system import patiently, words_in
 
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
@@ -62,7 +66,7 @@ _KEY = re.compile(r"[0-9a-f]{12}\Z")
 _NOT_IN_A_NAME = re.compile(r'[/\\:*?"<>|\x00-\x1f]')  # on a Mac, on Windows, or on a drive that both read
 FORMAT = 1
 MAX_TITLE = 80
-MAX_GROUP = 60
+MAX_FOLDER = 60
 MESHES_IN_MEMORY = 4
 
 
@@ -136,16 +140,17 @@ class Design:
     archived: bool = False
     filament: Filament | None = None  # what it is shown in. It changes nothing in the shape
     painted: bool = False  # the person chose it, so no AI changes that
+    dressed: dict[str, Filament] = field(default_factory=dict)  # the parts that have one of their own, by name. ``by_hand``: the person chose it
     unsaved: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
 
     def same_as(self, other: Design) -> bool:
         """The same design and as far, and not a copy that somebody has worked on."""
 
-        return all(getattr(self, what) == getattr(other, what) for what in ("made_at", "versions", "title", "named", "archived", "filament"))
+        return all(getattr(self, what) == getattr(other, what) for what in ("made_at", "versions", "title", "named", "archived", "filament", "dressed"))
 
     def describe(self) -> dict[str, Any]:
-        return {"id": self.id, "title": self.title, "made_at": self.made_at, "shown": self.shown, "versions": self.versions, "archived": self.archived, **({"filament": self.filament} if self.filament else {}), **({"unsaved": self.unsaved} if self.unsaved else {})}
+        return {"id": self.id, "title": self.title, "made_at": self.made_at, "shown": self.shown, "versions": self.versions, "archived": self.archived, **({"filament": self.filament} if self.filament else {}), **({"dressed": self.dressed} if self.dressed else {}), **({"unsaved": self.unsaved} if self.unsaved else {})}
 
 
 def writes(method: Callable[..., Any]) -> Callable[..., Any]:
@@ -153,7 +158,7 @@ def writes(method: Callable[..., Any]) -> Callable[..., Any]:
 
     @functools.wraps(method)
     def does(self: Designs, *given: Any, **more: Any) -> Any:
-        self.has_to_be_there()
+        self.has_to_be_there(self.root_of(given[0].folder) if given and isinstance(given[0], Design) else None)
         while not self._gate.acquire(timeout=0.1):
             self._stands_still()
         try:
@@ -178,8 +183,12 @@ class Designs:
     def __init__(self, folder: Path, key: bytes, known: str | None = None) -> None:
         self.folder = folder
         self.known = known  # what the mark in this folder said the last time. None: nothing was ever kept there
+        self.more: list[Root] = []  # the folders that the person added beside this one
         self.moving = False  # they are being moved, and nothing may be written meanwhile
         self.began: Callable[[], None] = lambda: None  # told when the first design is saved here
+        self.changed: Callable[[], None] = lambda: None  # told when one of the others changed its place
+        self.carry: Callable[[Path, Path, Path], bool] = _nowhere  # takes one to another disk (folder.py), and says whether the old one may go
+        self._walks: dict[str, Walk] = {}
         self._key = key
         self._open: dict[str, Design] = {}
         self._lock = threading.Lock()
@@ -187,30 +196,72 @@ class Designs:
         self._meshes: OrderedDict[tuple[str, int], list[Triangle]] = OrderedDict()
         self._sizes: dict[tuple[str, int, str], list[float] | None] = {}  # how large each one is in all, for the list
 
-    # The folder
+    # The folders
+
+    @property
+    def roots(self) -> list[Root]:
+        return [Root(FIRST, self.folder, self.known), *self.more]
+
+    def root_of(self, path: Path) -> Root | None:
+        """The one that it lies in. One may lie in another."""
+
+        return max((root for root in self.roots if path.is_relative_to(root.folder)), key=lambda root: len(root.folder.parts), default=None)
 
     def places(self) -> list[Path]:
-        """The folder of each design, whether it can be read or not."""
+        """The folder of each design in the first one, whether it can be read or not. All of them, however long that takes."""
 
-        return [*_designs_in(self.folder), *(path for group in self.groups() for path in _designs_in(self.folder / group))]
+        return list(walk(self.folder, {root.folder for root in self.more}))
 
-    def groups(self) -> list[str]:
-        """The folders that a person has made in it for some of them."""
+    def count(self) -> int:
+        """In the first one, as far as it is read."""
 
-        return sorted((path.name for path in _folders_in(self.folder) if not (path / "design.json").exists() and not (path / self.MARK).exists()), key=str.casefold)
+        return sum(self.root_of(path) == self.roots[0] for path in self._paths())
 
-    def _named(self) -> dict[str, Path]:
-        """The name that each design has in an address. Two folders may hold one of the same name, when somebody copied it."""
+    def _paths(self, whole: bool = False) -> list[Path]:
+        """Of all designs. When a large folder is still being read, those that are known."""
 
-        named: dict[str, Path] = {}
-        for path in self.places():
-            if _ID.match(path.name):
-                name = path.name if path.name not in named else f"{path.name}-in-{hashlib.sha256(path.parent.name.encode('utf-8')).hexdigest()[:6]}"
-                named.setdefault(name, path)
+        roots = self.roots
+        return [path for root in roots if not self.gone(root) for path in self._walks.setdefault(root.id, Walk()).now(root.folder, {one.folder for one in roots if one.id != root.id}, whole)]
+
+    @property
+    def reading(self) -> bool:
+        return any(one.reading for one in self._walks.values())
+
+    def anew(self, root: Root) -> None:
+        """It is somewhere else now, so nothing is known of it any more."""
+
+        self._walks.pop(root.id, None)
+
+    def _tell(self, gone: Path | None, new: Path | None) -> None:
+        """What was just moved, made or put away here is known at once, also in a folder that takes long to read."""
+
+        for root in self.roots:
+            found = self._walks.get(root.id)
+            if found:
+                mine = new if new and self.root_of(new) == root else None
+                found.change(lambda paths, mine=mine: [*(path for path in paths if path not in (gone, mine)), *([mine] if mine else [])])  # type: ignore[misc]
+
+    def _named(self, whole: bool = False) -> dict[str, Path]:
+        """The name that each design has in an address. It keeps the one it had. Two folders may hold one of the same name, when somebody copied it."""
+
+        paths = self._paths(whole)
+        with self._lock:
+            mine = {design.folder: name for name, design in self._open.items()}
+        named = {mine[path]: path for path in paths if path in mine}
+        for path in paths:
+            if path not in mine and _ID.match(path.name):
+                named.setdefault(self._name_for(path, named), path)
         return named
 
-    def _group_of(self, path: Path) -> str | None:
-        return None if path.parent == self.folder else path.parent.name
+    def _name_for(self, path: Path, named: dict[str, Path]) -> str:
+        with self._lock:
+            other = self._open.get(path.name)
+        taken = path.name in named or (other is not None and other.folder != path and is_design(other.folder))
+        return f"{path.name}-in-{hashlib.sha256(str(path.parent).encode('utf-8')).hexdigest()[:6]}" if taken else path.name
+
+    def _where(self, path: Path) -> dict[str, str]:
+        root = self.root_of(path) or self.roots[0]
+        return {"root": root.id, "path": within(path.parent, root.folder)}
 
     def _find_again(self, design: Design) -> None:
         """Somebody may have moved its folder in Finder while it was open here. And nobody may write down an old list of its versions."""
@@ -221,41 +272,45 @@ class Designs:
                 if not known.same_as(design):
                     raise MakerError(409, "changed_meanwhile", f"“{design.title}” was changed somewhere else meanwhile. Open it again.")
                 self._open[design.id] = design
-        if not (design.folder / "design.json").is_file() or not design.folder.is_relative_to(self.folder):
-            found = self._named().get(design.id)
+        if not is_design(design.folder) or self.root_of(design.folder) is None:
+            found = self._named(whole=True).get(design.id)
             if found is None or not self._load(design.id, found).same_as(design):
                 raise self._missing(design.id) or MakerError(404, "unknown_design", f"“{design.title}” is not in the folder of your designs any more.")
             design.folder = found
 
-    def gone(self) -> bool:
+    def gone(self, root: Root | None = None) -> bool:
         """It was here, and now it isn't: its drive is not plugged in, or it was deleted or renamed."""
 
-        if self.known is None:
+        root = root or self.roots[0]
+        if root.known is None:
             return False
         try:
-            if not self.folder.is_dir():
+            if not root.folder.is_dir():
                 return True
-            says = self._mark_says()  # without a mark, somebody may have copied the designs back without the hidden file
-            return says != self.known and (says is not None or not self.places())
+            says = self.mark_says(root.folder)  # without a mark, somebody may have copied the designs back without the hidden file
+            return says != root.known and (says is not None or next(walk(root.folder, most=2000), None) is None)
         except OSError:
             return True
 
-    def has_to_be_there(self) -> None:
-        if self.gone():
-            raise MakerError(503, "folder_gone", f"The folder of your designs is not there: {self.folder}. Is its drive plugged in? You can choose another folder in the settings.")
+    def has_to_be_there(self, root: Root | None = None) -> None:
+        root = root or self.roots[0]
+        if self.gone(root):
+            what = "The folder of your designs" if root.id == FIRST else f"“{root.folder.name}”"
+            raise MakerError(503, "folder_gone", f"{what} is not there: {root.folder}. Is its drive plugged in?{' You can choose another folder in the settings.' if root.id == FIRST else ''}")
 
-    def mark(self) -> str:
+    def mark(self, folder: Path | None = None) -> str:
         """Says which folder this is, for the next start."""
 
-        found = self._mark_says()
+        folder = folder or self.folder
+        found = self.mark_says(folder)
         if not found:
             found = secrets.token_hex(8)
-            write(self.folder / self.MARK, as_json({"format": FORMAT, "id": found}))
+            write(folder / self.MARK, as_json({"format": FORMAT, "id": found}))
         return found
 
-    def _mark_says(self) -> str | None:
+    def mark_says(self, folder: Path) -> str | None:
         try:
-            said = json.loads(words_in(self.folder / self.MARK))["id"]
+            said = json.loads(words_in(folder / self.MARK))["id"]
         except (OSError, ValueError, KeyError, TypeError):
             return None
         return said if isinstance(said, str) and said else None
@@ -267,7 +322,14 @@ class Designs:
             before, self.folder, self.known = self.folder, folder, known
             if folder == before:
                 return
+            self._walks.clear()
+            others = [root for root in self.more if root.folder != folder]  # one of them may be the first one now
+            if len(others) != len(self.more):
+                self.more[:] = others
+                self.changed()
             for name, design in list(self._open.items()):
+                if not design.folder.is_relative_to(before) or any(design.folder.is_relative_to(root.folder) for root in others if root.folder.is_relative_to(before)):
+                    continue
                 there = folder / design.folder.relative_to(before)
                 if (there / "design.json").is_file():
                     design.folder = there
@@ -292,14 +354,17 @@ class Designs:
         """Newest first."""
 
         self.has_to_be_there()
+        return self._listed(self._named())
+
+    def _listed(self, named: dict[str, Path]) -> list[dict[str, Any]]:
         found = []
-        for name, path in self._named().items():
+        for name, path in named.items():
             try:
                 design = self._read(name, path)
             except MakerError:
                 continue
             last = design.versions[-1]["made_at"] if design.versions else design.made_at
-            found.append({"id": design.id, "title": design.title, "versions": len(design.versions), "shown": design.shown, "changed_at": last, "group": self._group_of(path), "archived": design.archived, "size_mm": self._size_of(design), **({"colour": design.filament["hexes"][0]} if design.filament else {})})
+            found.append({"id": design.id, "title": design.title, "versions": len(design.versions), "shown": design.shown, "changed_at": last, **self._where(path), "archived": design.archived, "size_mm": self._size_of(design), **({"colour": design.filament["hexes"][0]} if design.filament else {}), **({"dressed": {part: one["hexes"][0] for part, one in design.dressed.items()}} if design.dressed else {})})
         return sorted(found, key=lambda one: one["changed_at"], reverse=True)
 
     def untouched(self, program: str) -> Design | None:
@@ -312,21 +377,26 @@ class Designs:
         return None
 
     @writes
-    def new(self, title: str) -> Design:
-        title = tidy(title)
+    def new(self, title: str, root: Any = FIRST, path: Any = "") -> Design:
+        title, folder = tidy(title), self._inside(root, path)
         design_id = _new_id(title)
-        design = Design(design_id, self.folder / design_id, title, now())
+        design = Design(design_id, folder / design_id, title, now())
         with self._lock:
             self._open[design_id] = design
         self._save(design)
+        self._tell(None, design.folder)
         self.began()
         return design
 
     def open(self, design_id: Any) -> Design:
         if not isinstance(design_id, str) or len(design_id) > 80 or not _ID.match(design_id):
             raise MakerError(404, "unknown_design", "There is no design with this name.")
+        with self._lock:
+            known = self._open.get(design_id)
+        if known and is_design(known.folder) and (root := self.root_of(known.folder)) and not self.gone(root):
+            return known  # the same one as before, also when somebody has put a copy of it somewhere else
         self.has_to_be_there()
-        folder = self._named().get(design_id)
+        folder = self._named().get(design_id) or self._named(whole=True).get(design_id)
         if folder is None:
             raise self._missing(design_id) or MakerError(404, "unknown_design", "There is no design with this name.")
         return self._read(design_id, folder)
@@ -356,7 +426,7 @@ class Designs:
                 for one in kept.get("versions", [])
             ]
             sessions = {str(ai): str(session) for ai, session in dict(kept.get("sessions", {})).items()}
-            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _unsaved(kept.get("unsaved"), versions))
+            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions))
         except (KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_design", "This design's files are damaged.") from exc
 
@@ -371,17 +441,31 @@ class Designs:
             self._save(design)
 
     @writes
-    def paint(self, design: Design, filament: Filament, by_hand: bool = False) -> None:
-        """Like the name: its colour follows what the design has become, until the person chooses one."""
+    def paint(self, design: Design, filament: Filament, by_hand: bool = False, all_of_it: bool = False) -> None:
+        """Like the name: its colour follows what the design has become, until the person chooses one. ``all_of_it``: also the parts that had their own."""
 
         with design.lock:
             if design.painted and not by_hand:
                 return
             design.filament, design.painted = filament, by_hand
             self._save(design)
+            if all_of_it and design.dressed:
+                self._dress(design, {})
+
+    @writes
+    def dress(self, design: Design, parts: dict[str, Filament]) -> None:
+        """The same for some of its parts, by their names."""
+
+        with design.lock:
+            self._dress(design, design.dressed | {part: one for part, one in parts.items() if one.get("by_hand") or not design.dressed.get(part, {}).get("by_hand")})
+
+    def _dress(self, design: Design, dressed: dict[str, Filament]) -> None:
+        design.dressed = dressed
+        write(design.folder / "colours.json", as_json({"format": FORMAT, "parts": dressed}))
 
     def _save(self, design: Design) -> None:
-        write(design.folder / "design.json", as_json({"format": FORMAT, **design.describe(), "named": design.named, "painted": design.painted, "sessions": design.sessions}))
+        kept = {what: value for what, value in design.describe().items() if what != "dressed"}
+        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions}))
 
     def _size_of(self, design: Design) -> list[float] | None:
         last = next((one["made_at"] for one in design.versions if one["number"] == design.shown), None)
@@ -413,7 +497,7 @@ class Designs:
         words = numbered[1] if numbered and numbered[1].casefold() in titles else design.title
         title = next(says for number in itertools.count(2) if (says := f"{words[: MAX_TITLE - 5].rstrip()} {number}").casefold() not in titles)
         with design.lock:
-            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted)
+            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed)
             place, beside = design.folder.parent / twin.id, design.folder.parent / f".{twin.id}"
             try:
                 beside.mkdir()
@@ -421,6 +505,8 @@ class Designs:
                     shutil.copytree(design.folder / str(one["number"]), beside / str(one["number"]), symlinks=True)
                 twin.folder = beside
                 self._save(twin)
+                if twin.dressed:
+                    self._dress(twin, twin.dressed)
                 patiently(lambda: os.rename(beside, place))
             except (OSError, MakerError) as exc:
                 shutil.rmtree(beside, ignore_errors=True)
@@ -428,56 +514,76 @@ class Designs:
         twin.folder = place
         with self._lock:
             self._open[twin.id] = twin
+        self._tell(None, place)
         return twin
 
     @writes
     def delete(self, design: Design) -> str:
         """Into a hidden folder beside the others, from which it can be brought back. Nothing empties that by itself."""
 
-        key = secrets.token_hex(6)
-        box = self.folder / self.DELETED / key
+        was = design.folder
         with design.lock:
-            try:
-                write(box / "deleted.json", as_json({"format": FORMAT, "design": design.id, "title": design.title, "group": self._group_of(design.folder), "at": now()}))
-                patiently(lambda: os.rename(design.folder, box / design.folder.name))
-            except (OSError, MakerError) as exc:
-                shutil.rmtree(box, ignore_errors=True)
-                raise MakerError(507, "not_deleted", f"“{design.title}” could not be deleted. It is still where it was.") from exc
+            key = self._lay_away(design, was)
         self._forget(design.id)
+        self._tell(was, None)
+        return key
+
+    def _lay_away(self, design: Design, was: Path) -> str:
+        key = secrets.token_hex(6)
+        root, path = self.root_of(was) or self.roots[0], self._where(was)["path"]
+        box = root.folder / self.DELETED / key
+        try:
+            # `group` is for an older Open Maker, which knows only folders at the top.
+            write(box / "deleted.json", as_json({"format": FORMAT, "design": design.id, "title": design.title, "path": path, "group": path if path and "/" not in path else None, "at": now()}))
+            patiently(lambda: os.rename(was, box / was.name))
+        except (OSError, MakerError) as exc:
+            if not (box / was.name).exists():
+                shutil.rmtree(box, ignore_errors=True)
+            raise MakerError(507, "not_deleted", f"“{design.title}” could not be deleted. It is still where it was.") from exc
         return key
 
     def deleted(self) -> list[dict[str, Any]]:
         """Last deleted first."""
 
         found = []
-        for box in self.boxes():
+        for box in self._all_boxes():
             try:
                 about = _read(box / "deleted.json")
                 took = sum(path.lstat().st_size for path in box.rglob("*") if path.is_file())
             except (MakerError, OSError):
                 continue
-            found.append({"key": box.name, "design": str(about.get("design", "")), "title": tidy(str(about.get("title", ""))), "at": str(about.get("at", "")), "group": about.get("group"), "bytes": took})
+            found.append({"key": box.name, "design": str(about.get("design", "")), "title": tidy(str(about.get("title", ""))), "at": str(about.get("at", "")), "from": " / ".join([box.parent.parent.name, *filter(None, _was_in(about).split("/"))]), "bytes": took})
         return sorted(found, key=lambda one: one["at"], reverse=True)
 
-    def boxes(self) -> list[Path]:
-        """Where the deleted ones lie, each with a note on where it was."""
+    def boxes(self, root: Root | None = None) -> list[Path]:
+        """Where the deleted ones lie, each with a note on where it was. Each root keeps its own."""
 
-        inside = self.folder / self.DELETED
-        return [] if inside.is_symlink() else [box for box in _folders_in(inside) if _KEY.match(box.name) and len(_designs_in(box)) == 1]
+        inside = (root.folder if root else self.folder) / self.DELETED
+        return [] if inside.is_symlink() else [box for box in folders_in(inside) if _KEY.match(box.name) and len(_designs_in(box)) == 1]
+
+    def deleted_ones(self) -> int:
+        return len(self._all_boxes())
+
+    def _all_boxes(self) -> list[Path]:
+        return [box for root in self.roots if not self.gone(root) for box in self.boxes(root)]
 
     @writes
     def bring_back(self, key: Any) -> str:
         """To where it was. If its folder is gone it comes to the others, and if its place is taken it gets one beside that."""
 
         box = self._box(key)
-        (inside,), group = _designs_in(box), _read(box / "deleted.json").get("group")
-        parent = self.folder / group if group in self.groups() else self.folder
+        (inside,), root = _designs_in(box), self.root_of(box) or self.roots[0]
+        try:
+            parent = self._inside(root.id, _was_in(_read(box / "deleted.json")))
+        except MakerError:
+            parent = root.folder
         name = inside.name
         while (parent / name).exists() or (parent / name).is_symlink():
             name = f"{inside.name[:70]}-{secrets.token_hex(2)}"
         self._does(lambda: os.rename(inside, parent / name))
         shutil.rmtree(box, ignore_errors=True)
-        back = next(id_ for id_, path in self._named().items() if path == parent / name)
+        self._tell(None, parent / name)
+        back = self._id_of(parent / name)
         self._forget(back)
         return back
 
@@ -489,7 +595,7 @@ class Designs:
         self._does(lambda: shutil.rmtree(box))
 
     def _box(self, key: Any) -> Path:
-        found = next((box for box in self.boxes() if box.name == key), None)
+        found = next((box for box in self._all_boxes() if box.name == key), None)
         if found is None:
             raise MakerError(404, "unknown_design", "This design is not among the deleted ones any more.")
         return found
@@ -536,67 +642,127 @@ class Designs:
         write(self.folder / name, content)
         self.began()
 
-    # Folders for some of them
+    # The folders inside the roots
+
+    def look(self, root: Any, path: Any) -> dict[str, Any]:
+        """What lies in one folder, read at this moment: the folders in it, and the designs."""
+
+        folder, top, alone = self._inside(root, path), self._root(root).folder, {one.folder for one in self.roots}
+        inside = [one for one in folders_in(folder) if one not in alone]  # those stand in the list by themselves
+        with self._lock:
+            mine = {design.folder: name for name, design in self._open.items()}
+        named: dict[str, Path] = {}
+        for one in inside:
+            if is_design(one) and _ID.match(one.name):
+                named[mine.get(one) or self._name_for(one, named)] = one
+        return {
+            "folders": [{"name": one.name, "path": within(one, top), "more": any(not is_design(deeper) and deeper not in alone for deeper in folders_in(one))} for one in sorted(inside, key=_as_people_sort) if not is_design(one)],
+            "designs": self._listed(named),
+        }
+
+    def folder_of(self, root: Any, path: Any) -> Path:
+        return self._inside(root, path)
 
     @writes
-    def new_group(self, name: Any) -> str:
-        name = self._group_name(name)
-        self.folder.mkdir(parents=True, exist_ok=True)
-        self._does(lambda: (self.folder / name).mkdir())
+    def new_folder(self, root: Any, path: Any, name: Any) -> str:
+        parent = self._inside(root, path)
+        name = self._folder_name(name, parent)
+        parent.mkdir(parents=True, exist_ok=True)
+        self._does(lambda: (parent / name).mkdir())
         self.began()
-        return name
+        return within(parent / name, self._root(root).folder)
 
     @writes
-    def rename_group(self, group: Any, name: Any) -> str:
-        path = self._group(group)
-        name = self._group_name(name, but=group)
-        self._does(lambda: os.rename(path, self.folder / name))
-        for design in list(self._open.values()):
-            if design.folder.parent == path:
-                design.folder = self.folder / name / design.folder.name
-        return name
+    def rename_folder(self, root: Any, path: Any, name: Any) -> str:
+        old = self._one_inside(root, path)
+        name = self._folder_name(name, old.parent, but=old.name)
+        new = old.parent / name
+        self._does(lambda: os.rename(old, new))
+
+        def moved(one: Path) -> Path:
+            return new / one.relative_to(old) if one.is_relative_to(old) else one
+
+        with self._lock:
+            for design in self._open.values():
+                design.folder = moved(design.folder)
+        for found in self._walks.values():
+            found.change(lambda paths: [moved(one) for one in paths])
+        return within(new, self._root(root).folder)
 
     @writes
-    def remove_group(self, group: Any) -> None:
+    def remove_folder(self, root: Any, path: Any) -> None:
         """Only an empty one. What is in it belongs to the person."""
 
-        path = self._group(group)
-        if any(one.name != ".DS_Store" for one in path.iterdir()):
-            raise MakerError(409, "not_empty", f"There is still something in “{group}”. Move it out first.")
-        (path / ".DS_Store").unlink(missing_ok=True)
-        self._does(path.rmdir)
+        folder = self._one_inside(root, path)
+        if any(one.name != ".DS_Store" for one in folder.iterdir()):
+            raise MakerError(409, "not_empty", f"There is still something in “{folder.name}”. Move it out first.")
+        (folder / ".DS_Store").unlink(missing_ok=True)
+        self._does(folder.rmdir)
 
     @writes
-    def put(self, design: Design, group: Any) -> str:
-        """Into one of the folders, or with ``None`` out of it. Gives back its name in addresses, which can be another one now."""
+    def put(self, design: Design, root: Any, path: Any = "") -> None:
+        """Into this folder. On the same disk it only changes its place. To another one it is copied, and the old one goes when the copy is proven."""
 
-        to = (self.folder if group is None else self._group(group)) / design.folder.name
+        old, to = design.folder, self._inside(root, path) / design.folder.name
         with design.lock:
-            if to != design.folder:
-                if to.exists() or to.is_symlink():
-                    raise MakerError(409, "name_taken", f"There is already a folder called “{to.name}” in “{to.parent.name}”.")
-                self._does(lambda: os.rename(design.folder, to))
-                design.folder = to
-        name = next(name for name, path in self._named().items() if path == to)
-        if name != design.id:
-            with self._lock:
-                self._open.clear()
-        return name
+            if to == old:
+                return
+            if to.exists() or to.is_symlink():
+                raise MakerError(409, "name_taken", f"“{design.title}” can't be moved: there is already a folder called “{to.name}” in “{to.parent.name}”.")
+            to.parent.mkdir(parents=True, exist_ok=True)
+            if _disk(to.parent) == _disk(old):
+                self._does(lambda: os.rename(old, to))
+                may_go = False
+            else:
+                may_go = self.carry(old, to, self._root(root).folder)
+            design.folder = to
+            if may_go and is_design(old):  # there is no Trash that takes it
+                with contextlib.suppress(MakerError):
+                    self._lay_away(design, old)
+        self._tell(None if is_design(old) else old, to)
 
-    def _group(self, name: Any) -> Path:
-        if name not in self.groups():
-            raise MakerError(404, "unknown_group", "This folder is not there any more.")
-        return self.folder / name
+    def _root(self, id_: Any) -> Root:
+        found = next((root for root in self.roots if root.id == id_), None)
+        if found is None:
+            raise MakerError(404, "unknown_folder", "This folder is not in the list any more.")
+        return found
 
-    def _group_name(self, name: Any, but: str | None = None) -> str:
+    def _inside(self, root: Any, path: Any) -> Path:
+        """The folder that is meant. Nothing hidden, no link, and nothing in a design."""
+
+        found = self._root(root)
+        self.has_to_be_there(found)
+        folder = found.folder
+        for name in path.split("/") if isinstance(path, str) and path else [] if path == "" else [""]:
+            folder = folder / name
+            if not name or name.startswith(".") or "\0" in name or folder.is_symlink() or not folder.is_dir() or is_design(folder):
+                raise MakerError(404, "unknown_folder", "This folder is not there any more.")
+        return folder
+
+    def _one_inside(self, root: Any, path: Any) -> Path:
+        """One that may be renamed or removed: not a root itself, and none that holds one."""
+
+        folder = self._inside(root, path)
+        holds = next((one.folder for one in self.roots if one.folder.is_relative_to(folder)), None)
+        if holds:
+            raise MakerError(409, "holds_another", f"“{holds.name}” stands in the list by itself, so this can only be done in Finder." if holds != folder else f"“{folder.name}” stands in the list by itself. Rename it in Finder, and add it again.")
+        return folder
+
+    def _folder_name(self, name: Any, parent: Path, but: str | None = None) -> str:
         name = _one_line(name) if isinstance(name, str) else ""
-        if not name or len(name) > MAX_GROUP or name.startswith(".") or name.endswith(".") or _NOT_IN_A_NAME.search(name):
-            raise MakerError(422, "bad_name", f"Give the folder a name of 1 to {MAX_GROUP} letters, without a dot at its beginning or end and without / \\ : * ? \" < > |.")
-        there = next((path.name for path in self.folder.iterdir() if _alike(path.name) == _alike(name)), None) if self.folder.is_dir() else None
-        there = next((file for file in self.BESIDE if _alike(file) == _alike(name)), there)  # a file of that name may come later
+        if not name or len(name) > MAX_FOLDER or name.startswith(".") or name.endswith(".") or _NOT_IN_A_NAME.search(name):
+            raise MakerError(422, "bad_name", f"Give the folder a name of 1 to {MAX_FOLDER} letters, without a dot at its beginning or end and without / \\ : * ? \" < > |.")
+        there = next((path.name for path in parent.iterdir() if _alike(path.name) == _alike(name)), None) if parent.is_dir() else None
+        if parent == self.folder:
+            there = next((file for file in self.BESIDE if _alike(file) == _alike(name)), there)  # a file of that name may come later
         if there and there != but:
             raise MakerError(409, "name_taken", f"There is already something called “{there}”.")
         return name
+
+    def _id_of(self, path: Path) -> str:
+        with self._lock:
+            mine = next((name for name, design in self._open.items() if design.folder == path), None)
+        return mine or self._name_for(path, {})
 
     @staticmethod
     def _does(change: Callable[[], Any]) -> None:
@@ -728,20 +894,45 @@ def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, d
     return {number: one for number, one in found.items() if one["sizes"] or one["bent"]}
 
 
+def _dressed(folder: Path) -> dict[str, Filament]:
+    """If the file is damaged, all of it is in the colour of the design."""
+
+    try:
+        said = _read(folder / "colours.json").get("parts")
+    except MakerError:
+        return {}
+    found = {str(part): (sound(one), one) for part, one in said.items()} if isinstance(said, dict) else {}
+    return {part: {**one, **({"by_hand": True} if kept.get("by_hand") is True else {})} for part, (one, kept) in found.items() if one}
+
+
 def _new_id(title: str) -> str:
     words = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].strip("-") or "design"
     return f"{words}-{secrets.token_hex(3)}"
 
 
-def _folders_in(folder: Path) -> list[Path]:
-    try:
-        return sorted(path for path in folder.iterdir() if not path.name.startswith(".") and not path.is_symlink() and path.is_dir())
-    except OSError:
-        return []
-
-
 def _designs_in(folder: Path) -> list[Path]:
-    return [path for path in _folders_in(folder) if (path / "design.json").is_file()]
+    return [path for path in folders_in(folder) if is_design(path)]
+
+
+def _disk(path: Path) -> int:
+    return path.stat().st_dev
+
+
+def _was_in(about: dict[str, Any]) -> str:
+    """Where a deleted design lay, also as an older Open Maker wrote it down."""
+
+    said = about.get("path", about.get("group"))
+    return said if isinstance(said, str) else ""
+
+
+def _as_people_sort(path: Path) -> list[Any]:
+    """Folder 2 before folder 10."""
+
+    return [(1, int(one)) if one.isdigit() else (0, one.casefold()) for one in re.split(r"(\d+)", path.name)]
+
+
+def _nowhere(_one: Path, _to: Path, _top: Path) -> bool:
+    raise MakerError(507, "not_moved", "This design can't be moved to another disk here.")
 
 
 def _one_line(name: str) -> str:

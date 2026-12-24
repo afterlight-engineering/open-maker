@@ -2,11 +2,15 @@
 
 **Your designs** are normal files in a folder called `Open Maker`, in your home folder. For each design you'll find the program, the STL, the conversation, and a STEP file if you saved one.
 
-**You can use another folder,** even on an external drive. Press *Change folder* in *My designs*, and take your designs along if you like. Open Maker copies each design and compares the copy before it moves the old one to the Trash.
+**Sort your designs into folders** in *My designs* or in Finder. They're real folders, and you can put folders into folders, as deep as you like.
 
-**Sort your designs into folders** in *My designs* or in Finder. They're real folders, one level deep.
+**Add folders from anywhere,** even from an external drive: press *Add folder* in *My designs*. Nothing is copied or moved. Open Maker only writes one small hidden file into the folder, `.open-maker.json`, so that it knows it again. When you take a folder out of the list, nothing in it is deleted. When its drive isn't plugged in, it stays in the list and waits.
 
-**Tell your AI once what it should always know,** for example which plastic you print with. Write it under *Settings*, *My workshop*. It's saved as `For my AI.txt` in the same folder, and your AI gets it with every message.
+**Move a design to another disk,** and Open Maker copies it and compares the copy before the old one goes to the Trash.
+
+**Keep all new designs somewhere else:** choose the folder under *Settings*, *Folder*, and take your designs along if you like.
+
+**Tell your AI once what it should always know,** for example which plastic you print with. Write it under *Settings*, *My workshop*. It's saved as `For my AI.txt` in the first folder of the list, and your AI gets it with every message.
 
 **What you attach** goes to your AI and to nobody else. Files are copied into the design's folder. From a photo we only keep the picture, without the place, the time or the camera. A folder isn't copied. Your AI can read it for this one design, until you remove its card or close Open Maker. [Here's what it never reads.](../SECURITY.md)
 
