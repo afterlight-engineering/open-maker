@@ -105,7 +105,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .place h1 { display: flex; align-items: center; gap: var(--x8); font-size: var(--text-page); font-weight: 600; letter-spacing: -0.01em; }
 .place h2 { font-size: var(--text-head); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 /* what lies in it may throw a shadow or light up a little beyond its own edge */
-.scroll { display: flex; flex: 1; flex-direction: column; gap: var(--x16); min-height: 0; margin: 0 calc(-1 * var(--x12)); padding: 0 var(--x12) var(--x24); overflow-y: auto; scrollbar-width: thin; }
+.scroll { display: flex; flex: 1; flex-direction: column; gap: var(--x16); min-height: 0; margin: calc(-1 * var(--x4)) calc(-1 * var(--x12)) 0; padding: var(--x4) var(--x12) var(--x24); overflow-y: auto; scrollbar-width: thin; }
 .scroll > * { flex: none; }
 .lead { color: var(--soft); }
 .lead .link { margin-right: var(--x12); color: var(--body); font-size: inherit; }
