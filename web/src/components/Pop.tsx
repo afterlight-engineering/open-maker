@@ -71,7 +71,8 @@ export function Pop({ button, label, title, className = "", listClass = "", disa
       <button ref={opener} type="button" className={className} aria-label={label} title={title ?? label} aria-expanded={open} aria-haspopup="true" disabled={disabled} onClick={() => { if (!open) onOpen?.(); setState(open ? "shut" : "open"); }}>
         {button}
       </button>
-      {open ? <div ref={list} className={`card pop ${listClass}`} role="group" aria-label={label} onKeyDown={walk}>{children(done)}</div> : null}
+      {/* Safari gives a pressed button no focus, but the nearest thing around it that takes one. That has to be the list, or it would go before the click comes. */}
+      {open ? <div ref={list} className={`card pop ${listClass}`} role="group" aria-label={label} tabIndex={-1} onKeyDown={walk}>{children(done)}</div> : null}
     </>
   );
 }
