@@ -162,11 +162,11 @@ test("while something new is fetched the menu says so, and whoever asks hears ho
 
   await window.evaluate(() => void (globalThis.answers = [0, 0, 1, 1])); // Get it, OK, and two times: When I quit
   await menu(window, "Look for a new app…");
-  await soon("half of it", async () => (await says("Fetching the new app… 50%")) === false);
+  await soon("half of it", async () => (await says("Downloading the new app… 50%")) === false);
   assert.equal(await says("Look for a new app…"), "not there");
   await page.evaluate(() => void (window.location.href = "open-maker:new-app")); // the button in the settings
   await soon("the answer", async () => (await asked()).length === 2);
-  assert.equal((await asked())[1], "The new app is being fetched. 50% of it is here.");
+  assert.equal((await asked())[1], "The new app is being downloaded: 50% so far.");
   go();
   await soon("the new app", async () => (await asked()).length === 3);
   assert.equal(await says("Look for a new app…"), true);
@@ -176,7 +176,7 @@ test("while something new is fetched the menu says so, and whoever asks hears ho
 
   await page.evaluate(() => void fetch("/api/update", { method: "POST" })); // now Open Maker itself
   await menu(window, "Check for updates…");
-  await soon("the word for it", async () => (await says("Fetching a new version…")) === false);
+  await soon("the word for it", async () => (await says("Downloading a new version…")) === false);
   assert.equal(await says("Check for updates…"), "not there");
   await page.getByText("Version 0.2.0", { exact: true }).waitFor();
   await soon("the menu as it was", async () => (await says("Check for updates…")) === true);

@@ -27,10 +27,10 @@ export function setMenu({ page, reload, folder, log, newApp, zoom }: Acts, mac: 
   const update: MenuItemConstructorOptions = ready
     ? { label: `Restart to update to Open Maker ${ready}`, click: () => page("relaunch") }
     : coming
-      ? { label: "Fetching a new version…", enabled: false }
+      ? { label: "Downloading a new version…", enabled: false }
       : { label: "Check for updates…", click: () => page("updates") };
   const window: MenuItemConstructorOptions =
-    app === null ? { label: "Look for a new app…", click: newApp } : { label: app < 100 ? `Fetching the new app… ${app}%` : "Trying the new app…", enabled: false };
+    app === null ? { label: "Look for a new app…", click: newApp } : { label: app < 100 ? `Downloading the new app… ${app}%` : "Trying the new app…", enabled: false };
   const template: MenuItemConstructorOptions[] = [
     ...(mac ? [{ role: "appMenu", submenu: [{ role: "about" }, line, settings, update, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, { role: "quit" }] } satisfies MenuItemConstructorOptions] : []),
     {

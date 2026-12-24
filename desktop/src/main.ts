@@ -157,7 +157,7 @@ async function offer(found: NewApp, from: string, get: Parameters<typeof bring>[
     if ((await say({ message, detail: `${why} ${same}`, buttons: ["Open the page", "Later"] })) === 0) void shell.openExternal(PAGE);
     return;
   }
-  if ((await say({ message, detail: `It has a few hundred megabytes. You can go on meanwhile, and the Help menu says how far it is. It is checked and tried before it takes the place of this one. ${same}`, buttons: ["Get it", "Later"] })) !== 0) return;
+  if ((await say({ message, detail: `It’s a few hundred megabytes. You can keep working while it downloads, and the Help menu shows how far it is. It is checked and tried before it takes the place of this one. ${same}`, buttons: ["Get it", "Later"] })) !== 0) return;
   try {
     const place = await bring(get, from, found, coming, (part) => {
       win?.setProgressBar(part);
@@ -184,8 +184,8 @@ async function restart() {
 async function sayWhereItIs() {
   if (next) return void (looking || (await restart())); // while it looks, the same question stands there already
   if (news.app === null) return;
-  const detail = "You can go on meanwhile. It says so when it is ready.";
-  await say({ message: news.app < 100 ? `The new app is being fetched. ${news.app}% of it is here.` : "The new app is here, and is being tried.", detail, buttons: ["OK"] });
+  const detail = "You can keep working. We’ll tell you when it’s ready.";
+  await say({ message: news.app < 100 ? `The new app is being downloaded: ${news.app}% so far.` : "The new app is here, and is being tried.", detail, buttons: ["OK"] });
 }
 
 /** It was swapped at the last end. If that didn't work, they hear it, and get the download from now on. */
