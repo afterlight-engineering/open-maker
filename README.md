@@ -109,8 +109,6 @@ The AI needed twelve minutes in total, with Opus 5.6, and we didn't change anyth
 
 A design can have up to twelve parts, and Open Maker checks whether they fit together. It can also be something that comes off the printer in one piece and already moves, like a lid on a hinge. In that case Open Maker checks that there's enough of a gap for it to move.
 
-Press *In use* to see your design on a desk, a window sill or the floor, moving by itself. It's a scene and not a test, and you can save it as a film.
-
 ## Which AI
 
 Open Maker works with an AI you already have. Your messages go straight from your computer to the company behind that AI, and you pay their normal price. We don't charge anything on top.
