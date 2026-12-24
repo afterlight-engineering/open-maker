@@ -743,6 +743,10 @@ def test_the_number_and_what_is_new_come_before_the_release(tmp_path: Path) -> N
     changes = tmp_path / "CHANGELOG.md"
     changes.write_text("# What changed\n\n## 0.2.0, May 2027\n\n- Round corners.\n\n## 0.1.0, December 2026\n\nThe first.\n")
     assert (release.notes(tmp_path, "0.2.0"), release.notes(tmp_path, "0.1.0")) == ("- Round corners.\n", "The first.\n")
+    changes.write_text("## 0.2.0\n\n[The list](THIRD_PARTY.md), [how](docs/install.md#on-windows) and [who](https://example.com).\n")
+    ours = f"https://github.com/{release.REPO}/blob/v0.2.0"
+    assert release.notes(tmp_path, "0.2.0") == f"[The list]({ours}/THIRD_PARTY.md), [how]({ours}/docs/install.md#on-windows) and [who](https://example.com).\n"  # GitHub shows them on another page
+    changes.write_text("# What changed\n\n## 0.2.0, May 2027\n\n- Round corners.\n\n## 0.1.0, December 2026\n\nThe first.\n")
     for missing in ("0.2", "0.3.0"):
         with pytest.raises(SystemExit, match="says nothing about"):
             release.notes(tmp_path, missing)

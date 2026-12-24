@@ -14,15 +14,15 @@
 
 - **With your own Anthropic key, *Stop* stops.** Until now it could happen that nothing moved any more, and the design stayed "still working" until you started Open Maker again.
 - When something goes wrong with your key, Open Maker says what it is and what to do: the account has no credit left, a limit is reached, Anthropic is busy, or the line broke off. A key that you type in the settings now counts before one that your Terminal knows.
-- When the page doesn't come up, or something goes wrong on it, it says so after a moment and you can load it again. Until now the window could stay empty.
+- When the page doesn't come up, or something goes wrong on it, it says so and you can load it again. Until now the window could stay empty, and come up empty again with the same design.
 - When you move several designs to another folder, they go together. If one of them can't, you hear which one before anything moves.
 - An archived design that you drag a little in *Archived* stays archived. Before, it said so once more, and *Undo* brought it out.
-- *Push it*: a ball, a roll or a cone comes to rest, and then your computer does, too. A very thin wall no longer falls over by itself.
+- *Push it*: a ball, a roll or a cone comes to rest, and then your computer does, too. A thin wall no longer loses the corners that it stands on, so it doesn't fall over by itself.
 
 **Safer**
 
 - Whatever a design's program leaves behind in the locked box, Open Maker no longer follows a link in it that leads out. On Windows it was like that already.
-- OpenCode, Cursor and the others that we know keep their rules here, however you write their command.
+- OpenCode, Cursor and the others that we know keep their rules here, also when you type in their command yourself with npx, with capitals or with a whole path.
 
 **What we build on**
 

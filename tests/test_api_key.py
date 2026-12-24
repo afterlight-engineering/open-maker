@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from open_maker.ai import api_key
 from open_maker.ai.api_key import ApiKey
 from open_maker.ai.models import How
 from open_maker.designs import Designs
@@ -33,9 +34,12 @@ def error(kind: str, says: str, **more: Any) -> dict[str, Any]:
 
 
 class Stand(ThreadingHTTPServer):
-    """In Anthropic's place. ``answers`` is a status with what goes with it. With 200 it begins to talk, and that comes after it."""
+    """In Anthropic's place. ``answers`` is a status with what goes with it. With 200 it begins to talk, and that comes after it.
+    ``first`` are answers that come before that one, and "silence" is one that never begins."""
 
     answers: tuple[int, dict[str, Any] | str] = (200, "")
+    first: list[tuple[int, dict[str, Any] | str]]
+    wait: str | None = None
     asked: list[str | None]
 
 
@@ -47,11 +51,15 @@ class Answer(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         self.rfile.read(int(self.headers["Content-Length"]))
         self.server.asked.append(self.headers.get("x-api-key"))
-        status, then = self.server.answers
+        status, then = self.server.first.pop(0) if self.server.first else self.server.answers
+        if then == "silence":
+            time.sleep(6)
+            return
         body = "".join(f"event: {one['type']}\ndata: {json.dumps(one)}\n\n" for one in [*(BEGINS if status == 200 else []), *([then] if isinstance(then, dict) else [])]) if status == 200 else json.dumps(then)
         self.send_response(status)
         self.send_header("Content-Type", "text/event-stream" if status == 200 else "application/json")
-        self.send_header("x-should-retry", "false")
+        if self.server.wait:
+            self.send_header("retry-after", self.server.wait)
         self.send_header("Content-Length", str(len(body.encode()) + (500 if status == 200 and isinstance(then, str) else 0)))  # more than comes
         self.end_headers()
         self.wfile.write(body.encode())
@@ -63,7 +71,8 @@ class Answer(BaseHTTPRequestHandler):
 @pytest.fixture
 def stand(monkeypatch: pytest.MonkeyPatch) -> Iterator[Stand]:
     server = Stand(("127.0.0.1", 0), Answer)
-    server.asked, server.daemon_threads = [], True
+    server.asked, server.first, server.daemon_threads = [], [], True
+    monkeypatch.setattr(api_key, "AGAIN_AFTER", (0.01, 0.02))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{server.server_port}")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -103,21 +112,60 @@ def test_what_went_wrong_is_said_in_words_and_never_with_the_key(stand: Stand, b
     with pytest.raises(MakerError) as seen:
         begun[0].work(begun[1], How())
     assert seen.value.code == code and says in str(seen.value)
-    assert stand.asked == [KEY]
+    assert set(stand.asked) == {KEY} and len(stand.asked) == (3 if answers[0] in (500, 529) else 1)  # asked again only when that can help
     assert KEY not in str(seen.value) and "{" not in str(seen.value)
 
 
-def test_one_that_is_stopped_in_the_middle_ends_at_once_and_without_a_complaint(stand: Stand, begun: tuple[ApiKey, Turn]) -> None:
-    stand.answers = (200, "waits")
+@pytest.mark.parametrize(("answers", "again"), [((200, "waits"), 0.01), ((200, "silence"), 0.01), ((529, error("overloaded_error", "Overloaded")), 20)])
+def test_stop_ends_it_at_once_and_without_a_complaint(stand: Stand, begun: tuple[ApiKey, Turn], monkeypatch: pytest.MonkeyPatch, answers: Any, again: float) -> None:
+    """In the middle of an answer, before the first word of it, and while it waits to ask again."""
+
+    monkeypatch.setattr(api_key, "AGAIN_AFTER", (again, again))
+    stand.answers = answers
     key, turn = begun
-    ends, since = threading.Timer(0.5, turn.stop), time.monotonic()
-    ends.start()
+    threading.Timer(0.5, turn.stop).start()
+    since = time.monotonic()
     key.work(turn, How())
-    assert turn.stopped and time.monotonic() - since < 4
+    assert turn.stopped and time.monotonic() - since < 3 and len(stand.asked) == 1
+    key.work(turn, How())  # and nothing more is asked in its name
+    assert len(stand.asked) == 1
+
+
+def test_stop_needs_no_help_of_the_system(stand: Stand, begun: tuple[ApiKey, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows, hanging up doesn't wake the one who listens."""
+
+    monkeypatch.setattr(api_key, "_hang_up", lambda stream: None)
+    test_stop_ends_it_at_once_and_without_a_complaint(stand, begun, monkeypatch, (200, "waits"), 0.01)
+
+
+def test_when_anthropic_is_busy_it_is_asked_again(stand: Stand, begun: tuple[ApiKey, Turn]) -> None:
+    busy = (529, error("overloaded_error", "Overloaded"))
+    stand.first, stand.answers = [busy, busy], (200, error("authentication_error", "the third time"))
+    with pytest.raises(MakerError) as seen:
+        begun[0].work(begun[1], How())
+    assert seen.value.code == "key_refused" and len(stand.asked) == 3
+
+
+@pytest.mark.parametrize(("wait", "times"), [("0", 3), ("3600", 1), (None, 1)])
+def test_a_limit_is_waited_for_only_when_it_is_over_soon(stand: Stand, begun: tuple[ApiKey, Turn], wait: str | None, times: int) -> None:
+    stand.answers, stand.wait = (429, error("rate_limit_error", "Too many")), wait
+    with pytest.raises(MakerError, match="has reached a limit"):
+        begun[0].work(begun[1], How())
+    assert len(stand.asked) == times
+
+
+@pytest.mark.parametrize("typed", ["sk-ant-…", "sk-ant-one two", "sk-ant-ö"])
+def test_a_key_that_can_not_be_one_says_so_and_is_sent_to_nobody(stand: Stand, begun: tuple[ApiKey, Turn], typed: str) -> None:
+    begun[0].settings.set(api_key=typed)
+    with pytest.raises(MakerError, match="Copy it once more"):
+        begun[0].work(begun[1], How())
+    assert stand.asked == []
 
 
 def test_the_key_that_somebody_typed_counts_before_the_one_of_the_terminal(begun: tuple[ApiKey, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "another")
     assert begun[0].key() == KEY
     begun[0].settings.set(api_key=None)
+    assert begun[0].key() == "another"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", " another\n")
     assert begun[0].key() == "another"

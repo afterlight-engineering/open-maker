@@ -55,6 +55,7 @@ export function skinOf(mesh: Mesh): Skin {
 
 /** A smooth piece has tens of thousands of corners that lie closer together than any printer prints. Of those in one small box the outermost stays, and one that lies on the ground. The box is as thin as the piece, or a thin wall would lose the corners it stands on. */
 function outermost({ vertices }: Mesh): Vector3[] {
+  if (vertices.length <= 3 * FEW) return Array.from({ length: vertices.length / 3 }, (_, at) => new Vector3().fromArray(vertices, 3 * at));
   const [low, high] = [new Vector3(Infinity, Infinity, Infinity), new Vector3(-Infinity, -Infinity, -Infinity)];
   const at = new Vector3();
   for (let from = 0; from < vertices.length; from += 3) {
@@ -76,6 +77,8 @@ function outermost({ vertices }: Mesh): Vector3[] {
   return [...kept.values()].map((from) => new Vector3().fromArray(vertices, from));
 }
 
+/** So few corners are all kept. A plain wall has eight, and when it stands slantwise, no box is as thin as it is. */
+const FEW = 1000;
 /** So many of them from one corner of the piece to the one across from it, and at least so many along each of its sides. */
 const BOXES = 120;
 const BOXES_ACROSS = 70;

@@ -254,6 +254,14 @@ describe("the hand on the table", () => {
     expect(settled(onTable(body(lamp(300)), DESK)).moved.leans).toBeGreaterThan(0.3); // this one falls by itself
   });
 
+  it.each([10, 30, 45, 80])("a wall that is very thin and stands slantwise, by %d degrees, stands as well", (degrees) => {
+    const [turn, { vertices, indices }] = [(degrees * Math.PI) / 180, box(200, 0.8, 100)];
+    const slanted = Array.from({ length: vertices.length / 3 }, (_, at) => vertices.slice(3 * at, 3 * at + 3) as [number, number, number]).flatMap(([x, y, z]) => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn), z]);
+    const one = body({ vertices: slanted, indices });
+    expect(one.corners).toHaveLength(8);
+    expect(one.foot).toHaveLength(4);
+  });
+
   it.each([["a ball", ball(20)], ["a large ball", ball(80, 48)], ["a roll", roll(15, 60)], ["a large roll", roll(60, 200, 90)], ["a cone on its side", cone(30, 80)]])("lets %s come to rest, and only where it stays", (_, mesh) => {
     const one = body(mesh);
     const table = push(one, DESK, one.top, RIGHT, one.grams);

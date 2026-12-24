@@ -100,7 +100,7 @@ def main() -> None:
     if not first and f'"{given.version}"' not in (ROOT / NUMBER).read_text(encoding="utf-8"):
         raise SystemExit(f"The code doesn't say {given.version} yet. That comes to `main` with a pull request: uv run python tools/release.py {given.version} --number")
     with tempfile.TemporaryDirectory(prefix="open-maker-windows-") as empty:
-        windows = made_by_github(given.windows, given.tried or "", given.version, ROOT, Path(empty)) if given.windows else None
+        windows = made_by_github(given.windows, (given.tried or "").lower(), given.version, ROOT, Path(empty)) if given.windows else None
         at = of_the_same_code(windows, given.version, ROOT) if windows else time.gmtime()
         signed_by = fits(ROOT, given.key, first)
         with unlocked(given.key) as opened:
@@ -170,12 +170,12 @@ def what_is_left_to_test(done: set[str]) -> None:
 
 
 def notes(root: Path, version: str) -> str:
-    """What CHANGELOG.md says about this version. It is what people read beside the download."""
+    """What CHANGELOG.md says about this version. It is what people read beside the download, and there a link to a file of ours needs its whole address."""
 
     found = re.search(rf"^## {re.escape(version)}(?![\w.]).*?\n(.*?)(?=^## |\Z)", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
     if not found or not found[1].strip():
         raise SystemExit(f"CHANGELOG.md says nothing about {version} yet. Write there what is new, under a heading that begins with “## {version}”.")
-    return found[1].strip() + "\n"
+    return re.sub(r"\]\((?!https?:|mailto:|#)([^)]+)\)", rf"](https://github.com/{REPO}/blob/v{version}/\1)", found[1].strip()) + "\n"
 
 
 def on_main(root: Path) -> bool:

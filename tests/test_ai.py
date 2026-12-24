@@ -242,9 +242,13 @@ def test_an_agent_that_somebody_names_by_its_command_gets_the_same_rules(maker: 
     for command, known in (("opencode acp", agents()["opencode"]), ("/somewhere/cursor-agent acp", agents()["cursor"])):
         maker.settings.set(agent_command=command)
         assert own.command() == shlex.split(command) and (own.known.more, own.known.rules) == (known.more, known.rules)
-    for command in ("OpenCode acp", "npx opencode-ai@latest acp", "node /opt/lib/opencode/run.js acp"):  # however somebody starts it
+    for command, id_ in (
+        ("OpenCode acp", "opencode"), ("npx opencode-ai@latest acp", "opencode"), ("npx -y opencode-ai acp", "opencode"), ("node /opt/lib/opencode/run.js acp", "opencode"),
+        ("opencode acp --model anthropic/claude-opus-5-6", "opencode"), ("cursor-agent --model claude-opus-5 acp", "cursor"), ("npx opencode-ai acp --model claude-opus-5-6", "opencode"),  # a model is no agent
+        ("/Users/claude.martin/bin/opencode acp", "opencode"), ("/Users/codex/bin/cursor-agent acp", "cursor"), ("opencode acp --cwd /Users/me/codex/", "opencode"),  # nor is a folder
+    ):  # fmt: skip
         maker.settings.set(agent_command=command)
-        assert own.command() and own.known.more == agents()["opencode"].more, command
+        assert own.command() and (own.known.more, own.known.rules) == (agents()[id_].more, agents()[id_].rules), command
     maker.settings.set(agent_command="something-else --acp")
     assert own.command() and not own.known.more and not own.known.rules
 
