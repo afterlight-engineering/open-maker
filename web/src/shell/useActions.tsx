@@ -120,12 +120,16 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
         await new Promise((then) => window.setTimeout(then, ones.length > 1 ? 300 : 0)); // a browser takes them one after the other
       }
     }),
-    archive: (ones, archived) => void attempt(async () => {
-      const ids = ones.map((one) => one.id);
-      const all = await api.archive(ids, archived);
-      if (archived) setTold({ says: `${named(ones)} archived.`, undo: () => api.archive(ids, false) });
-      return all;
-    }),
+    archive: (ones, archived) => {
+      const changes = ones.filter((one) => one.archived !== archived); // or Undo would bring back what lay there before
+      if (!changes.length) return;
+      const ids = changes.map((one) => one.id);
+      void attempt(async () => {
+        const all = await api.archive(ids, archived);
+        if (archived) setTold({ says: `${named(changes)} archived.`, undo: () => api.archive(ids, false) });
+        return all;
+      });
+    },
     delete: (ones) => void attempt(async () => {
       const all = await api.delete(ones.map((one) => one.id));
       const mine = ones.find((one) => one.id === open);

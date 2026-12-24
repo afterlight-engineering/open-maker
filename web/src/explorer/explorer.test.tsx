@@ -531,4 +531,19 @@ describe("as in a file manager", () => {
     expect(within(screen.getByRole("list", { name: "Archived" })).getByRole("button", { name: /^Old/ })).toHaveTextContent("Open Maker / Gifts");
     expect(screen.queryByRole("navigation", { name: "The way to this folder" })).toBeNull();
   });
+
+  it("leaves an archived one alone that is only dragged about in there, so that Undo can't bring it out", async () => {
+    const state = maker();
+    state.designs.push({ ...state.designs[0]!, id: "old", title: "Old", archived: true, path: "Gifts" });
+    render(<Mine />);
+    await waitFor(() => expect(branch("Gifts")).toBeVisible());
+    await userEvent.click(screen.getByRole("button", { name: "Archived 1" }));
+    const held = { dataTransfer: { types: [DRAGGED], setData: vi.fn(), getData: () => "old" } };
+    fireEvent.dragStart(screen.getByRole("list", { name: "Archived" }).querySelector("li")!, held);
+    fireEvent.drop(pane(), held);
+    fireEvent.drop(screen.getByRole("button", { name: "Archived 1" }), held);
+    await act(async () => {});
+    expect(state.asked).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
 });
