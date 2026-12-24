@@ -1,0 +1,13 @@
+/* "Push it": the card under the design. In each row stands what one reads, and at its end what one can press. */
+.tools:has(> .tryit) { width: min(48em, 100%); }
+.card.tryit { display: grid; gap: var(--x4); padding: var(--x8) var(--x8) var(--x12) var(--x16); line-height: 1.4; text-wrap: pretty; }
+.tryit > div { display: flex; align-items: center; justify-content: space-between; gap: var(--x12); min-height: var(--tool); }
+.tryit > div > span { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.tryit > div > .done:first-child { margin-left: calc(-1 * var(--x4)); }
+.tryit .done { height: var(--tool); padding: 0 var(--x12); }
+.tryit-says { font-weight: 500; }
+.view:has(.tryit) .told { bottom: calc(5 * var(--tool) + 2 * var(--x16)); } /* news stand above it */
+
+/* with how much one pushes, beside the hand and never under it */
+.push-mark { translate: 0 -34px; font-weight: 500; }
+@media (pointer: coarse) { .push-mark { translate: 0 -64px; } }

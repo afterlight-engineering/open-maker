@@ -227,7 +227,7 @@ export function App() {
   const inUse = useInUse(design?.title ?? "", version, colour, room, maker.save, now.scenes);
   const viewing = (
     <div className="view">
-      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} />
+      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : (wish) => (usable(ai) ? void send(wish) : settings())} />
       {inUse.scene}
       {open3d ? <Words style={{ left: room.left, right: room.right }} /> : null}
       <div className="told" style={{ left: room.left }} aria-live="polite">
