@@ -93,7 +93,7 @@ test("another folder is chosen with the app's own window", async () => {
   }, join(trial, "elsewhere"));
   await menu(app, "Settings…");
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Folder", exact: true }).click();
-  const choose = page.getByRole("button", { name: "Choose another folder" });
+  const choose = page.getByRole("button", { name: "Change folder" });
   await choose.click(); // and closed again
   await choose.click();
   await page.getByRole("button", { name: "Leave it where it is" }).click();

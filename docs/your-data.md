@@ -2,7 +2,7 @@
 
 **Your designs** are normal files in a folder called `Open Maker`, in your home folder. For each design you'll find the program, the STL, the conversation, and a STEP file if you saved one.
 
-**You can use another folder,** even on an external drive. Choose it under *Settings*, *Folder*, and take your designs along if you like. Open Maker copies each design and compares the copy before it moves the old one to the Trash.
+**You can use another folder,** even on an external drive. Press *Change folder* in *My designs*, and take your designs along if you like. Open Maker copies each design and compares the copy before it moves the old one to the Trash.
 
 **Sort your designs into folders** in *My designs* or in Finder. They're real folders, one level deep.
 

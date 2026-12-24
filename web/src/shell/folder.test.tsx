@@ -19,7 +19,7 @@ function server(answers: Record<string, object | Promise<object>>) {
   }));
   return asked;
 }
-const choose = () => userEvent.click(screen.getByRole("button", { name: "Choose another folder" }));
+const choose = () => userEvent.click(screen.getByRole("button", { name: "Change folder" }));
 afterEach(() => vi.unstubAllGlobals());
 
 it("asks once whether the designs should come along, and moves nothing before", async () => {
@@ -51,7 +51,7 @@ it("changes nothing when the window is closed or the question is cancelled, and 
   const asked = server(answers);
   render(<FolderChoice onChanged={vi.fn()} />);
   await choose();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Choose another folder" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Change folder" })).toBeEnabled());
   answers["/api/folder/ask"] = { plan: { ...plan, here: 0, there: 2 } };
   await choose();
   expect(await screen.findByText(/There are 2 designs already/)).toBeVisible();
@@ -88,18 +88,35 @@ it("says so when the folder is gone, and offers to look again or to choose", asy
   expect(screen.getByText("/Volumes/Stick/Open Maker")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Look again" }));
   expect(onLook).toHaveBeenCalledOnce();
-  expect(screen.getByRole("button", { name: "Choose another folder" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Change folder" })).toBeVisible();
 });
 
 describe("folders in My designs", () => {
   const one = (id: string, group: string | null): Listed => ({ id, title: id, versions: 1, shown: 1, busy: false, changed_at: "", group, archived: false, size_mm: null, news: false });
   const nothing = { designs: [], groups: [], deleted_ones: 0 };
+  const [onFolder, onClose] = [vi.fn(), vi.fn()];
   const part = (name: string) => within(screen.getByRole("region", { name }));
   /** The page as it is in the window, with what one can do on it. */
   function Mine({ onAll = vi.fn() }: { onAll?: (all: AllDesigns) => void }) {
     const { does, line } = useActions({ open: null, onAll, onOpen: vi.fn(), onGone: vi.fn(), onRename: vi.fn() });
-    return <><DesignsPage designs={[one("Tray", null), one("Vase", "Gifts")]} groups={["Desk", "Gifts"]} deleted={0} wrong="" folder="~/Open Maker" open={null} does={does} onAll={onAll} onNew={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />{line}</>;
+    return <><DesignsPage designs={[one("Tray", null), one("Vase", "Gifts")]} groups={["Desk", "Gifts"]} deleted={0} wrong="" folder="~/Open Maker" open={null} does={does} onAll={onAll} onNew={vi.fn()} onFolder={onFolder} onClose={onClose} />{line}</>;
   }
+
+  it("lie in one folder, which is shown and changed here", async () => {
+    const asked = server({ "/api/folder": {}, "/api/folder/ask": { plan }, "/api/folder/use": { moved: 0, left: 4, folder: plan.shown, from: plan.from, designs: kept } });
+    render(<Mine />);
+    expect(screen.getByTitle("~/Open Maker")).toHaveTextContent(/^Open Maker$/);
+    await userEvent.click(screen.getByRole("button", { name: /^Show in / }));
+    await choose(); // at once, and not in the settings
+    expect(await screen.findByText("Move your 4 designs there too?")).toBeVisible();
+    await userEvent.keyboard("{Escape}"); // only the question goes
+    expect(screen.queryByText("Move your 4 designs there too?")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await choose();
+    await userEvent.click(await screen.findByRole("button", { name: "Leave them where they are" }));
+    await waitFor(() => expect(onFolder).toHaveBeenCalledWith(true));
+    expect(asked.map(([path]) => path)).toEqual(["/api/folder", "/api/folder/ask", "/api/folder/ask", "/api/folder/use"]);
+  });
 
   it("are parts of the page, and an empty one can be removed", async () => {
     const asked = server({ "/api/groups/remove": nothing });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { Health } from "../api/types";
 import { IconButton, Sun } from "../components/Icon";
@@ -9,7 +9,7 @@ import { FolderChoice } from "./FolderChoice";
 import { Notices } from "./notices";
 import { CODE, ON_X, PARTS, SHOP, type Section } from "./places";
 import { Updates } from "./Updates";
-import { FILES, WITH } from "./words";
+import { WITH } from "./words";
 
 const NAMES = Object.fromEntries(PARTS.flat()) as Record<Section, string>;
 /** So long it takes to go (shell.css). */
@@ -48,7 +48,7 @@ export function Settings({ health, section, onSection, ai, printer, onChanged, o
   const parts: Record<Section, () => ReactNode> = {
     ai: () => ai,
     workshop: () => <>{printer}<Knows text={health.knows} most={health.knows_chars} onChanged={onChanged} /></>,
-    designs: () => <Kept folder={health.designs_folder} onFolder={onFolder} />,
+    designs: () => <Kept folder={health.designs_folder} onChanged={onFolder} />,
     look: () => <LookSettings />,
     notices: () => <Notices />,
     keyboard: () => <Keyboard />,
@@ -123,19 +123,11 @@ function Keyboard() {
   return <dl className="keys">{KEYS.map(([keys, does]) => <div key={does}><dt>{does}</dt><dd>{keys.map((key) => <kbd key={key}>{key}</kbd>)}</dd></div>)}</dl>;
 }
 
-function Kept({ folder, onFolder }: { folder: string; onFolder: (stayed: boolean) => void }) {
-  const [wrong, setWrong] = useState("");
+function Kept(folder: ComponentProps<typeof FolderChoice>) {
   return (
     <>
       <p className="lead">They belong to you: the program, the shape as an STL file, and what you and your AI said. Copy the folder to keep a copy, and delete a design by deleting its folder.</p>
-      <div className="rows">
-        <div>
-          <p><b>{folder}</b><small>Plain files in a folder of yours</small></p>
-          <button type="button" className="done" onClick={() => void api.folder().then(() => setWrong(""), (error: unknown) => setWrong(said(error)))}>Show them in {FILES}</button>
-        </div>
-      </div>
-      {wrong ? <p className="red" role="alert">{wrong}</p> : null}
-      <FolderChoice onChanged={onFolder} />
+      <FolderChoice {...folder} />
     </>
   );
 }

@@ -194,7 +194,7 @@ describe("the settings", () => {
     await userEvent.click(screen.getByRole("button", { name: "Folder" }));
     expect(settings.onSection).toHaveBeenCalledWith("designs");
     rerender(<Settings {...settings} section="designs" />);
-    expect(screen.getByText("~/Open Maker")).toBeVisible();
+    expect(screen.getByTitle("~/Open Maker")).toBeVisible();
     expect(screen.queryByText("Choose one")).toBeNull();
     expect(screen.getByRole("button", { name: "Folder" })).toHaveAttribute("aria-current", "page");
   });

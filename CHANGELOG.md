@@ -14,6 +14,7 @@
 - If you send a message while a photo is still being read, it goes out by itself as soon as the photo is ready.
 - When you choose a colour, the design steps back, so you can still see all of it.
 - The list stays open when you leave a design.
+- *My designs* shows the name of your folder. Two buttons beside it open the folder in Finder or change it, right there.
 - The settings, *My designs*, *Plugins* and the start page are tidier: everything lines up, and buttons and menus look the same everywhere.
 
 **The Mac app**
