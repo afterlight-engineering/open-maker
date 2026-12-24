@@ -60,7 +60,7 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
       <div className="places">
         {row("new", "New design", place === "make" && !open, onNew)}
         {row("designs", "My designs", place === "designs", () => onGo("designs"))}
-        {row("plugins", "Plugins", place === "plugins", () => onGo("plugins"), health?.plugins_busy ? <i className="at-work" role="status" aria-label="Fetching" title="A plugin is being fetched" /> : undefined)}
+        {row("plugins", "Plugins", place === "plugins", () => onGo("plugins"), health?.plugins_busy ? <i className="fetches" role="status" aria-label="Fetching" title="A plugin is being fetched" /> : undefined)}
         {row("community", "Community", place === "community", () => onGo("community"), <Soon />)}
         <a href={SHOP} target="_blank" rel="noopener noreferrer" title="Our website, in your browser"><Sign name="shop" /> <span>Shop</span> <Sign name="out" size="small" /></a>
       </div>

@@ -39,6 +39,7 @@ jobs:
       page: ${{ steps.look.outputs.page }}
       libraries: ${{ steps.look.outputs.libraries }}
       mac: ${{ steps.look.outputs.mac }}
+      app: ${{ steps.look.outputs.app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -190,9 +191,48 @@ jobs:
           HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
           PART: ${{ matrix.part }}/4
 
+  # The app with the real Open Maker behind it, and the real installer. It shows no window.
+  app:
+    name: App, part ${{ matrix.part }} of 2
+    needs: changes
+    if: needs.changes.outputs.app == 'yes'
+    runs-on: macos-26 # the app is only for Apple silicon
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: uv sync --locked
+        working-directory: .
+      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Every second file of its tests
+        run: printf '%s\n' tests/*.test.mjs | awk -v part="$PART" 'NR % 2 == part % 2' | xargs node --test --test-concurrency=1
+        env:
+          PART: ${{ matrix.part }}
+
   all:
     name: All checks
-    needs: [changes, python, page, licences, commits, mac]
+    needs: [changes, python, page, licences, commits, mac, app]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2

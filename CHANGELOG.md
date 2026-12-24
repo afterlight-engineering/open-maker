@@ -4,6 +4,40 @@
 
 - Open Maker runs on Windows, from its source: `start.cmd`. Designs are drawn in a locked box there, too. It was tried on one computer with Windows 11, and [some things only work on a Mac so far](docs/install.md#on-windows-from-the-source).
 
+## 0.1.1, December 2026
+
+**New**
+
+- Moving a slider no longer makes a version by itself. *Reset* and *Save* appear as soon as something is different, and *Undo* takes back one pull at a time, with ⌘Z too. What you haven't saved is still there when you come back.
+- Bend the joints of a design, such as the arms of the desk lamp, and *Save* keeps them that way.
+- Whatever you do next uses what you see. Before a message to your AI, a download, a print or *Will it print?*, Open Maker saves your changes as a version.
+- Cut through a design and you still see what was cut away, as a faint shadow. Move the cut with the arrow in the design, or click the spot where you want it. This also works when the parts are pulled apart.
+- Plugins can add themes.
+- *Filament colours* has its own card on the *Plugins* page, where you can switch it off.
+
+**Better**
+
+- In Safari the sliders stood still when you pulled them with the mouse. Now they move.
+- Our own designs move along the first time you touch a slider, without a pause.
+- If you send a message while a photo is still being read, it goes out by itself as soon as the photo is ready.
+- When you choose a colour, the design steps back, so you can still see all of it.
+- The list stays open when you leave a design.
+- The blue tick beside your AI is gone. A sign says what kind of AI it is, and a mark appears only when something is wrong.
+- *My designs* shows the name of your folder. Two buttons beside it open the folder in Finder or change it, right there.
+- The settings, *My designs*, *Plugins* and the start page are tidier: everything lines up, and buttons and menus look the same everywhere.
+
+**The Mac app**
+
+- While something new is being downloaded, the menu says so and shows how far it is.
+- The window's three buttons stand in the middle of the bar, whatever the size of the window or the text.
+
+**Installing and updating**
+
+- Updates no longer hang for minutes when one of GitHub's servers doesn't answer.
+- When Open Maker can't check for updates, it tells you whether you're offline or GitHub has a problem. It tries again after ten minutes instead of six hours.
+- Installing works behind a company proxy.
+- RansomWhere no longer mistakes our starter designs for ransomware.
+
 ## 0.1.0, December 2026
 
 Design real things with your own AI, on your own computer: say what you want, see it in 3D, change it, and get it made. This is an alpha. **Works on Macs today. Windows is next.**

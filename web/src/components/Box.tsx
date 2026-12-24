@@ -34,6 +34,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   const field = useRef<HTMLTextAreaElement>(null);
   const model = useRef<HTMLButtonElement>(null);
   const sent = useRef(0);
+  const soon = useRef(false); // sent while a file was still being read: it goes as soon as that is done
   const ai = health?.ais.find((one) => one.chosen) ?? null;
 
   const [before, setBefore] = useState(given);
@@ -58,13 +59,24 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   const slash = useSlash({ words, setWords, field, below: large, say: brought.say, commands: commands.map((one) => (one.name === "model" ? { ...one, run: pickModel } : one)) });
   const send = async () => {
     const message = words.trim();
-    if (!message || slash.run(message) || working || brought.reading) return;
+    if (!message || slash.run(message) || working) return;
+    if (brought.reading) return void (soon.current = true);
     if (!usable(ai)) return setNeeded(true); // the words stay, and can be sent once there is one
     sent.current = Date.now();
     setWords("");
     if (await onSend(message)) return;
     setWords((now) => now || message);
   };
+  const latest = useRef(send);
+  useEffect(() => {
+    latest.current = send;
+  });
+  const wrong = brought.waiting.some((card) => card.trouble !== "");
+  useEffect(() => {
+    if (brought.reading || !soon.current) return;
+    soon.current = false;
+    if (!wrong) void latest.current();
+  }, [brought.reading, wrong]);
   return (
     <div className="box" data-large={large || undefined}>
       <form onSubmit={(event) => { event.preventDefault(); void send(); }}>
@@ -81,7 +93,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
           maxLength={health?.message_chars}
           placeholder={placeholder}
           value={words}
-          onChange={(event) => setWords(event.target.value)}
+          onChange={(event) => { soon.current = false; setWords(event.target.value); }}
           {...slash.field}
           onKeyDown={(event) => { if (slash.press(event)) return; if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}
         />
@@ -94,7 +106,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
             // A second tap of an impatient finger must not stop what it has just sent.
             <button type="button" className="go" aria-label="Stop" title="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
           ) : (
-            <button type="submit" className="go" aria-label="Send" title="Send" disabled={!words.trim() || brought.reading}><Icon name="send" /></button>
+            <button type="submit" className="go" aria-label="Send" title="Send" disabled={!words.trim()}><Icon name="send" /></button>
           )}
         </div>
       </form>

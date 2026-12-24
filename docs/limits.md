@@ -1,11 +1,11 @@
 # What Open Maker can't do yet
 
 - **Other computers.** It only draws where it has a locked box: on a Mac, and on Windows from its source. It was tried on Apple silicon, not on an Intel Mac, and on one computer with Windows 11. [What doesn't work on Windows yet](install.md#on-windows-from-the-source)
-- **Strength.** Nobody has tested what a design can carry.
-- **Thin walls.** Its look at printing covers whether it is whole, how many pieces it is and how much air is between them, its foot, supports and the size of the bed. It doesn't measure walls. Look at the design in your slicer before you print.
-- **Colours.** A design has one, for all of its parts. The 3MF says which filament it is, the STL and the STEP file don't.
-- **Hinges.** It measures the air between two pieces that are printed in one go, and finds one that is stuck. Whether yours turns also depends on your printer, so print one before you count on it.
-- **Many parts.** Twelve with names at most. Screws and other bought things aren't among them.
-- **Designs from other people.** You can look at them and take their files, but Open Maker doesn't run their programs on a Mac.
-- **Woven and lattice shapes.** Many fine strips over and under each other often don't become a closed solid. Your AI says so then, and offers something simpler.
-- **Drawings, sheet metal and circuits.** Open Maker makes a solid shape. It doesn't make a drawing with dimensions, unfold bent metal, or lay out electronics.
+- **Strength.** It can't tell you how much weight something will hold, and we haven't tested that either.
+- **Thin walls.** The print check looks at whether your design is in one piece, how many pieces there are and how much of a gap is between them, how it stands on the bed, whether it needs supports, and whether it fits your printer. It doesn't measure how thick the walls are. Please look at your design in your slicer before you print it.
+- **Several colours.** A design has one colour, and all of its parts share it. The 3MF file says which filament it is. The STL and STEP files don't.
+- **Hinges.** Open Maker measures the gap between pieces that are printed together, and it notices when a hinge is stuck. Whether yours really turns also depends on your printer, so print one before you rely on it.
+- **Lots of parts.** You can have up to twelve named parts. Screws and other things you'd buy don't count as parts.
+- **Designs from other people.** You can look at them and use their files, but Open Maker won't run their programs on your Mac.
+- **Woven and lattice shapes.** Lots of fine strips running over and under each other often don't turn into a solid shape. Your AI will tell you when that happens and suggest something simpler.
+- **Drawings, sheet metal and circuits.** Open Maker makes solid shapes. It can't make a technical drawing with dimensions, unfold bent sheet metal or lay out electronics.

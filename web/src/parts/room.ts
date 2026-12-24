@@ -9,6 +9,6 @@ export function roomBeside(room: Room, width: number, shown: boolean): { room: R
   const [card, gap] = [size("--side-least"), size("--x12")];
   const free = width - room.left - room.right;
   const narrow = free < ENOUGH;
-  const left = room.left || size("--gap") + gap; // under "Adjust", when that is folded
+  const left = room.left || size("--gap"); // under "Adjust", when that is folded
   return { room: shown && !narrow ? { ...room, left: left + card + gap } : room, left, narrow, none: free < card + 2 * gap };
 }

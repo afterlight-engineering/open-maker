@@ -43,6 +43,14 @@ export interface Design {
   versions: { number: number; why: string; made_at: string }[];
   /** What it is shown in, once somebody chose it. It changes nothing in the shape. */
   filament?: Filament | undefined;
+  /** What was changed by hand and not saved, by the number of the version that it was changed on. */
+  unsaved?: Record<string, Change>;
+}
+
+/** What differs from a version: its sizes, and the joints by the names of their parts, in degrees. */
+export interface Change {
+  sizes: Record<string, number>;
+  bent: Record<string, number>;
 }
 
 /** A real filament, or one of our own eight colours: then it has no maker and no `id`. */
@@ -178,6 +186,8 @@ export interface AboutAI {
   says: string;
   /** One of us has made designs with it. */
   tried?: boolean;
+  /** Its own, when its makers agreed to that: a picture as an address of its own. */
+  logo?: string;
   /** The page that says how to get it. */
   get?: string;
   /** What to type in the Terminal to sign in. */
@@ -208,6 +218,8 @@ export interface PluginJob {
 export interface Plugin {
   name: string;
   title: string;
+  /** The colours that it brings for the page. */
+  theme?: unknown;
   /** "make", "electronics", "check", "made" or "theme", when it says so. */
   kind: string;
   description: string;

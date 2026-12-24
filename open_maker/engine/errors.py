@@ -35,9 +35,3 @@ def error_payload(error: MakerError) -> dict[str, Any]:
     if error.traceback:
         body["traceback"] = error.traceback
     return envelope(error=body)
-
-
-def require_object(payload: Any, name: str = "Request JSON") -> dict[str, Any]:
-    if not isinstance(payload, dict):
-        raise MakerError(400, "invalid_request", f"{name} must be an object.")
-    return payload

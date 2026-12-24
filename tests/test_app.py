@@ -67,6 +67,8 @@ def test_ctrl_c_and_closing_the_window_end_it_properly(started: subprocess.Popen
 @draws
 def test_the_trial_before_a_version_is_used_really_draws(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr("sys.argv", ["open-maker", "--try"])
+    for name in ("http_proxy", "HTTP_PROXY"):  # a company's proxy: it can't reach this computer, and isn't asked
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
     assert __main__.main() == 0 and capsys.readouterr().out == "It works.\n"
 
     def fails(*_: object) -> None:

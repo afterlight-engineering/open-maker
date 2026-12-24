@@ -6,14 +6,40 @@ The sizes come faster than anything can be drawn. So only the last ones count, a
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from typing import Any
 
 from .designs import Designs
-from .engine import Engine
+from .engine import Drawing, Engine, never
 from .engine.errors import MakerError
 from .engine.geometry import is_number, size_mm
 from .parts import named
 from .turn import may_run
+
+
+def a_little_more(size: dict[str, Any], value: float) -> float:
+    """A tenth of its way further, or back when it is at its end. Enough to see how the design moves with it."""
+
+    step, low, high = float(size["step"]), float(size["min"]), float(size["max"])
+    by = max(1, round((high - low) / 10 / step)) * step
+    return round(value + by if value + by <= high else max(low, value - by), 4)
+
+
+def slopes(engine: Engine, program: str, schema: dict[str, dict[str, Any]], sizes: dict[str, float]) -> dict[str, list[float]]:
+    """How much longer, deeper and higher it gets when a size grows by 1. For the list of our own designs."""
+
+    def measured(sizes: dict[str, float]) -> list[float]:
+        shape = engine.rough(program, sizes)
+        if shape is None:
+            raise MakerError(500, "not_measured", "Nothing came back.")
+        return size_mm(shape.triangles)
+
+    before, said = measured(sizes), {}
+    for name, size in schema.items():
+        value = a_little_more(size, sizes[name])
+        after = measured({**sizes, name: value})
+        said[name] = [round((b - a) / (value - sizes[name]), 3) + 0.0 for a, b in zip(before, after, strict=True)]
+    return said
 
 
 class Moving:
@@ -21,9 +47,11 @@ class Moving:
         self._engine, self._designs = engine, designs
         self._asked = 0
         self._counting = threading.Lock()
+        self._finely = threading.Lock()
+        self._last: tuple[tuple[str, dict[str, float]], Drawing] | None = None
 
     def draw(self, given: dict[str, Any]) -> dict[str, Any]:
-        """The mesh, or none when newer sizes came in the meantime."""
+        """The mesh, or none when newer sizes came in the meantime. ``fine``: the hand let go, so it is drawn as a version would be."""
 
         before = may_run(self._designs.version(self._designs.open(given.get("design")), given.get("number")))
         sizes = given.get("sizes")
@@ -32,7 +60,27 @@ class Moving:
         with self._counting:
             self._asked += 1
             mine = self._asked
-        shape = self._engine.rough(before.code, {**before.sizes, **sizes}, lambda: mine != self._asked)
+
+        def newer() -> bool:
+            return mine != self._asked
+
+        if given.get("fine") is True:
+            try:
+                drawn = self.drawn(before.code, {**before.sizes, **sizes}, newer)
+            except MakerError as exc:
+                if exc.code != "stopped":
+                    raise
+                return {"mesh": None}
+            return {"mesh": named.mesh(drawn.triangles, named.kept(drawn.parts)), "size_mm": size_mm(drawn.triangles)}
+        shape = self._engine.rough(before.code, {**before.sizes, **sizes}, newer)
         if shape is None:
             return {"mesh": None}
         return {"mesh": named.mesh(shape.triangles, named.kept(named.divided(shape.parts, shape.triangles))), "size_mm": size_mm(shape.triangles)}
+
+    def drawn(self, code: str, sizes: dict[str, float], stopped: Callable[[], bool] = never) -> Drawing:
+        """As a version has it. The last one stays here: what somebody looks at is saved without drawing it again."""
+
+        with self._finely:  # whoever saves while it is still being drawn waits for that one
+            if self._last is None or self._last[0] != (code, sizes):
+                self._last = ((code, dict(sizes)), self._engine.draw(code, sizes, stopped))
+            return self._last[1]

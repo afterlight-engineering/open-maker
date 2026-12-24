@@ -13,10 +13,13 @@ commands without a question unless it is told otherwise, and then it asks for Op
     tool_in_input   its question for a permission doesn't name the tool. Its own note of the call, right before, does
     tells_models    it says which models it has when it is only opened, and never opens a page to sign in for that
     tried           one of us has made designs with it
+    logo            a picture beside this file, unchanged, and only with a yes from its makers. Without it our own sign stands there
 """
 
 from __future__ import annotations
 
+import base64
+import mimetypes
 import re
 import subprocess
 import tomllib
@@ -42,6 +45,7 @@ class Known:
     tool_in_input: bool = False
     tells_models: bool = False
     tried: bool = False
+    logo: str = ""
 
     def command(self) -> list[str] | None:
         found = programs.find(self.program)
@@ -84,5 +88,7 @@ def agents() -> dict[str, Known]:
     found = {}
     for file in FOLDER.glob("*.toml"):
         about = tomllib.loads(file.read_text(encoding="utf-8"))
+        if logo := about.get("logo"):  # so the page needs no address for it
+            about["logo"] = f"data:{mimetypes.guess_type(logo)[0]};base64,{base64.b64encode(file.with_name(logo).read_bytes()).decode()}"
         found[file.stem] = Known(id=file.stem, **{name: tuple(value) if isinstance(value, list) else value for name, value in about.items()})
     return dict(sorted(found.items(), key=lambda one: (ORDER.index(one[0]) if one[0] in ORDER else len(ORDER), one[0])))

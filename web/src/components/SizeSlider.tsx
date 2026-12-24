@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { onRelease } from "../lib/release";
 import { number, onStep } from "../lib/words";
 
 interface SizeSliderProps {
@@ -36,6 +37,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
   const began = useRef<number | null>(null); // where the hand found it
   const last = useRef(value);
   const rest = useRef(0);
+  const marking = useRef(0); // the number is about to be selected, so that one can type at once
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!limit) return;
@@ -70,6 +72,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
   };
 
   const type = (text: string) => {
+    window.cancelAnimationFrame(marking.current); // somebody types already, and would lose the first digit
     setTyped(text);
     setLimit("");
     const asked = read(text);
@@ -97,7 +100,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
     } else if (event.key === "Enter") take();
     else if (event.key === "Escape") back();
     else return;
-    window.requestAnimationFrame(() => field.current?.select());
+    marking.current = window.requestAnimationFrame(() => field.current?.select());
   };
   /** A press on the field, its unit or its edge takes the whole number, so that one can type at once. */
   const enter = (event: PointerEvent) => {
@@ -111,6 +114,12 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
     setKnob(null);
     leave();
   };
+  const release = useRef(letGo);
+  useEffect(() => {
+    release.current = letGo;
+  });
+  const forget = useRef(() => undefined as void);
+  useEffect(() => () => forget.current(), []); // it went away under the hand
   if (disabled && knob !== null) setKnob(null);
 
   const share = (Math.min(size.max, Math.max(size.min, knob ?? value)) - size.min) / (size.max - size.min || 1);
@@ -119,7 +128,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
       <span className="name" title={`Double-click: back to ${number(size.value)}${unit && ` ${unit}`}`} onDoubleClick={() => { if (!disabled && value !== size.value) { go(size.value); done(size.value); } }}>{label}</span>
       <span className="limit" role="status">{limit}</span>
       <span className="entry" onPointerDown={enter}>
-        <input ref={field} inputMode="decimal" autoComplete="off" aria-label={label} value={typed ?? number(value)} disabled={disabled} onFocus={(event) => event.target.select()} onChange={(event) => type(event.target.value)} onBlur={() => { take(); leave(); }} onKeyDown={press} />
+        <input ref={field} data-taken={typed === null || undefined} inputMode="decimal" autoComplete="off" aria-label={label} value={typed ?? number(value)} disabled={disabled} onFocus={(event) => event.target.select()} onChange={(event) => type(event.target.value)} onBlur={() => { take(); leave(); }} onKeyDown={press} />
         <em>{unit}</em>
       </span>
       <span className="slide" style={{ "--at": share } as React.CSSProperties}>
@@ -132,10 +141,8 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
           step={knob === null ? size.step : "any"}
           value={knob ?? value}
           disabled={disabled}
-          onPointerDown={(event) => { if (event.button) return; event.currentTarget.setPointerCapture?.(event.pointerId); setLimit(""); setKnob(value); }}
+          onPointerDown={(event) => { if (event.button) return; forget.current(); forget.current = onRelease(() => release.current()); setLimit(""); setKnob(value); }}
           onChange={(event) => { const at = Number(event.target.value); if (knob !== null) setKnob(at); go(onStep(at, size)); }}
-          onPointerUp={letGo}
-          onPointerCancel={letGo}
           onKeyUp={() => knob === null && doneSoon()}
           onBlur={() => { setKnob(null); leave(); }}
         />

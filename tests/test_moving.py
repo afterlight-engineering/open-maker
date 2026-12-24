@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 import time
 import types
@@ -16,6 +18,8 @@ from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import size_mm
 from open_maker.engine.live import Live, better_anew
 from open_maker.engine.native import Native
+from open_maker.moving import a_little_more, slopes
+from open_maker.ours import KINDS, read_list
 from open_maker.server import Maker
 
 
@@ -149,3 +153,22 @@ def test_the_page_gets_the_shape_of_the_moment_and_no_version_comes_of_it(ask: A
     about = design.folder / "1" / "version.json"
     about.write_text(about.read_text(encoding="utf-8").replace('"mark": "', '"mark": "0'), encoding="utf-8")
     assert ask("/api/moving", {"design": design.id, "number": 1, "sizes": {"width": 61}})[0] == 403  # somebody else's program
+
+
+@draws
+def test_it_is_measured_how_each_size_moves_a_design(engine: Native) -> None:
+    drawn = engine.draw(TRAY)
+    assert slopes(engine, TRAY, drawn.schema, drawn.sizes) == {"width": [1.0, 0.0, 0.0], "high": [0.0, 0.0, 1.0]}
+    at_its_end = {**drawn.sizes, "width": 80.0}
+    assert a_little_more(drawn.schema["width"], 80.0) == 74.0 and slopes(engine, TRAY, drawn.schema, at_its_end)["width"] == [1.0, 0.0, 0.0]
+
+
+@draws
+def test_a_design_of_ours_is_known_to_move_until_somebody_changes_its_program(ask: Ask, maker: Maker) -> None:
+    files = {**dict.fromkeys(KINDS, "0" * 64), "program": hashlib.sha256(TRAY.encode()).hexdigest()}
+    says = {"width": [1, 0, 0], "high": [0, 0, 1], "nonsense": [1, 2], "worse": ["1", 0, 0]}
+    maker.ours._list = read_list(json.dumps({"format": 1, "designs": [{"name": "tray", "files": files, "moves": says}]}).encode())
+    design = maker.designs.new("Tray")
+    for code, known in ((TRAY, {"width": [1, 0, 0], "high": [0, 0, 1]}), (TRAY + "\n# mine\n", {})):
+        version = maker.designs.add(design, maker.engine.draw(code), "First")
+        assert ask("/api/moves", {"design": design.id, "number": version.number})[1]["data"] == {"slopes": known}

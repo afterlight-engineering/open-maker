@@ -7,9 +7,14 @@ import { setTimeout as wait } from "node:timers/promises";
 import { _electron } from "playwright-core";
 
 const HERE = join(import.meta.dirname, "..", "..");
-export const PICTURES = join(HERE, "test-pictures");
+const PICTURES = join(HERE, "test-pictures");
 export const PACKED = process.env["OPEN_MAKER_APP"];
 mkdirSync(PICTURES, { recursive: true });
+/** A packed app puts Open Maker in place at its first start, and in these tests every start is a first one: 40 seconds, on a busy Mac more. */
+const FIRST = PACKED ? 240_000 : 25_000;
+
+/** Only for somebody to look at. A busy Mac can't always take one, and then the test goes on without it. */
+export const picture = (page, name) => page.screenshot({ path: join(PICTURES, `${name}.png`), timeout: 10_000 }).catch((error) => console.log(`No picture of ${name}: ${error.message.split("\n")[0]}`));
 
 export const until = async (what, look, ms = 20_000) => {
   for (const end = Date.now() + ms; ; await wait(100)) {
@@ -29,7 +34,7 @@ export const folder = () => {
 
 export async function start(trial = folder(), more = {}) {
   const { app, page } = await launch(trial, more);
-  await page.getByRole("navigation", { name: "Open Maker" }).waitFor({ timeout: 25_000 });
+  await page.getByRole("navigation", { name: "Open Maker" }).waitFor({ timeout: FIRST });
   return { app, page, trial };
 }
 export async function launch(trial, more = {}) {
@@ -50,7 +55,10 @@ export async function launch(trial, more = {}) {
     };
   });
   started.push(app.process());
-  return { app, page: await app.firstWindow() };
+  const page = await app.firstWindow();
+  // The same for every Mac: on a small screen, like that of GitHub's, the window is narrow and the list folds away, as it should.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1440, 900));
+  return { app, page };
 }
 
 export const menu = (app, label) => app.evaluate(({ Menu }, label) => Menu.getApplicationMenu().items.flatMap((one) => one.submenu?.items ?? []).find((one) => one.label === label).click(), label);

@@ -5,10 +5,13 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -16,9 +19,10 @@ import pytest
 import release
 
 from open_maker.engine.errors import MakerError
+from open_maker.github import fetch
 from open_maker.server import Server
 from open_maker.settings import Settings
-from open_maker.updates import A_WHILE, ROOT, SIX_HOURS, Updates, read_list
+from open_maker.updates import A_WHILE, ROOT, SIX_HOURS, Updates, read_list, why_not
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="the installer is for the Mac")
 
@@ -185,8 +189,7 @@ def test_one_installer_at_a_time(ours: Ours, person: Person) -> None:
 
 
 def test_removing_it_puts_it_into_the_trash(ours: Ours, person: Person) -> None:
-    person.installs(ours.release("0.1.0"))
-    (person.home / ".Trash").mkdir()
+    person.installs(ours.release("0.1.0"))  # into the home of somebody who never threw anything away: there is no Trash yet
     done = person.types("remove")
     assert "in the Trash" in done.stdout and not person.folder.exists()
     assert not list((person.home / ".local/bin").iterdir())  # the command that led to it went along
@@ -285,6 +288,13 @@ def test_no_shell_script_deletes_anything() -> None:
         assert not re.search(r"\b(rm|unlink|shred)\b|-delete\b|--delete\b", code), script.name
 
 
+def test_no_download_waits_long_for_an_address_that_never_answers() -> None:
+    fetched = [line for script in ("install.sh", "start") for line in (ROOT / script).read_text(encoding="utf-8").splitlines() if re.match(r"\s*curl ", line)]
+    assert len(fetched) == 2
+    for line in fetched:
+        assert "--connect-timeout 10 " in line and "--speed-limit 1000 --speed-time 20 " in line and "--max-time" not in line  # slow internet may take its time
+
+
 # Looking for a new version
 
 
@@ -344,7 +354,38 @@ def test_it_says_that_it_could_not_look_and_keeps_what_it_knows(ours: Ours, pers
     soon(updates)
     (new / "latest").unlink()
     soon(updates, 0)
-    assert "GitHub did not answer" in updates.describe()["looked"]["trouble"] and updates.describe()["version"] == "0.2.0"
+    assert updates.describe()["looked"]["trouble"] == "GitHub doesn't answer at the moment." and updates.describe()["version"] == "0.2.0"
+
+
+def test_it_says_whether_the_internet_is_missing_here_or_github_has_trouble() -> None:
+    def fetched_after(wrong: Exception) -> str:
+        def asks(*_: Any, **__: Any) -> None:
+            raise wrong
+
+        with pytest.MonkeyPatch.context() as here, pytest.raises(MakerError) as seen:
+            here.setattr("urllib.request.OpenerDirector.open", asks)
+            fetch("https://github.com/x")
+        return why_not(seen.value)
+
+    answered = lambda code: urllib.error.HTTPError("https://github.com/x", code, "", Message(), None)  # noqa: E731
+    assert fetched_after(urllib.error.URLError(socket.gaierror(8, "nodename nor servname provided"))) == "This computer isn't online, or it can't find GitHub."
+    assert fetched_after(answered(503)) == "GitHub has trouble of its own at the moment (it says 503)."
+    assert fetched_after(answered(404)) == "GitHub has no version of Open Maker at the moment."
+    assert fetched_after(urllib.error.URLError(TimeoutError())) == "GitHub doesn't answer at the moment."
+
+
+def test_after_a_look_that_failed_it_does_not_wait_six_hours(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
+    person.installs(ours.release("0.1.0"))
+    updates, asked = looks(person, ours.release("0.2.0"), monkeypatch)
+    for minutes, trouble, times in ((5, "GitHub doesn't answer at the moment.", 0), (11, "", 0), (11, "GitHub doesn't answer at the moment.", 2)):
+        updates.settings.set(looked={"at": time.time() - minutes * 60, "trouble": trouble})
+        soon(updates, SIX_HOURS)
+        assert len(asked) == times, (minutes, trouble)
+    newest = updates.settings.get("newest")["number"]
+    for again, times in ((time.time() + 3600, 2), (time.time() - 1, 4)):  # it did not work here, and waits a day. Or it could only not be fetched
+        updates.settings.set(looked={"at": time.time() - 11 * 60, "trouble": ""}, update_failed={"number": newest, "says": "", "again": again})
+        soon(updates, SIX_HOURS)
+        assert len(asked) == times
 
 
 def test_it_does_not_look_when_switched_off_or_not_installed(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -585,13 +626,19 @@ def test_the_private_repository_is_renamed_before_there_is_a_public_one(folder: 
     assert make[1].startswith(f"gh repo create {release.REPO} --public") and "HEAD:refs/heads/main refs/tags/v0.1.0" in make[2]
 
 
-def test_the_lines_fit_what_is_on_github(folder: Path) -> None:
+def test_the_lines_fit_what_is_on_github(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(release, "on_main", lambda _root: True)
+
     def commands(here: str, private: str) -> str:
         return " ".join(command for step in release.publishing("0.1.1", folder, here, private) for command in step[1:])
 
     renamed, later = commands("", "PRIVATE"), commands("PUBLIC", "PRIVATE")
     assert "gh repo create" in renamed and "rename" not in renamed
     assert later.startswith("git push") and "gh release create v0.1.1" in later and "gh repo" not in later
+    assert "refs/heads/main" in renamed and "refs/heads" not in later  # `main` takes only pull requests by then, so only the tag goes there
+    monkeypatch.setattr(release, "on_main", lambda _root: False)
+    assert commands("PUBLIC", "PRIVATE") == ""  # a version that nobody could find in `main`
+    monkeypatch.setattr(release, "on_main", lambda _root: True)
     for unclear in (("PRIVATE", "PRIVATE"), ("?", ""), ("PRIVATE", "?")):
         assert commands(*unclear) == ""  # then only a sentence, and no line that could make something public
 
@@ -632,6 +679,25 @@ def test_the_passphrase_is_asked_for_at_the_beginning(tmp_path: Path, monkeypatc
         assert "ED25519" in knows.stdout
     assert (tmp_path / "out" / "latest.sig").read_text().startswith("-----BEGIN SSH SIGNATURE")
     assert subprocess.run(["/usr/bin/ssh-add", "-l"], env=opened, capture_output=True, check=False).returncode  # and is forgotten
+
+
+def test_the_number_and_what_is_new_come_before_the_release(tmp_path: Path) -> None:
+    (tmp_path / "open_maker").mkdir()
+    (tmp_path / "desktop").mkdir()
+    (tmp_path / "open_maker/__init__.py").write_text('__version__ = "0.1.0"\n')
+    for name in ("package.json", "package-lock.json"):
+        (tmp_path / "desktop" / name).write_text((ROOT / "desktop" / name).read_text(encoding="utf-8"), encoding="utf-8")
+    release.set_number(tmp_path, "7.8.9")
+    assert (tmp_path / "open_maker/__init__.py").read_text() == '__version__ = "7.8.9"\n'
+    for name, times in (("package.json", 1), ("package-lock.json", 2)):  # nothing else in there moves
+        before, after = ((folder / "desktop" / name).read_text(encoding="utf-8").splitlines() for folder in (ROOT, tmp_path))
+        assert [new.strip() for old, new in zip(before, after, strict=True) if old != new] == ['"version": "7.8.9",'] * times
+    changes = tmp_path / "CHANGELOG.md"
+    changes.write_text("# What changed\n\n## 0.2.0, May 2027\n\n- Round corners.\n\n## 0.1.0, December 2026\n\nThe first.\n")
+    assert (release.notes(tmp_path, "0.2.0"), release.notes(tmp_path, "0.1.0")) == ("- Round corners.\n", "The first.\n")
+    for missing in ("0.2", "0.3.0"):
+        with pytest.raises(SystemExit, match="says nothing about"):
+            release.notes(tmp_path, missing)
 
 
 def test_the_signed_list_names_every_file(ours: Ours) -> None:

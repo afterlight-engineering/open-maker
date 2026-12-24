@@ -103,7 +103,7 @@ class AIs:
             "models": self._models(id_), "asking": id_ in self._asking, "model": how.model, "thinking": how.thinking, "worked_at": (self._tested(id_) or {}).get("at"),
         }  # fmt: skip
         if known:
-            return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in}
+            return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in, "logo": known.logo}
         if id_ == "api-key":
             return {**about, "name": "Your own API key", "get": "https://platform.claude.com/settings/keys", "can_forget": bool(self.settings.get("api_key"))}
         return {**about, "name": "Another agent", "get": self.own.known.get, "command": self.settings.get("agent_command", "")}

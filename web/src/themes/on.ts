@@ -97,7 +97,7 @@ function writeAll() {
 let timer = 0;
 /**
  * One look melts into the other, in 200 ms. The browser lays the old picture of the page over the new one, with the 3D view and all.
- * One that can't do that changes each colour by itself: `:root[data-changing]` in calm.css.
+ * One that can't do that changes each colour by itself: `:root[data-changing]` in open-maker.css.
  */
 export function soften(does: () => void) {
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return does();
@@ -240,8 +240,8 @@ export const useThemes = () => useSyncExternalStore(listen, () => now);
 
 /** Today's constants, for as long as nobody chose anything else. */
 const USUAL_SCENE: Record<Look, Scene> = {
-  light: { cell: "#dedacd", section: "#c9c4b3", shadow: "#000000", cool: "#a9bdff", warm: "#ffd9a0", edge: "#a9bbff", pool: "#22366c", cut: "#ffc21a", measure: "#2e54ff" },
-  dark: { cell: "#2c4076", section: "#3f5796", shadow: "#000000", cool: "#a9bdff", warm: "#ffd9a0", edge: "#a9bbff", pool: "#22366c", cut: "#ffc21a", measure: "#2e54ff" },
+  light: { cell: "#dedacd", section: "#c9c4b3", shadow: "#000000", cool: "#a9bdff", warm: "#ffd9a0", edge: "#a9bbff", pool: "#22366c", measure: "#2e54ff" },
+  dark: { cell: "#2c4076", section: "#3f5796", shadow: "#000000", cool: "#a9bdff", warm: "#ffd9a0", edge: "#a9bbff", pool: "#22366c", measure: "#2e54ff" },
 };
 export function useScene(dark: boolean): Scene {
   const all = useThemes();

@@ -1,4 +1,4 @@
-import { ask } from "../api/client";
+import { api, ask } from "../api/client";
 import type { Plugin } from "../api/types";
 
 export type Kind = "picture" | "text" | "pdf" | "model" | "design" | "folder" | "other";
@@ -30,7 +30,7 @@ export const bring = {
   file: (file: File) => ask<{ file: Card }>("/api/files", new Blob([file]), null, { "X-File-Name": encodeURIComponent(file.name) }),
   /** Opens the Mac's own window. `null` when somebody closed it without choosing. */
   folder: () => ask<{ file: Card | null }>("/api/files/folder", {}),
-  design: (design: string, number: number) => ask<{ file: Card }>("/api/files/design", { design, number }),
+  design: async (design: string) => ask<{ file: Card }>("/api/files/design", { design, ...(await api.settle(design)) }),
   remove: (id: string) => ask<object>("/api/files/remove", { id }),
   /** Those of a design, among them the folders that its AI may look into. */
   of: (design: string) => ask<{ files: Card[] }>(`/api/designs/${design}/files`),

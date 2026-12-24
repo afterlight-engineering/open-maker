@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { FolderPlan, Health, Kept } from "../api/types";
+import { useEscape } from "../lib/keyboard";
 import { said } from "../state";
 import { Page } from "./Page";
-import { APP } from "./words";
+import { Sign } from "./signs";
+import { APP, FILES } from "./words";
 
 const many = (count: number) => (count === 1 ? "design" : `${count} designs`);
 
@@ -20,13 +22,16 @@ async function ask(): Promise<FolderPlan | null> {
 type Step = { at: "asking" | "nothing" } | { at: "question"; plan: FolderPlan } | { at: "moving"; plan: FolderPlan; kept: Kept["moving"] } | { at: "done"; says: string } | { at: "wrong"; says: string };
 
 interface FolderChoiceProps {
+  /** Where they are now. Its name stands here, and the whole way to it when one points at it. */
+  folder?: string;
   /** `stayed`: the designs are still in the old folder, so the open one isn't here any more. */
   onChanged: (stayed: boolean) => void;
 }
 
-/** Another folder for the designs: choose it, and say whether those that are there now should come along. */
-export function FolderChoice({ onChanged }: FolderChoiceProps) {
+/** The folder of the designs: look into it, or choose another one and say whether those that are there now should come along. */
+export function FolderChoice({ folder, onChanged }: FolderChoiceProps) {
   const [step, setStep] = useState<Step>({ at: "nothing" });
+  useEscape(() => setStep({ at: "nothing" }), step.at === "question");
   const moving = step.at === "moving";
   useEffect(() => {
     if (!moving) return;
@@ -43,6 +48,7 @@ export function FolderChoice({ onChanged }: FolderChoiceProps) {
       setStep({ at: "wrong", says: said(error) });
     }
   };
+  const show = () => void api.folder().catch((error: unknown) => setStep({ at: "wrong", says: said(error) }));
   const use = async (plan: FolderPlan, move: boolean) => {
     setStep({ at: "moving", plan, kept: null });
     try {
@@ -71,7 +77,10 @@ export function FolderChoice({ onChanged }: FolderChoiceProps) {
   }
   return (
     <>
-      <p><button type="button" className="done" disabled={step.at === "asking" || moving} onClick={() => void choose()}>{step.at === "asking" ? "Choose it in the other window" : "Choose another folder"}</button></p>
+      <div className="kept">
+        {folder ? <><b title={folder}><Sign name="folder" size="small" /> {folder.split(/[\\/]/).at(-1)}</b> <button type="button" className="done" disabled={moving} onClick={show}>Show in {FILES}</button></> : null}
+        <button type="button" className="done" disabled={step.at === "asking" || moving} onClick={() => void choose()}>{step.at === "asking" ? "Choose it in the other window" : "Change folder"}</button>
+      </div>
       {moving ? <p role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{step.kept ? `Copying and comparing: ${step.kept.done} of ${step.kept.of}` : "One moment"}</p> : null}
       {step.at === "done" ? <p role="status">{step.says}</p> : null}
       {step.at === "wrong" ? <p className="red" role="alert">{step.says}</p> : null}

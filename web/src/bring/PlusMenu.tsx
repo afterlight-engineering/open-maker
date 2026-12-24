@@ -133,7 +133,7 @@ export function PlusMenu({ below = false, backTo, onCommand }: PlusMenuProps) {
           {second === "design" ? (
             designs.length ? (
               designs.map((one) => (
-                <button key={one.id} type="button" role="menuitem" onClick={then(() => brought.design(one.id, one.shown))}><Thumb design={one.id} number={one.shown} /> <b>{one.title}</b></button>
+                <button key={one.id} type="button" role="menuitem" onClick={then(() => brought.design(one.id))}><Thumb design={one.id} number={one.shown} /> <b>{one.title}</b></button>
               ))
             ) : <p>There is no other design yet.</p>
           ) : second === "slash" ? (

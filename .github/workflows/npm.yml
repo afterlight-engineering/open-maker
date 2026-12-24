@@ -1,0 +1,44 @@
+# Puts a new version of `npx open-maker` in front of npm, where one of us looks at it and approves it with a second factor.
+# Until then nobody gets it. So whoever got into this repository alone could still not publish anything.
+#
+# It is only for the small file in npm/, which hardly ever changes. Raise the number in npm/package.json, and once that is on
+# `main`, push a tag with the same number, such as npm-1.0.1. There is no password for npm here: npm knows this file by its name.
+name: npm
+
+on:
+  push:
+    tags: ["npm-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    name: Hand it to npm
+    if: github.repository == 'afterlight-engineering/open-maker'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # this is how npm sees that it is this file that asks
+    defaults:
+      run:
+        working-directory: npm
+    env:
+      NPM: npm@11.21.3 # the one that comes with Node 24 can't do this yet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: The tag has the number of the package, and stands on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          test "$TAG" = "npm-$(node -p 'require("./package.json").version')"
+          git merge-base --is-ancestor HEAD origin/main
+      - run: npx --yes "$NPM" stage publish

@@ -1,9 +1,12 @@
-import type { MouseEvent, Ref } from "react";
+import type { MouseEvent } from "react";
 import type { Plugin } from "../../api/types";
+import { fullRows, useRoom } from "../../lib/rows";
 import { kindOf } from "../places";
 import { Sign } from "../signs";
 import { Press } from "./Press";
 import type { Does } from "./usePlugins";
+
+type Measured = ReturnType<typeof useRoom>;
 
 export interface ShownProps {
   plugins: Plugin[];
@@ -23,12 +26,15 @@ const foot = (plugin: Plugin) => [plugin.by && `by ${plugin.by}`, licence(plugin
 const sentence = (plugin: Plugin) => (plugin.job?.state === "failed" ? plugin.job.says : plugin.description || `From ${plugin.from.replace("https://github.com/", "")}`);
 const failed = (plugin: Plugin) => (plugin.job?.state === "failed" ? { className: "red", role: "alert" } : {});
 
-/** To choose from: sign, name, one sentence and who made it. All cards are of one height, whatever stands in them. */
-export function Cards({ plugins, does, onOpen, grid }: ShownProps & { grid?: Ref<HTMLDivElement> }) {
+/** To choose from: sign, name, one sentence and who made it. All cards are of one height, whatever stands in them, and no row has a hole. `measured`: somebody has measured already, and gives only as many as fit. */
+export function Cards({ plugins, does, onOpen, measured }: ShownProps & { measured?: Measured }) {
+  const own = useRoom("--plugin-least");
+  const [measure, room] = measured ?? own;
+  const { grid, one } = fullRows(plugins.length, room);
   return (
-    <div className="cards" ref={grid}>
-      {plugins.map((plugin) => (
-        <article key={keyOf(plugin)} aria-label={plugin.title}>
+    <div className="cards" ref={measure} style={grid}>
+      {plugins.map((plugin, at) => (
+        <article key={keyOf(plugin)} aria-label={plugin.title} style={one(at)}>
           <span className="its-sign"><Sign name={signOf(plugin)} /></span>
           <Press plugin={plugin} does={does} />
           <h3><button {...opener(plugin, onOpen)}>{plugin.title}</button></h3>
@@ -41,11 +47,12 @@ export function Cards({ plugins, does, onOpen, grid }: ShownProps & { grid?: Ref
 }
 
 /** Larger, for the few that our list marks: the sentence is what it lets one do, and it stands there as large as the name. */
-export function Featured({ plugins, does, onOpen, grid }: ShownProps & { grid: Ref<HTMLDivElement> }) {
+export function Featured({ plugins, does, onOpen, measured: [measure, room] }: ShownProps & { measured: Measured }) {
+  const { grid, one } = fullRows(plugins.length, room);
   return (
-    <div className="cards large" ref={grid}>
-      {plugins.map((plugin) => (
-        <article key={keyOf(plugin)} aria-label={plugin.title}>
+    <div className="cards large" ref={measure} style={grid}>
+      {plugins.map((plugin, at) => (
+        <article key={keyOf(plugin)} aria-label={plugin.title} style={one(at)}>
           <span className="its-sign"><Sign name={signOf(plugin)} size="large" /></span>
           <Press plugin={plugin} does={does} />
           <p {...failed(plugin)}>{plugin.job?.state === "failed" ? plugin.job.says : plugin.featured}</p>

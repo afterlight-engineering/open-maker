@@ -634,3 +634,14 @@ def test_a_page_that_is_not_there_is_no_failed_drawing(maker: Maker) -> None:
     answer = turn.use("read_plugin", {"plugin": "pre-3d-print-check", "page": "sizes.md"})
     assert answer.failed and "references/tolerances.md" in answer.text and turn.failures == 0 and turn.lines == []
     assert not turn.use("read_plugin", {"plugin": "pre-3d-print-check", "page": "tolerances.md"}).failed
+
+
+def test_a_plugin_may_bring_a_theme_and_nothing_else(tmp_path: Path) -> None:
+    colours = {"ground": "#101418", "paper": "#181d22", "text": "#f0f0f0", "accent": "#7fb8ad", "light": "#ffd34d", "grid": "#33404a"}
+    theme = {"name": "Slate at night", "by": "Somebody", "light": colours, "dark": colours}
+    mine, _ = plugins(tmp_path, {".claude-plugin/plugin.json": json.dumps({"name": "slate"}), "theme.json": json.dumps(theme)})
+    slate = one(install(mine, None, "somebody/threads"), "slate")
+    assert slate["theme"]["dark"]["accent"] == "#7fb8ad" and slate["kind"] == "theme" and slate["pages"] == [] and slate["programs"] == []
+    wrong = {**FILES, "theme.json": json.dumps({**theme, "css": "body{display:none}"})}
+    mine, _ = plugins(tmp_path / "wrong", wrong)
+    assert "theme" not in one(install(mine, None, "somebody/threads"), "threads")

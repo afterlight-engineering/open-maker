@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { api } from "./api/client";
 import type { AreaSelection, BuiltRevision } from "./api/types";
@@ -17,10 +17,13 @@ import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
 import { Program } from "./components/Program";
 import { Start } from "./components/Start";
 import { YourAI } from "./components/YourAI";
+import { useStepKeys } from "./lib/keyboard";
 import { NO_TRAIL, walk } from "./lib/trail";
 import { size } from "./lib/sizes";
 import { useFollow, useWidths } from "./lib/widths";
 import { ago, ideasIn } from "./lib/words";
+import { useChanges, useSeen } from "./live/live";
+import { Unsaved } from "./live/Unsaved";
 import { SaveParts } from "./parts";
 import { CommunityPage, DesignsPage, FolderGone, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
 import { said, useMaker } from "./state";
@@ -62,11 +65,17 @@ export function App() {
   const colour = useColours(design, designs);
   const ai = health?.ais.find((one) => one.chosen) ?? null;
   const built = useMemo<BuiltRevision | null>(() => (version ? { kind: version.design, revision: `${version.design}/${version.number}`, mesh: version.mesh, of: version } : null), [version]);
-  const here = spot && built && spot.revision === built.revision ? spot : null; // a spot belongs to the version it was drawn on
+  const changes = useChanges(version);
+  const seen = useSeen(built);
+  const here = spot && spot.revision === seen?.revision ? spot : null; // a spot belongs to the shape it was drawn on
   const [trail, setTrail] = useState(NO_TRAIL);
   const walked = design && version ? walk(trail, design.id, design.versions.map((one) => one.number), version.number) : trail;
   if (walked !== trail) setTrail(walked);
   const [before, after] = [walked.seen[walked.at - 1], walked.seen[walked.at + 1]];
+  // First along what was done by hand, and then along the versions.
+  const resting = !now.working && !now.drawing && !now.settling;
+  const undo = resting ? (changes.undo ?? (before === undefined ? undefined : () => void maker.show(before))) : undefined;
+  const redo = resting ? (changes.redo ?? (after === undefined ? undefined : () => void maker.show(after))) : undefined;
   const checks = now.checks && version && now.checks.number === version.number ? now.checks.rows : null;
   const width = useWidth();
   const columns = width >= COLUMNS;
@@ -80,7 +89,8 @@ export function App() {
   // The 3D view fills the whole window, and everything else floats on it. The design is moved to where it can be seen.
   const [beside, across] = [adjustWidth, columns ? widths.chat : size("--chat")];
   const [gap, air] = [size("--gap"), size("--x24")];
-  const room = { left: (adjust ? beside + 2 * gap : 0) + (picking && width >= PICKING.from ? PICKING.room : 0), right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
+  const briefly = picking && width >= PICKING.from ? PICKING.room : 0;
+  const room = { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
 
   const settings = (section?: Section) => {
     void maker.refresh();
@@ -106,7 +116,7 @@ export function App() {
     if (one !== design?.id) void maker.open(one);
   };
   const back = () => setPlace("make");
-  const { does, line } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename });
+  const { does, line, hush } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename, onSave: maker.save });
   const listed = designs?.find((one) => one.id === design?.id);
   const named = useRef<HTMLInputElement>(null);
   useNotices(designs, open);
@@ -117,6 +127,7 @@ export function App() {
   const gone = health ? !health.designs.there : false;
   const busy = now.working || now.drawing || Boolean(designs?.some((one) => one.busy));
   const relaunches = useRelaunch(health, busy, () => void maker.refresh());
+  useStepKeys(undo, redo, place === "make" && part === null && panel === null);
   const open3d = place === "make" && making && width - room.left - room.right > NARROW;
   useEffect(() => announce(doingOf(now), open3d), [now, open3d]);
   const example = (name: string) => {
@@ -124,21 +135,39 @@ export function App() {
     void maker.example(name);
   };
 
+  /** A file of what is on the screen. */
+  const take = async (ending: string) => {
+    const made = await maker.save();
+    if (made) saveFile(`/api/designs/${made.design}/${made.number}${ending}`);
+  };
+  /** A row for a file. While something is unsaved it is no link: that would lead to the old sizes. */
+  const file = (close: () => void) => (ending: string, says: ReactNode) =>
+    changes.unsaved ? <button key={ending} type="button" onClick={() => { close(); void take(ending); }}>{says}</button> : <a key={ending} href={`/api/designs/${version!.design}/${version!.number}${ending}`} onClick={close}>{says}</a>;
   const save = async (kind: "3mf" | "stl" | "step") => {
+    if (kind !== "step") return take(`.${kind}`);
+    const version = await maker.save();
     if (!version) return;
-    if (kind !== "step") return saveFile(`/api/designs/${version.design}/${version.number}.${kind}`);
     brought.say("Making the STEP file, a few seconds.");
     await saveStep(version.design, version.number).catch((error: unknown) => maker.tell(said(error)));
     brought.say("");
   };
+  /** What opens there measures by itself, and what it measures is what one sees. */
+  const check = async (open: number) => {
+    if (open && !(await maker.save())) return;
+    setFolded((is) => ({ ...is, adjust: false }));
+    setChecking(open);
+  };
+  const unsaved = changes.unsaved ? <Unsaved changes={changes} saving={now.settling} onSave={() => void maker.save()} /> : null;
+  /** In the card for printing, until its file is that of what is on the screen. Then there is nothing to say. */
+  const wait = changes.unsaved ? <p role="status">{now.settling ? "Saving what you changed" : "This can’t be saved as it is. Change it, or press Reset."}</p> : null;
   const commands = commandsOf({
     design: design !== null,
     version: version !== null,
     ours: version?.ours ?? false,
     busy: now.working || now.drawing,
-    undo: before === undefined ? undefined : () => void maker.show(before),
-    redo: after === undefined ? undefined : () => void maker.show(after),
-    check: () => { setFolded({ ...folded, adjust: false }); setChecking(checking + 1); }, // what opens there measures by itself
+    undo,
+    redo,
+    check: () => check(checking + 1),
     save: (kind) => void save(kind),
     rename: (title) => void maker.rename(title),
     begin,
@@ -156,8 +185,9 @@ export function App() {
       colour={<Colour design={design} hex={colour.hexes[0]!} rests={now.working || now.drawing} filaments={health?.filaments ?? false} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
       checks={checks}
       checking={checking}
-      onChecking={(open) => setChecking(open ? 1 : 0)}
-      onResize={maker.resize}
+      onChecking={(open) => void check(open ? 1 : 0)}
+      saving={now.settling}
+      unsaved={unsaved}
       onCheck={() => void maker.check()}
       onFix={(message) => (usable(ai) ? void send(message) : settings())}
       onProgram={() => { maker.clear(); setPanel("program"); }}
@@ -186,7 +216,7 @@ export function App() {
   ) : null;
   const viewing = (
     <div className="view">
-      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} />
+      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} />
       {open3d ? <Words style={{ left: room.left, right: room.right }} /> : null}
       <div className="told" style={{ left: room.left }} aria-live="polite">
         {now.trouble && panel !== "program" ? <p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p> : null}
@@ -214,8 +244,8 @@ export function App() {
           <i className="space" />
           {version && design ? (
             <>
-              <IconButton icon="undo" label="Undo" disabled={before === undefined || now.working || now.drawing || now.settling} onClick={() => void maker.show(before!)} />
-              <IconButton icon="redo" label="Redo" disabled={after === undefined || now.working || now.drawing || now.settling} onClick={() => void maker.show(after!)} />
+              <IconButton icon="undo" label="Undo" disabled={!undo} onClick={undo} />
+              <IconButton icon="redo" label="Redo" disabled={!redo} onClick={redo} />
               <div className="group">
                 <Pop className="text-button" listClass="versions-menu" label={`Version ${version.number}`} title="All versions" button={<>Version {version.number} <Icon name="down" size="small" /></>}>
                   {(close) => [...design.versions].reverse().map((one) => (
@@ -229,27 +259,25 @@ export function App() {
               <div className="group">
                 <Pop className="text-button" listClass="save-menu" label="Download" title="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
                   {(close) => {
-                    const step = <SaveStep key={`${version.design}/${version.number}`} version={version} onTrouble={maker.tell} onDone={close} />;
-                    if (version.mesh.parts?.length) return <SaveParts revision={`${version.design}/${version.number}`} parts={version.mesh.parts} onDone={close}>{step}</SaveParts>;
+                    const step = <SaveStep key={version.design} version={version} onSave={maker.save} onTrouble={maker.tell} onDone={close} />;
+                    if (version.mesh.parts?.length) return <SaveParts revision={changes.unsaved ? null : `${version.design}/${version.number}`} parts={version.mesh.parts} file={file(close)}>{step}</SaveParts>;
                     return (
                       <>
-                        {FILES.map(([kind, says]) => (
-                          <a key={kind} href={`/api/designs/${version.design}/${version.number}.${kind}`} onClick={close}><b>{kind.toUpperCase()}</b> <span>{says}</span></a>
-                        ))}
+                        {FILES.map(([kind, says]) => file(close)(`.${kind}`, <><b>{kind.toUpperCase()}</b> <span>{says}</span></>))}
                         {step}
                       </>
                     );
                   }}
                 </Pop>
               </div>
-              {health?.print_page ? <div className="group"><Printed key={version.design} version={version} title={design.title} page={health.print_page} /></div> : null}
+              {health?.print_page ? <div className="group"><Printed key={version.design} version={version} title={design.title} page={health.print_page} onOpen={() => void maker.save()} wait={wait} /></div> : null}
             </>
           ) : null}
         </>
       ) : null}
       list={<Sidebar shell={shell} place={place} health={health} designs={designs} groups={groups} does={does} open={design?.id ?? null} onNew={begin} onOpen={open} onGo={setPlace} onSettings={settings} relaunches={relaunches} />}
     >
-      {place === "designs" && !gone ? <DesignsPage designs={designs} groups={groups} deleted={deleted} does={does} onAll={onAll} wrong={wrong} folder={health?.designs_folder ?? ""} open={design?.id ?? null} onNew={begin} onFolder={() => settings("designs")} onClose={back} /> : null}
+      {place === "designs" && !gone ? <DesignsPage designs={designs} groups={groups} deleted={deleted} does={does} onAll={onAll} onBack={hush} wrong={wrong} folder={health?.designs_folder ?? ""} open={design?.id ?? null} onNew={begin} onFolder={folder} onClose={back} /> : null}
       {place === "plugins" ? <PluginsPage onChanged={() => void maker.refresh()} onClose={back} /> : null}
       {health && gone ? <FolderGone kept={health.designs} onLook={() => void maker.refresh()} onChanged={folder} /> : null}
       {line}

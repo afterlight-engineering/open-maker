@@ -3,7 +3,7 @@ import type { AboutAI } from "../api/types";
 import { ago } from "../lib/words";
 import { Sign, Soon } from "../shell/signs";
 import { said, type Maker } from "../state";
-import { Mark, WORDS, usable } from "./PickAI";
+import { Kind, WORDS, usable } from "./PickAI";
 import { PickModel, modelOf } from "./PickModel";
 import { Thinking } from "./Thinking";
 
@@ -31,7 +31,7 @@ export function YourAI({ ais, does }: { ais: AboutAI[]; does: Maker["ai"] }) {
   );
   const row = (ai: AboutAI, says: ReactNode, action: ReactNode, more: ReactNode = null) => (
     <div key={ai.id}>
-      <Mark state={ai.state} />
+      <Kind ai={ai} />
       <p>{name(ai)}{says ? <small>{says}</small> : null}</p>
       {action}
       {more}
@@ -67,6 +67,7 @@ export function YourAI({ ais, does }: { ais: AboutAI[]; does: Maker["ai"] }) {
         {local ? row(local, local.says, out("Read how", local.get)) : null}
         {soon ? row(soon, soon.says, <Soon />) : null}
       </div>
+      <p className="hint">Open Maker isn’t made or endorsed by the companies behind these agents. Their names belong to them.</p>
     </div>
   );
 }
@@ -77,7 +78,7 @@ function InUse({ ai, name, onTest, onChange }: { ai: AboutAI; name: ReactNode; o
   const says = ai.state === "ready" ? `It works. It last drew here ${ai.worked_at ? ago(ai.worked_at) : "a while ago"}.` : ai.state === "untested" ? "Not tested here yet." : ai.state === "testing" ? "Testing it: it draws a small cube." : ai.says;
   return (
     <section className="in-use" aria-label="In use">
-      <Mark state={ai.state} />
+      <Kind ai={ai} />
       <p>{name}<small className={ai.state === "failed" ? "red" : undefined}>{says}</small></p>
       {ai.state === "testing" ? null : <button type="button" className="link" onClick={onTest}>Test it</button>}
       {usable(ai) ? (

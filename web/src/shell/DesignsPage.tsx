@@ -7,6 +7,7 @@ import { ago } from "../lib/words";
 import { said } from "../state";
 import { Deleted } from "./Deleted";
 import { DesignMenu, MoveMenu, Rename } from "./DesignMenu";
+import { FolderChoice } from "./FolderChoice";
 import { byRightButton, More } from "./More";
 import { Page } from "./Page";
 import { State } from "./Sidebar";
@@ -14,7 +15,6 @@ import { Sign } from "./signs";
 import { Thumb } from "./Thumb";
 import type { Actions } from "./useActions";
 import { shownOf, type Listed } from "./useShell";
-import { FILES } from "./words";
 
 /** What is dragged from here says so, and nothing else can be dropped. */
 const DRAGGED = "application/x-open-maker-design";
@@ -41,14 +41,16 @@ interface DesignsPageProps {
   open: string | null;
   does: Actions;
   onAll: (all: AllDesigns) => void;
+  /** A deleted one is here again, so there is nothing to undo any more. */
+  onBack?: () => void;
   onNew: () => void;
-  /** To choose another folder. */
-  onFolder: () => void;
+  /** They are kept in another folder now. `stayed`: those of before are still in the old one. */
+  onFolder: (stayed: boolean) => void;
   onClose: () => void;
 }
 
 /** All designs, with a picture of each, in the folders that somebody made for them. At the end what is archived and what is deleted. */
-export function DesignsPage({ designs, groups, deleted, wrong, folder, open, does, onAll, onNew, onFolder, onClose }: DesignsPageProps) {
+export function DesignsPage({ designs, groups, deleted, wrong, folder, open, does, onAll, onBack, onNew, onFolder, onClose }: DesignsPageProps) {
   const [trouble, setTrouble] = useState("");
   /** A name is being typed: of a folder, or of a new one. */
   const [naming, setNaming] = useState<{ group: string | null } | null>(null);
@@ -103,7 +105,6 @@ export function DesignsPage({ designs, groups, deleted, wrong, folder, open, doe
     const all = one && chosen.includes(one) ? chosen : one ? [one] : []; // one of the chosen ones takes the others along
     if (all.some((one) => one.group !== group)) does.put(all, group);
   };
-  const show = () => api.folder().then(() => setTrouble(""), (error: unknown) => setTrouble(said(error)));
 
   const tiles = (ones: Listed[], away = false) => (
     <ul className="tiles">
@@ -142,12 +143,12 @@ export function DesignsPage({ designs, groups, deleted, wrong, folder, open, doe
         </div>
       ) : null}
     >
-      <p className="lead">Plain files on this computer{folder ? `, in ${folder}` : ""}. <button type="button" className="link" onClick={() => void show()}>Show them in {FILES}</button> <button type="button" className="link" onClick={onFolder}>Choose another folder</button></p>
+      <FolderChoice folder={folder} onChanged={onFolder} />
       {wrong || trouble ? <p className="red" role="alert">{wrong || trouble}</p> : null}
       {live.length > MANY ? (
         <div className="find">
-          <input type="search" aria-label="Search my designs" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
-          <div className="kinds" role="group" aria-label="In which order">
+          <label className="search"><Sign name="search" /><input type="search" aria-label="Search my designs" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+          <div className="choice" role="group" aria-label="In which order">
             {(Object.keys(ORDERS) as Order[]).map((one) => <button key={one} type="button" aria-pressed={one === order} onClick={() => setOrder(one)}>{ORDERS[one][0]}</button>)}
           </div>
         </div>
@@ -181,7 +182,7 @@ export function DesignsPage({ designs, groups, deleted, wrong, folder, open, doe
         );
       })}
       {archived.length ? <details className="away"><summary>Archived <small>{archived.length}</small></summary>{tiles(archived, true)}</details> : null}
-      <Deleted count={deleted} onAll={onAll} />
+      <Deleted count={deleted} onAll={onAll} onBack={onBack} />
     </Page>
   );
 }

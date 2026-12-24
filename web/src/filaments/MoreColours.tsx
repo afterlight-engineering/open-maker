@@ -5,6 +5,7 @@ import type { Filament, Filaments, FoundFilaments } from "../api/types";
 import { Icon } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { useEscape } from "../lib/keyboard";
+import { size } from "../lib/sizes";
 import { Sign } from "../shell/signs";
 import { said } from "../state";
 import { pale } from "./lit";
@@ -13,7 +14,15 @@ import { FINISHES, nameOf, valuesOf } from "./words";
 import "./filaments.css";
 
 const MINE = "mine";
-const [WIDTH, HEIGHT, EDGE] = [348, 540, 12];
+/** How wide it is and how high it may become, on this screen, and the air around it. */
+const sizes = () => ({ width: Math.round(1.25 * size("--menu")), high: Math.min(Math.round(13.5 * size("--row")), window.innerHeight - 2 * size("--x12")), edge: size("--x12") });
+
+interface Place {
+  left: number;
+  top: number;
+  width: number;
+  maxHeight: number;
+}
 
 interface MoreColoursProps {
   /** What the design is shown in, when it is a filament. */
@@ -27,7 +36,7 @@ interface MoreColoursProps {
 
 /** The filament that is chosen, by its name, and the card with all others. */
 export function MoreColours({ chosen, onChoose, rests = false, onOpen }: MoreColoursProps) {
-  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const shown = place !== null;
   useEffect(() => {
@@ -42,8 +51,8 @@ export function MoreColours({ chosen, onChoose, rests = false, onOpen }: MoreCol
   const open = () => {
     const button = opener.current!.getBoundingClientRect();
     const panel = (opener.current!.closest(".adjust") ?? opener.current!).getBoundingClientRect();
-    const high = Math.min(HEIGHT, window.innerHeight - 2 * EDGE);
-    setPlace({ left: Math.max(EDGE, Math.min(panel.right + EDGE, window.innerWidth - WIDTH - EDGE)), top: Math.max(EDGE, Math.min(button.top - high / 3, window.innerHeight - high - EDGE)) });
+    const { width, high, edge } = sizes();
+    setPlace({ left: Math.max(edge, Math.min(panel.right + edge, window.innerWidth - width - edge)), top: Math.max(edge, Math.min(button.top - high / 3, window.innerHeight - high - edge)), width, maxHeight: high });
   };
   return (
     <div className="more-colours">
@@ -55,7 +64,7 @@ export function MoreColours({ chosen, onChoose, rests = false, onOpen }: MoreCol
 }
 
 interface CardProps extends Omit<MoreColoursProps, "onOpen" | "rests"> {
-  place: { left: number; top: number };
+  place: Place;
   opener: RefObject<HTMLElement | null>;
   /** Closed by hand: the focus goes back. */
   onClose: () => void;
@@ -141,23 +150,25 @@ function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
   };
 
   return (
-    <div ref={card} className="card filaments" role="dialog" aria-label="More colours" style={{ ...place, width: WIDTH, height: HEIGHT }} onKeyDown={around}>
+    <div ref={card} className="card filaments" role="dialog" aria-label="More colours" style={{ ...place }} onKeyDown={around}>
       <div className="filament-search">
         <input type="search" value={words} placeholder="Search, such as matte green" aria-label="Search a filament" spellCheck={false} autoComplete="off" onChange={(event) => setWords(event.target.value)} />
         <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>
       </div>
       {wanted ? null : (
         <>
-          <div className="filament-makers" role="group" aria-label="Maker">
-            {mine.length ? <button type="button" aria-label="My filaments" title="My filaments" aria-pressed={maker === MINE} onClick={() => go(MINE)}>Mine</button> : null}
-            {usual.map(({ name }) => <button key={name} type="button" aria-pressed={maker === name} onClick={() => go(name)}>{name}</button>)}
-            <Pop className="filament-pick" listClass="filament-list" label="Other makers" button={<><span>{others.some(({ name }) => name === maker) ? maker : "Others"}</span><Icon name="down" size="small" /></>}>
+          <div className="filament-makers">
+            <div className="choice" role="group" aria-label="Maker">
+              {mine.length ? <button type="button" aria-label="My filaments" title="My filaments" aria-pressed={maker === MINE} onClick={() => go(MINE)}>Mine</button> : null}
+              {usual.map(({ name }) => <button key={name} type="button" aria-pressed={maker === name} onClick={() => go(name)}>{name}</button>)}
+            </div>
+            <Pop className="drop" listClass="filament-list" label="Other makers" button={<><span>{others.some(({ name }) => name === maker) ? maker : "Others"}</span><Icon name="down" size="small" /></>}>
               {(close) => others.map(({ name }) => <button key={name} type="button" aria-current={name === maker} onClick={() => { close(); go(name); }}>{name}</button>)}
             </Pop>
           </div>
           {maker === MINE ? null : (
             <div className="filament-material">
-              <Pop className="filament-pick" listClass="filament-list" label="Material" button={<><span>{line}</span><Icon name="down" size="small" /></>}>
+              <Pop className="drop" listClass="filament-list" label="Material" button={<><span>{line}</span><Icon name="down" size="small" /></>}>
                 {(close) => lines.map(({ line: one, colours }) => <button key={one} type="button" aria-current={one === line} onClick={() => { close(); setLine(one); }}>{one}<span>{colours === 1 ? "one colour" : `${colours} colours`}</span></button>)}
               </Pop>
             </div>

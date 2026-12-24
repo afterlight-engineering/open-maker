@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { api } from "../api/client";
+import { evenColumns, useRoom } from "../lib/rows";
 import { chooseLook, useDark, useLook, type Look as Choice } from "../start/look";
 import { add, beginChange, beginOwn, canUndo, choose, DRAFT, endChange, onIn, remove, saveDraft, setColour, takeFromPlugins, throwAway, undoOne, useThemes, type Field } from "./on";
 import { Picker } from "./Picker";
@@ -64,15 +65,17 @@ export function LookSettings() {
   const tile = (which: string, { name, by, ...colours }: Theme, own = false) => (
     <Tile key={which} name={name} by={by === "Afterlight Engineering" || which === DRAFT ? "" : by} colours={colours[look]} look={look} more={isUsual(which, look) ? THEIR_OWN[look] : undefined} on={which === id} onChoose={() => put(which)} onThrow={own ? () => throwOne(which) : undefined} />
   );
+  const [measure, room] = useRoom("--theme-least");
+  const tiles = [READY, all.own, all.plugins].reduce((sum, some) => sum + Object.keys(some).length, 0) + (all.draft ? 1 : 0) + (making ? 0 : 1);
   return (
     <div className="look-settings" data-over={over || undefined} onDragEnter={(event) => event.stopPropagation()} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); setOver(true); }} onDragLeave={(event) => event.currentTarget.contains(event.relatedTarget as Node) || setOver(false)} onDrop={drop}>
-      <div className="look-choices" role="group" aria-label="Light or dark">
+      <div className="choice" role="group" aria-label="Light or dark">
         {CHOICES.map(([one, says]) => <button key={one} type="button" aria-pressed={chosen === one} onClick={() => chooseLook(one)}>{says}</button>)}
       </div>
 
       {making ? <Own look={look} theme={theme} moved={moved} onSaved={(name) => { setMaking(false); say(`“${name}” is saved, and stands with the others.`); }} onClose={() => setMaking(false)} /> : null}
 
-      <fieldset className="themes">
+      <fieldset className="themes" ref={measure} style={evenColumns(tiles, room)}>
         <legend className="unseen">Theme</legend>
         {Object.entries(READY).map(([which, one]) => tile(which, one))}
         {Object.entries(all.own).map(([which, one]) => tile(which, one, true))}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
 from ..engine.errors import MakerError
@@ -157,6 +157,23 @@ def again(about: Any) -> list[dict[str, Any]]:
         return [{**one, "size_mm": size} for one, size in zip(read(about, sum(counts)), sizes, strict=True)] if len(about) > 1 else []
     except (MakerError, KeyError, TypeError, ValueError):
         return []
+
+
+def posed(about: Iterable[dict[str, Any]], bent: Mapping[str, float]) -> list[dict[str, Any]]:
+    """The same parts, their joints as somebody left them. ``bent``: the names of those that stand otherwise than the program says."""
+
+    return [{**one, "bends": {**one["bends"], "at": bent[one["name"]]}} if one["bends"] and one["name"] in bent else one for one in about]
+
+
+def left_so(parts: Iterable[Part], before: Iterable[dict[str, Any]], bent: Mapping[str, float]) -> dict[str, float]:
+    """How the joints of a new drawing stand: as they were left before. Where its program says something new about one, that counts."""
+
+    said = {one["name"]: one["bends"]["at"] for one in before if one["bends"]}
+    return {
+        part.name: min(part.bends["to"], max(part.bends["from"], float(bent[part.name])))
+        for part in parts
+        if part.bends and part.name in bent and part.bends["at"] == said.get(part.name) != bent[part.name]
+    }
 
 
 def of(about: Sequence[dict[str, Any]], triangles: Sequence[Triangle]) -> tuple[Part, ...]:

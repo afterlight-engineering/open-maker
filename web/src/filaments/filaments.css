@@ -1,47 +1,37 @@
 /* The card with the colours of real filaments. It has no lines: a tone tells its parts apart, and a shadow lifts it.
    All colours are the ones of open-maker.css, so it turns dark together with them. */
-.sample { flex: none; width: 24px; height: 24px; }
-.more-colours { display: grid; justify-items: start; gap: 4px; padding-bottom: 6px; }
-.colours + .more-colours { margin-top: -4px; }
-.its-filament { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sample { flex: none; width: calc(var(--icon) + var(--x6)); height: calc(var(--icon) + var(--x6)); }
+.more-colours { display: grid; justify-items: start; gap: var(--x4); padding-bottom: var(--x6); }
+.colours + .more-colours { margin-top: calc(-1 * var(--x4)); }
+.its-filament { display: flex; align-items: center; gap: var(--x8); min-width: 0; }
 .more-colours .its-filament { font-size: var(--text-small); }
-.more-colours .sample { width: 16px; height: 16px; }
+.more-colours .sample { width: var(--icon-small); height: var(--icon-small); }
 
-.card.filaments { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 10px 12px 12px; border-radius: 14px; background: var(--paper); box-shadow: var(--lifted, 0 18px 44px -12px rgb(0 0 0 / 0.3), 0 3px 10px rgb(0 0 0 / 0.1)); }
+.card.filaments { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: var(--x8); max-width: calc(100vw - 2 * var(--x12)); padding: var(--x12); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--lifted); }
 @media (prefers-reduced-motion: no-preference) { .card.filaments { animation: filaments 0.12s ease-out; } }
 @keyframes filaments { from { opacity: 0; transform: translateY(4px); } }
-.filaments .filament-search { display: flex; gap: 6px; }
-.filaments input { min-width: 0; height: var(--press); border: 0; border-radius: var(--r); background: var(--card); }
-.filaments input { flex: 1; padding: 0 10px; }
-.filaments input:focus { outline: 0; background: var(--over); }
-.filaments input::placeholder { color: var(--soft); }
+.filaments .filament-search { display: flex; gap: var(--x6); }
+.filaments input { flex: 1; }
 .filaments input::-webkit-search-cancel-button { display: none; }
-.filaments .filament-makers, .filaments .filament-material { position: relative; display: flex; gap: 4px; }
-.filaments .filament-pick { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; height: var(--press); padding: 0 8px 0 10px; border-radius: var(--r); background: var(--card); text-align: left; }
-.filaments .filament-pick > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.filaments .filament-makers .filament-pick { flex: 1; height: var(--press-small); }
-.filaments .filament-list { top: calc(100% + 4px); right: 0; left: 0; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.filaments .filament-list button { height: auto; min-height: 32px; padding: 5px 10px; background: none; font-weight: 400; }
-.filaments .filament-list button:is(:hover, :focus-visible) { background: var(--over); }
-.filaments .filament-list button[aria-current="true"] { background: var(--on); font-weight: 500; }
-.filaments .filament-makers > button { flex: none; height: var(--press-small); padding: 0 10px; border-radius: var(--r); background: var(--card); font-size: var(--text-small); }
-.filaments .filament-makers > button:hover, .filaments .filament-pick:hover:enabled { background-color: var(--over); }
-.filaments .filament-makers > button[aria-pressed="true"] { background: var(--pale); font-weight: 600; }
+.filaments .choice > button { height: calc(var(--press) - 2 * var(--x2)); padding: 0 var(--x8); font-size: var(--text-small); }
+.filaments .choice { padding: var(--x2); border-radius: var(--r); }
+.filaments .filament-makers, .filaments .filament-material { position: relative; display: flex; gap: var(--x6); }
+.filaments .filament-list { top: calc(100% + var(--x4)); right: 0; left: 0; max-height: calc(7.5 * var(--row)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
-.filaments .filament-rows { flex: 1; min-height: 0; margin: 0 -12px; padding: 2px 12px 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.filaments .filament-rows > div + div { margin-top: 12px; }
-.filaments .filament-rows p { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 3px; font-size: var(--text-small); }
+.filaments .filament-rows { flex: 1; min-height: 0; margin: 0 calc(-1 * var(--x12)); padding: var(--x2) var(--x12) var(--x6); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.filaments .filament-rows > div + div { margin-top: var(--x12); }
+.filaments .filament-rows p { display: flex; justify-content: space-between; gap: var(--x12); padding-bottom: var(--x2); font-size: var(--text-small); }
 .filaments .filament-rows p > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filaments .filament-rows p b { flex: 0 1 auto; }
 .filaments .filament-rows p span { flex: 0 1 auto; color: var(--soft); }
 .filaments .filament-rows .hint { white-space: normal; }
-.filaments [role="radiogroup"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); margin: 0 -6px; }
-.filaments [role="radio"] { display: grid; place-items: center; height: 36px; border-radius: 50%; outline: none; }
+.filaments [role="radiogroup"] { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin: 0 calc(-1 * var(--x6)); }
+.filaments [role="radio"] { display: grid; place-items: center; height: calc(var(--icon) + 2 * var(--x8) + var(--x2)); border-radius: 50%; outline: none; }
 .filaments [role="radio"]:hover .sample { transform: scale(1.12); }
 .filaments [role="radio"]:focus-visible .sample { outline: 2px solid var(--cobalt); outline-offset: 5px; }
 
-.filaments .filament-foot { display: grid; gap: 8px; margin: 0 -12px -12px; padding: 10px 12px 12px; border-radius: 0 0 14px 14px; background: var(--card); }
-.filaments .filament-foot .sample { width: 32px; height: 32px; }
+.filaments .filament-foot { display: grid; gap: var(--x8); margin: 0 calc(-1 * var(--x12)) calc(-1 * var(--x12)); padding: var(--x12); border-radius: 0 0 var(--r-card) var(--r-card); background: var(--card); }
+.filaments .filament-foot .sample { width: var(--press); height: var(--press); }
 .filaments .filament-foot .its-filament span { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
 .filaments .filament-foot .its-filament span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filaments .icon-button[aria-pressed="true"] { background: none; color: var(--olive); }

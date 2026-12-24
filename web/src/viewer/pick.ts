@@ -1,4 +1,4 @@
-import { Matrix4, Raycaster, Vector2, Vector3, type Camera, type Material, type Mesh } from "three";
+import { DoubleSide, Matrix4, Mesh as Shown, MeshBasicMaterial, Raycaster, Vector2, Vector3, type Camera, type Material, type Mesh } from "three";
 import type { Feature, Features } from "./features";
 
 /** From the design's own millimetres to the screen: across, down, and how far away. */
@@ -36,6 +36,25 @@ export function hitAt(camera: Camera, mesh: Mesh, x: number, y: number, width: n
   if (!hit || hit.faceIndex == null) return null;
   const point = hit.object.worldToLocal(hit.point.clone());
   return { triangle: hit.faceIndex, point, far: screenOf(camera, hit.object.matrixWorld, width, height)(point)[2] };
+}
+
+const bare = new Shown(undefined, new MeshBasicMaterial({ side: DoubleSide }));
+
+/** Where a press puts a cut: on the skin that one sees, and where nothing is left of it, on the faint one of what was taken away. The cut face itself is no answer. */
+export function pressedAt(camera: Camera, mesh: Mesh, x: number, y: number, width: number, height: number): Vector3 | null {
+  const ray = new Raycaster();
+  ray.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
+  // The design, or its parts where they stand now.
+  const each = (mesh.userData.parts as (() => Mesh[]) | undefined)?.() ?? [mesh];
+  const hits = each.flatMap((one) => {
+    const planes = (one.material as Material).clippingPlanes ?? [];
+    bare.geometry = one.geometry;
+    bare.matrixWorld.copy(one.matrixWorld);
+    return ray.intersectObject(bare, false).map(({ distance, face, point }) => ({ distance, point, left: planes.every((plane) => plane.distanceToPoint(point) >= 0), inside: face !== null && face !== undefined && face.normal.clone().transformDirection(one.matrixWorld).dot(ray.ray.direction) > 0 }));
+  }).sort((a, b) => a.distance - b.distance);
+  const solid = hits.find(({ left }) => left);
+  const hit = solid ?? hits[0];
+  return hit && !solid?.inside ? hit.point : null;
 }
 
 export interface Pointed {
