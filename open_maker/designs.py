@@ -13,6 +13,7 @@
         1/version.json       its sizes, how its joints were left, and what it says about itself
         1/part.step          its exact shape, once somebody saved it that way
         1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
+        1/steps.json         how it is put together, once an AI has said it (steps/kept.py)
         files/               what you brought along (brought.py)
 
 Designs may also lie in folders of the person's own, as deep as they like: ``Open Maker/Gifts/Diwali/cable-clip-3f9a1c``. Such a

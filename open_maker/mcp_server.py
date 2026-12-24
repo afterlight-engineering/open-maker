@@ -100,6 +100,7 @@ def _tools() -> list[dict[str, Any]]:
         taken_over("read_plugin", {}, []),
         taken_over("filaments", design, ["design"]),
         taken_over("in_use", design, ["design"]),
+        taken_over("steps", design, ["design"]),
         _tool("open_window", "Show the design to the person, in Open Maker's window. Use it once, when you have finished.", design, ["design"], reads=False),
     ]
 
