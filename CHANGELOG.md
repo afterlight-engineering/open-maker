@@ -14,6 +14,12 @@
 - Your AI can look things up on the web, such as how big a phone is or where the holes of a servo are. You see what it searched for, with the pages. It works with Claude Code and Codex, and you can switch it off under *Settings*, *Your AI*.
 - Press *Put it together* under a design in several parts. Each part moves to its place, one step after the other, with a sentence that says what to do. *What you need* lists the screws, nuts, glue and tools to buy. Your AI writes the steps when it draws the design, or when you ask.
 - Press *Push it*, take the design with the mouse, and push. You see whether it slides, leans or falls, with how many grams, and what would help. Put a phone, pens or a plant on it where they have a place. It's our estimate, not a test.
+- The list at the left of *My projects* shows your designs too, not only the folders. Press one to open it, or drag it to another folder. The one you opened last is marked.
+
+**Better**
+
+- At the bottom of *My projects*, the way to the open folder appears only where it leads somewhere, with a folder sign before each name.
+- *Archived* and *Deleted* stay in sight, however long the list above them is.
 
 ## 0.1.3, December 2026
 

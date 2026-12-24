@@ -29,7 +29,7 @@ function Mine({ designs, open = null, deleted = 0 }: { designs: Listed[]; open?:
   return <><DesignsPage designs={designs} folders={{ ...FOLDERS, here, go }} deleted={deleted} wrong="" open={open} does={does} onAll={around.onAll} onBack={hush} onNew={vi.fn()} onGone={vi.fn()} onClose={vi.fn()} />{line}</>;
 }
 const more = async (title: string, then: string) => {
-  await userEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
+  await userEvent.click(screen.getAllByRole("button", { name: `More for ${title}` }).at(-1)!); // on its tile, and not in the tree
   await userEvent.click(screen.getByRole("button", { name: then }));
 };
 const tile = (title: string) => screen.getByRole("button", { name: new RegExp(`^${title}`) });

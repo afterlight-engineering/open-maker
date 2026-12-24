@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { api } from "../api/client";
 import type { AllDesigns, Root } from "../api/types";
 import { DELETES, deletes, keys } from "../bring/context";
@@ -7,7 +7,7 @@ import { Pop } from "../components/Pop";
 import { chosenInApp } from "../explorer/choose";
 import { FolderMenu } from "../explorer/FolderMenu";
 import { Tree } from "../explorer/Tree";
-import { takeAlong, useDrop } from "../explorer/useDrop";
+import { useDrop } from "../explorer/useDrop";
 import type { Folders } from "../explorer/useFolders";
 import { ARCHIVED, DELETED, FIRST, isFolder, keyOf, nameOf, same, way, wayOf, within, type Where } from "../explorer/where";
 import { keep, kept } from "../lib/kept";
@@ -21,7 +21,7 @@ import { Page } from "./Page";
 import { State } from "./Sidebar";
 import { Sign } from "./signs";
 import { Thumb } from "./Thumb";
-import type { Actions } from "./useActions";
+import { lastOpen, type Actions } from "./useActions";
 import { shownOf, type Listed } from "./useShell";
 import { APP } from "./words";
 
@@ -62,7 +62,7 @@ interface DesignsPageProps {
 }
 
 /**
- * All designs in their folders, as in a file manager: at the left the folders, on top one bar with everything that one can do, and at the bottom where
+ * All designs in their folders, as in a file manager: at the left the folders and what lies in them, on top one bar with everything that one can do, and at the bottom where
  * one is. The folders are real ones, made here or in Finder.
  */
 export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAll, onBack, onNew, onGone, onClose }: DesignsPageProps) {
@@ -79,7 +79,9 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
   useEffect(() => keep(ORDER, order), [order]);
   useEffect(() => keep(VIEW, asList ? "list" : "icons"), [asList]);
 
-  const live = designs?.filter((one) => !one.archived) ?? [];
+  const live = useMemo(() => designs?.filter((one) => !one.archived) ?? [], [designs]);
+  const byName = useMemo(() => [...live].sort(ORDERS.name[1]), [live]);
+  const marked = open ?? lastOpen();
   const archived = designs?.filter((one) => one.archived) ?? [];
   const wanted = search.trim().toLowerCase();
   const away = !wanted && same(here, ARCHIVED);
@@ -190,6 +192,8 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
   };
   const renamed = (at: "tree" | "tile") => (one: Inner) =>
     renaming === `${at} ${keyOf(one)}` ? <Rename name={one.name} most={LONGEST} onName={(name) => rename(one, name)} onDone={() => setRenaming(null)} /> : null;
+  /** One of the chosen ones takes the others along. */
+  const drag = (one: Listed) => drops.drag(one.id, chosen.includes(one) && !chosen.every((other) => same(other, one)) ? null : one);
   /** As long as not all are known, no number is better than a wrong one. */
   const count = (one: Inner) => (folders.reading ? "" : many(live.filter((design) => within(design, one)).length, "design"));
 
@@ -205,19 +209,21 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
       </li>
     );
   };
+  const named = (at: "tree" | "tile") => (one: Listed) => (renaming === `${at} ${one.id}` ? <Rename name={one.title} onName={(name) => does.rename(one, name)} onDone={() => setRenaming(null)} /> : null);
+  const menuFor = (at: "tree" | "tile") => (one: Listed) => <DesignMenu one={one} folders={folders} does={does} onRename={() => setRenaming(`${at} ${one.id}`)} />;
   const design = (one: Listed) => {
-    const field = renaming === one.id ? <Rename name={one.title} onName={(name) => does.rename(one, name)} onDone={() => setRenaming(null)} /> : null;
+    const field = named("tile")(one);
     const changed = one.versions ? ago(one.changed_at) : "Nothing drawn yet";
     const where = wanted || away ? wayOf(one, roots) : null;
     return (
-      <li key={one.id} draggable={!field} data-chosen={chosen.includes(one) || undefined} onContextMenu={byRightButton} onDragStart={(event) => takeAlong(event, one.id)}>
-        <button type="button" className="tile" data-hint={one.title} aria-current={one.id === open ? "true" : undefined} aria-pressed={chosen.length ? chosen.includes(one) : undefined} onClick={(event) => press(event, one)}>
+      <li key={one.id} data-chosen={chosen.includes(one) || undefined} onContextMenu={byRightButton} {...(field ? null : drag(one))}>
+        <button type="button" className="tile" data-hint={one.title} aria-current={one.id === marked ? "true" : undefined} aria-pressed={chosen.length ? chosen.includes(one) : undefined} onClick={(event) => press(event, one)}>
           <Thumb design={one.id} number={shownOf(one)} large={!asList} /> {field ? null : <b>{one.title}</b>}{" "}
           {field ? null : asList ? <><small><State of={one} /> {changed}</small> <small>{where ?? (one.size_mm ? measures(one.size_mm) : "")}</small></> : <small><State of={one} /> {where ?? changed}</small>}
         </button>
         {field}
         {chosen.includes(one) ? <span className="picked"><Sign name="tick" size="small" /></span> : null}
-        <DesignMenu one={one} folders={folders} does={does} onRename={() => setRenaming(one.id)} />
+        {menuFor("tile")(one)}
       </li>
     );
   };
@@ -233,14 +239,17 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
       onClose={onClose}
       beside={
         <div className="folders">
-          <Tree folders={folders} label="Folders" here={here} onGo={goTo} drops={drops} instead={renamed("tree")} menu={menuOf("tree")} />
-          <button type="button" className="branch-alone" data-quiet data-hint="Add folder" data-more="One that you have already, from anywhere on this computer" disabled={asking} onClick={() => void add()}><Sign name="new" /> <span>{asking ? "Choose it in the other window" : "Add folder"}</span></button>
+          <div className="branches">
+            <Tree folders={folders} label="Folders" here={here} onGo={goTo} drops={drops} instead={renamed("tree")} menu={menuOf("tree")} designs={{ all: byName, open: marked, onOpen: does.open, instead: named("tree"), menu: menuFor("tree"), drag }} />
+            <button type="button" className="branch-alone" data-quiet data-hint="Add folder" data-more="One that you have already, from anywhere on this computer" disabled={asking} onClick={() => void add()}><Sign name="new" /> <span>{asking ? "Choose it in the other window" : "Add folder"}</span></button>
+          </div>
           <div className="put-away">
             {place(ARCHIVED, "archive", archived.length)}
             {place(DELETED, "delete", deleted)}
           </div>
         </div>
       }
+      onto={wanted || missing ? undefined : drops.on(here)}
       over={
         <div className="files-bar">
           <IconButton icon="unfold" label="Back" data-hotkey={keys("[")} disabled={!back} onClick={back} />
@@ -283,9 +292,11 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
             </div>
           ) : (
             <>
-              <nav aria-label="The way to this folder">
-                {way(here).map((one, at) => <span key={keyOf(one)}>{at ? <Sign name="into" size="small" /> : null}<button type="button" aria-current={same(one, here) ? "true" : undefined} onClick={() => goTo(one)} {...(isFolder(one) ? drops.on(one) : null)}>{nameOf(one, roots)}</button></span>)}
-              </nav>
+              {here.path ? (
+                <nav aria-label="The way to this folder">
+                  {way(here).map((one, at) => <span key={keyOf(one)}>{at ? <Sign name="into" size="small" /> : null}<button type="button" aria-current={same(one, here) ? "true" : undefined} onClick={() => goTo(one)} {...drops.on(one)}><Sign name="folder" size="small" /> <b>{nameOf(one, roots)}</b></button></span>)}
+                </nav>
+              ) : null}
               <p role="status">{folders.reading ? "Still looking through your folders" : missing ? "Not plugged in" : same(here, DELETED) && !wanted ? "" : [inner.length ? many(inner.length, "folder") : "", many(seen.length, "design")].filter(Boolean).join(", ")}</p>
             </>
           )}

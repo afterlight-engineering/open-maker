@@ -15,7 +15,7 @@
 :root[data-theme][data-look="dark"] :is(.side, .over) > .chat :is(.box form, .next button, .made) { background: var(--chat-ground); }
 :root[data-theme][data-look="dark"] :is(.side, .over) > .chat .box form:focus-within { background: var(--chat-write); }
 :root[data-theme][data-look="dark"] :is(.side, .over) > .chat .next button:hover { background: var(--chat-over); }
-:root[data-theme][data-look="dark"] .last .thumb { background: var(--under-thumb); }
+:root[data-theme][data-look="dark"] :is(.last, .branch) .thumb { background: var(--under-thumb); }
 :root[data-theme][data-look] .go:hover:enabled { background: var(--forest-over); }
 :root[data-theme][data-look] .go:disabled { background: var(--deep); color: var(--soft); }
 :root[data-theme][data-look="dark"] .strong:hover:not(:disabled) { background: var(--forest-over); }

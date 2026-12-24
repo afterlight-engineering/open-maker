@@ -114,11 +114,12 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 
 /* My projects, as in a file manager. Two halves: the page's name over the folders, and one bar over what is in the open one; at the foot of that stands where one is. */
 .place.halves { display: grid; grid-template: auto minmax(0, 1fr) auto / var(--tree) minmax(0, 1fr); gap: var(--x12) var(--page); }
-.halves > .folders { display: flex; flex-direction: column; grid-row: 2 / 4; }
+.halves > .folders { display: flex; flex-direction: column; gap: var(--x8); grid-row: 2 / 4; }
 .halves > :is(.files-bar, .scroll, .files-foot) { grid-column: 2; }
 .halves > .scroll { margin-bottom: calc(-1 * var(--x12)); }
-.folders { min-height: 0; margin: 0 calc(-1 * var(--x8)); padding: 0 var(--x8) var(--x12); overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
-.folders > * { flex: none; }
+.folders { min-height: 0; margin: 0 calc(-1 * var(--x8)); padding-bottom: var(--x12); }
+.folders > * { flex: none; padding: 0 var(--x8); }
+.folders > .branches { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
 /* a line of its own under the tree: its sign stands where the signs of the folders stand */
 .branch-alone { display: flex; align-items: center; gap: var(--x8); width: 100%; height: var(--branch); padding: 0 var(--x8) 0 calc(var(--icon-small) + var(--x8)); border-radius: var(--r); color: var(--body); text-align: left; outline-offset: -2px; }
 .branch-alone[data-quiet] { margin-top: var(--x8); color: var(--soft); }
@@ -126,7 +127,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .branch-alone[aria-current] { background: var(--on); color: var(--ink); font-weight: 500; }
 .branch-alone > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .branch-alone small { color: var(--soft); font-size: var(--text-tiny); font-weight: 400; }
-.put-away { display: grid; gap: var(--x2); margin-top: auto; padding-top: var(--x16); }
+.put-away { display: grid; gap: var(--x2); }
 /* the one bar */
 .files-bar { display: flex; align-items: center; gap: var(--x8); min-width: 0; height: var(--press); }
 .files-bar > .icon-button + .icon-button { margin-left: calc(-1 * var(--x8)); }
@@ -143,15 +144,17 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .files-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--x12); min-height: calc(var(--press) + var(--x8)); padding-bottom: var(--x8); color: var(--soft); font-size: var(--text-small); }
 .files-foot nav { display: flex; flex-wrap: wrap; min-width: 0; }
 .files-foot nav span { display: flex; align-items: center; min-width: 0; }
-.files-foot nav button { padding: var(--x2) var(--x6); border-radius: var(--in); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-foot nav button { display: flex; align-items: center; gap: var(--x4); min-width: 0; padding: var(--x2) var(--x6); border-radius: var(--in); }
+.files-foot nav b { min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.files-foot nav .icon { flex: none; }
 .files-foot nav span:first-child button { margin-left: calc(-1 * var(--x6)); }
 .files-foot nav button:hover { background: var(--over); color: var(--ink); }
 .files-foot nav [aria-current] { color: var(--ink); }
-.files-foot > p { flex: none; }
+.files-foot > p { flex: none; margin-left: auto; }
 .chosen { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--x4) var(--x6); }
 .chosen > b { margin-right: auto; color: var(--ink); font-weight: 500; white-space: nowrap; }
 .chosen .done { height: var(--press-small); padding: 0 var(--x12); color: var(--ink); font-size: var(--text-small); }
-.tree { display: grid; align-content: start; gap: var(--x2); }
+.tree { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--x2); }
 .branch { position: relative; }
 .branch[data-root] + .branch[data-root], .branch:not([data-root]) + .branch[data-root] { margin-top: var(--x8); }
 .branch > [role="treeitem"] { display: flex; align-items: center; gap: var(--x8); height: var(--branch); padding-right: var(--x8); padding-left: calc(var(--level) * var(--deeper)); border-radius: var(--r); color: var(--body); cursor: default; outline-offset: -2px; }
@@ -159,7 +162,12 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .branch > [role="treeitem"]:hover { background: var(--over); }
 .branch > [role="treeitem"][aria-current] { background: var(--on); color: var(--ink); font-weight: 500; }
 .branch .icon { flex: none; }
-.branch > [role="treeitem"] > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.branch > [role="treeitem"] > span:not(.thumb) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a design in it: its picture stands where the sign of a folder stands, and is a little larger. The open one has a ring, as at the right */
+.branch .thumb { width: calc(var(--icon) + var(--x4)); height: calc(var(--icon) + var(--x4)); margin-inline: calc(-1 * var(--x2)); background: var(--deep); color: var(--soft); }
+.branch .thumb img { mask-image: none; }
+.branch[data-design] > [role="treeitem"][aria-current]:not(:hover) { background: none; }
+.branch[data-design] > [aria-current] .thumb { box-shadow: 0 0 0 2px var(--olive); }
 .branch small { flex: none; color: var(--soft); font-size: var(--text-tiny); font-weight: 400; }
 .branch > [role="treeitem"][data-away] { color: var(--soft); font-weight: 400; }
 .branch:is(:hover, :focus-within):has(> .more-of) small { display: none; } /* so that its name has room beside the three dots */
@@ -170,7 +178,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .branch > .more-of { position: absolute; top: 0; right: var(--x4); bottom: 0; display: grid; align-items: center; visibility: hidden; }
 .branch:is(:hover, :focus-within) > .more-of, .branch > .more-of:has([aria-expanded="true"]) { visibility: visible; }
 .branch:is(:hover, :focus-within):has(> .more-of) > [role="treeitem"] { padding-right: calc(var(--press-small) + var(--x8)); }
-:is(.folders, .tiles, .files-foot) [data-over] { outline: 2px dashed var(--olive); outline-offset: -2px; border-radius: var(--r-tile); }
+:is(.folders, .tiles, .files-foot) [data-over], .halves > .scroll[data-over] { outline: 2px dashed var(--olive); outline-offset: -2px; border-radius: var(--r-tile); }
 .kept { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x8); }
 .kept > b { display: flex; align-items: center; gap: var(--x6); margin-right: var(--x4); font-weight: 500; overflow-wrap: anywhere; }
 .kept > .done { height: var(--press-small); padding: 0 var(--x12); font-size: var(--text-small); }
@@ -301,7 +309,8 @@ kbd { min-width: 2.2em; padding: var(--x2) var(--x8); border-radius: var(--in); 
 
 @media (max-width: 699px) {
   .place.halves { grid-template: auto auto auto minmax(0, 1fr) auto / minmax(0, 1fr); }
-  .halves > .folders { grid-row: 3; max-height: 26dvh; }
+  .halves > .folders { grid-row: 3; max-height: 30dvh; }
+  .put-away { grid-template-columns: 1fr 1fr; }
   .halves > :is(.files-bar, .scroll, .files-foot) { grid-column: 1; }
   .files-bar { flex-wrap: wrap; height: auto; }
   .files-bar .space { display: none; }
