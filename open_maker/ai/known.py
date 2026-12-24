@@ -54,7 +54,7 @@ class Known:
         if not self.signed_in or program is None:
             return None
         try:
-            said = subprocess.run([program, *self.signed_in], env=programs.environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, check=False)
+            said = subprocess.run([program, *self.signed_in], env=programs.environment(), stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=15, check=False)
         except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
             return None
         return re.search(self.signed_in_when, re.sub(r"\x1b\[[0-9;]*m", "", said.stdout + said.stderr), re.MULTILINE) is not None
@@ -72,7 +72,7 @@ class Known:
         if command is None:
             return ""
         try:
-            return subprocess.run([command[0], *asked], env=programs.environment(), input=told, cwd=folder, capture_output=True, text=True, timeout=20, check=False).stdout
+            return subprocess.run([command[0], *asked], env=programs.environment(), input=told, cwd=folder, capture_output=True, encoding="utf-8", errors="replace", timeout=20, check=False).stdout
         except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
             return ""
 

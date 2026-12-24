@@ -25,6 +25,7 @@ from conftest import a_program, draws
 
 from open_maker import folder_for_ai, system
 from open_maker.ai import programs
+from open_maker.ai.known import agents
 from open_maker.brought import Brought
 from open_maker.designs import Designs, write
 from open_maker.engine import box, reading
@@ -200,6 +201,14 @@ def test_a_script_for_the_command_line_is_never_started(tmp_path: Path, monkeypa
     itself = a_program(tmp_path / "behind", "")
     (tmp_path / "claude.cmd").write_text('@ECHO off\nSET dp0=%~dp0\n"%dp0%\\behind.exe"   %*\n')
     assert programs.find("claude") == str(itself.resolve())
+
+
+def test_what_an_ai_says_is_read_as_it_was_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows would read it with an old alphabet of its own, in which some letters are missing, and then nothing of it arrives."""
+
+    says = a_program(tmp_path / "says", "import sys\nsys.stdout.buffer.write('“Größe” ”\\u0901'.encode())\n")
+    monkeypatch.setattr(programs, "find", lambda _name: str(says))
+    assert agents()["claude-code"].says() == "“Größe” ”\u0901"
 
 
 def test_a_program_ends_together_with_what_it_started(tmp_path: Path) -> None:
