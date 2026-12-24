@@ -1,14 +1,15 @@
 """The locked box that a design's program runs in.
 
-An AI wrote that program, so it is never trusted. macOS itself holds the walls (``sandbox-exec``), and the profile
-below is a list of what the program may do. Everything that is not on it is refused:
+An AI wrote that program, so it is never trusted. The system itself holds the walls: on a Mac ``sandbox-exec``, and the
+profile below is a list of what the program may do, on Windows an AppContainer (:mod:`box_windows`). Everything that is not
+allowed is refused:
 
 * it reads the drawing library, Python, the system's own libraries and fonts, and the folder of its one job
 * it writes only into the folder of its one job
 * it has no network, starts no other program, and sees no name in your home folder
 * it is stopped after 30 seconds, or when it takes more than 2 GB of memory
 
-What this does not promise is in SECURITY.md. Where there is no such box (Windows and Linux, for now), nothing is
+What this does not promise is in SECURITY.md. Where there is no such box (Linux, for now), nothing is
 drawn at all, rather than drawn without one.
 """
 
@@ -17,7 +18,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import resource
 import signal
 import subprocess
 import sys
@@ -30,6 +30,12 @@ from pathlib import Path
 from typing import Any
 
 from .errors import MakerError
+
+WINDOWS = sys.platform == "win32"
+if WINDOWS:
+    from . import box_windows as walls
+else:
+    import resource
 
 WALL_SECONDS = 30.0  # how long a person waits before a drawing is stopped
 # Loading the drawing library does not count as drawing. The first time after an install macOS looks through each of its
@@ -67,8 +73,10 @@ class NoBox(MakerError):
 def why_not() -> str | None:
     """Why nothing can be drawn here, or ``None`` when it can."""
 
+    if sys.platform == "win32":
+        return _refused_on_windows()
     if sys.platform != "darwin":
-        return "it draws only on a Mac for now. It runs programs that an AI wrote, and only does that inside a locked box."
+        return "it draws only on a Mac and on Windows for now. It runs programs that an AI wrote, and only does that inside a locked box."
     if not os.access(SANDBOX, os.X_OK):
         return "this Mac has no sandbox-exec, which locks the box that a drawing runs in."
     return _refused()
@@ -114,6 +122,39 @@ def _refused() -> str | None:
     if said.startswith("it could "):
         return f"the locked box has a hole: {said}."
     return "macOS did not start the locked box. If Open Maker itself runs inside another sandbox, start it from the Terminal."
+
+
+@lru_cache(maxsize=1)
+def _refused_on_windows() -> str | None:
+    """The same on Windows."""
+
+    import socket
+
+    with (
+        tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=True) as folder,
+        tempfile.TemporaryDirectory(prefix="open-maker-") as beside,
+        socket.create_server(("127.0.0.1", 0)) as listening,
+    ):
+        root = Path(folder).resolve()
+        Path(beside, "yours").write_text("yours", encoding="utf-8")
+        script = root / "probe.py"
+        script.write_text(walls.PROBE, encoding="utf-8")
+        try:
+            with (root / "said").open("w+b") as heard:
+                tried = walls.Locked([*walls.python(), str(script), str(Path.home()), str(listening.getsockname()[1]), str(Path(beside).resolve())], root, MEMORY_BYTES, CPU_SECONDS, heard)
+                try:
+                    tried.wait(60)
+                finally:
+                    tried.close()
+                heard.seek(0)
+                said = heard.read(2000).decode("utf-8", "replace").strip()
+        except walls.NoWalls as exc:
+            return str(exc)
+        except (OSError, subprocess.TimeoutExpired):
+            return "Windows did not start the locked box."
+    if said == "shut":
+        return None
+    return f"the locked box has a hole: {said}." if said.startswith("it could ") else "Windows did not start the locked box."
 
 
 def _python() -> list[str]:
@@ -189,6 +230,12 @@ def _limits() -> None:
         resource.setrlimit(limit, (wanted if hard == resource.RLIM_INFINITY else min(wanted, hard), hard))
 
 
+def left(path: Path) -> bytes:
+    """What the program in the box wrote. On Windows it is looked at first, whether it is a file of its own."""
+
+    return walls.read(path, -1) if WINDOWS else path.read_bytes()
+
+
 class Box:
     """For one drawing. It loads the drawing library as soon as it is opened, and then waits for its one job.
 
@@ -199,25 +246,34 @@ class Box:
         reason = why_not()
         if reason:
             raise NoBox(reason)
-        self._folder = tempfile.TemporaryDirectory(prefix="open-maker-")
+        self._folder = tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=WINDOWS)
         self.root = Path(self._folder.name).resolve()
         self._request, self._result = self.root / "request.json", self.root / "result.json"
         self.stl, self.step = self.root / "part.stl", self.root / "part.step"
         self._draws = ""  # the program that it draws again and again
         try:
-            self._process = subprocess.Popen(
-                [str(SANDBOX), "-p", profile(self.root), *_python(), str(RUNNER), str(self._request), str(self._result)],
-                cwd=self.root,
-                env=_environment(self.root),
-                stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                preexec_fn=_limits,
-                start_new_session=True,
-            )
+            self._process = self._start()
         except BaseException:
             self._folder.cleanup()
             raise
+
+    def _start(self) -> Any:
+        job = [str(RUNNER), str(self._request), str(self._result)]
+        if WINDOWS:
+            try:
+                return walls.Locked([*walls.python(), *job], self.root, MEMORY_BYTES, CPU_SECONDS)
+            except walls.NoWalls as exc:
+                raise NoBox(str(exc)) from exc
+        return subprocess.Popen(
+            [str(SANDBOX), "-p", profile(self.root), *_python(), *job],
+            cwd=self.root,
+            env=_environment(self.root),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            preexec_fn=_limits,
+            start_new_session=True,
+        )
 
     @property
     def waits(self) -> bool:
@@ -262,6 +318,8 @@ class Box:
             self._draws = code
         if self._draws != code:
             raise ValueError("A box draws one program only.")
+        if WINDOWS:
+            self._process.once_more()
         for old in (self._result, self.stl):
             old.unlink(missing_ok=True)
         with contextlib.suppress(BrokenPipeError):
@@ -285,12 +343,18 @@ class Box:
         self._request.write_text(json.dumps({"code": code, "params": params, "stl": str(self.stl), **more}), encoding="utf-8")
 
     def _said(self) -> dict[str, Any]:
-        if self._process.returncode == -signal.SIGXCPU:
+        ended = self._process.returncode
+        over = self._process.too_much() if WINDOWS else {-signal.SIGXCPU: "computing", -signal.SIGXFSZ: "disk"}.get(ended, "")
+        if over == "memory":
+            raise TooMuch("needed more than 2 GB of memory")
+        if over == "computing":
             raise TooMuch("needed too much computing")
-        if self._process.returncode == -signal.SIGXFSZ or (self.stl.is_file() and self.stl.stat().st_size >= MAX_STL_BYTES):
+        if over == "disk" or (self.stl.is_file() and self.stl.stat().st_size >= MAX_STL_BYTES):
             raise TooMuch("is more detailed than any print can show")
         try:
-            result = json.loads(self._result.read_text(encoding="utf-8"))
+            if WINDOWS and self.stl.exists():
+                left(self.stl)
+            result = json.loads(left(self._result))
         except (OSError, ValueError) as exc:
             raise MakerError(422, "not_drawn", "The drawing ended without a result. Try again.") from exc
         if not isinstance(result, dict):
@@ -303,12 +367,17 @@ class Box:
             if stopped():
                 raise MakerError(409, "stopped", "You stopped this before it was drawn.")
             if self._process.poll() is not None or time.monotonic() > until:
+                if WINDOWS:
+                    with contextlib.suppress(OSError):
+                        walls.look_again()
                 raise MakerError(503, "not_loaded", "The drawing library could not be loaded. Try again. If it happens twice, delete the folder .venv and start Open Maker anew.")
             time.sleep(0.02)
 
     def _memory(self) -> int:
-        """macOS takes no limit for this, so it is measured."""
+        """macOS takes no limit for this, so it is measured. Windows does, and ends the box by itself."""
 
+        if WINDOWS:
+            return 0
         try:
             shown = subprocess.run(["/bin/ps", "-o", "rss=", "-p", str(self._process.pid)], capture_output=True, text=True, timeout=1, check=False)
             return int(shown.stdout.strip() or 0) * 1024
@@ -316,9 +385,12 @@ class Box:
             return 0
 
     def close(self) -> None:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(self._process.pid, signal.SIGKILL)
-        self._process.wait()
+        if WINDOWS:
+            self._process.close()
+        else:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(self._process.pid, signal.SIGKILL)
+            self._process.wait()
         if self._process.stdin:
             with contextlib.suppress(OSError):
                 self._process.stdin.close()

@@ -1,0 +1,236 @@
+"""What only Windows needs: the walls of its box, one by one, and what it does in a way of its own."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+if sys.platform != "win32":
+    pytest.skip("this is about Windows", allow_module_level=True)
+
+from conftest import a_program, draws
+
+from open_maker import folder_for_ai, system
+from open_maker.ai import programs
+from open_maker.brought import Brought
+from open_maker.engine import box, reading
+from open_maker.engine import box_windows as walls
+from open_maker.engine.box import Box, TooMuch
+from open_maker.engine.errors import MakerError
+
+ENDLESS = "PARAMS = {}\ndef build(p):\n    while True:\n        pass\n"
+
+
+def packages() -> set[str]:
+    return {one.name for one in Path(REAL_LOCAL, "Packages").glob(f"{walls.NAME}*")}
+
+
+REAL_LOCAL = os.environ["LOCALAPPDATA"]
+
+
+# The first try, before anything is drawn
+
+
+@contextlib.contextmanager
+def _as_you():  # noqa: ANN202
+    mine = walls.wintypes.HANDLE()
+    walls._security.OpenProcessToken(walls._kernel.GetCurrentProcess(), 0x8B, walls.ctypes.byref(mine))
+    yield mine
+    walls._kernel.CloseHandle(mine)
+
+
+@draws
+@pytest.mark.parametrize(
+    ("without", "finds"),
+    [
+        ({"_without_you": _as_you}, "read your settings"),
+        ({"_ONE_PROCESS": 0, "_CHILDREN": walls._ALL_APPS}, "start a program"),  # either of the two is enough to hold it back
+    ],
+    ids=["as you", "with children"],
+)
+def test_a_box_with_a_wall_missing_is_not_used(monkeypatch: pytest.MonkeyPatch, without: dict, finds: str) -> None:
+    for name, instead in without.items():
+        monkeypatch.setattr(walls, name, instead)
+    said = box._refused_on_windows.__wrapped__()
+    assert said and "has a hole" in said and finds in said
+
+
+@draws
+def test_on_your_own_screen_the_box_does_not_even_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(walls._Screen, "__init__", lambda self, _: setattr(self, "name", "WinSta0\\Default"))
+    monkeypatch.setattr(walls._Screen, "close", lambda _: None)
+    assert "did not start" in str(box._refused_on_windows.__wrapped__())
+
+
+@draws
+def test_the_first_try_finds_no_hole() -> None:
+    assert box._refused_on_windows.__wrapped__() is None
+
+
+# Its limits
+
+
+@draws
+def test_too_much_computing_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(box, "CPU_SECONDS", 12)
+    monkeypatch.setattr(box, "WALL_SECONDS", 60.0)
+    with Box() as opened, pytest.raises(TooMuch, match="too much computing"):
+        opened.draw(ENDLESS, {})
+
+
+@draws
+def test_a_full_disk_is_not_what_comes_of_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(walls, "MAX_WRITTEN", 20 * 1024**2)
+    reach = 'def build(p):\n    for one in ().__class__.__base__.__subclasses__():\n        if one.__name__ == "catch_warnings":\n            io = one.__init__.__globals__["sys"].modules["io"]\n    with io.open("large", "wb") as file:\n        while True:\n            file.write(b"x" * 1_000_000)\n'
+    with Box() as opened, pytest.raises(TooMuch, match="more detailed"):
+        opened.draw(f"PARAMS = {{}}\n{reach}", {})
+
+
+@draws
+def test_the_library_itself_leaves_room_for_the_drawing() -> None:
+    with Box() as opened:
+        opened.load()
+        assert opened._process._counted()[0].most_by_process < box.MEMORY_BYTES / 4
+
+
+@draws
+def test_nothing_of_a_box_is_left_in_windows() -> None:
+    before = packages()
+    with Box() as opened:
+        opened.load()
+        assert packages() == before  # not even while it runs
+        folder, process = opened.root, opened._process.pid
+    assert packages() == before and not folder.exists()
+    with pytest.raises(ProcessLookupError):
+        system.runs(process)
+
+
+@draws
+def test_a_box_ends_with_the_program_that_opened_it(tmp_path: Path) -> None:
+    says = "import sys, time\nfrom open_maker.engine.box import Box\nopened = Box()\nprint(opened._process.pid, flush=True)\ntime.sleep(60)\n"
+    (tmp_path / "opens.py").write_text(says, encoding="utf-8")
+    opener = subprocess.Popen([sys.executable, str(tmp_path / "opens.py")], stdout=subprocess.PIPE, text=True)
+    inside = int(opener.stdout.readline())
+    system.runs(inside)
+    system.end(opener)  # by force: it has no time to tidy up
+    until = time.monotonic() + 10
+    with pytest.raises(ProcessLookupError):
+        while time.monotonic() < until:
+            system.runs(inside)
+            time.sleep(0.05)
+
+
+# Who may read the library
+
+
+def said(path: Path) -> str:
+    return subprocess.run([system.of_windows("icacls.exe"), str(path)], capture_output=True, text=True, check=True).stdout
+
+
+def test_the_line_goes_in_and_out_again_and_the_others_stay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    library = tmp_path / "library"
+    library.mkdir()
+    (library / "one.py").touch()
+    monkeypatch.setattr(walls, "library", lambda: {library})
+    monkeypatch.setattr(walls, "_settings_of_python", lambda: None)
+    monkeypatch.setattr(walls, "_looked_at", set())
+
+    before = said(library), said(library / "one.py")
+    walls.open_library()
+    assert walls.lines() == {library: True}
+    assert walls._written(walls.READS_THE_LIBRARY) in said(library / "one.py") and before[0].splitlines()[0].split()[-1] in said(library)
+    walls.undo()
+    assert (said(library), said(library / "one.py")) == before
+
+
+def test_a_line_for_the_users_that_was_there_before_stays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    library, alone = tmp_path / "library", tmp_path / "venv" / "pyvenv.cfg"
+    library.mkdir()
+    alone.parent.mkdir()
+    alone.touch()
+    monkeypatch.setattr(walls, "library", lambda: {library})
+    monkeypatch.setattr(walls, "_settings_of_python", lambda: alone)
+    monkeypatch.setattr(walls, "_looked_at", set())
+    walls._change(library, walls.EVERY_USER, walls._CHANGE)  # somebody lets everybody change what is in it
+    before = said(library), said(alone)
+    walls.open_library()
+    walls.look_again()
+    assert walls.lines() == {library: True, alone: True}
+    walls.undo()
+    assert (said(library), said(alone)) == before
+
+
+def test_large_folders_and_those_of_the_system_are_left_alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    home = Path.home()
+    for name in ("Documents", "AppData/Local"):
+        (home / name).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(walls, "_settings_of_python", lambda: None)
+    monkeypatch.setattr(walls, "_change", lambda *_: pytest.fail("it was changed"))
+    for wrong in (home, home.parent, Path(home.anchor), home / "Documents", home / "AppData" / "Local", Path(os.environ["PROGRAMFILES"]), Path(os.environ["SYSTEMROOT"], "System32")):
+        monkeypatch.setattr(walls, "library", lambda wrong=wrong: {wrong.resolve()})
+        monkeypatch.setattr(walls, "_looked_at", set())
+        with pytest.raises(walls.NoWalls, match="start.cmd"):
+            walls.open_library()
+
+
+# Other programs
+
+
+def test_a_script_for_the_command_line_is_never_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It would read what somebody wrote to their AI as commands."""
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    (tmp_path / "gemini.cmd").write_text('@node "%~dp0\\gemini.js" %*\n')
+    assert programs.find("gemini") is None
+    itself = a_program(tmp_path / "behind", "")
+    (tmp_path / "claude.cmd").write_text('@ECHO off\nSET dp0=%~dp0\n"%dp0%\\behind.exe"   %*\n')
+    assert programs.find("claude") == str(itself.resolve())
+
+
+def test_a_program_ends_together_with_what_it_started(tmp_path: Path) -> None:
+    says = "import subprocess, sys\none = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\nprint(one.pid, flush=True)\none.wait()\n"
+    started = subprocess.Popen([str(a_program(tmp_path / "agent", says))], stdout=subprocess.PIPE, text=True)
+    child = int(started.stdout.readline())
+    system.runs(child)
+    system.end(started)
+    assert started.poll() is not None
+    time.sleep(0.3)
+    with pytest.raises(ProcessLookupError):
+        system.runs(child)
+
+
+def test_a_file_is_held_by_one_alone_or_by_several_together(tmp_path: Path) -> None:
+    (tmp_path / "lock").touch()
+    first, second = (os.open(tmp_path / "lock", os.O_RDWR) for _ in range(2))
+    try:
+        assert system.lock(first, alone=False) and system.lock(second, alone=False)
+        assert not system.lock(first, alone=True)
+        assert system.lock(first, alone=False) and system.lock(second, alone=False)
+        os.close(second)
+        assert system.lock(first, alone=True)
+        second = os.open(tmp_path / "lock", os.O_RDWR)
+        assert not system.lock(second, alone=False)
+    finally:
+        os.close(first)
+        os.close(second)
+
+
+# What is switched off
+
+
+def test_what_needs_a_mac_says_so(tmp_path: Path) -> None:
+    (tmp_path / "plan.pdf").write_bytes(b"%PDF-1.4")
+    with pytest.raises(MakerError, match="only be read on a Mac"):
+        reading.page(tmp_path / "plan.pdf", 1)
+    with pytest.raises(MakerError, match="only be read on a Mac"):
+        reading.photo(tmp_path / "plan.pdf", "heic")
+    for asked in (lambda: folder_for_ai.choose(tmp_path), lambda: folder_for_ai.allowed(tmp_path), lambda: folder_for_ai.copy_out(tmp_path, "plan.pdf", tmp_path / "out", 9)):
+        with pytest.raises(MakerError, match="only be added on a Mac"):
+            asked()
+    assert Brought.limits()["folder"] is False

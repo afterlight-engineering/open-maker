@@ -19,7 +19,7 @@ import numpy as np
 
 from ..parts import named
 from . import Rough
-from .box import Box, Boxes
+from .box import Box, Boxes, left
 from .errors import MakerError
 from .program import safe_traceback
 from .stl import Triangle, read_stl_bytes
@@ -130,7 +130,7 @@ def _corners(stl: Path) -> list[Triangle]:
     """What the program left, as numbers and nothing else. Corners that belong together get the same ones."""
 
     try:
-        corners = np.asarray(read_stl_bytes(stl.read_bytes())[1], dtype=np.float64)
+        corners = np.asarray(read_stl_bytes(left(stl))[1], dtype=np.float64)
     except (OSError, ValueError) as exc:
         raise MakerError(422, "not_drawn", "The program ended without a shape.") from exc
     return [tuple(map(tuple, face)) for face in (corners.round(4) + 0.0).tolist()]

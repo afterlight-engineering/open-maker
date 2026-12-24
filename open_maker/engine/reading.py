@@ -7,7 +7,8 @@ Open Maker itself. What comes out of the box is plain: corners in millimetres, w
 * a PDF by the Mac's own library, one page at a time, through ``box_reading/pdf.js``
 * a photo by ``sips``, which belongs to macOS
 
-The last two are programs of Apple. Their box is narrower: no Python, and nothing of Open Maker but the one script.
+The last two are programs of Apple. Their box is narrower: no Python, and nothing of Open Maker but the one script. On
+Windows there is nothing like them that would work in a box, so there only 3D files are read.
 """
 
 from __future__ import annotations
@@ -16,10 +17,10 @@ import contextlib
 import json
 import os
 import re
-import resource
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -32,6 +33,9 @@ import numpy as np
 from . import box
 from .errors import MakerError
 from .photo import NotAPhoto, only_the_picture
+
+if not box.WINDOWS:
+    import resource
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "box_reading"
 SIPS, OSASCRIPT = "/usr/bin/sips", "/usr/bin/osascript"
@@ -68,19 +72,25 @@ class Page(NamedTuple):
 
 
 def can_read() -> bool:
-    return box.why_not() is None
+    """Photos and PDFs."""
+
+    return sys.platform == "darwin" and box.why_not() is None
 
 
 def model(file: Path, kind: str) -> Shape:
     """The outer sizes of an STL, 3MF, OBJ or STEP file, and its triangles."""
 
-    with _job(file, kind) as (root, copy):
+    with _job(file, kind, box.why_not() is None) as (root, copy):
         script = shutil.copy(SCRIPTS / "model.py", root / "model.py")
-        _run([*box._python(), str(script), str(copy), kind, str(root / "corners"), str(root / "answer")], box.profile(root), root, MODEL_SECONDS)
+        job = [str(script), str(copy), kind, str(root / "corners"), str(root / "answer")]
+        if box.WINDOWS:
+            _run_on_windows(job, root, MODEL_SECONDS)
+        else:
+            _run([*box._python(), *job], box.profile(root), root, MODEL_SECONDS)
         try:
-            said = json.loads((root / "answer").read_text(encoding="utf-8"))
+            said = json.loads(box.left(root / "answer"))
             low, high = ([float(one) for one in said[name]] for name in ("low", "high"))
-            corners = np.frombuffer((root / "corners").read_bytes(), dtype="<f4").reshape(-1, 3, 3) if said["drawn"] else None
+            corners = np.frombuffer(box.left(root / "corners"), dtype="<f4").reshape(-1, 3, 3) if said["drawn"] else None
             if len(low) != 3 or len(high) != 3 or (corners is not None and not np.isfinite(corners).all()):
                 raise ValueError
             return Shape(low, high, int(said["triangles"]), corners, str(said["says"])[:200])
@@ -141,12 +151,12 @@ def _is_black(picture: Path, root: Path) -> bool:
 
 
 @contextlib.contextmanager
-def _job(file: Path, ending: str) -> Iterator[tuple[Path, Path]]:
+def _job(file: Path, ending: str, can: bool | None = None) -> Iterator[tuple[Path, Path]]:
     """A folder for this one file, deleted afterwards. The box sees the copy in it, and not where the file really lies."""
 
-    if not can_read():
+    if not (can_read() if can is None else can):
         raise Unreadable("Files of this kind can only be read on a Mac for now.")
-    with _ONE_BY_ONE, tempfile.TemporaryDirectory(prefix="open-maker-") as folder:
+    with _ONE_BY_ONE, tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=box.WINDOWS) as folder:
         root = Path(folder).resolve()
         copy = root / f"file.{ending}"
         shutil.copyfile(file, copy)
@@ -205,6 +215,21 @@ def _run(command: list[str], profile: str, root: Path, seconds: float) -> str:
             process.wait()
         said.seek(0)
         return said.read(100_000).decode("utf-8", "replace")
+
+
+def _run_on_windows(job: list[str], root: Path, seconds: float) -> None:
+    try:
+        process = box.walls.Locked([*box.walls.python(), *job], root, box.MEMORY_BYTES, seconds * 2)
+    except OSError as exc:
+        raise Unreadable("Windows did not start the locked box, so nothing was read.") from exc
+    try:
+        process.wait(seconds)
+        if process.too_much():
+            raise Unreadable("It is too large to read.")
+    except subprocess.TimeoutExpired:
+        raise Unreadable("Reading it took too long.") from None
+    finally:
+        process.close()
 
 
 def _memory(process: int) -> int:
