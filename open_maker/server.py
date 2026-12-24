@@ -40,6 +40,8 @@ from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
 from .roots import FIRST, Roots
+from .scene import says as scenes
+from .scene.plays import Plays
 from .settings import Settings
 from .turn import BY_HAND, OVER, Turn, changed, describe, may_run, set_by_hand
 from .updates import SIX_HOURS, Updates
@@ -80,6 +82,7 @@ class Maker:
         where = designs or (Path(kept["folder"]) if kept else usual())
         self.designs = Designs(where, self.settings.mark_key(), kept.get("mark") if kept.get("folder") == str(where) else None)
         self.moving = Moving(self.engine, self.designs)
+        self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings)
         self.filaments = Filaments(self.settings, self.designs)
@@ -121,7 +124,7 @@ class Maker:
         name = files.file_name(design.title, version.number, "step").removesuffix(".step")
         step = self.engine.step(may_run(version).code, version.sizes, name)
         with contextlib.suppress(MakerError):  # the designs are being moved: then it is made anew the next time
-            self.designs.keep_step(design, version.number, step)
+            self.designs.keep_with(design, version.number, "part.step", step)
         return step
 
     # One message
@@ -259,6 +262,10 @@ class Maker:
             return {"number": design.shown}
         if path == "/api/moving":
             return self.moving.draw(given)
+        if path == "/api/in-use":
+            return self.plays.ask(given)
+        if path == "/api/in-use/scene":
+            return {"scene": scenes.kept(self.designs, self.designs.open(given.get("design")))}
         if path == "/api/moves":
             return {"slopes": self.ours.moves(self.designs.version(self.designs.open(given.get("design")), given.get("number")).code)}
         if path == "/api/program":
@@ -347,7 +354,7 @@ class Maker:
         raise MakerError(404, "not_found", "Open Maker has no such address.")
 
     def _explore(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
-        """The folders on the page "My designs"."""
+        """The folders on the page "My projects"."""
 
         root, inside, name = given.get("root"), given.get("path"), given.get("name")
         if path == "/api/folders/look":
@@ -593,6 +600,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 128  # so many may knock at once. With the usual five, a busy Mac turned some away, and a window came up without its styles
 
     def __init__(self, port: int, maker: Maker, secret: str = "") -> None:
         self.maker = maker  # first: when the port is taken, the line below closes the server again

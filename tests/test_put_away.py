@@ -62,7 +62,7 @@ def test_whoever_still_has_it_open_hears_that_it_is_deleted(ask: Ask, maker: Mak
     vase = made(maker, "Vase")
     ask("/api/designs/delete", {"designs": [vase.id]})
     status, said = ask(f"/api/designs/{vase.id}")
-    assert status == 410 and said["error"]["message"] == "“Vase” is deleted. You can bring it back in My designs, under Deleted."
+    assert status == 410 and said["error"]["message"] == "“Vase” is deleted. You can bring it back in My projects, under Deleted."
     with pytest.raises(MakerError, match="“Vase” is deleted"):  # an AI, or a drawing that took a while
         maker.designs.add(vase, Drawing("# 3", {}, {}, SHAPE, b"", ()), "Third")
     assert not vase.folder.exists()

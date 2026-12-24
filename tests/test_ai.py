@@ -21,8 +21,8 @@ import pytest
 from conftest import PLAIN_PATH, TRAY, Ask, a_program, draws, events
 
 from open_maker.ai import INSTRUCTIONS, instructions
-from open_maker.ai.agent import _ours_by_input
-from open_maker.ai.known import agents
+from open_maker.ai.agent import AcpAgent, _ours_by_input
+from open_maker.ai.known import Known, agents
 from open_maker.ai.models import How, from_agent, from_anthropic, from_claude_code, from_codex, usual_level
 from open_maker.engine.native import Native
 from open_maker.server import Maker
@@ -72,7 +72,7 @@ def notes(file: Path) -> list[dict]:
 @draws
 def test_claude_code_designs_and_goes_on_with_the_same_conversation(ask: Ask, claude: Path, maker: Maker) -> None:
     text, listed = heard(ask("/api/say", {"message": "A tray for my desk"}))
-    assert text == "Here it is. 9 tools, image/png, 5 checks."
+    assert text == "Here it is. 10 tools, image/png, 5 checks."
     drawn = only("version", listed)[0]
     assert drawn["design"]["title"] == "Desk tray" and drawn["version"]["size_mm"] == [40, 20, 10]
 
@@ -94,7 +94,7 @@ def test_claude_code_is_started_the_way_its_makers_allow(ask: Ask, claude: Path,
     assert run["options"]["--tools"] == "" and "--strict-mcp-config" in run["options"]
     assert run["options"]["--permission-mode"] == "dontAsk"
     assert not [option for option in run["options"] if "skip-permissions" in option or "bypass" in option]
-    assert set(run["options"]["--allowedTools"].split(",")) == {f"mcp__maker__{name}" for name in ("ask", "draw", "resize", "look", "check", "read_plugin", "list_files", "read_file", "filaments")}
+    assert set(run["options"]["--allowedTools"].split(",")) == {f"mcp__maker__{name}" for name in ("ask", "draw", "resize", "look", "check", "read_plugin", "list_files", "read_file", "filaments", "in_use")}
     assert Path(run["cwd"]).resolve() == (maker.settings.folder / "work").resolve()
     assert run["told"].startswith(INSTRUCTIONS.read_text(encoding="utf-8"))
     assert not list(maker.settings.folder.glob("tools-*")) and not list(maker.settings.folder.glob("told-*"))
@@ -217,6 +217,31 @@ def test_what_was_drawn_while_nobody_looked_is_there(ask: Ask, claude: Path, mak
 def test_without_an_ai_the_page_says_what_to_do(ask: Ask) -> None:
     status, said = ask("/api/say", {"message": "A tray"})
     assert status == 409 and "Choose an AI first" in said["error"]["message"]
+
+
+# Agents that have tools of their own
+
+
+def test_agents_with_tools_of_their_own_are_told_to_ask_first() -> None:
+    """OpenCode runs commands, writes files and opens pages without a question, unless it is told otherwise. Tried with 1.18."""
+
+    asks = json.loads(agents()["opencode"].more["OPENCODE_PERMISSION"])
+    assert asks == {"*": "ask", "maker_*": "allow"} and list(asks)[0] == "*"  # the last one that fits counts
+    assert agents()["cursor"].start == ("acp", "--trust")  # our own folder, and nothing more: --force would run everything
+    assert json.loads(agents()["cursor"].rules[".cursor/cli.json"]) == {"permissions": {"allow": [], "deny": ["Shell(*)", "Read(**)", "Write(**)"]}}
+    for known in agents().values():
+        assert not {"--force", "-f", "--yolo", "--dangerously-skip-permissions"} & set(known.start), known.name
+
+
+def test_the_order_and_the_rule_reach_the_program_that_is_started(maker: Maker, tmp_path: Path) -> None:
+    noted = tmp_path / "noted.json"
+    program = a_program(tmp_path / "some-agent", f"import json, os\nfrom pathlib import Path\nPath({str(noted)!r}).write_text(json.dumps([os.environ.get('MAY'), Path('.its/rules.json').read_text()]))\n")
+    known = Known(id="some", name="Some", program=str(program), get="", sign_in="", tells_models=True, more={"MAY": "ask"}, rules={".its/rules.json": "no files"})
+    agent = AcpAgent(known, maker.settings, maker.plugins, maker.door)
+    (agent.folder / ".its").mkdir(parents=True)
+    (agent.folder / ".its" / "rules.json").write_text("all files", encoding="utf-8")  # somebody has changed it
+    assert agent.models() == []  # it ends at once, and has noted what it was given
+    assert json.loads(noted.read_text(encoding="utf-8")) == ["ask", "no files"]
 
 
 # Codex

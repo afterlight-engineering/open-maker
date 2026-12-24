@@ -55,7 +55,7 @@ WAIT_SECONDS = 8  # one that an agent started in the background goes by itself w
 ASKS = ("on run {what, begin}", "activate", "POSIX path of (choose folder with prompt what default location (POSIX file begin as alias))", "end run")
 ON_WINDOWS = (sys.executable, "-I", "-X", "utf8", "-m", "open_maker.ask_windows")
 WHERE = "Where should Open Maker keep your designs?"
-WHICH = "Which folder should stand in My designs?"
+WHICH = "Which folder should stand in My projects?"
 
 
 def usual() -> Path:

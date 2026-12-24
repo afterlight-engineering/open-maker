@@ -41,6 +41,7 @@ PRIVATE = f"{REPO}-private"  # where everybody works on it. The public one gets 
 ROOT = Path(__file__).resolve().parents[1]
 NUMBER = Path("open_maker/__init__.py")  # the one place where the number of the version stands
 VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
+ALWAYS = "Open-Maker.dmg"  # the app under a name that never changes. The button in the README leads there
 SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)
 
 
@@ -122,6 +123,7 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
             print("Making the app")
             show("sh", "desktop/release.sh", str(made))
             sign_list(version, what, public, made, at, opened, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
+            under_one_name(version, made)
         print("Installing it once, in a folder of its own")
         try_it(made, Path(held) / "home")
         out.parent.mkdir(exist_ok=True)
@@ -321,6 +323,15 @@ def sign_list(version: str, what: list[str], key: Path, out: Path, at: time.stru
     ]
     (out / "latest").write_text("\n".join(lines) + "\n", encoding="utf-8")
     subprocess.run(["/usr/bin/ssh-keygen", "-q", "-Y", "sign", "-f", str(key), "-n", "open-maker-release", str(out / "latest")], env=opened, check=True)
+
+
+def under_one_name(version: str, made: Path) -> None:
+    """The same file with a second name, so it takes no room. The list doesn't name it: what it says of the first one holds for both."""
+
+    app = made / f"Open-Maker-{version}-mac-arm64.dmg"
+    if not app.is_file():
+        raise SystemExit(f"{app.name} is missing, so the button in the README would lead nowhere. No release was made.")
+    os.link(app, made / ALWAYS)
 
 
 def checksum(file: Path) -> str:
