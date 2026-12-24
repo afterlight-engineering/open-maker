@@ -220,6 +220,7 @@ function menus(ready: string | null) {
       folder: () => void core.ask("folder", {}),
       log: () => shell.showItemInFolder(log),
       newApp: () => void lookForApp(true),
+      zoom,
     },
     MAC,
     ready,
@@ -253,7 +254,7 @@ function openWindow() {
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#060b18" : "#f3f1ea", // as start.html
     // The page's own bar is the title bar, and leaves room for the window's buttons (`data-app` in web/src/shell/shell.css).
     titleBarStyle: MAC ? "hiddenInset" : "hidden",
-    ...(MAC ? { trafficLightPosition: { x: 14, y: 15 } } : { titleBarOverlay: { color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#f7f8fc" : "#232321", height: 44 }, autoHideMenuBar: true }),
+    ...(MAC ? { trafficLightPosition: { x: LIGHTS.x, y: 15 } } : { titleBarOverlay: { color: "#00000000", symbolColor: nativeTheme.shouldUseDarkColors ? "#f7f8fc" : "#232321", height: 44 }, autoHideMenuBar: true }),
     // An ordinary web page: it reaches nothing of this computer but what Open Maker gives it.
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
@@ -269,6 +270,8 @@ function openWindow() {
     follow(url);
     return { action: "deny" };
   });
+  webContents.on("did-finish-load", () => void lineUp());
+  win.on("resize", lineUpSoon);
   let crashed = 0;
   webContents.on("render-process-gone", () => {
     crashed += 1;
@@ -287,6 +290,34 @@ function openWindow() {
     restLater();
   });
   void begin();
+}
+
+/** The Mac's three buttons: how far they stand from the left, and how high they are. */
+const LIGHTS = { x: 14, high: 14 };
+
+/** The window's own buttons stand in the middle of the page's bar. How high that is says the page: it depends on the window (web/src/sizes.css), and on
+ * how large somebody has made everything. */
+async function lineUp() {
+  const says: unknown = await win?.webContents.executeJavaScript('parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar"))').catch(() => undefined);
+  if (!win || typeof says !== "number" || !(says > 0)) return; // start.html has no bar
+  const bar = Math.round(says * win.webContents.getZoomFactor());
+  if (MAC) win.setWindowButtonPosition({ x: LIGHTS.x, y: Math.round((bar - LIGHTS.high) / 2) });
+  else win.setTitleBarOverlay({ height: bar });
+}
+
+let sizing: NodeJS.Timeout | undefined;
+
+function lineUpSoon() {
+  clearTimeout(sizing);
+  sizing = setTimeout(() => void lineUp(), 80);
+}
+
+/** Larger, smaller, or with 0 as it was. Electron's own menu items do the same, but tell nobody. */
+function zoom(by: number) {
+  const page = win?.webContents;
+  if (!page) return;
+  page.setZoomLevel(by === 0 ? 0 : Math.min(4, Math.max(-3, page.getZoomLevel() + by)));
+  lineUpSoon();
 }
 
 let resting: NodeJS.Timeout | undefined;

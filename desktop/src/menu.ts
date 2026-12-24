@@ -9,10 +9,11 @@ interface Acts {
   folder: () => void;
   log: () => void;
   newApp: () => void;
+  zoom: (by: number) => void;
 }
 
 /** `ready`: the number of a new version that only waits for a new start. */
-export function setMenu({ page, reload, folder, log, newApp }: Acts, mac: boolean, ready: string | null = null) {
+export function setMenu({ page, reload, folder, log, newApp, zoom }: Acts, mac: boolean, ready: string | null = null) {
   const line: MenuItemConstructorOptions = { type: "separator" };
   const settings: MenuItemConstructorOptions = { label: "Settings…", accelerator: "CmdOrCtrl+,", click: () => page("settings") };
   const update: MenuItemConstructorOptions = ready ? { label: `Restart to update to Open Maker ${ready}`, click: () => page("relaunch") } : { label: "Check for updates…", click: () => page("updates") };
@@ -34,9 +35,10 @@ export function setMenu({ page, reload, folder, log, newApp }: Acts, mac: boolea
       submenu: [
         { label: "Show or fold the list", accelerator: "CmdOrCtrl+B", click: () => page("list") },
         line,
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { role: "resetZoom" },
+        { label: "Zoom in", accelerator: "CmdOrCtrl+Plus", click: () => zoom(0.5) },
+        { label: "Zoom in", accelerator: "CmdOrCtrl+=", click: () => zoom(0.5), visible: false, acceleratorWorksWhenHidden: true }, // the same key, without Shift
+        { label: "Zoom out", accelerator: "CmdOrCtrl+-", click: () => zoom(-0.5) },
+        { label: "Actual size", accelerator: "CmdOrCtrl+0", click: () => zoom(0) },
         line,
         { label: "Load the page again", accelerator: "CmdOrCtrl+R", click: reload },
         { role: "togglefullscreen" },
