@@ -9,5 +9,5 @@
 /* with little room the bar has two rows, and nothing of it is cut off */
 .playing .bar { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
 .playing .tools { max-width: 100%; }
-.playing .films { right: 0; left: auto; } /* over its own button */
+.playing .above { position: relative; display: flex; } /* each list stands over its own button (Above.tsx) */
 @media (prefers-reduced-motion: reduce) { .playing canvas { animation: none; } }

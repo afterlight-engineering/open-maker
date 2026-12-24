@@ -5,6 +5,7 @@ import { Pop } from "../components/Pop";
 import { useEscape } from "../lib/keyboard";
 import { useBent, useMoving as useOtherSizes } from "../live/live";
 import type { Room } from "../viewer/View";
+import { Above } from "./Above";
 import { solidsOf, standing, useAsked, useMoving } from "./ask";
 import { canFilm, film, SHAPES, type Shape } from "./film";
 import type { PlaceName } from "./place";
@@ -179,20 +180,20 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
               <button type="button" className="icon-button" disabled={saving !== null} aria-label={plays ? "Pause" : "Play"} data-hint={plays ? "Pause" : "Play"} onClick={() => setPlays(!plays)}><Icon name={plays ? "pause" : "play"} /></button>
               <input type="range" min={0} max={1000} disabled={saving !== null} value={Math.round((saving ?? share) * 1000)} aria-label="Where in the scene" style={{ "--at": `${(saving ?? share) * 100}%` } as React.CSSProperties} onChange={(event) => { setPlays(false); at.current = (Number(event.target.value) / 1000) * says.long; setShare(Number(event.target.value) / 1000); theatre.current?.turn(0, 0); }} />
               {moving && moving.by.length > 1 ? (
-                <Pop className="text-button" listClass="views" label="What moves it" button={<>{label(moving.size ?? moving.by[0]!)} <Icon name="down" size="small" /></>}>
+                <Above><Pop className="text-button" listClass="views" label="What moves it" button={<>{label(moving.size ?? moving.by[0]!)} <Icon name="down" size="small" /></>}>
                   {(close) => moving.by.map((one) => <button key={one} type="button" aria-pressed={one === moving.size} onClick={() => { close(); setSize(one); }}><b>{label(one)}</b></button>)}
-                </Pop>
+                </Pop></Above>
               ) : null}
-              <Pop className="text-button" listClass="views" label="Where it stands" disabled={saving !== null} button={<>{PLACES[says.place ?? "desk"]} <Icon name="down" size="small" /></>}>
+              <Above><Pop className="text-button" listClass="views" label="Where it stands" disabled={saving !== null} button={<>{PLACES[says.place ?? "desk"]} <Icon name="down" size="small" /></>}>
                 {(close) => (Object.keys(PLACES) as PlaceName[]).map((one) => <button key={one} type="button" aria-pressed={one === says.place} onClick={() => { close(); setChosen({ of: scenes, place: one }); }}><b>{PLACES[one]}</b></button>)}
-              </Pop>
+              </Pop></Above>
               <IconButton icon={night ? "moon" : "sun"} label={night ? "By day" : "At night"} onClick={() => setLight({ of: scenes, night: !night })} />
               {saving !== null ? <button type="button" className="done" onClick={() => stops.current?.abort()}>Stop</button> : (
                 <>
                   {canFilm() ? (
-                    <Pop className="icon-button" listClass="views films" label="Save as a film" button={<Icon name="save" />}>
+                    <Above><Pop className="icon-button" listClass="views films" label="Save as a film" button={<Icon name="save" />}>
                       {(close) => (Object.keys(SHAPES) as Shape[]).map((shape) => <button key={shape} type="button" onClick={() => { close(); void save(shape); }}><b>{shape}</b><span>{SHAPES[shape].says}</span></button>)}
-                    </Pop>
+                    </Pop></Above>
                   ) : null}
                   <button type="button" className="done" onClick={onClose}>Done</button>
                 </>
