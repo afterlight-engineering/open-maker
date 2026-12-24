@@ -292,9 +292,14 @@ describe("having it printed", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       saved.push(`${this.getAttribute("href")} ${this.download}`);
     });
-    render(<Printed version={version} title="Tray für Clips" page="https://example.com/custom" />);
+    const onOpen = vi.fn();
+    const card = { version, title: "Tray für Clips", page: "https://example.com/custom", onOpen };
+    const { rerender } = render(<Printed {...card} wait={<p>Saving what you changed</p>} />);
     const button = screen.getByRole("button", { name: "Have it printed" });
     await userEvent.click(button);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("link", { name: /Continue/ })).toBeNull(); // nobody gets the sizes of before
+    rerender(<Printed {...card} wait={null} />);
     expect(screen.getByRole("heading")).toHaveTextContent("Afterlight Engineering prints it and sends it to you");
     expect(saved).toEqual([]);
     await userEvent.click(screen.getByRole("link", { name: /Continue/ }));

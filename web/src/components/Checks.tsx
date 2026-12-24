@@ -7,15 +7,17 @@ interface ChecksProps {
   asked: number;
   /** Of the version that is shown, or `null` when it has not been measured yet. */
   rows: CheckRow[] | null;
-  /** The shape is another one in this moment. */
+  /** The shape is another one by now, and nothing of it was measured. */
   moving: boolean;
   busy: boolean;
   onCheck: () => void;
+  /** Saves the shape as it is now, which is measured then. */
+  onAgain: () => void;
   onFix: (message: string) => void;
 }
 
 /** Whether it will print: all that was measured on this shape, with its numbers. It stays open, and measures each new version. */
-export function Checks({ asked, rows, moving, busy, onCheck, onFix }: ChecksProps) {
+export function Checks({ asked, rows, moving, busy, onCheck, onAgain, onFix }: ChecksProps) {
   const [last, setLast] = useState(rows);
   if (rows && rows !== last) setLast(rows);
   const missing = rows === null && !busy;
@@ -35,6 +37,7 @@ export function Checks({ asked, rows, moving, busy, onCheck, onFix }: ChecksProp
         <p className="hint">Measuring it</p>
       ) : (
         <>
+          {moving ? <button type="button" className="quiet-press" disabled={busy} onClick={onAgain}>Measure it with these sizes</button> : null}
           <p className="so"><b>{open === 0 ? "Nothing speaks against it" : `${open === 1 ? "One thing" : `${open} things`} to look at`}</b></p>
           <ul>
             {last.map((row) => (

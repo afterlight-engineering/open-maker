@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Version } from "../api/types";
 import { fileName } from "../lib/words";
 import { Sign } from "../shell/signs";
@@ -13,14 +13,14 @@ function save(address: string, name: string) {
   link.click();
 }
 
-/** The way to a printed one. Nothing is saved or opened before "Continue", and afterwards the card stays: whoever comes back has to know what is next. */
-export function Printed({ version, title, page }: { version: Version; title: string; page: string }) {
+/** The way to a printed one. `wait`: what stands here until the version is the one that is on the screen. Nothing is saved or opened before "Continue", and afterwards the card stays: whoever comes back has to know what is next. */
+export function Printed({ version, title, page, onOpen, wait }: { version: Version; title: string; page: string; onOpen: () => void; wait: ReactNode }) {
   const [saved, setSaved] = useState("");
   const address = `/api/designs/${version.design}/${version.number}.3mf`;
   const file = fileName(title, version.number, "3mf");
   return (
-    <Pop className="text-button" listClass="have" label="Have it printed" title="Afterlight Engineering prints it and sends it to you" onOpen={() => setSaved("")} stays button={<><Sun /> Have it printed</>}>
-      {(close) => saved ? (
+    <Pop className="text-button" listClass="have" label="Have it printed" title="Afterlight Engineering prints it and sends it to you" onOpen={() => { setSaved(""); onOpen(); }} stays button={<><Sun /> Have it printed</>}>
+      {(close) => wait ?? (saved ? (
         <>
           <h3>Your file is saved</h3>
           <p>Attach <b>{saved}</b> on the page that just opened. Your browser says where it put the file, usually in Downloads.</p>
@@ -38,7 +38,7 @@ export function Printed({ version, title, page }: { version: Version; title: str
           </div>
           <IconButton icon="close" label="Close" onClick={close} />
         </>
-      )}
+      ))}
     </Pop>
   );
 }

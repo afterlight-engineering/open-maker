@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { AllDesigns } from "../api/types";
+import type { AllDesigns, Version } from "../api/types";
 import { IconButton } from "../components/Icon";
 import { saveFile, saveStep } from "../components/SaveStep";
 import { said } from "../state";
@@ -39,9 +39,11 @@ interface Around {
   /** The open one is deleted. */
   onGone: () => void;
   onRename: (title: string) => Promise<unknown>;
+  /** What was changed on the open one becomes a version. Nothing comes back when it could not be done, and why is said elsewhere. */
+  onSave: () => Promise<Version | null>;
 }
 
-export function useActions({ open, onAll, onOpen, onGone, onRename }: Around) {
+export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Around) {
   const [told, setTold] = useState<Told | null>(null);
   const opens = useRef(onOpen); // Undo comes later, when another design is on the screen
   useEffect(() => {
@@ -65,6 +67,8 @@ export function useActions({ open, onAll, onOpen, onGone, onRename }: Around) {
       return false;
     }
   };
+  /** The version to take along: the one that is on the screen, or was when the design was left. */
+  const last = async (one: Listed) => (one.id === open ? (await onSave())?.number : (await api.settle(one.id)).number);
   const does: Actions = {
     open: (one) => onOpen(one.id),
     rename: async (one, title) => {
@@ -73,7 +77,7 @@ export function useActions({ open, onAll, onOpen, onGone, onRename }: Around) {
         return api.designs();
       });
     },
-    duplicate: (one) => void attempt(() => api.duplicate(one.id)),
+    duplicate: (one) => void attempt(async () => (one.versions && !(await last(one)) ? undefined : api.duplicate(one.id))),
     put: (ones, group) => void attempt(() => each(ones.filter((one) => one.group !== group), (one) => api.put(one.id, group))),
     putNew: (ones, name) => attempt(async () => {
       const all = await api.newGroup(name);
@@ -82,8 +86,10 @@ export function useActions({ open, onAll, onOpen, onGone, onRename }: Around) {
     show: (one) => void attempt(async () => void (await api.folder(one.id))),
     save: (ones, kind) => void attempt(async () => {
       for (const one of ones.filter((one) => one.shown)) {
-        if (kind === "step") await saveStep(one.id, one.shown);
-        else saveFile(`/api/designs/${one.id}/${one.shown}.${kind}`);
+        const number = await last(one);
+        if (!number) return;
+        if (kind === "step") await saveStep(one.id, number);
+        else saveFile(`/api/designs/${one.id}/${number}.${kind}`);
         await new Promise((then) => window.setTimeout(then, ones.length > 1 ? 300 : 0)); // a browser takes them one after the other
       }
     }),

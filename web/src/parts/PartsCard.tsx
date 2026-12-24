@@ -1,12 +1,13 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { CheckRow } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { measures } from "../lib/words";
+import { letGo } from "../live/live";
 import type { Parts } from "./useParts";
 import "./parts.css";
 
-/** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. */
-export function PartsCard({ parts, left, below }: { parts: Parts; left: number; below: boolean }) {
+/** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. `unsaved`: Reset and Save, when they stand nowhere else. */
+export function PartsCard({ parts, left, below, unsaved, rests }: { parts: Parts; left: number; below: boolean; unsaved?: ReactNode; rests?: boolean }) {
   const { list, about, fresh, hidden, lit, apart, open, bent, joints } = parts;
   const style = { left } as CSSProperties;
   if (parts.folded) {
@@ -21,6 +22,7 @@ export function PartsCard({ parts, left, below }: { parts: Parts; left: number; 
     <section className="card parts" aria-label="Parts" data-many={list.length > MANY || undefined} data-below={below || undefined} style={style}>
       <div className="head">
         <b>Parts</b>
+        {unsaved}
         <IconButton icon="unfold" label="Fold the parts away" onClick={() => parts.fold(true)} />
       </div>
       <ul>
@@ -49,14 +51,14 @@ export function PartsCard({ parts, left, below }: { parts: Parts; left: number; 
       ) : null}
       {joints.length ? (
         <div role="group" aria-label="Bend it" className="bend">
-          <p><b>Bend it</b> {bent.some((one, at) => one !== (list[at]!.bends?.at ?? 0)) ? <button type="button" className="link" onClick={parts.unbend}>Back to how it stood</button> : null}</p>
+          <p><b>Bend it</b></p>
           {joints.map(({ at, bends }) => (
             <label key={at} className="joint">
               <span>{bends.label}</span>
               <b>{Math.round(bent[at]!)}°</b>
               <span className="slide" style={{ "--at": (bent[at]! - bends.from) / (bends.to - bends.from) } as CSSProperties}>
                 <i />
-                <input type="range" min={bends.from} max={bends.to} step={1} value={bent[at]} aria-label={bends.label} aria-valuetext={`${Math.round(bent[at]!)} degrees`} onChange={(event) => parts.bend(at, Number(event.target.value))} />
+                <input type="range" min={bends.from} max={bends.to} step={1} value={bent[at]} aria-label={bends.label} aria-valuetext={`${Math.round(bent[at]!)} degrees`} disabled={rests} onChange={(event) => parts.bend(at, Number(event.target.value))} onPointerUp={letGo} onPointerCancel={letGo} onKeyUp={letGo} onBlur={letGo} />
               </span>
             </label>
           ))}

@@ -6,10 +6,11 @@ The sizes come faster than anything can be drawn. So only the last ones count, a
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from typing import Any
 
 from .designs import Designs
-from .engine import Engine
+from .engine import Drawing, Engine, never
 from .engine.errors import MakerError
 from .engine.geometry import is_number, size_mm
 from .parts import named
@@ -46,9 +47,11 @@ class Moving:
         self._engine, self._designs = engine, designs
         self._asked = 0
         self._counting = threading.Lock()
+        self._finely = threading.Lock()
+        self._last: tuple[tuple[str, dict[str, float]], Drawing] | None = None
 
     def draw(self, given: dict[str, Any]) -> dict[str, Any]:
-        """The mesh, or none when newer sizes came in the meantime."""
+        """The mesh, or none when newer sizes came in the meantime. ``fine``: the hand let go, so it is drawn as a version would be."""
 
         before = may_run(self._designs.version(self._designs.open(given.get("design")), given.get("number")))
         sizes = given.get("sizes")
@@ -57,7 +60,27 @@ class Moving:
         with self._counting:
             self._asked += 1
             mine = self._asked
-        shape = self._engine.rough(before.code, {**before.sizes, **sizes}, lambda: mine != self._asked)
+
+        def newer() -> bool:
+            return mine != self._asked
+
+        if given.get("fine") is True:
+            try:
+                drawn = self.drawn(before.code, {**before.sizes, **sizes}, newer)
+            except MakerError as exc:
+                if exc.code != "stopped":
+                    raise
+                return {"mesh": None}
+            return {"mesh": named.mesh(drawn.triangles, named.kept(drawn.parts)), "size_mm": size_mm(drawn.triangles)}
+        shape = self._engine.rough(before.code, {**before.sizes, **sizes}, newer)
         if shape is None:
             return {"mesh": None}
         return {"mesh": named.mesh(shape.triangles, named.kept(named.divided(shape.parts, shape.triangles))), "size_mm": size_mm(shape.triangles)}
+
+    def drawn(self, code: str, sizes: dict[str, float], stopped: Callable[[], bool] = never) -> Drawing:
+        """As a version has it. The last one stays here: what somebody looks at is saved without drawing it again."""
+
+        with self._finely:  # whoever saves while it is still being drawn waits for that one
+            if self._last is None or self._last[0] != (code, sizes):
+                self._last = ((code, dict(sizes)), self._engine.draw(code, sizes, stopped))
+            return self._last[1]

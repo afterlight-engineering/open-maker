@@ -109,11 +109,13 @@ function Knows({ text, most, onChanged }: { text: string; most: number; onChange
   );
 }
 
-/** Only to read. The first two stand in Window.tsx, the next two in Box.tsx. */
+/** Only to read. The first two stand in Window.tsx, Undo and Redo in App.tsx, the others in Box.tsx. */
 const KEYS: [string[], string][] = [
   [[WITH, "B"], "Show the list, or fold it away"],
   [[WITH, ","], "Settings"],
   [[WITH, "U"], "Add files or photos"],
+  [[WITH, "Z"], "Undo"],
+  [["Shift", WITH, "Z"], "Redo"],
   [["Enter"], "Send what you wrote"],
   [["Shift", "Enter"], "A new line in it"],
   [["Esc"], "Close what is open on top"],

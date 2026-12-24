@@ -3,7 +3,7 @@ import type { Mesh, Size, Version } from "../api/types";
 import { Adjust } from "../components/Adjust";
 import { blender, partGeometry, stretched } from "../viewer/geometry";
 import { axesOf, follow, slopesFrom, type Drawn } from "./follow";
-import { forget, useMoving } from "./live";
+import { bring, forget, onTrouble, toSave, useChanges, useMoving, type Changes } from "./live";
 
 /** A block, with the same corners in the same order whatever its size. */
 const block = (x: number, y: number, z: number): Mesh => ({
@@ -80,15 +80,19 @@ describe("a slider", () => {
   const schema = { wide: size("Width", 40, { min: 20, max: 80 }), high: size("Height", 10, { max: 30 }) };
   const at = (number: number, wide: number, high = 10): Version => ({ design: "tray-1", number, why: "", made_at: "", size_mm: [wide, 20, high], notes: [], sizes: { wide, high }, schema, code: "", ours: true, mesh: block(wide, 20, high) });
   type Answer = (mesh: Mesh | null) => void;
-  let asked: { sizes: Record<string, number>; answer: Answer }[];
+  let asked: { sizes: Record<string, number>; fine: boolean; answer: Answer; refuse: (why: string) => void; vanish: () => void }[];
+  /** What was written down, for which version. */
+  let written: [number, Record<string, number>][];
+  let changes: Changes;
   let seen: ReturnType<typeof useMoving>;
   let known: Record<string, number[]>;
   const Sees = ({ version }: { version: Version }) => {
     seen = useMoving(version);
+    changes = useChanges(version);
     return null;
   };
-  const nothing = { rests: null, colour: "", checks: null, checking: 0, onChecking: vi.fn(), onCheck: vi.fn(), onFix: vi.fn(), onProgram: vi.fn(), onFold: vi.fn() };
-  const page = (version: Version, onResize: Parameters<typeof Adjust>[0]["onResize"]) => <><Adjust {...nothing} version={version} onResize={onResize} /><Sees version={version} /></>;
+  const nothing = { rests: null, saving: false, unsaved: null, colour: "", checks: null, checking: 0, onChecking: vi.fn(), onCheck: vi.fn(), onFix: vi.fn(), onProgram: vi.fn(), onFold: vi.fn() };
+  const page = (version: Version) => <><Adjust {...nothing} version={version} /><Sees version={version} /></>;
   const slider = (name = "Width") => screen.getByRole("slider", { name: `${name}, slider` });
   const press = (to: number, name?: string) => fireEvent.change(slider(name), { target: { value: to } });
   const slide = (to: number, name?: string) => {
@@ -100,12 +104,17 @@ describe("a slider", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     asked = [];
+    written = [];
     known = {};
     vi.stubGlobal("fetch", vi.fn((path: string, { body, signal }: { body: string; signal: AbortSignal }) => new Promise((done, fail) => {
       if (path === "/api/moves") return done({ json: async () => ({ ok: true, data: { slopes: known } }) });
+      const { sizes, fine, number } = JSON.parse(body) as { sizes: Record<string, number>; fine: boolean; number: number };
+      if (path === "/api/unsaved") {
+        written.push([number, sizes]);
+        return done({ json: async () => ({ ok: true, data: {} }) });
+      }
       signal.addEventListener("abort", () => fail(new Error("gone")));
-      const { sizes } = JSON.parse(body) as { sizes: Record<string, number> };
-      asked.push({ sizes, answer: (mesh) => done({ json: async () => ({ ok: true, data: { mesh, ...(mesh ? { size_mm: [sizes.wide, 20, sizes.high] } : {}) } }) }) });
+      asked.push({ sizes, fine, refuse: (message) => done({ json: async () => ({ ok: false, error: { message } }) }), vanish: () => fail(new Error("offline")), answer: (mesh) => done({ json: async () => ({ ok: true, data: { mesh, ...(mesh ? { size_mm: [sizes.wide, 20, sizes.high] } : {}) } }) }) });
     })));
   });
   afterEach(() => {
@@ -115,7 +124,7 @@ describe("a slider", () => {
   });
 
   it("moves the design at once, asks for one shape at a time, and always for the last size", async () => {
-    render(page(at(1, 40), vi.fn()));
+    render(page(at(1, 40)));
     slide(41);
     expect(wide()).toBe(41); // with the same event: stretched
     for (const to of [44, 47, 52]) slide(to);
@@ -130,14 +139,14 @@ describe("a slider", () => {
 
   it("moves a piece of the start page at once, also with a size that only the piece itself knows", async () => {
     known = { high: [0, 2, 1] };
-    render(page({ ...at(1, 40), code: "a piece", size_mm: [40, 20, 25] }, vi.fn()));
+    render(page({ ...at(1, 40), code: "a piece", size_mm: [40, 20, 25] }));
     await act(async () => undefined);
     slide(15, "Height");
     expect(seen!.size_mm).toEqual([40, 30, 30]);
   });
 
   it("looks how the design moves when a hand comes near, and not when it only crosses the panel", async () => {
-    const { container } = render(page({ ...at(1, 40), code: "a new one" }, vi.fn()));
+    const { container } = render(page({ ...at(1, 40), code: "a new one" }));
     const place = container.querySelectorAll(".one-size")[1]!;
     fireEvent.pointerEnter(place);
     act(() => vi.advanceTimersByTime(80));
@@ -154,7 +163,7 @@ describe("a slider", () => {
   });
 
   it("asks for a newer size on top when a drawing takes long", async () => {
-    render(page(at(1, 40), vi.fn()));
+    render(page(at(1, 40)));
     slide(41);
     slide(60);
     await act(async () => vi.advanceTimersByTime(1001));
@@ -163,60 +172,147 @@ describe("a slider", () => {
     expect(wide()).toBe(60);
   });
 
-  it("makes one version when the hand lets go, and the design stays as it is until that is there", async () => {
-    let made: (version: Version | null) => void = () => undefined;
-    const onResize = vi.fn(() => new Promise<Version | null>((done) => (made = done)));
-    const { rerender } = render(page(at(1, 40), onResize));
-    slide(50);
-    await act(async () => { fireEvent.pointerUp(slider()); });
-    expect(onResize).toHaveBeenCalledExactlyOnceWith({ wide: 50 }, 1);
-    expect(wide()).toBe(50);
-    slide(12, "Height"); // on with the next one, without waiting
-    await act(async () => { fireEvent.pointerUp(slider("Height")); });
-    expect(onResize).toHaveBeenCalledOnce();
-    await act(async () => made(at(2, 50)));
-    rerender(page(at(2, 50), onResize));
-    expect(onResize).toHaveBeenLastCalledWith({ wide: 50, high: 12 }, 2);
+  const letGo = (name?: string) => act(async () => { fireEvent.pointerUp(slider(name)); });
+  const pull = async (to: number, name?: string) => {
+    slide(to, name);
+    await letGo(name);
+  };
+
+  it("makes no version when the hand lets go: it writes the change down, and draws it finely", async () => {
+    render(page(at(1, 40)));
+    await pull(50);
+    expect(written).toEqual([[1, { wide: 50 }]]);
+    expect(asked.map((one) => [one.sizes.wide, one.fine])).toEqual([[50, false], [50, true]]);
+    await act(async () => asked[0]!.answer(block(50, 20, 10)));
+    await act(async () => asked[1]!.answer(block(50, 20, 10)));
+    expect(seen).toMatchObject({ size_mm: [50, 20, 10], stand: { stretch: [1, 1, 1] } });
+    await act(async () => vi.advanceTimersByTime(5000));
+    expect(asked).toHaveLength(2); // and that is all
+    expect(toSave(at(1, 40))).toEqual({ sizes: { wide: 50 }, bent: {} });
+  });
+
+  it("goes back one pull at a time, and forward again", async () => {
+    render(page(at(1, 40)));
+    expect(changes).toMatchObject({ unsaved: false, undo: undefined, redo: undefined });
+    await pull(50);
+    await pull(12, "Height");
+    await pull(60);
+    const sizes = () => [slider(), slider("Height")].map((one) => Number((one as HTMLInputElement).value));
+    const seenAt = [sizes()];
+    for (const way of ["undo", "undo", "undo", "redo"] as const) {
+      await act(async () => changes[way]!());
+      seenAt.push(sizes());
+    }
+    expect(seenAt).toEqual([[60, 12], [50, 12], [50, 10], [40, 10], [50, 10]]);
+    await pull(20, "Height"); // what was undone is gone from here on
+    expect(changes.redo).toBeUndefined();
+    expect(written.at(-1)).toEqual([1, { wide: 50, high: 20 }]);
+  });
+
+  it("goes back to the version with Reset, which can be undone, too", async () => {
+    render(page(at(1, 40)));
+    await pull(50);
+    await pull(12, "Height");
+    await act(async () => changes.reset());
+    expect([seen, changes.unsaved, written.at(-1)]).toEqual([null, false, [1, {}]]);
+    await act(async () => changes.undo!());
     expect(seen!.size_mm).toEqual([50, 20, 12]);
-    await act(async () => made(at(3, 50, 12)));
-    rerender(page(at(3, 50, 12), onResize));
-    expect(seen).toBeNull();
-    rerender(page(at(1, 40), onResize)); // undone twice
-    expect(seen).toBeNull();
-    expect(slider()).toHaveValue("40");
+    expect(changes.unsaved).toBe(true);
   });
 
-  it("goes back when it can't be drawn", async () => {
-    render(page(at(1, 40), vi.fn().mockResolvedValue(null)));
+  it("is unsaved no more when it is back at the sizes of the version", async () => {
+    render(page(at(1, 40)));
+    await pull(50);
+    expect(changes.unsaved).toBe(true);
+    await pull(40);
+    expect([changes.unsaved, toSave(at(1, 40)), written.at(-1)]).toEqual([false, null, [1, {}]]);
+  });
+
+  it("goes back to the last sizes that could be drawn, and says why", async () => {
+    const told = vi.fn();
+    onTrouble(told);
+    render(page(at(1, 40)));
+    await pull(50);
+    await act(async () => asked.at(-1)!.answer(block(50, 20, 10)));
+    await pull(70);
+    await act(async () => asked.at(-1)!.refuse("The hole is wider than the tray."));
+    expect(slider()).toHaveValue("50");
+    expect(told).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "The hole is wider than the tray." }));
+    expect(written.at(-1)).toEqual([1, { wide: 50 }]);
+    expect(changes.redo).toBeUndefined();
+  });
+
+  it("keeps the change when nobody answers", async () => {
+    const told = vi.fn();
+    onTrouble(told);
+    render(page(at(1, 40)));
+    await pull(50);
+    await act(async () => asked.at(-1)!.vanish());
+    expect(slider()).toHaveValue("50");
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it("does not ask again and again when the answer is that there is none", async () => {
+    render(page(at(1, 40)));
+    await pull(50);
+    for (let round = 0; round < 5; round += 1) await act(async () => asked.at(-1)!.answer(null));
+    expect(asked.length).toBeLessThan(4);
+    await act(async () => vi.advanceTimersByTime(300));
+    await act(async () => asked.at(-1)!.answer(block(50, 20, 10)));
+    expect(wide()).toBe(50);
+  });
+
+  it("is as it was left when somebody comes back, to this version and no other", async () => {
+    const { rerender } = render(page(at(1, 40)));
+    await pull(50);
+    rerender(page(at(2, 45)));
+    expect([seen, changes.unsaved]).toEqual([null, false]);
+    await pull(55);
+    rerender(page(at(1, 40)));
+    expect([wide(), changes.unsaved]).toEqual([50, true]);
+    await act(async () => changes.undo!());
+    expect(slider()).toHaveValue("40");
+    rerender(page(at(2, 45)));
+    expect(wide()).toBeCloseTo(55);
+  });
+
+  it("begins with what the server has kept, also in another window", async () => {
+    bring(at(1, 40), { sizes: { wide: 66, gone: 3 }, bent: {} });
+    render(page(at(1, 40)));
+    expect([wide(), changes.unsaved]).toEqual([66, true]);
+    expect(asked.map((one) => [one.sizes.wide, one.fine])).toEqual([[66, true]]);
+    await act(async () => changes.undo!());
+    expect([seen, written.at(-1)]).toEqual([null, [1, {}]]);
+  });
+
+  it("writes down also what the hand holds while the page goes", async () => {
+    render(page(at(1, 40)));
     slide(50);
-    await act(async () => { fireEvent.pointerUp(slider()); });
-    expect(seen).toBeNull();
-    expect(slider()).toHaveValue("40");
+    expect(written).toEqual([]);
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    expect(written).toEqual([[1, { wide: 50 }]]);
   });
 
-  it("makes one version of many presses of an arrow key, and none when it is back where it began", async () => {
-    const onResize = vi.fn().mockResolvedValue(at(2, 43));
-    const { unmount } = render(page(at(1, 40), onResize));
+  it("is a step when an arrow key rests, and none when it is back where it began", async () => {
+    render(page(at(1, 40)));
     for (const to of [41, 42, 43]) {
       press(to);
       await act(async () => { fireEvent.keyUp(slider(), { key: "ArrowRight" }); });
       await act(async () => vi.advanceTimersByTime(200));
     }
-    expect(onResize).not.toHaveBeenCalled();
+    expect(written).toEqual([]);
     await act(async () => vi.advanceTimersByTime(600));
-    expect(onResize).toHaveBeenCalledExactlyOnceWith({ wide: 43 }, 1);
-    unmount();
-    onResize.mockClear();
-    render(page(at(7, 40), onResize));
+    expect(written).toEqual([[1, { wide: 43 }]]);
     slide(50);
-    slide(40);
-    await act(async () => { fireEvent.pointerUp(slider()); });
-    expect(onResize).not.toHaveBeenCalled();
+    slide(43);
+    await letGo();
+    expect(written).toHaveLength(1);
+    await act(async () => changes.undo!());
+    expect(changes.undo).toBeUndefined();
   });
 
   it("follows a number while it is typed, and Escape takes it back", async () => {
-    const onResize = vi.fn();
-    render(page(at(1, 40), onResize));
+    render(page(at(1, 40)));
     const field = screen.getByRole("textbox", { name: "Width" });
     fireEvent.change(field, { target: { value: "6" } });
     expect(seen).toBeNull(); // too small to be meant
@@ -225,6 +321,6 @@ describe("a slider", () => {
     await act(async () => { fireEvent.keyDown(field, { key: "Escape" }); });
     expect(seen).toBeNull();
     expect(field).toHaveValue("40");
-    expect(onResize).not.toHaveBeenCalled();
+    expect([changes.unsaved, changes.undo, written]).toEqual([false, undefined, []]);
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { Mesh } from "three";
 import type { AreaSelection, BuiltRevision, Limits } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
@@ -20,13 +20,21 @@ export interface StageProps {
   /** Present when an AI is ready: then a spot can be chosen to talk about. */
   onArea?: ((area: AreaSelection) => void) | undefined;
   facings: Limits["facings"];
+  /** Somebody else is changing it, or it is being saved. */
+  rests: boolean;
+  /** The shape is another one by now than that of the version. */
+  changed: boolean;
+  /** Saves it first, for whatever needs the exact shape. Whether that could be done. */
+  onSave: () => Promise<unknown>;
+  /** Reset and Save, when Adjust isn't there to show them. */
+  unsaved?: ReactNode;
 }
 
 const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["side", "Side"], ["top", "Top"]];
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings }: StageProps) {
+export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, changed, onSave, unsaved }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -39,10 +47,11 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
     setTurned(from !== "corner");
   };
   const reset = () => {
+    parts?.close();
     setCut(null);
     lookFrom("corner");
   };
-  const spot = useAreaSelection({ built, version, area, onSelectArea: onArea, surface, facings, canvas });
+  const spot = useAreaSelection({ built, version: changed ? null : version, area, onSelectArea: onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
   const beside = roomBeside(free, window.innerWidth, true);
   const parts = useParts(built, beside.narrow);
@@ -54,7 +63,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
         {spot.probe}
       </View>
       {spot.layer}
-      {parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} /> : null}
+      {parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>
@@ -81,12 +90,12 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                     <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); lookFrom(from); }}><b>{says}</b></button>
                   ))}
                 </Pop>
-                <IconButton icon="measure" label="Measure" aria-pressed={sizes} onClick={() => { parts?.close(); setSizes(!sizes); }} />
+                <IconButton icon="measure" label="Measure" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
                 <IconButton icon="cut" label="Cut through" onClick={() => setCut({ axis: "x", at: 0.5 })} />
-                {spot.available ? <IconButton icon="spot" label="Point at a spot" onClick={() => spot.toggle()} /> : null}
+                {onArea ? <IconButton icon="spot" label="Point at a spot" onClick={() => void onSave().then((version) => version && spot.toggle())} /> : null}
               </div>
             )}
-              {turned || cut ? <button type="button" className="card bar reset" title="Whole again, and seen from the corner" onClick={reset}>Reset</button> : null}
+              {turned || cut || parts?.apartOrOpen ? <button type="button" className="card bar reset" title="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}
             </div>
           </div>
         </div>

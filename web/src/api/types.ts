@@ -43,6 +43,14 @@ export interface Design {
   versions: { number: number; why: string; made_at: string }[];
   /** What it is shown in, once somebody chose it. It changes nothing in the shape. */
   filament?: Filament | undefined;
+  /** What was changed by hand and not saved, by the number of the version that it was changed on. */
+  unsaved?: Record<string, Change>;
+}
+
+/** What differs from a version: its sizes, and the joints by the names of their parts, in degrees. */
+export interface Change {
+  sizes: Record<string, number>;
+  bent: Record<string, number>;
 }
 
 /** A real filament, or one of our own eight colours: then it has no maker and no `id`. */

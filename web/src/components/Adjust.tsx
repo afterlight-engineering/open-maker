@@ -10,13 +10,16 @@ interface AdjustProps {
   version: Version;
   /** Somebody else is changing the design, and what is said about it. Meanwhile everything here rests. */
   rests: string | null;
+  /** What was changed by hand is being saved. */
+  saving: boolean;
+  /** Reset and Save, while there is something to save. */
+  unsaved: ReactNode;
   /** What one sets for its colour (filaments/Colour.tsx). */
   colour: ReactNode;
   checks: CheckRow[] | null;
   /** Whether "Will it print?" is open: 0 is no, and a number that goes up brings it into view. */
   checking: number;
   onChecking: (open: boolean) => void;
-  onResize: (sizes: Record<string, number>, from: number) => Promise<Version | null>;
   onCheck: () => void;
   onFix: (message: string) => void;
   onProgram: () => void;
@@ -24,8 +27,8 @@ interface AdjustProps {
 }
 
 /** What one sets by hand. */
-export function Adjust({ version, rests, colour, checks, checking, onChecking, onResize, onCheck, onFix, onProgram, onFold }: AdjustProps) {
-  const held = useSizes(version, onResize);
+export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
+  const held = useSizes(version);
   const changed = useChanged(version);
   const sizes = Object.entries(version.schema);
   const busy = rests !== null;
@@ -35,6 +38,7 @@ export function Adjust({ version, rests, colour, checks, checking, onChecking, o
       <div className="head">
         <b>Adjust</b>
         <span className="rests" role="status">{rests ? <><span className="dots" aria-hidden="true"><i /><i /><i /></span>{rests}</> : null}</span>
+        {unsaved}
         <IconButton icon="unfold" label="Fold Adjust away" onClick={onFold} />
       </div>
       <div className="body" onPointerLeave={goAway}>
@@ -42,7 +46,7 @@ export function Adjust({ version, rests, colour, checks, checking, onChecking, o
           {sizes.map(([name, size]) => (
             <div key={`${version.design}-${name}`} className="one-size" {...(busy ? {} : held.near(name))}>
               {changed.names.includes(name) ? <i key={changed.number} className="was-changed" /> : null}
-              <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={busy || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
+              <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
             </div>
           ))}
         </div>
@@ -53,7 +57,7 @@ export function Adjust({ version, rests, colour, checks, checking, onChecking, o
           <button type="button" className="quiet-press" disabled={busy} aria-expanded={checking > 0} aria-controls="will-it-print" onClick={() => onChecking(!checking)}>Will it print?</button>
           <button type="button" className="quiet-press" onClick={onProgram}><Icon name="code" /> View code</button>
         </div>
-        {checking ? <Checks asked={checking} rows={checks} moving={moving} busy={busy} onCheck={onCheck} onFix={onFix} /> : null}
+        {checking ? <Checks asked={checking} rows={checks} moving={moving} busy={busy || saving} onCheck={onCheck} onAgain={() => onChecking(true)} onFix={onFix} /> : null}
       </div>
     </section>
   );

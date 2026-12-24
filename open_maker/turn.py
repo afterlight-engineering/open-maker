@@ -12,7 +12,7 @@ import json
 import queue
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -302,7 +302,8 @@ class Turn:
         self.line("Drawing", "now")
         start = time.monotonic()
         drawn = self.engine.draw(code, sizes, lambda: self.stopped)
-        version = self.designs.add(self.design, drawn, " ".join(change.split())[:80] or "Drawn")
+        before = self._shown() if self.design.shown else None
+        version = self.designs.add(self.design, drawn, " ".join(change.split())[:80] or "Drawn", named.left_so(drawn.parts, before.parts, before.bent) if before else None)
         if title.strip():
             self.designs.rename(self.design, title)
         self.made.append(version.number)
@@ -431,11 +432,13 @@ def set_by_hand(before: Version, program: Any) -> dict[str, float]:
     return {name: before.sizes[name] for name, size in schema.items() if name in before.sizes and size == before.schema.get(name)}
 
 
-def changed(before: Version, sizes: dict[str, Any]) -> str:
-    """ "Width 60 to 80 mm", for the list of versions."""
+def changed(before: Version, sizes: dict[str, Any], bent: Mapping[str, float] | None = None) -> str:
+    """ "Width 60 to 80, Lower arm 10° to 25°", for the list of versions."""
 
     says = [f"{before.schema[name]['label']} {before.sizes[name]:g} to {float(value):g}" for name, value in sizes.items() if name in before.sizes and float(value) != before.sizes[name]]
-    return ", ".join(says)[:80] or "Drawn again"
+    joints = {part["name"]: part["bends"] for part in before.posed if part["bends"]}
+    says += [f"{joints[name]['label']} {joints[name]['at']:g}° to {float(to):g}°" for name, to in (bent or {}).items() if name in joints and float(to) != joints[name]["at"]]
+    return ", ".join(says) or "Drawn again"
 
 
 def describe(designs: Designs, design: Design, version: Version) -> dict[str, Any]:
@@ -443,5 +446,5 @@ def describe(designs: Designs, design: Design, version: Version) -> dict[str, An
 
     return {
         "design": design.id, "number": version.number, "why": version.why, "made_at": version.made_at, "size_mm": version.size_mm, "notes": version.notes,
-        "sizes": version.sizes, "schema": version.schema, "code": version.code, "ours": version.ours, "mesh": named.mesh(designs.triangles(design, version), version.parts),
+        "sizes": version.sizes, "schema": version.schema, "code": version.code, "ours": version.ours, "mesh": named.mesh(designs.triangles(design, version), version.posed),
     }  # fmt: skip

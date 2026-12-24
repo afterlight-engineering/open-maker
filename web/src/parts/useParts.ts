@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BuiltRevision } from "../api/types";
+import { useBent } from "../live/live";
 import { aboutParts, type About } from "./about";
 import type { Bends, PartOfDesign } from "./pose";
 
@@ -20,21 +21,23 @@ export interface Parts {
   joints: { at: number; bends: Bends }[];
   /** They are not where they belong. */
   moved: boolean;
+  /** Something is pulled apart or open. That is only a way to look at it. */
+  apartOrOpen: boolean;
   folded: boolean;
   hide: (at: number) => void;
   light: (at: number | null) => void;
   pull: (apart: number) => void;
   lift: (at: number) => void;
   bend: (at: number, degrees: number) => void;
-  /** As it stood when it was opened. */
-  unbend: () => void;
-  /** Everything back to its place. */
+  /** All together again, and nothing open. */
   close: () => void;
+  /** For the lines of the sizes: as it is drawn, with its joints straight, until somebody moves one. */
+  measure: (on: boolean) => void;
   fold: (folded: boolean) => void;
 }
 
 const NONE: ReadonlySet<number> = new Set();
-const AS_IT_IS = { hidden: NONE, lit: null as number | null, apart: 0, open: NONE, bent: {} as Readonly<Record<number, number>> };
+const AS_IT_IS = { hidden: NONE, lit: null as number | null, apart: 0, open: NONE, straight: false };
 /** One may stop at each of these. */
 const within = ({ from, to }: Bends, degrees: number) => Math.min(to, Math.max(from, degrees));
 
@@ -49,6 +52,7 @@ export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | 
   const same = list ? [built?.kind, ...list.map((part) => part.name)].join("\n") : "";
   const [state, setState] = useState({ same, ...AS_IT_IS });
   if (state.same !== same) setState({ same, ...AS_IT_IS });
+  const { bent: left, bend } = useBent(built?.of ?? null);
   const [folded, setFolded] = useState<boolean | null>(null);
   const [found, setFound] = useState<{ same: string; revision: string; about: About | null } | null>(null);
 
@@ -61,24 +65,28 @@ export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | 
   }, [revision, same]);
 
   if (!list || state.same !== same) return null;
-  const { hidden, lit, apart, open } = state;
+  const { hidden, lit, apart, open, straight } = state;
   const joints = list.flatMap(({ bends }, at) => (bends ? [{ at, bends }] : []));
   // Another version may let it bend less far.
-  const bent = list.map(({ bends }, at) => (bends ? within(bends, state.bent[at] ?? bends.at) : 0));
+  const bent = list.map(({ name, bends }) => (bends && !straight ? within(bends, left[name] ?? bends.at) : 0));
   const change = (more: Partial<typeof AS_IT_IS>) => setState((now) => ({ ...now, ...more }));
   return {
     list, hidden, lit, apart, open, bent, joints,
     about: found?.same === same ? found.about : null,
     fresh: found?.revision === revision,
+    apartOrOpen: apart > 0 || open.size > 0,
     moved: apart > 0 || open.size > 0 || bent.some((one) => one !== 0),
     folded: folded ?? narrow,
     hide: (at) => change({ hidden: turned(hidden, at), lit: lit === at ? null : lit }),
     light: (at) => change(at === null || at === lit ? { lit: null } : { lit: at, hidden: hidden.has(at) ? turned(hidden, at) : hidden }),
     pull: (far) => change({ apart: far, open: NONE }),
     lift: (at) => change({ open: turned(open, at), apart: 0 }),
-    bend: (at, degrees) => change({ bent: { ...state.bent, [at]: degrees }, apart: 0 }),
-    unbend: () => change({ bent: {}, apart: 0 }),
-    close: () => change({ open: NONE, apart: 0, bent: Object.fromEntries(joints.map(({ at }) => [at, 0])) }),
+    bend: (at, degrees) => {
+      change({ apart: 0, straight: false });
+      bend(list[at]!.name, degrees);
+    },
+    close: () => change({ open: NONE, apart: 0 }),
+    measure: (on) => change({ open: NONE, apart: 0, straight: on }),
     fold: setFolded,
   };
 }

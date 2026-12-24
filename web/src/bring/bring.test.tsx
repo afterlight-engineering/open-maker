@@ -159,13 +159,13 @@ describe("the plus", () => {
 
   it("adds a design of one's own, and a folder", async () => {
     const folder = card({ id: "f1", name: "Plans", kind: "folder", says: "12 files" });
-    const asked = server({ "/api/plugins": { plugins: [] }, "/api/files/design": { file: card({ id: "d1", name: "Tray", kind: "design", says: "Version 2", picture: true }) }, "/api/files/folder": { file: folder }, "/api/files/remove": {} });
+    const asked = server({ "/api/plugins": { plugins: [] }, "/api/settle": { number: 3 }, "/api/files/design": { file: card({ id: "d1", name: "Tray", kind: "design", says: "Version 2", picture: true }) }, "/api/files/folder": { file: folder }, "/api/files/remove": {} });
     render(<Whole />);
     await open();
     await userEvent.click(screen.getByRole("menuitem", { name: "One of my designs" }));
     await userEvent.click(within(screen.getByRole("menu", { name: "One of my designs" })).getByRole("menuitem", { name: "Tray" }));
-    expect(asked.at(-1)).toEqual(["/api/files/design", { design: "tray-1", number: 2 }]);
     expect(await screen.findByText("Version 2")).toBeVisible();
+    expect(asked.slice(-2)).toEqual([["/api/settle", { design: "tray-1" }], ["/api/files/design", { design: "tray-1", number: 3 }]]); // as it was left
     await open();
     await userEvent.click(screen.getByRole("menuitem", { name: "Add folder" }));
     expect(await screen.findByText("12 files")).toBeVisible();

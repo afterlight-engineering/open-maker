@@ -4,6 +4,9 @@
 
 **New**
 
+- Moving a slider no longer makes a version by itself. *Reset* and *Save* appear as soon as something is different, and *Undo* takes back one pull at a time, with ⌘Z too. What you haven't saved is still there when you come back.
+- Bend the joints of a design, such as the arms of the desk lamp, and *Save* keeps them that way.
+- Whatever you do next uses what you see. Before a message to your AI, a download or *Will it print?*, Open Maker saves your changes as a version.
 - Cut through a design and you still see what was cut away, as a faint shadow. Move the cut with the arrow in the design, or click the spot where you want it. This also works when the parts are pulled apart.
 - Plugins can add themes.
 - *Filament colours* has its own card on the *Plugins* page, where you can switch it off.

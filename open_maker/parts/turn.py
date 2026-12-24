@@ -20,7 +20,7 @@ ONE_SAYS = "Top left: from the front and right. Top right: the front. Bottom lef
 
 
 def _parts(designs: Designs, design: Design, version: Version) -> tuple[Part, ...]:
-    return of(version.parts, designs.triangles(design, version)) if version.parts else ()
+    return of(version.posed, designs.triangles(design, version)) if version.parts else ()
 
 
 def told(version: Version) -> dict[str, Any]:

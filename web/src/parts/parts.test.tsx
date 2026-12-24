@@ -13,6 +13,7 @@ import { roomBeside } from "./room";
 import { SaveParts } from "./SaveParts";
 import { follow, together } from "./spread";
 import { useParts } from "./useParts";
+import { forget, toSave, useChanges, type Changes } from "../live/live";
 
 const part = (name: string, triangles: number): PartOfDesign => ({ name, triangles, size_mm: [40, 40, 7], lies_on: "bottom", opens: null });
 const box = part("Box", 2);
@@ -281,19 +282,37 @@ describe("an arm with joints", () => {
     expect(partsBetween(lamp, longer, 0.5)[0]).toBe(foot);
   });
 
-  it("has a slider for each joint, stops at their ends, and goes back to how it stood", async () => {
+  /** With the version that it is of, which what somebody bends belongs to. */
+  const made = (number: number, parts: PartOfDesign[]): BuiltRevision => {
+    const shown = built(`lamp/${number}`, parts);
+    return { ...shown, of: { design: "lamp", number, why: "", made_at: "", size_mm: [1, 1, 1], notes: [], sizes: {}, schema: {}, code: "", ours: true, mesh: shown.mesh } };
+  };
+
+  it("has a slider for each joint, one step for each pull, and stops at their ends", async () => {
     answers({ ...about, parts: [still, still, still] });
-    const Card = ({ shown }: { shown: BuiltRevision }) => <PartsCard parts={useParts(shown, false)!} left={0} below={false} />;
-    const { rerender } = render(<Card shown={built("lamp/1", lamp)} />);
+    let changes!: Changes;
+    const Card = ({ shown }: { shown: BuiltRevision }) => {
+      changes = useChanges(shown.of!);
+      return <PartsCard parts={useParts(shown, false)!} left={0} below={false} />;
+    };
+    const { rerender } = render(<Card shown={made(1, lamp)} />);
     const slider = screen.getByRole("slider", { name: "Lower arm" });
     expect([slider.getAttribute("min"), slider.getAttribute("max"), slider]).toEqual(["-30", "90", expect.objectContaining({ value: "20" })]);
-    expect(screen.queryByRole("button", { name: "Back to how it stood" })).toBeNull();
-    fireEvent.change(slider, { target: { value: "80" } });
+    expect(changes).toMatchObject({ unsaved: false, undo: undefined });
+    for (const to of ["50", "80"]) fireEvent.change(slider, { target: { value: to } });
+    fireEvent.pointerUp(slider);
     expect(slider).toHaveAttribute("aria-valuetext", "80 degrees");
-    rerender(<Card shown={built("lamp/2", [foot, { ...arm, bends: { ...arm.bends!, to: 60 } }, head])} />); // the next version bends less far
+    expect(toSave(made(1, lamp).of!)).toEqual({ sizes: {}, bent: { Arm: 80 } });
+    act(() => changes.undo!());
+    expect(slider).toHaveValue("20");
+    expect(changes).toMatchObject({ unsaved: false, undo: undefined });
+    act(() => changes.redo!());
+    expect(slider).toHaveValue("80");
+    act(() => changes.reset());
+    expect(slider).toHaveValue("20");
+    rerender(<Card shown={made(2, [foot, { ...arm, bends: { ...arm.bends!, at: 60, to: 60 } }, head])} />); // as it was saved
     expect(screen.getByRole("slider", { name: "Lower arm" })).toHaveValue("60");
-    await userEvent.click(screen.getByRole("button", { name: "Back to how it stood" }));
-    expect(screen.getByRole("slider", { name: "Lower arm" })).toHaveValue("20");
+    act(() => forget());
   });
 
   it("stands as it is drawn when somebody measures it", async () => {
@@ -301,7 +320,9 @@ describe("an arm with joints", () => {
     const { result } = renderHook(() => useParts(built("lamp/9", lamp), false));
     await waitFor(() => expect(result.current?.fresh).toBe(true));
     expect(result.current).toMatchObject({ moved: true, bent: [0, 20, 0] });
-    act(() => result.current!.close());
+    act(() => result.current!.measure(true));
     expect(result.current).toMatchObject({ moved: false, bent: [0, 0, 0] });
+    act(() => result.current!.measure(false));
+    expect(result.current).toMatchObject({ bent: [0, 20, 0] }); // it was only looked at
   });
 });

@@ -27,3 +27,22 @@ export function useEscape(close: () => void, active = true): void {
     };
   }, [active]);
 }
+
+/** ⌘Z and ⇧⌘Z, or with Ctrl. While somebody writes they belong to the words, and in the number of a size only until it is taken. */
+export function useStepKeys(undo: (() => void) | undefined, redo: (() => void) | undefined, active: boolean): void {
+  const now = useRef({ undo, redo });
+  useEffect(() => {
+    now.current = { undo, redo };
+  });
+  useEffect(() => {
+    if (!active) return;
+    const press = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "z" || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if ((event.target as HTMLElement).closest("textarea, input:not([type=range]):not([data-taken])")) return;
+      event.preventDefault();
+      now.current[event.shiftKey ? "redo" : "undo"]?.();
+    };
+    document.addEventListener("keydown", press);
+    return () => document.removeEventListener("keydown", press);
+  }, [active]);
+}

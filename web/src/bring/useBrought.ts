@@ -19,7 +19,7 @@ export interface Brought {
   takes: Takes | undefined;
   add: (files: File[]) => void;
   folder: () => void;
-  design: (design: string, number: number) => void;
+  design: (design: string) => void;
   remove: (key: string) => void;
   say: (note: string) => void;
   /** The ones that go along now. They leave the box, and come back with `giveBack` when the message could not be sent. */
@@ -94,8 +94,8 @@ export function useBrought(takes: Takes | undefined, design: string | null): Bro
         if (full()) return;
         bring.folder().then(({ file }) => file && change((cards) => [...cards, { ...file, key: file.id }]), (error: unknown) => setNote(said(error)));
       },
-      design: (from, number) => {
-        if (!full()) wait("Your design", "design", bring.design(from, number));
+      design: (from) => {
+        if (!full()) wait("Your design", "design", bring.design(from));
       },
       remove: (key) => {
         setNote("");

@@ -98,7 +98,7 @@ describe("folders in My designs", () => {
   const part = (name: string) => within(screen.getByRole("region", { name }));
   /** The page as it is in the window, with what one can do on it. */
   function Mine({ onAll = vi.fn() }: { onAll?: (all: AllDesigns) => void }) {
-    const { does, line } = useActions({ open: null, onAll, onOpen: vi.fn(), onGone: vi.fn(), onRename: vi.fn() });
+    const { does, line } = useActions({ open: null, onAll, onOpen: vi.fn(), onGone: vi.fn(), onRename: vi.fn(), onSave: vi.fn() });
     return <><DesignsPage designs={[one("Tray", null), one("Vase", "Gifts")]} groups={["Desk", "Gifts"]} deleted={0} wrong="" folder="~/Open Maker" open={null} does={does} onAll={onAll} onNew={vi.fn()} onFolder={onFolder} onClose={onClose} />{line}</>;
   }
 
