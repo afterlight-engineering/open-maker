@@ -166,6 +166,7 @@ case "${1:-}" in
   back) back; exit 0 ;;
   remove)
     trash="$HOME/.Trash/Open Maker (the program) $(date +%Y-%m-%d-%H%M%S)"
+    mkdir -p "$HOME/.Trash" # a new account may not have one yet
     mv "$home" "$trash"
     if [ "$(readlink "$HOME/.local/bin/open-maker")" = "$home/open-maker" ]; then mv "$HOME/.local/bin/open-maker" "$trash/"; fi
     echo "Open Maker is in the Trash. Your designs are still in \"Open Maker\" in your home folder, and your settings in Library/Application Support/Open Maker."

@@ -189,8 +189,7 @@ def test_one_installer_at_a_time(ours: Ours, person: Person) -> None:
 
 
 def test_removing_it_puts_it_into_the_trash(ours: Ours, person: Person) -> None:
-    person.installs(ours.release("0.1.0"))
-    (person.home / ".Trash").mkdir()
+    person.installs(ours.release("0.1.0"))  # into the home of somebody who never threw anything away: there is no Trash yet
     done = person.types("remove")
     assert "in the Trash" in done.stdout and not person.folder.exists()
     assert not list((person.home / ".local/bin").iterdir())  # the command that led to it went along
