@@ -392,6 +392,9 @@ def python() -> list[str]:
     return [str(Path(sys.base_prefix).resolve() / "python.exe"), "-I", "-B"]
 
 
+MOST_LEFT = 64 * 1024**2  # more than any drawing leaves
+
+
 def read(path: Path, most: int) -> bytes:
     """A file that a program in the box left. It could have put a link there or in the place of its folder, which would lead
     to a file of yours, because it is read here and not in the box. So it has to lie where it says, and be a file of its own."""
@@ -405,6 +408,8 @@ def read(path: Path, most: int) -> bytes:
         link = seen.st_file_attributes & (stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_DIRECTORY)
         if link or not stat.S_ISREG(seen.st_mode) or seen.st_nlink != 1 or there.value.removeprefix("\\\\?\\").lower() != str(path).lower():
             raise PermissionError(f"{path.name} is not a file of its own")
+        if seen.st_size > MOST_LEFT:  # a file can be made that long without anything being written into it
+            raise PermissionError(f"{path.name} is too large")
         return file.read(most)
 
 

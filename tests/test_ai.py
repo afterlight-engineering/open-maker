@@ -21,12 +21,12 @@ import pytest
 from conftest import PLAIN_PATH, TRAY, Ask, a_program, draws, events
 
 from open_maker.ai import INSTRUCTIONS, instructions
-from open_maker.ai.agent import AcpAgent, _ours_by_input
+from open_maker.ai.agent import AcpAgent, OwnAgent, _ours_by_input
 from open_maker.ai.known import Known, agents
 from open_maker.ai.models import How, from_agent, from_anthropic, from_claude_code, from_codex, usual_level
 from open_maker.engine.native import Native
 from open_maker.server import Maker
-from open_maker.turn import Turn
+from open_maker.turn import TOOLS, Turn
 
 STANDINS = Path(__file__).with_name("standins")
 
@@ -222,15 +222,28 @@ def test_without_an_ai_the_page_says_what_to_do(ask: Ask) -> None:
 # Agents that have tools of their own
 
 
-def test_agents_with_tools_of_their_own_are_told_to_ask_first() -> None:
-    """OpenCode runs commands, writes files and opens pages without a question, unless it is told otherwise. Tried with 1.18."""
+def test_agents_with_tools_of_their_own_touch_no_files_and_ask_before_the_web() -> None:
+    """OpenCode runs commands, writes files and opens pages without a question, unless it is told otherwise. Tried with 1.18, and Cursor 2026.12."""
 
-    asks = json.loads(agents()["opencode"].more["OPENCODE_PERMISSION"])
-    assert asks == {"*": "ask", "maker_*": "allow"} and list(asks)[0] == "*"  # the last one that fits counts
+    order = json.loads(agents()["opencode"].more["OPENCODE_PERMISSION"])
+    assert list(order)[0] == "*" and order["*"] == "ask"  # the last one that fits counts, so the others stand after it
+    assert {name for name, says in order.items() if says == "deny"} >= {"bash", "edit", "read", "external_directory", "task"}
+    assert {name for name, says in order.items() if says == "ask"} == {"*", "webfetch", "websearch", "codesearch"}
+    assert {name for name, says in order.items() if says == "allow"} == {f"maker_{tool['name']}" for tool in TOOLS}  # by their exact names
     assert agents()["cursor"].start == ("acp", "--trust")  # our own folder, and nothing more: --force would run everything
     assert json.loads(agents()["cursor"].rules[".cursor/cli.json"]) == {"permissions": {"allow": [], "deny": ["Shell(*)", "Read(**)", "Write(**)"]}}
     for known in agents().values():
         assert not {"--force", "-f", "--yolo", "--dangerously-skip-permissions"} & set(known.start), known.name
+
+
+def test_an_agent_that_somebody_names_by_its_command_gets_the_same_rules(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("open_maker.ai.programs.find", lambda name: [name])
+    own = OwnAgent(maker.settings, maker.plugins, maker.door)
+    for command, known in (("opencode acp", agents()["opencode"]), ("/somewhere/cursor-agent acp", agents()["cursor"])):
+        maker.settings.set(agent_command=command)
+        assert own.command() == shlex.split(command) and (own.known.more, own.known.rules) == (known.more, known.rules)
+    maker.settings.set(agent_command="something-else --acp")
+    assert own.command() and not own.known.more and not own.known.rules
 
 
 def test_the_order_and_the_rule_reach_the_program_that_is_started(maker: Maker, tmp_path: Path) -> None:

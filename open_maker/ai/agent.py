@@ -13,6 +13,7 @@ import re
 import shlex
 import tempfile
 from collections.abc import Coroutine
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +40,7 @@ from ..plugins import Plugins
 from ..settings import Settings
 from ..turn import TOOLS, Turn
 from . import ONLY_OURS, instructions, programs
-from .known import Known
+from .known import Known, agents
 from .models import How, from_agent
 from .tools import NAME, ToolDoor
 
@@ -198,6 +199,9 @@ class OwnAgent(AcpAgent):
         except ValueError:
             return None
         program = programs.find(parts[0]) if parts else None
+        # One that we know has the same order and the same rules here as in the list.
+        known = next((one for one in agents().values() if parts and one.program == Path(parts[0]).stem), None)
+        self.known = replace(self.known, more=known.more if known else {}, rules=known.rules if known else {})
         return [*program, *parts[1:]] if program else None
 
 

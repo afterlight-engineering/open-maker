@@ -367,6 +367,7 @@ class Folder:
         """Copies that were cut off in the middle, by a power cut or a drive that was pulled out. What they are copies of lies where it was."""
 
         if not self._alone():
+            self._together()  # on Windows the failed try has let go of it
             return  # another Open Maker may be moving something right now
         try:
             for root in self.designs.roots:
