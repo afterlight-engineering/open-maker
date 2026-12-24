@@ -42,7 +42,7 @@ for one in sys.argv[2:]:
     to = os.path.join({str(tmp_path / 'trash')!r}, os.path.basename(one))
     shutil.move(one, f"{{to}} {{os.getpid()}}" if os.path.exists(to) else to)  # like macOS, which gives a second one another name
 """)
-    monkeypatch.setattr(module, "TRASH", str(program))
+    monkeypatch.setattr(module, "TRASH", (str(program), "-s"))
     monkeypatch.setattr(module, "ROOM_TO_SPARE", 0)
     return tmp_path / "trash"
 
@@ -251,7 +251,7 @@ def test_two_folders_with_designs_become_one_unless_a_name_is_taken(kept: Kept, 
 
 
 def test_without_a_trash_the_old_ones_stay_and_one_is_told(kept: Kept, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(module, "TRASH", "/nowhere/trash")
+    monkeypatch.setattr(module, "TRASH", ("/nowhere/trash",))
     before = kept.has()
     said = kept.folder.use(str(new(tmp_path)), True)
     assert (said["moved"], said["left"]) == (3, 3) and kept.has() == before == everything(tmp_path / "old")

@@ -96,7 +96,7 @@ def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr("open_maker.ai.programs.USUAL", ())
     monkeypatch.setattr("open_maker.folder.OSASCRIPT", "/usr/bin/false")
-    monkeypatch.setattr("open_maker.folder.TRASH", "/nowhere/trash")
+    monkeypatch.setattr("open_maker.folder.TRASH", ("/nowhere/trash",))
     monkeypatch.setattr("open_maker.folder_for_ai.OSASCRIPT", "/usr/bin/false")
 
 

@@ -31,6 +31,15 @@ def _id(said: str) -> ctypes.Array:
     return ctypes.create_string_buffer(uuid.UUID(said).bytes_le, 16)
 
 
+def called(item: ctypes.c_void_p) -> str:
+    """Where a thing of the Explorer lies."""
+
+    name = ctypes.c_wchar_p()
+    if _call(item, GET_NAME, ctypes.c_ulong(A_PATH), ctypes.pointer(name)) < 0 or not name.value:
+        raise OSError("Windows does not say where it lies")
+    return name.value
+
+
 def ask(what: str, begin: str) -> str | None:
     ole, shell, user = ctypes.OleDLL("ole32"), ctypes.OleDLL("shell32"), ctypes.WinDLL("user32")
     user.CreateWindowExW.restype = ctypes.c_void_p
@@ -56,10 +65,10 @@ def ask(what: str, begin: str) -> str | None:
     answer = _call(dialog, SHOW, owner)
     if answer == CLOSED:
         return None
-    chosen, name = ctypes.c_void_p(), ctypes.c_wchar_p()
-    if answer < 0 or _call(dialog, GET_RESULT, ctypes.pointer(chosen)) < 0 or _call(chosen, GET_NAME, ctypes.c_ulong(A_PATH), ctypes.pointer(name)) < 0:
+    chosen = ctypes.c_void_p()
+    if answer < 0 or _call(dialog, GET_RESULT, ctypes.pointer(chosen)) < 0:
         raise OSError(f"The window ended with {answer & 0xFFFFFFFF:#x}")
-    return name.value
+    return called(chosen)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -306,3 +307,38 @@ def test_what_needs_a_mac_says_so(tmp_path: Path) -> None:
         with pytest.raises(MakerError, match="only be added on a Mac"):
             asked()
     assert Brought.limits()["folder"] is False
+
+
+# The Recycle Bin
+
+
+def test_what_is_thrown_away_lies_in_the_bin(tmp_path: Path) -> None:
+    folder, file = tmp_path / "Größe 1 – für Oma", tmp_path / "one.txt"
+    (folder / "deep").mkdir(parents=True)
+    (folder / "deep" / "a.txt").write_text("mine", encoding="utf-8")
+    file.write_text("mine, too", encoding="utf-8")
+    done = subprocess.run([sys.executable, "-I", "-X", "utf8", "-m", "open_maker.trash_windows", str(folder), str(file)], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    went = [Path(line) for line in done.stdout.splitlines()]
+    try:
+        assert done.returncode == 0 and not folder.exists() and not file.exists(), done.stderr
+        assert len(went) == 2 and all("$Recycle.Bin" in path.parts for path in went)
+        assert (went[0] / "deep" / "a.txt").read_text(encoding="utf-8") == "mine" and went[1].read_text(encoding="utf-8") == "mine, too"
+    finally:  # nothing of a test stays in anybody's bin: neither the thing nor the note on where it was
+        for path in went:
+            if "$Recycle.Bin" in path.parts and path.name.startswith("$R"):
+                shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
+                path.with_name(f"$I{path.name[2:]}").unlink(missing_ok=True)
+
+
+def test_what_would_be_deleted_for_good_stays(tmp_path: Path) -> None:
+    """As on a drive without a bin: without the flags for it, Windows doesn't use the bin either."""
+
+    file = tmp_path / "one.txt"
+    file.write_text("mine", encoding="utf-8")
+    code = "import sys; from open_maker import trash_windows as one; print(one.throw([sys.argv[1]], one.QUIET))"
+    done = subprocess.run([sys.executable, "-I", "-c", code, str(file)], capture_output=True, text=True, timeout=60, check=False)
+    assert done.stdout.strip() == "[]" and file.read_text(encoding="utf-8") == "mine", done.stderr
+
+
+def test_messages_name_what_is_there() -> None:
+    assert "macOS" not in system.may_not_look("C:\\Clients") and system.FILES == "the Explorer"

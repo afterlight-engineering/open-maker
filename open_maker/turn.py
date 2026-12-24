@@ -429,7 +429,7 @@ def _as_said(one: dict[str, Any]) -> str:
 
 def may_run(version: Version) -> Version:
     if not version.ours:
-        raise MakerError(403, "not_ours", "This design's program was not written in this Open Maker, so Open Maker does not run it. You can look at the design and take its files. On a Mac, Open Maker's locked box is only meant for your own designs.")
+        raise MakerError(403, "not_ours", "This design's program was not written in this Open Maker, so Open Maker does not run it. You can look at the design and take its files. Open Maker's locked box is only meant for your own designs.")
     return version
 
 

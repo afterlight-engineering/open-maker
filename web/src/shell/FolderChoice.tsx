@@ -6,7 +6,7 @@ import { useEscape } from "../lib/keyboard";
 import { said } from "../state";
 import { Page } from "./Page";
 import { Sign } from "./signs";
-import { APP, FILES } from "./words";
+import { APP, BIN, FILES } from "./words";
 
 const many = (count: number) => (count === 1 ? "design" : `${count} designs`);
 
@@ -51,7 +51,7 @@ export function FolderChoice({ folder, onChanged }: FolderChoiceProps) {
     setStep({ at: "moving", plan, kept: null });
     try {
       const { moved, left, folder, from } = await api.useFolder(plan.folder, move);
-      const old = moved ? (left === moved ? ` The old ones could not go to the Trash and are still in ${from}.` : left ? ` ${left === 1 ? "One" : left} of the old ones ${left === 1 ? "is" : "are"} still in ${from}: something was changed there in the last moment. The others are in the Trash.` : " The old ones are in the Trash.") : left ? ` ${left === 1 ? "The one" : `The ${left}`} in ${from} will show again when you choose that folder.` : "";
+      const old = moved ? (left === moved ? ` The old ones could not go to the ${BIN} and are still in ${from}.` : left ? ` ${left === 1 ? "One" : left} of the old ones ${left === 1 ? "is" : "are"} still in ${from}: something was changed there in the last moment. The others are in the ${BIN}.` : ` The old ones are in the ${BIN}.`) : left ? ` ${left === 1 ? "The one" : `The ${left}`} in ${from} will show again when you choose that folder.` : "";
       setStep({ at: "done", says: (moved ? `Your ${many(moved)} ${moved === 1 ? "is" : "are"} in ${folder} now.` : `New designs are kept in ${folder} now.`) + old });
       onChanged(!move);
     } catch (error) {

@@ -234,7 +234,7 @@ def test_a_design_goes_to_another_disk_and_the_old_one_into_the_trash(shelf: She
 @on_a_mac
 def test_without_a_trash_the_old_one_lies_among_the_deleted_ones(shelf: Shelf, disk: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
     root = shelf.roots.add(str(disk("Stick")))["root"]
-    monkeypatch.setattr(module, "TRASH", "/nowhere/trash")
+    monkeypatch.setattr(module, "TRASH", ("/nowhere/trash",))
     tray = shelf.titled("Desk tray")
     shelf.designs.put(tray, root)
     (left,) = shelf.designs.deleted()
