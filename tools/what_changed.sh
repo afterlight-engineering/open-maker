@@ -23,7 +23,7 @@ while IFS= read -r file; do
     THIRD_PARTY.md | tools/third_party.py | web/public/licences.txt) libraries=yes page=yes ;;
     web/package.json | web/package-lock.json) libraries=yes page=yes ;;
     web/* | open_maker/page/*) page=yes ;;
-    '' | *.md | docs/* | .github/* | desktop/* | npm/*) ;;
+    '' | *.md | docs/* | .github/* | desktop/*) ;;
     *) mac=yes ;;
   esac
   case "$file" in
