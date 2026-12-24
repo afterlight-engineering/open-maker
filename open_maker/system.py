@@ -143,6 +143,17 @@ def of_windows(*names: str) -> str:
     return str(Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", *names))
 
 
+FILES = "the Explorer" if WINDOWS else "Finder"  # the program that shows a person their files
+
+
+def may_not_look(where: str) -> str:
+    """What to say when the system keeps Open Maker out of a folder."""
+
+    if WINDOWS:
+        return f"Windows did not let Open Maker look into {where}. Choose another folder."
+    return f"macOS did not let Open Maker look into {where}. Allow it in the System Settings, under Privacy & Security, Files & Folders, or choose another folder."
+
+
 def ssh_keygen() -> str:
     """It looks at our signatures. Both systems bring it along."""
 

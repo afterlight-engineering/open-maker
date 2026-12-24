@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .engine.errors import MakerError
+from .system import may_not_look
 
 if TYPE_CHECKING:
     from .designs import Designs
@@ -163,7 +164,7 @@ class Roots:
             try:
                 list(folder.iterdir())
             except OSError as exc:
-                raise MakerError(403, "may_not_look", f"macOS did not let Open Maker look into {self._shown(folder)}. Allow it in the System Settings, under Privacy & Security, Files & Folders, or choose another folder.") from exc
+                raise MakerError(403, "may_not_look", may_not_look(self._shown(folder))) from exc
             try:
                 mark = self._designs.mark(folder)
             except MakerError as exc:

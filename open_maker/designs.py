@@ -59,7 +59,7 @@ from .engine.stl import Triangle, read_stl_bytes
 from .filaments.filament import Filament, sound
 from .parts import named
 from .roots import FIRST, Root, Walk, folders_in, is_design, walk, within
-from .system import patiently, words_in
+from .system import FILES, patiently, words_in
 
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _KEY = re.compile(r"[0-9a-f]{12}\Z")
@@ -745,7 +745,7 @@ class Designs:
         folder = self._inside(root, path)
         holds = next((one.folder for one in self.roots if one.folder.is_relative_to(folder)), None)
         if holds:
-            raise MakerError(409, "holds_another", f"“{holds.name}” stands in the list by itself, so this can only be done in Finder." if holds != folder else f"“{folder.name}” stands in the list by itself. Rename it in Finder, and add it again.")
+            raise MakerError(409, "holds_another", f"“{holds.name}” stands in the list by itself, so this can only be done in {FILES}." if holds != folder else f"“{folder.name}” stands in the list by itself. Rename it in {FILES}, and add it again.")
         return folder
 
     def _folder_name(self, name: Any, parent: Path, but: str | None = None) -> str:

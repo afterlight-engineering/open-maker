@@ -47,7 +47,6 @@ The first drawing after a start takes about ten seconds, because Windows looks t
 
 - PDFs, and an iPhone's HEIC pictures. On a Mac programs of macOS read them in a locked box, and there is nothing like that here. Other pictures go along as they are, without what the camera wrote into them, up to 2 MB. 3D files work.
 - Adding a whole folder for your AI.
-- When your designs move to another folder, the old ones stay where they were, and Open Maker says so. It doesn't put them into the Recycle Bin.
 - An AI that npm installed is found if a real program stands behind it, as with Claude Code. One that is only a script, such as Gemini CLI, isn't: Windows would read what you type as commands.
 
 **What it changes on your computer.** On Windows a folder says itself who may read it. So that the locked box can read Python and the drawing library, Open Maker adds two lines to the permissions of four places, all of them in its own folder: Python in `.open-maker`, the libraries in `.venv`, the file `.venv\pyvenv.cfg`, and `open_maker\box`. One line lets in programs with a right that only Open Maker gives, and the other one lets the users of this computer read there, if they can't already. Your home folder, *Documents* and the folders of Windows are never changed. This shows the lines, and takes them out again:

@@ -33,7 +33,7 @@ from .designs import Designs, write
 from .engine.errors import MakerError
 from .roots import FIRST
 from .settings import Settings
-from .system import WINDOWS, lock, patiently
+from .system import WINDOWS, lock, may_not_look, patiently
 
 try:
     import fcntl
@@ -45,7 +45,8 @@ STAGING = ".open-maker-moving-"  # beside the designs while they are copied, and
 _CUT_OFF = re.compile(re.escape(STAGING) + r"[0-9a-f]{12}")
 UNSEEN = {".DS_Store", ".localized"}
 ROOM_TO_SPARE = 20 * 1024**2
-TRASH = "/usr/bin/trash"  # macOS has it since version 15
+# What puts things into the bin, before their names. macOS has a program for it since version 15.
+TRASH = (sys.executable, "-I", "-X", "utf8", "-m", "open_maker.trash_windows") if WINDOWS else ("/usr/bin/trash", "-s")
 OSASCRIPT = "/usr/bin/osascript"
 LOCK = "open.lock"  # in the settings: every Open Maker that runs with them holds it together with the others
 COPYFILE_XATTR = 1 << 2  # copyfile.h: Finder's tags, and what else belongs to a file besides its content
@@ -176,7 +177,7 @@ class Folder:
             if to != now and not planned and not _ours(to) and _others(to):
                 to = to / NAME  # among other things they get a folder of their own
         except OSError as exc:
-            raise MakerError(403, "may_not_look", f"macOS did not let Open Maker look into {shown(to)}. Allow it in the System Settings, under Privacy & Security, Files & Folders, or choose another folder.") from exc
+            raise MakerError(403, "may_not_look", may_not_look(shown(to))) from exc
         if to == now and not gone:
             raise MakerError(409, "same_folder", f"Your designs are kept in {shown(to)} already.")
         if (to != now and (to.is_relative_to(now) or now.is_relative_to(to))) or to.is_relative_to(self.settings.folder.resolve()):
@@ -379,11 +380,12 @@ class Folder:
             self._together()
 
     def _throw(self, what: list[Path]) -> None:
-        """Into the Trash of macOS. Where there is none, or it doesn't take it, it stays."""
+        """Into the Trash, or into the Recycle Bin of Windows. Where there is none, or it doesn't take it, it stays."""
 
-        if Path(TRASH).is_file():
+        if Path(TRASH[0]).is_file():
+            hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
             with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                subprocess.run([TRASH, "-s", *map(str, what)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, check=False)
+                subprocess.run([*TRASH, *map(str, what)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, check=False, **hidden)
 
     def _came_along(self, path: Path) -> bool:
         """What every AI should know, and their filaments: a copy of it lies in the new folder."""
