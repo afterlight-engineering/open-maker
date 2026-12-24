@@ -1,18 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Health, Plugin } from "../../api/types";
-import { size } from "../../lib/sizes";
 import { PluginsPage } from "../PluginsPage";
-import { SOON } from "../places";
 import { Sidebar } from "../Sidebar";
+import { PLUGIN_SIGNS } from "../signs";
 import type { Actions } from "../useActions";
+import listed from "../../../../open_maker/marketplace/.claude-plugin/marketplace.json?raw";
 import { FOLDERS } from "../../test/folders";
 
 const COMMIT = "0123456789".repeat(4);
 const plugin: Plugin = {
   name: "threads", title: "threads", kind: "make", description: "Screw threads that print.", note: "Print a small piece first.", version: "1", by: "Somebody", license: "MIT", from: "https://github.com/a/threads",
   link: `https://github.com/a/threads/tree/${COMMIT}/skills`, commit: COMMIT, mark: "not_checked", mark_says: "Not checked by us", listed: true, built_in: false, from_the_start: false, comes_along: false,
-  installed: false, on: false, newer: false, featured: "", tried: "With it the thread fits; without it, it didn't.", teaches: "Which threads print, and which don't.", pages: ["SKILL.md", "sizes.md"], words: 1344, programs: [], programs_allowed: false, job: null,
+  installed: false, on: false, newer: false, sign: "screw", tried: "With it the thread fits; without it, it didn't.", teaches: "Which threads print, and which don't.", pages: ["SKILL.md", "sizes.md"], words: 1344, programs: [], programs_allowed: false, job: null,
 };
 const begun: Plugin = { ...plugin, name: "sizes", title: "sizes", kind: "check", description: "Sizes for screws and nuts.", by: "Ana", tried: "", from_the_start: true, comes_along: true, installed: true, on: true };
 const boards: Plugin = { ...plugin, name: "boards", title: "boards", kind: "electronics", description: "Cases for small boards.", by: "Bo", tried: "" };
@@ -38,94 +38,67 @@ const show = () => render(<PluginsPage onClose={onClose} onChanged={onChanged} /
 const card = (name: string) => screen.findByRole("article", { name });
 const [onClose, onChanged] = [vi.fn(), vi.fn()];
 
-/** As wide as so many cards. jsdom knows of no widths. */
-const wide = (columns: number) => void vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(columns * size("--plugin-least"));
-
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }); // jsdom has none
-  window.localStorage.clear();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
+const names = (group: string) => within(screen.getByRole("region", { name: group })).getAllByRole("article").map((one) => one.getAttribute("aria-label"));
+/** So many that there is something to search. */
+const many = [...all, ...Array.from({ length: 7 }, (_, at): Plugin => ({ ...plugin, name: `more${at}`, title: `more${at}`, teaches: "", tried: "" }))];
+
 describe("the plugins", () => {
-  it("open where there is something to do, in three parts with their numbers", async () => {
-    server(all);
+  it("are one list: what one has, and under it what one can add", async () => {
+    server([boards, begun, plugin, strange]);
+    show();
+    await card("threads");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((one) => one.textContent)).toEqual(["Added", "More to add"]);
+    expect([names("Added"), names("More to add")]).toEqual([["sizes", "strange"], ["threads", "boards"]]); // what made a difference comes first
+    expect(screen.getByText(/an AI of ours has read them, none of us has printed with them yet/)).toBeVisible();
+    expect(screen.queryByText(/checked|recommend/i)).toBeNull();
+    for (const role of ["tab", "searchbox"]) expect(screen.queryByRole(role)).toBeNull(); // four of them one sees at once
+  });
+
+  it("have no heading over nothing", async () => {
+    server([plugin]);
     const { unmount } = show();
     await card("threads");
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Mine1", "Listed by Open Maker3", "Community0"]);
-    expect(screen.getByRole("tab", { name: /Listed/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText(/An AI of ours has read them. None of us has printed with them yet/)).toBeVisible();
-    expect(screen.queryByText(/checked|recommend/i)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Added" })).toBeNull();
     unmount();
-    server([...all, strange]);
+    server([]);
     show();
-    expect(await card("strange")).toBeVisible(); // something of one's own: one comes to look after it
-    await userEvent.click(screen.getByRole("tab", { name: /Community/ }));
-    expect(screen.getByText(/Nobody of us has looked at these/)).toBeVisible();
-    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: "Add one from GitHub" })).toBeVisible();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.queryByText(/Nothing here/)).toBeNull();
   });
 
-  it("stand in the order of what one gets from them today, and what comes soon has no button", async () => {
-    server(all);
+  it("are searched by name, sentence, author and what they teach, with / and with ⌘F", async () => {
+    server(many);
     show();
-    await card("boards");
-    const names = (region: string) => within(screen.getByRole("region", { name: region })).getAllByRole("article").map((one) => one.getAttribute("aria-label"));
-    expect([names("Good to begin with"), names("Knowledge only")]).toEqual([["threads"], ["sizes", "boards"]]);
-    expect(screen.queryByRole("region", { name: "Themes" })).toBeNull(); // nothing in it yet
-    const soon = within(screen.getByRole("region", { name: "Soon" }));
-    expect(soon.getAllByRole("article")).toHaveLength(SOON.length);
-    expect(SOON.length).toBeLessThanOrEqual(5);
-    expect(soon.queryByRole("button")).toBeNull();
-  });
-
-  it("are found by name, sentence, author and group, with / and with ⌘F", async () => {
-    server(all);
-    show();
-    await card("threads");
-    const field = screen.getByRole("searchbox");
+    const field = await screen.findByRole("searchbox");
     fireEvent.keyDown(document.body, { key: "/" });
     expect(field).toHaveFocus();
     field.blur();
     fireEvent.keyDown(document.body, { key: "f", metaKey: true });
     expect(field).toHaveFocus();
-    for (const [words, name] of [["screw threads", "threads"], ["ana", "sizes"], ["electronics", "boards"]] as const) {
+    for (const [words, name] of [["which threads", "threads"], ["ana", "sizes"], ["small boards", "boards"], ["MORE3", "more3"]] as const) {
       await userEvent.clear(field);
       await userEvent.type(field, words);
-      expect(screen.getAllByRole("article").map((one) => one.getAttribute("aria-label"))).toEqual([name]);
-      expect(screen.getByText("1 found")).toBeVisible();
+      expect(screen.getAllByRole("article").map((one) => one.getAttribute("aria-label"))).toContain(name);
+      expect(screen.getByRole("status")).toHaveTextContent(`${screen.getAllByRole("article").length} found`);
     }
     await userEvent.clear(field);
     await userEvent.type(field, "nonsense");
-    expect(screen.getByText("Nothing here has “nonsense” in it.")).toBeVisible();
+    expect(screen.getByText(/Nothing here has “nonsense” in it/)).toBeVisible();
     await userEvent.type(field, "{Escape}"); // empties it, and doesn't leave the page
     expect(field).toHaveValue("");
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("lead to where a search has something", async () => {
-    server([...all, strange]);
-    show();
-    await card("strange");
-    await userEvent.click(screen.getByRole("tab", { name: /Community/ }));
-    await userEvent.type(screen.getByRole("searchbox"), "boards");
-    await userEvent.click(screen.getByRole("button", { name: "Look under Listed by Open Maker" }));
-    expect(await card("boards")).toBeVisible();
-  });
-
-  it("are cards or a list, and stay as one chose", async () => {
-    server(all);
-    const { unmount } = show();
-    expect(within(await card("threads")).queryByRole("link")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "List" }));
-    expect(within(await card("threads")).getByRole("link", { name: "threads on GitHub" })).toHaveAttribute("href", plugin.link);
-    unmount();
-    show();
-    await card("threads");
-    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.type(field, "nonsense");
+    await userEvent.click(screen.getByRole("button", { name: "Show all again" }));
+    expect(screen.getAllByRole("article")).toHaveLength(many.length);
   });
 
   it("say what is wrong when nobody answers, and try again", async () => {
@@ -138,102 +111,16 @@ describe("the plugins", () => {
     expect(await card("threads")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
   });
-});
 
-describe("under one's own", () => {
-  const large = { ...plugin, name: "bins", title: "bins", featured: "Ask for bins that stack." };
-  const more = Array.from({ length: 5 }, (_, at): Plugin => ({ ...plugin, name: `more${at}`, title: `more${at}`, tried: at === 4 ? "It fitted." : "" }));
-  const names = (region: string) => within(screen.getByRole("region", { name: region })).getAllByRole("article").map((one) => one.getAttribute("aria-label"));
-  const headings = () => screen.getAllByRole("heading", { level: 2 }).map((one) => one.textContent);
-  const mine = async (now: Plugin[]) => {
-    const state = server(now);
-    show();
-    await userEvent.click(await screen.findByRole("tab", { name: /Mine/ }));
-    return state;
-  };
-
-  it("stand the featured ones and one row of the listed ones, and nothing that one has already", async () => {
-    wide(3);
-    await mine([begun, strange, { ...large, name: "had", title: "had", installed: true, on: true }, large, ...more]);
-    expect(headings()).toEqual(["Featured", "Listed by Open Maker"]); // from the community one has everything there is
-    expect(names("Featured")).toEqual(["bins"]);
-    expect(screen.getByText("Ask for bins that stack.")).toBeVisible();
-    expect(names("Listed by Open Maker")).toEqual(["more4", "more0", "more1"]); // what made a difference comes first
-    for (const name of ["sizes", "strange", "had", "bins"]) expect(screen.getAllByRole("article", { name })).toHaveLength(1);
-  });
-
-  it("are as many as fit, and at most three large ones", async () => {
-    const four = ["a", "b", "c", "d"].map((name) => ({ ...large, name, title: name }));
-    for (const [columns, featured, listed] of [[2, ["a", "b"], ["c", "d"]], [4, ["a", "b", "c"], ["d", "more4", "more0", "more1"]]] as const) {
-      wide(columns);
-      await mine([begun, ...four, ...more]);
-      expect([names("Featured"), names("Listed by Open Maker")]).toEqual([featured, listed]);
-      cleanup();
-      vi.restoreAllMocks();
+  it("of our list have a title that says what they are for, a sentence that fits on one line, and a sign of their own", () => {
+    const { plugins } = JSON.parse(listed) as { plugins: { name: string; displayName: string; description: string; metadata: { sign: string } }[] };
+    for (const one of plugins) {
+      expect(one.displayName, one.name).toMatch(/^[A-Z][\w ,]+ [\w ,]+$/); // words, and no name of a repository
+      expect(one.displayName.length, one.name).toBeLessThanOrEqual(36);
+      expect(one.description.length, one.name).toBeLessThanOrEqual(46);
+      expect(PLUGIN_SIGNS, one.name).toContain(one.metadata.sign);
     }
-  });
-
-  it("lead to the whole list, at its top and with the keyboard", async () => {
-    await mine([begun, large, ...more]);
-    await userEvent.click(screen.getByRole("button", { name: "See all 7: Listed by Open Maker" }));
-    expect(screen.getByRole("tab", { name: /Listed/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: /Listed/ })).toHaveFocus();
-    expect(screen.getAllByRole("article")).toHaveLength(7 + SOON.length);
-  });
-
-  it("has the community a row only when there is something new in it", async () => {
-    await mine([begun, { ...strange, name: "some/body", title: "some/body", installed: false, ...job("fetching", 1, 2) }, strange]);
-    expect(headings()).toEqual(["Community"]);
-    expect(names("Community")).toEqual(["some/body"]);
-    await userEvent.click(screen.getByRole("button", { name: "See all 2: Community" }));
-    expect(screen.getByText(/Nobody of us has looked at these/)).toBeVisible();
-  });
-
-  it("are searched together, under their headings and without a limit", async () => {
-    wide(2);
-    await mine([begun, large, ...more]);
-    const field = screen.getByRole("searchbox");
-    await userEvent.type(field, "more");
-    expect(headings()).toEqual(["Listed by Open Maker"]);
-    expect(names("Listed by Open Maker")).toHaveLength(5);
-    expect(screen.getByText("5 found")).toBeVisible();
-    await userEvent.clear(field);
-    await userEvent.type(field, "that stack");
-    expect(headings()).toEqual(["Featured"]);
-    await userEvent.clear(field);
-    await userEvent.type(field, "s"); // in all of them
-    expect(headings()).toEqual(["Featured", "Listed by Open Maker"]);
-    expect(screen.getByRole("article", { name: "sizes" })).toBeVisible();
-    await userEvent.type(field, "omething else");
-    expect(screen.getByText("Nothing here has “something else” in it.")).toBeVisible();
-  });
-
-  it("move up when one has none, after a sentence about what a plugin is", async () => {
-    await mine([{ ...begun, installed: false, on: false }, large]);
-    expect(screen.getByText(/A plugin teaches your AI something new/)).toBeVisible();
-    expect(headings()).toEqual(["Featured", "Listed by Open Maker"]);
-    cleanup();
-    await mine(all);
-    expect(screen.queryByText(/A plugin teaches/)).toBeNull();
-  });
-
-  it("goes one to the others as soon as it is added, and is on", async () => {
-    const state = await mine([begun, large]);
-    state.next = [begun, { ...large, ...job("fetching", 1, 2) }];
-    await userEvent.click(screen.getByRole("button", { name: "Add bins" }));
-    expect(within(await card("bins")).getByRole("status")).toHaveTextContent("Fetching page 1 of 2");
-    state.now = [begun, { ...large, installed: true, on: true }];
-    expect(await screen.findByRole("switch", { name: "bins" })).toBeChecked();
-    expect(names("Switched on")).toEqual(["sizes", "bins"]);
-    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
-  });
-
-  it("are lines when one reads a list", async () => {
-    wide(1);
-    await mine([begun, large, ...more]);
-    await userEvent.click(screen.getByRole("button", { name: "List" }));
-    expect(names("Featured")).toEqual(["bins"]);
-    expect(names("Listed by Open Maker")).toHaveLength(4);
+    expect(new Set(plugins.map((one) => one.metadata.sign)).size).toBe(plugins.length);
   });
 });
 
@@ -255,6 +142,11 @@ describe("a plugin", () => {
     state.now = change("threads", { installed: true, on: true });
     expect(await screen.findByRole("switch", { name: "threads" })).toBeChecked();
     expect(within(await card("threads")).getByText("Added")).toBeVisible();
+    expect(names("More to add")).toEqual(["threads", "boards"]); // it stays under the pointer, until one looks away
+    cleanup();
+    show();
+    await card("threads");
+    expect(names("Added")).toEqual(["sizes", "threads"]);
   });
 
   it("can be stopped, and says why it failed and tries again", async () => {
@@ -268,18 +160,21 @@ describe("a plugin", () => {
     expect(state.asked.at(-1)).toEqual(["/api/plugins/install", { name: "threads" }]);
   });
 
-  it("is switched off where it stands, and stays there until one looks away", async () => {
+  it("is switched off where it stands, and stays there", async () => {
     const state = server(all);
     show();
-    await userEvent.click(await screen.findByRole("tab", { name: /Mine/ }));
     state.next = change("sizes", { on: false });
     await userEvent.click(within(await card("sizes")).getByRole("switch"));
     expect(state.asked.at(-1)).toEqual(["/api/plugins/switch", { name: "sizes", yes: false }]);
     await waitFor(() => expect(screen.getByRole("switch", { name: "sizes" })).not.toBeChecked());
-    expect(screen.queryByRole("region", { name: "Switched off" })).toBeNull();
-    await userEvent.click(screen.getByRole("tab", { name: /Listed/ }));
-    await userEvent.click(screen.getByRole("tab", { name: /Mine/ }));
-    expect(within(screen.getByRole("region", { name: "Switched off" })).getByRole("article")).toHaveAccessibleName("sizes");
+    expect(names("Added")).toEqual(["sizes"]);
+  });
+
+  it("has its own name in its sheet, when ours is another one", async () => {
+    server([{ ...plugin, name: "3dp-threads", title: "Threads that print" }]);
+    show();
+    await userEvent.click(within(await card("Threads that print")).getByRole("button", { name: "Threads that print" }));
+    expect(within(screen.getByRole("dialog", { name: "Threads that print" })).getByText("3dp-threads")).toBeVisible();
   });
 
   it("tells everything in its sheet, in this window, and gives the focus back to its card", async () => {
@@ -327,16 +222,30 @@ describe("a plugin", () => {
     expect(within(screen.getByRole("dialog", { name: "sizes" })).queryByRole("button", { name: "Remove" })).toBeNull();
   });
 
-  it("from any address asks first", async () => {
-    const state = server(all);
+  it("from any address on GitHub asks first, and says that nobody of us has looked at it", async () => {
+    const state = server(many);
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled; // jsdom has none
     show();
-    await userEvent.click(await screen.findByRole("tab", { name: /Community/ }));
-    await userEvent.type(screen.getByRole("textbox", { name: "Address on GitHub" }), "some/body{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: "Add one from GitHub" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Add one from GitHub" }));
+    expect(sheet.getByText(/Nobody of us has looked at these/)).toBeVisible();
+    expect(sheet.getByRole("textbox", { name: "Address on GitHub" })).toHaveFocus();
+    await userEvent.keyboard("some/body{Enter}"); // the / is a letter here, and not the way to the search
     expect(state.asked).toEqual([]);
-    state.next = [...all, { ...strange, name: "some/body", title: "some/body", description: "", installed: false, from: "https://github.com/some/body", ...job("failed", 0, 0, "There is no plugin here.") }];
-    await userEvent.click(screen.getByRole("button", { name: "Install it" }));
-    expect(state.asked).toEqual([["/api/plugins/install", { repo: "some/body" }]]);
+    expect(sheet.getByRole("alertdialog")).toHaveTextContent("starts none of its programs unless you allow that later");
+    state.wrong = "“Threads that print” is on Open Maker's list.";
+    await userEvent.click(sheet.getByRole("button", { name: "Add it" }));
+    expect(await sheet.findByRole("alert")).toHaveTextContent("is on Open Maker's list");
+    state.wrong = "";
+    await userEvent.click(sheet.getByRole("button", { name: "Add" }));
+    state.next = [...many, { ...strange, name: "some/body", title: "some/body", description: "", installed: false, from: "https://github.com/some/body", ...job("failed", 0, 0, "There is no plugin here.") }];
+    await userEvent.click(sheet.getByRole("button", { name: "Add it" }));
+    expect(state.asked.at(-1)).toEqual(["/api/plugins/install", { repo: "some/body" }]);
     expect(await within(await card("some/body")).findByRole("alert")).toHaveTextContent("There is no plugin here");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(names("From GitHub")).toEqual(["some/body"]); // not among those that an AI of ours has read
+    expect(scrolled).toHaveBeenCalled(); // it comes at the end of a long list, and one sees it
     await userEvent.click(screen.getByRole("button", { name: "Try again: some/body" }));
     expect(state.asked.at(-1)).toEqual(["/api/plugins/install", { repo: "some/body" }]);
     await userEvent.click(screen.getByRole("button", { name: "Take some/body away" }));

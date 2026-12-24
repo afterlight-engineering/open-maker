@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import socket
 import threading
 import time
@@ -16,7 +17,7 @@ import pytest
 from open_maker import github, jobs
 from open_maker.engine.errors import MakerError
 from open_maker.github import MAX_BYTES, MAX_FILES, fingerprint
-from open_maker.plugins import MARKETPLACE, Plugins
+from open_maker.plugins import MARKETPLACE, Plugins, _words
 from open_maker.server import Maker
 from open_maker.settings import Settings
 from open_maker.turn import Turn
@@ -139,7 +140,7 @@ def test_from_any_address_the_stricter_way_stays(tmp_path: Path) -> None:
     mine, _ = plugins(tmp_path / "listed", {**FILES, ".claude-plugin/plugin.json": json.dumps({"name": "hinges"})}, [ENTRY])
     with pytest.raises(MakerError, match="on Open Maker's list"):  # nobody else gets our words, or the place of one we read
         install(mine, None, "impostor/hinges")
-    with pytest.raises(MakerError, match="Install it from there"):
+    with pytest.raises(MakerError, match="Add it from there"):
         mine.install(None, "Somebody/Hinges")
     assert left(mine) == []
 
@@ -436,6 +437,26 @@ def test_closed_in_the_middle_nothing_half_is_left(tmp_path: Path) -> None:
     mine.stop("hinges")
 
 
+def test_whoever_looks_while_it_is_removed_sees_no_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mine, _ = plugins(tmp_path, LOOSE, [ENTRY])
+    install(mine, "hinges")
+    [folder] = left(mine)
+    is_file = Path.is_file
+
+    def goes_away(path: Path) -> bool:
+        """Between the look whether it is there and the reading of it."""
+
+        there = is_file(path)
+        if there and path.suffix == ".md":
+            shutil.rmtree(mine.folder / folder)
+        return there
+
+    _words.cache_clear()
+    monkeypatch.setattr(Path, "is_file", goes_away)
+    assert one(mine.all(), "hinges")["words"] == 0
+    assert left(mine) == []
+
+
 def test_without_an_answer_it_says_so_soon(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(jobs, "FIRST_ANSWER", 0.2)
     mine, _ = plugins(tmp_path, LOOSE, [ENTRY])
@@ -605,11 +626,7 @@ def test_every_card_says_enough_in_few_words(tmp_path: Path) -> None:
         assert card["pages"], card["name"]
         assert f"/tree/{card['commit']}" in card["link"], card["name"]
         assert card["words"] and card["teaches"], card["name"]  # how much there is, before one installs it
-    large = [card for card in plugins(tmp_path)[0].all() if card["featured"]]
-    assert 2 <= len(large) <= 3
-    for card in large:  # only what made a difference when we tried it, and what one doesn't have from the start
-        assert card["tried"] and not card["from_the_start"] and len(card["featured"].split()) <= 16, card["name"]
-        assert not re.search(r"\b(checked|recommend\w*|best|better|verified)\b", card["featured"], re.IGNORECASE), card["name"]
+        assert card["title"] != card["name"] and card["sign"], card["name"]  # what it is for, and not what its author called it
     for listed in our_list():
         more = listed.get("metadata", {})
         if more.get("pages"):

@@ -21,6 +21,8 @@
 - At the bottom of *My projects*, the way to the open folder appears only where it leads somewhere, with a folder sign before each name.
 - *Archived* and *Deleted* stay in sight, however long the list above them is.
 - When you ask for one colour for the whole design, your AI now knows which parts have a colour of their own and changes them, too. Before, it said that everything was green while one part was still red.
+- The *Plugins* page is one calm list now. Each plugin says what it is for, what you added stands at the top, and a press on its line tells you the rest: who made it, its licence, and what it teaches your AI.
+- When you removed a plugin, the page could say for a moment that something went wrong. It doesn't any more.
 
 ## 0.1.3, December 2026
 

@@ -1,17 +1,6 @@
 import { useCallback, useState, type CSSProperties } from "react";
 import { size } from "./sizes";
 
-/**
- * How many stand in each row, so that no row has a hole at its end: as many as fit, and the rows as even as they can be.
- * Four where three would fit become two and two. Five become three and two, and the two are a little wider.
- */
-export function rowsOf(count: number, fit: number): number[] {
-  if (count < 1) return [];
-  const rows = Math.ceil(count / Math.max(1, fit));
-  const [least, more] = [Math.floor(count / rows), count % rows];
-  return Array.from({ length: rows }, (_, row) => least + (row < more ? 1 : 0));
-}
-
 const WIDEST = 2; // times the least width: so large may a picture become
 
 /** How many can stand beside each other in a grid: at most, and at least, so that none becomes too wide. */
@@ -38,18 +27,6 @@ export function useRoom(least: `--${string}`) {
   return [measure, room] as const;
 }
 
-/** The columns of a grid for so many, and how many of them each one takes. One alone has the whole row. */
-export function fullRows(count: number, { most }: Pick<Room, "most">): { grid: CSSProperties; one: (at: number) => CSSProperties } {
-  if (!most || !count) return { grid: {}, one: () => ({}) };
-  const rows = rowsOf(count, most);
-  const columns = [...new Set(rows)].reduce((product, one) => (product * one) / common(product, one), 1);
-  const ends = rows.map((_, row) => rows.slice(0, row + 1).reduce((sum, one) => sum + one, 0));
-  return {
-    grid: { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` },
-    one: (at) => ({ gridColumn: `span ${columns / rows[ends.findIndex((end) => at < end)]!}` }),
-  };
-}
-
 /** For pictures, which have to be of one size: as many columns as leave the smallest hole. Nine where four would fit become three times three. */
 export function evenColumns(count: number, { most, fewest }: Room): CSSProperties {
   if (!most || !count) return {};
@@ -59,5 +36,3 @@ export function evenColumns(count: number, { most, fewest }: Room): CSSPropertie
   for (let columns = best - 1; columns >= least; columns -= 1) if (count > columns && holes(columns) < holes(best)) best = columns;
   return { gridTemplateColumns: `repeat(${best}, minmax(0, 1fr))` };
 }
-
-const common = (a: number, b: number): number => (b ? common(b, a % b) : a);

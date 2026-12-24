@@ -245,11 +245,11 @@ export interface Plugin {
   title: string;
   /** The colours that it brings for the page. */
   theme?: unknown;
-  /** "make", "electronics", "check", "made" or "theme", when it says so. */
+  /** What it belongs to, when it says so. One with "theme" brings colours. */
   kind: string;
   description: string;
-  /** What it lets one do, in a sentence. Our list has it only for the few that stand large on the page. */
-  featured: string;
+  /** Which drawing stands beside it (shell/signs.tsx). Only from our list. */
+  sign: string;
   /** What was different when the same wish was drawn with it and without it. Empty: it is knowledge for the AI, and nothing more. */
   tried: string;
   /** What stands in its pages, and what one should know before using it. Only from our list. */

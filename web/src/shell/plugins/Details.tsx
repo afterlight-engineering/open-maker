@@ -1,8 +1,7 @@
 import { Panel } from "../../components/Panel";
 import type { Plugin } from "../../api/types";
-import { Sign } from "../signs";
-import { signOf } from "./Cards";
 import { Press } from "./Press";
+import { ItsSign } from "./Rows";
 import { goesOn, type Does } from "./usePlugins";
 
 const TREE = /\/tree\/[0-9a-f]{40}.*$/;
@@ -24,7 +23,7 @@ export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does;
     <Panel title={plugin.title} onClose={onClose}>
       <div className="details">
         <div className="who">
-          <span className="its-sign"><Sign name={signOf(plugin)} /></span>
+          <ItsSign plugin={plugin} />
           <p><b>{plugin.by ? `by ${plugin.by}` : "It doesn’t say who made it"}</b><small>{comesFrom(plugin)}</small></p>
           <Press plugin={plugin} does={does} />
         </div>
@@ -44,6 +43,7 @@ export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does;
           </div>
         ) : null}
         <dl>
+          {plugin.name === plugin.title || plugin.built_in ? null : <><dt>Its own name</dt><dd>{plugin.name}</dd></>}
           {plugin.license ? <><dt>Licence</dt><dd>{plugin.license}</dd></> : null}
           {plugin.version ? <><dt>Version</dt><dd>{plugin.version}</dd></> : null}
           {plugin.commit ? <><dt>Commit</dt><dd><a className="link" href={plugin.link.replace(TREE, `/commit/${plugin.commit}`)} target="_blank" rel="noopener noreferrer">{plugin.commit.slice(0, 10)}</a></dd></> : null}
