@@ -436,7 +436,10 @@ class Link:
                     return about
                 time.sleep(0.1)
             last = next((line.strip() for line in reversed(told.read_text(encoding="utf-8", errors="replace").splitlines()) if line.strip()), "nothing")
-            system.end(process)
+            if system.WINDOWS:
+                system.end(process)  # a small program stands before it, which would leave it running
+            else:
+                process.terminate()
             raise NotThere(f"Open Maker could not be started. It says: {last[:300]}")
 
 

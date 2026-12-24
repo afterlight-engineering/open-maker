@@ -101,12 +101,12 @@ def test_the_library_itself_leaves_room_for_the_drawing() -> None:
 
 @draws
 def test_nothing_of_a_box_is_left_in_windows() -> None:
-    before = packages()
     with Box() as opened:
         opened.load()
-        assert packages() == before  # not even while it runs
+        its = opened._process._name.lower()  # another Open Maker may have boxes of its own just now
+        assert its not in packages()  # not even while it runs
         folder, process = opened.root, opened._process.pid
-    assert packages() == before and not folder.exists()
+    assert its not in packages() and not folder.exists()
     with pytest.raises(ProcessLookupError):
         system.runs(process)
 
