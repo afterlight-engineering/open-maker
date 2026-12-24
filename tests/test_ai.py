@@ -242,6 +242,9 @@ def test_an_agent_that_somebody_names_by_its_command_gets_the_same_rules(maker: 
     for command, known in (("opencode acp", agents()["opencode"]), ("/somewhere/cursor-agent acp", agents()["cursor"])):
         maker.settings.set(agent_command=command)
         assert own.command() == shlex.split(command) and (own.known.more, own.known.rules) == (known.more, known.rules)
+    for command in ("OpenCode acp", "npx opencode-ai@latest acp", "node /opt/lib/opencode/run.js acp"):  # however somebody starts it
+        maker.settings.set(agent_command=command)
+        assert own.command() and own.known.more == agents()["opencode"].more, command
     maker.settings.set(agent_command="something-else --acp")
     assert own.command() and not own.known.more and not own.known.rules
 

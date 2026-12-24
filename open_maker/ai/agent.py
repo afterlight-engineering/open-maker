@@ -200,9 +200,15 @@ class OwnAgent(AcpAgent):
             return None
         program = programs.find(parts[0]) if parts else None
         # One that we know has the same order and the same rules here as in the list.
-        known = next((one for one in agents().values() if parts and one.program == Path(parts[0]).stem), None)
+        known = next((one for one in agents().values() if any(_names(part, one.program) for part in parts)), None)
         self.known = replace(self.known, more=known.more if known else {}, rules=known.rules if known else {})
         return [*program, *parts[1:]] if program else None
+
+
+def _names(part: str, program: str) -> bool:
+    """Whether this word of a command means that program, however it is written: ``OpenCode``, ``/opt/bin/opencode``, or ``npx opencode-ai@latest``."""
+
+    return re.search(rf"(?:^|[/\\@]){re.escape(program.lower())}(?:$|[-@./\\])", part.lower()) is not None
 
 
 def _choices(option: Any) -> dict[str, str]:
