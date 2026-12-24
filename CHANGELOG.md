@@ -19,7 +19,7 @@
 - At the bottom of *My projects*, the way to the open folder appears only where it leads somewhere, with a folder sign before each name.
 - *Archived* and *Deleted* stay in sight, however long the list above them is.
 - The app has a new icon. You get it with a fresh download.
-- **OpenCode can't read or write your files any more** when Open Maker starts it, nor run commands. Before it opens a page on the web it asks you.
+- **OpenCode can't read or write your files any more** when Open Maker starts it, nor run commands, unless you have allowed that in OpenCode's own settings. Before it opens a page on the web it asks you.
 - Gemini CLI isn't in the list of AIs any more, until we have tried it with the same rules.
 - While Open Maker starts, you see its logo being printed.
 - When you ask for one colour for the whole design, your AI now knows which parts have a colour of their own and changes them, too. Before, it said that everything was green while one part was still red.
