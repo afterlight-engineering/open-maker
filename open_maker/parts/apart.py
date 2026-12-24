@@ -116,7 +116,7 @@ def steps(parts: Sequence[Part], corners: Sequence[np.ndarray], how: Pairs, near
         step = np.array(WAYS[ways[one][0]], dtype=np.float64)
         along = there.get(names[parts[one].on], np.zeros(3)) if parts[one].on else np.zeros(3)  # type: ignore[index]
         mine = (boxes[one][0] + along, boxes[one][1] + along)
-        far = max((_until_clear(mine, boxes[other], there[other], step) for other in there), default=0.0)
+        far = max((until_clear(mine, boxes[other], there[other], step) for other in there), default=0.0)
         moves[one] = step * round(max(far, 0.0) + air, 1)
         there[one] = along + moves[one]
         for other in gone[: gone.index(one)]:
@@ -131,7 +131,7 @@ def _wanted(part: Part) -> str | None:
     return part.opens.get("to") if part.opens else None
 
 
-def _until_clear(box: tuple[np.ndarray, np.ndarray], other: tuple[np.ndarray, np.ndarray], moved: np.ndarray, step: np.ndarray) -> float:
+def until_clear(box: tuple[np.ndarray, np.ndarray], other: tuple[np.ndarray, np.ndarray], moved: np.ndarray, step: np.ndarray) -> float:
     """How far a box has to go until the other one lies behind it. 0 when it passes beside it."""
 
     axis = int(np.flatnonzero(step)[0])

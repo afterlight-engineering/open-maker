@@ -35,7 +35,8 @@ def get(url: str, **headers: str) -> int:
 @pytest.fixture
 def started(tmp_path: Path):  # noqa: ANN201
     command = [sys.executable, "-m", "open_maker", "--port", "0", "--no-browser", "--ready-json", "--stop-with-parent", "--designs", str(tmp_path / "d"), "--settings", str(tmp_path / "s")]
-    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    alone = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {}  # or a signal would end these tests as well
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, **alone)
     process.stdin.write(SECRET + "\n")
     process.stdin.flush()
     yield process
@@ -54,7 +55,8 @@ def test_it_says_where_it_is_answers_only_the_app_and_ends_with_it(started: subp
     assert started.wait(10) == 0
 
 
-@pytest.mark.parametrize("ends", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+# Windows knows no other signal that one program could send another.
+@pytest.mark.parametrize("ends", [signal.CTRL_BREAK_EVENT] if sys.platform == "win32" else [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 def test_ctrl_c_and_closing_the_window_end_it_properly(started: subprocess.Popen, ends: signal.Signals) -> None:
     json.loads(started.stdout.readline())
     time.sleep(0.3)

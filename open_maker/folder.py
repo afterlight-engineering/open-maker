@@ -33,10 +33,11 @@ from .designs import Designs, write
 from .engine.errors import MakerError
 from .roots import FIRST
 from .settings import Settings
+from .system import WINDOWS, lock, may_not_look, patiently
 
 try:
     import fcntl
-except ImportError:  # Windows has none
+except ImportError:  # Windows has none. For a lock it has its own (system.py)
     fcntl = None  # type: ignore[assignment]
 
 NAME = "Open Maker"
@@ -44,13 +45,15 @@ STAGING = ".open-maker-moving-"  # beside the designs while they are copied, and
 _CUT_OFF = re.compile(re.escape(STAGING) + r"[0-9a-f]{12}")
 UNSEEN = {".DS_Store", ".localized"}
 ROOM_TO_SPARE = 20 * 1024**2
-TRASH = "/usr/bin/trash"  # macOS has it since version 15
+# What puts things into the bin, before their names. macOS has a program for it since version 15.
+TRASH = (sys.executable, "-I", "-X", "utf8", "-m", "open_maker.trash_windows") if WINDOWS else ("/usr/bin/trash", "-s")
 OSASCRIPT = "/usr/bin/osascript"
 LOCK = "open.lock"  # in the settings: every Open Maker that runs with them holds it together with the others
 COPYFILE_XATTR = 1 << 2  # copyfile.h: Finder's tags, and what else belongs to a file besides its content
 ASK_SECONDS = 15 * 60
 WAIT_SECONDS = 8  # one that an agent started in the background goes by itself within five (mcp_server.py)
 ASKS = ("on run {what, begin}", "activate", "POSIX path of (choose folder with prompt what default location (POSIX file begin as alias))", "end run")
+ON_WINDOWS = (sys.executable, "-I", "-X", "utf8", "-m", "open_maker.ask_windows")
 WHERE = "Where should Open Maker keep your designs?"
 WHICH = "Which folder should stand in My projects?"
 
@@ -61,7 +64,7 @@ def usual() -> Path:
 
 def shown(path: Path) -> str:
     home = str(Path.home())
-    return f"~{str(path)[len(home) :]}" if str(path) == home or str(path).startswith(f"{home}/") else str(path)
+    return f"~{str(path)[len(home) :]}" if str(path) == home or str(path).startswith(f"{home}{os.sep}") else str(path)
 
 
 class Folder:
@@ -97,24 +100,12 @@ class Folder:
     def _alone(self) -> bool:
         """Whether no other Open Maker runs with these settings, and none can begin to move or to tidy up meanwhile."""
 
-        if self._lock is None or fcntl is None:
-            return True
-        try:
-            fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return False
-        return True
+        return self._lock is None or lock(self._lock, alone=True)
 
     def _together(self) -> bool:
         """Beside others, as long as none of them moves anything."""
 
-        if self._lock is None or fcntl is None:
-            return True
-        try:
-            fcntl.flock(self._lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except OSError:
-            return False
-        return True
+        return self._lock is None or lock(self._lock, alone=False)
 
     def _within(self, seconds: float, does: Callable[[], bool]) -> bool:
         until = time.monotonic() + seconds
@@ -145,20 +136,24 @@ class Folder:
     # Asking for one
 
     def ask(self, what: str = WHERE) -> str | None:
-        """macOS's own dialog. ``None`` when the person closes it. It opens where the last folder was that somebody chose, or in their home folder: left to itself, it opens the folder that this program runs in."""
+        """The computer's own dialog. ``None`` when the person closes it. It opens where the last folder was that somebody chose, or in their home folder: left to itself, it opens the folder that this program runs in."""
 
-        if sys.platform != "darwin":
-            raise MakerError(501, "no_dialog", "Open Maker can only ask for a folder on a Mac so far. Start it with --designs and the folder.")
+        if sys.platform not in ("darwin", "win32"):
+            raise MakerError(501, "no_dialog", "Open Maker can only ask for a folder on a Mac or on Windows so far. Start it with --designs and the folder.")
         if not self._asking.acquire(blocking=False):
             raise MakerError(409, "asking", "The window to choose a folder is open already. It may be behind another one.")
         last = self.settings.get("asked_in")
-        begin = Path(last) if isinstance(last, str) and last.startswith("/") and Path(last).is_dir() else Path.home()
+        begin = Path(last) if isinstance(last, str) and Path(last).is_absolute() and Path(last).is_dir() else Path.home()
+        command = ON_WINDOWS if sys.platform == "win32" else (OSASCRIPT, *(word for line in ASKS for word in ("-e", line)))
+        hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
         try:
-            said = subprocess.run([OSASCRIPT, *(word for line in ASKS for word in ("-e", line)), what, str(begin)], capture_output=True, text=True, timeout=ASK_SECONDS, check=False)
+            said = subprocess.run([*command, what, str(begin)], capture_output=True, text=True, encoding="utf-8", timeout=ASK_SECONDS, check=False, **hidden)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise MakerError(500, "no_dialog", "The window to choose a folder did not answer. Try again.") from exc
         finally:
             self._asking.release()
+        if sys.platform == "win32" and said.returncode not in (0, 1):  # 1 is that the person closed it (ask_windows.py)
+            raise MakerError(500, "no_dialog", "Windows could not show the window to choose a folder. Start Open Maker with --designs and the folder.")
         chosen = said.stdout.removesuffix("\n") if said.returncode == 0 else ""
         if chosen:
             self.settings.set(asked_in=str(Path(chosen).parent))  # so that it stands there among its neighbours
@@ -172,7 +167,7 @@ class Folder:
         return {"folder": str(to), "shown": shown(to), "here": 0 if gone else len(self.designs.places()), "there": len(Designs(to, b"").places()), "from": shown(self.designs.folder)}
 
     def _target(self, chosen: Any) -> Path:
-        if not isinstance(chosen, str) or not chosen.startswith("/"):
+        if not isinstance(chosen, str) or not Path(chosen).is_absolute():
             raise MakerError(422, "no_folder", "Choose a folder.")
         to, now, gone = Path(chosen).resolve(), self.designs.folder.resolve(), self.designs.gone()
         planned = to.name == NAME and not to.exists() and to.parent.is_dir()  # what `plan` has answered, and is made now
@@ -182,7 +177,7 @@ class Folder:
             if to != now and not planned and not _ours(to) and _others(to):
                 to = to / NAME  # among other things they get a folder of their own
         except OSError as exc:
-            raise MakerError(403, "may_not_look", f"macOS did not let Open Maker look into {shown(to)}. Allow it in the System Settings, under Privacy & Security, Files & Folders, or choose another folder.") from exc
+            raise MakerError(403, "may_not_look", may_not_look(shown(to))) from exc
         if to == now and not gone:
             raise MakerError(409, "same_folder", f"Your designs are kept in {shown(to)} already.")
         if (to != now and (to.is_relative_to(now) or now.is_relative_to(to))) or to.is_relative_to(self.settings.folder.resolve()):
@@ -372,6 +367,7 @@ class Folder:
         """Copies that were cut off in the middle, by a power cut or a drive that was pulled out. What they are copies of lies where it was."""
 
         if not self._alone():
+            self._together()  # on Windows the failed try has let go of it
             return  # another Open Maker may be moving something right now
         try:
             for root in self.designs.roots:
@@ -385,11 +381,12 @@ class Folder:
             self._together()
 
     def _throw(self, what: list[Path]) -> None:
-        """Into the Trash of macOS. Where there is none, or it doesn't take it, it stays."""
+        """Into the Trash, or into the Recycle Bin of Windows. Where there is none, or it doesn't take it, it stays."""
 
-        if Path(TRASH).is_file():
+        if Path(TRASH[0]).is_file():
+            hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
             with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                subprocess.run([TRASH, "-s", *map(str, what)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, check=False)
+                subprocess.run([*TRASH, *map(str, what)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, check=False, **hidden)
 
     def _came_along(self, path: Path) -> bool:
         """What every AI should know, and their filaments: a copy of it lies in the new folder."""
@@ -555,7 +552,9 @@ def _same(folder: Path, signs: dict[str, str]) -> bool:
 def _sync(path: Path, whole: bool = False) -> None:
     """To the disk. ``whole``: out of the memory of the disk itself, too, for everything until now. That takes a moment, so it is done once."""
 
-    handle = os.open(path, os.O_RDONLY)
+    if WINDOWS and path.is_dir():  # it writes the names in a folder down by itself
+        return
+    handle = os.open(path, os.O_RDWR | os.O_BINARY if WINDOWS else os.O_RDONLY)  # as text, Windows would cut a last byte of 26 off
     try:
         os.fsync(handle)
         if whole and hasattr(fcntl, "F_FULLFSYNC"):
@@ -577,4 +576,4 @@ def _put(one: Path, to: Path) -> None:
 
     if to.exists() or to.is_symlink():
         raise MakerError(409, "name_taken", f"{shown(to.parent)} already has a folder called “{to.name}”. Nothing was moved.")
-    os.rename(one, to)
+    patiently(lambda: os.rename(one, to))

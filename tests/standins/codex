@@ -28,7 +28,7 @@ if "fail" in words.rsplit("The person says:", 1)[-1]:
     say(type="turn.failed", error={"message": "The model is overloaded."})
     sys.exit(1)
 server = {key.rsplit(".", 1)[-1]: json.loads(value) for key, value in config.items() if key.startswith("mcp_servers.maker.")}
-allowed = {name: os.environ[name] for name in server["env_vars"]}
+allowed = {name: os.environ[name] for name in (*server["env_vars"], *(["SYSTEMROOT"] if sys.platform == "win32" else []))}  # Windows starts nothing without that one, so Codex adds it
 tools = subprocess.Popen([server["command"], *server["args"]], env=allowed, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "draw", "arguments": {"title": "Codex tray", "program": os.environ["STANDIN_PROGRAM"], "change": "First", "next": ["Make it wider", "", "Round it"]}}}
 tools.stdin.write(json.dumps(call) + "\n")

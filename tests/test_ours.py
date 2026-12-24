@@ -25,6 +25,7 @@ from open_maker.engine.native import Native
 from open_maker.ours import FROM, KINDS, OurDesigns, fetch, read_list
 from open_maker.parts import named
 from open_maker.settings import Settings
+from open_maker.system import ssh_keygen
 
 Get = Callable[[str, int], bytes]
 
@@ -40,7 +41,7 @@ class Shelf:
     def __init__(self, folder: Path, shape: bytes) -> None:
         self.folder, self.asked = folder, list[str]()
         self.key = folder / "key"
-        subprocess.run(["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", str(self.key)], check=True)
+        subprocess.run([ssh_keygen(), "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", str(self.key)], check=True)
         public = self.key.with_suffix(".pub").read_text(encoding="utf-8").split()
         self.signer = f"open-maker {public[0]} {public[1]}"
         self.files = {kind: f"{kind} of the tray".encode() for kind in KINDS} | {"program": TRAY.encode(), "shape": shape}
@@ -55,7 +56,7 @@ class Shelf:
     def sign(self, designs: list[dict], purpose: str = "open-maker-designs", **more: list[dict]) -> None:
         (self.folder / "list.json").write_text(json.dumps({"format": 1, "designs": designs, **more}), encoding="utf-8")
         (self.folder / "list.json.sig").unlink(missing_ok=True)
-        subprocess.run(["/usr/bin/ssh-keygen", "-q", "-Y", "sign", "-f", str(self.key), "-n", purpose, str(self.folder / "list.json")], check=True, capture_output=True)
+        subprocess.run([ssh_keygen(), "-q", "-Y", "sign", "-f", str(self.key), "-n", purpose, str(self.folder / "list.json")], check=True, capture_output=True)
 
     def get(self, url: str, most: int) -> bytes:
         name = url.removeprefix(f"{FROM}/")

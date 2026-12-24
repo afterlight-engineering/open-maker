@@ -7,5 +7,12 @@ tried = true
 tells_models = true
 
 [more]
-# By itself it runs commands, writes files and opens pages without a question. So it is told to ask, and we ask you. Only Open Maker's own tools need no question.
-OPENCODE_PERMISSION = '{"*": "ask", "maker_*": "allow"}'
+# By itself it runs commands, writes files and opens pages without a question. It needs neither commands nor files here, so both are forbidden.
+# Before it opens a page on the web it asks, and we ask you. Each is named, because in its order the last one that fits counts, and
+# somebody's own settings may name one of them, too. Our own tools need no question, by their exact names.
+OPENCODE_PERMISSION = '''
+{"*": "ask",
+ "bash": "deny", "edit": "deny", "read": "deny", "glob": "deny", "grep": "deny", "list": "deny", "lsp": "deny", "task": "deny", "skill": "deny", "external_directory": "deny",
+ "webfetch": "ask", "websearch": "ask", "codesearch": "ask",
+ "maker_ask": "allow", "maker_draw": "allow", "maker_resize": "allow", "maker_look": "allow", "maker_check": "allow", "maker_read_plugin": "allow", "maker_list_files": "allow", "maker_read_file": "allow", "maker_filaments": "allow", "maker_in_use": "allow", "maker_steps": "allow"}
+'''

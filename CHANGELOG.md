@@ -1,5 +1,31 @@
 # What changed
 
+## 0.1.4, December 2026
+
+**New: Open Maker for Windows, as a beta**
+
+- Download one file, open it, and Open Maker is there, with the same window as on a Mac. It brings new versions by itself.
+- Windows shows a blue warning before the first start, because the file has no Microsoft signature yet. Press *More info*, then *Run anyway*.
+- Every design is drawn in a locked box there, too. The box for Windows is new, and nobody outside this project has checked it. We tried it with Windows 11. [Here's what doesn't work there yet.](docs/install.md#on-windows)
+
+**New**
+
+- Press *Put it together* under a design in several parts. Each part moves to its place, one step after the other, with a sentence that says what to do. *What you need* lists the screws, nuts, glue and tools to buy. Your AI writes the steps when it draws the design, or when you ask.
+- Press *Push it*, take the design with the mouse, and push. You see whether it slides, leans or falls, with how many grams, and what would help. Put a phone, pens or a plant on it where they have a place. It's our estimate, not a test.
+- The list at the left of *My projects* shows your designs too, not only the folders. Press one to open it, or drag it to another folder. The one you opened last is marked.
+
+**Better**
+
+- At the bottom of *My projects*, the way to the open folder appears only where it leads somewhere, with a folder sign before each name.
+- *Archived* and *Deleted* stay in sight, however long the list above them is.
+- The app has a new icon. You get it with a fresh download.
+- **OpenCode can't read or write your files any more** when Open Maker starts it, nor run commands, unless you have allowed that in OpenCode's own settings. Before it opens a page on the web it asks you.
+- Gemini CLI isn't in the list of AIs any more, until we have tried it with the same rules.
+- While Open Maker starts, you see its logo being printed.
+- When you ask for one colour for the whole design, your AI now knows which parts have a colour of their own and changes them, too. Before, it said that everything was green while one part was still red.
+- The *Plugins* page is one calm list now. Each plugin says what it is for, what you added stands at the top, and a press on its line tells you the rest: who made it, its licence, and what it teaches your AI.
+- When you removed a plugin, the page could say for a moment that something went wrong. It doesn't any more.
+
 ## 0.1.3, December 2026
 
 **New**

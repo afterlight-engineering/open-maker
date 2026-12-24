@@ -1,14 +1,18 @@
 # Installing, updating and removing Open Maker
 
-**Open Maker works on Macs today. Windows is next.** It can't draw on Windows or Linux yet, so please don't install it there.
+**Open Maker works on Macs, and in its first version [on Windows](#on-windows).** It can't draw on Linux yet, so please don't install it there.
 
-**What you'll need:** a Mac with macOS 12 or newer, and 2 GB of free space. You won't be asked for your password.
+**What you'll need on a Mac:** macOS 12 or newer, and 2 GB of free space. You won't be asked for your password.
 
-There are three ways to get Open Maker: the line for the Terminal in [the README](../README.md#install), `npx open-maker` if you have Node.js, and the [Mac app](#as-an-app). They all give you the same Open Maker.
+There are three ways to get Open Maker on a Mac: the [Mac app](#as-an-app), `npx open-maker` if you have Node.js, and the [line for the Terminal](#in-the-terminal). They all give you the same Open Maker.
 
 ## In the Terminal
 
-The line from the README downloads Python and the drawing library, about 170 MB. Then it checks that Open Maker can draw on your Mac, and opens it in your browser.
+```sh
+curl -fsSL https://github.com/afterlight-engineering/open-maker/releases/latest/download/install.sh | sh
+```
+
+This line downloads Python and the drawing library, about 170 MB. Then it checks that Open Maker can draw on your Mac, and opens it in your browser.
 
 - **Keep the Terminal window open** while you're using Open Maker. To stop it, press Ctrl+C there or close the window. Nothing keeps running after that.
 - **To start it again later,** type `~/.open-maker/open-maker` in the Terminal. If the folder `~/.local/bin` is on your path, `open-maker` is enough, because the installer puts a link there.
@@ -17,7 +21,7 @@ The line from the README downloads Python and the drawing library, about 170 MB.
 
 The app is for Macs with Apple silicon and macOS 13 or newer. It's the same Open Maker, in a window of its own. Everything it needs is already inside, so the first start works without internet and takes less than a minute.
 
-1. Download `Open-Maker-…-mac-arm64.dmg` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest). Open it and drag Open Maker into Applications.
+1. [Download it](https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg). Open the file and drag Open Maker into Applications.
 2. Open the app. macOS will stop it, because we don't pay for Apple's signature yet. Go to *System Settings*, then *Privacy & Security*, scroll down, click *Open Anyway* and then *Open*. [Apple explains it here](https://support.apple.com/en-us/102445). You only have to do this once.
 
 You can use the app and the Terminal on the same Mac. They share one Open Maker in `~/.open-maker`, with the same designs and the same version, and both update in the same way. Sometimes the app's own window gets an update, too. Then the app asks you before it downloads it.
@@ -31,6 +35,43 @@ You can read [install.sh](../install.sh) before you run it, or not use it at all
 ```sh
 curl -fsSL https://github.com/afterlight-engineering/open-maker/archive/refs/heads/main.tar.gz | tar xz && cd open-maker-main && ./start
 ```
+
+## On Windows
+
+This is the first version for Windows, and a beta. We tried it with Windows 11. It should run on Windows 10 from version 1809 on, but nobody has tried that. It needs an ordinary (x64) processor and 2 GB of free space, and you don't have to be the administrator.
+
+1. Download `Open-Maker.exe` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest) and open it.
+2. Windows says that it protected your PC, because the file has no Microsoft signature yet. Press *More info*, then *Run anyway*. You only have to do this once.
+
+Everything it needs is already inside. New versions come by themselves, a few megabytes each, and you start them with *Relaunch to update*. Only now and then a version needs a new download, and then it says so.
+
+The first drawing after a start takes about ten seconds, because Windows looks through the drawing library. After that Open Maker keeps it ready while you work.
+
+**What doesn't work on Windows yet:**
+
+- An iPhone's HEIC pictures. Save them as a JPEG first.
+
+**To remove it,** use *Installed apps* in the settings of Windows. Your designs stay in *Open Maker* in your home folder, and the settings in `%LOCALAPPDATA%\Open Maker`.
+
+### On Windows, from the source
+
+It's the same program, but it doesn't look for new versions.
+
+**What you need:** [uv](https://docs.astral.sh/uv/getting-started/installation/), 2 GB of room, and an AI on your computer. You need no administrator.
+
+1. [Download the code](https://github.com/afterlight-engineering/open-maker/archive/refs/heads/main.zip) and unpack it into a folder of its own, not into *Documents* itself or onto the desktop.
+2. Start `start.cmd` in that folder. The first time it fetches Python and the drawing library, which takes some minutes, and then it opens Open Maker in your browser. Keep its window open while you use it.
+
+**What it changes on your computer.** On Windows a folder says itself who may read it. So that the locked box can read Python and the drawing library, Open Maker adds two lines to the permissions of four places, all of them in its own folder: Python in `.open-maker`, the libraries in `.venv`, the file `.venv\pyvenv.cfg`, and `open_maker\box`. One line lets in programs with a right that only Open Maker gives, and the other one lets the users of this computer read there, if they can't already. Your home folder, *Documents* and the folders of Windows are never changed. This shows the lines, and takes them out again:
+
+```bat
+.venv\Scripts\python -m open_maker.engine.box_windows
+.venv\Scripts\python -m open_maker.engine.box_windows --undo
+```
+
+Start it with `start.cmd` and not with `uv run`: that one could use a Python that other programs use as well, and then that folder would get the lines.
+
+**To remove what you started from the source,** delete its folder. Your designs are in *Open Maker* in your home folder, and the settings in `%LOCALAPPDATA%\Open Maker`.
 
 ## Updates
 

@@ -1,0 +1,71 @@
+# For AI agents
+
+## Somebody asked you to install or open Open Maker
+
+Open Maker runs on that person's own computer. These steps are for a Mac: do them in their Terminal, in this order. You need no password, no account, no `sudo`, and no copy of this repository. **On Windows** there is one step, [below](#on-windows).
+
+**1. Look what is there.**
+
+```sh
+uname -s; sw_vers -productVersion; df -h ~ | tail -1; ls -d "/Applications/Open Maker.app" ~/.open-maker/open-maker
+```
+
+- It needs a Mac with macOS 12 or newer and 2 GB of free space. On Linux it doesn't work yet: say so, and stop.
+- If the app is there, `open -a "Open Maker"` opens it, and you're done.
+- If only the second file is there, it's installed. Go on with step 3.
+
+**2. Install it.** This takes one to five minutes, so give the command ten. It checks our signature on everything it fetches, and puts it all into the folder `~/.open-maker`.
+
+```sh
+curl -fsSL https://github.com/afterlight-engineering/open-maker/releases/latest/download/install.sh | sh -s -- --quiet
+```
+
+Leave `--quiet` in. Without it, the installer starts Open Maker at the end and never comes back to you.
+
+**3. Start it in the background.** It opens its page in the person's browser by itself.
+
+```sh
+nohup ~/.open-maker/open-maker > /tmp/open-maker.log 2>&1 & sleep 5; cat /tmp/open-maker.log
+```
+
+That shows its address, usually `http://127.0.0.1:8765`.
+
+**4. Tell the person,** in their language and in a few words: it's open in their browser, and at which address. They choose their AI right where they type, and say what they want to make. Next time they type `~/.open-maker/open-maker` in the Terminal, or ask you.
+
+**5. Offer one more thing,** and do it only if they say yes: you can design in Open Maker yourself, from here. `~/.open-maker/open-maker connect` shows the names of the agents it knows. For Claude Code it is:
+
+```sh
+~/.open-maker/open-maker connect claude-code --yes
+```
+
+It works from your next session on, and `disconnect` takes it back.
+
+### On Windows
+
+It needs Windows on an ordinary (x64) processor and 2 GB of free space. We tried it with Windows 11, and nobody has tried Windows 10 yet. Start the download in the person's own browser:
+
+```powershell
+Start-Process "https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"
+```
+
+Then let the person open the file. Windows says that it protected their PC, because the file has no Microsoft signature yet. Whether they trust it is their decision, so don't open it for them or go around the warning. If they do: *More info*, then *Run anyway*. After that Open Maker stands in the Start menu.
+
+### On both
+
+If something fails, show the person what it said, and don't try to go around it. [More about installing, updating and removing](docs/install.md)
+
+## You're working on the code
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It holds for you as it does for everyone. This is what agents most often get wrong here:
+
+- **Write the least code that does it.** Search for a function that already does the job before you write one. Don't add an option, a layer, a library or a fallback for a case that nobody has yet, and don't rewrite what works.
+- **Don't open the locked box.** No drawing without it, and nothing new beside `open_maker/box/run_design.py`.
+- **A change of behaviour comes with a test** that fails without it. Don't weaken a test to get past it.
+- **Write in plain words,** on the page, in errors and in comments. Say what happens and what to do next.
+- **No AI is named as an author,** neither in a commit nor in a file. The person who sends the pull request has read every line and answers for it.
+- **Don't publish anything.** No pushing, no releases, no messages to anyone, unless the person you work for asked for exactly that.
+
+```sh
+uv sync --group dev && uv run pytest && uv run ruff check .
+cd web && npm ci && npm run typecheck && npm run lint && npm test && npm run build
+```

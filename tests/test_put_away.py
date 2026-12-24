@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import Ask
+from conftest import Ask, needs_links
 
 from open_maker.designs import Design, Designs
 from open_maker.engine import Drawing
@@ -105,6 +105,7 @@ def test_only_removing_is_for_good_and_only_of_what_was_deleted(ask: Ask, maker:
     assert ask(f"/api/designs/{vase.id}")[0] == 404
 
 
+@needs_links
 def test_a_link_among_the_deleted_leads_nowhere(maker: Maker, tmp_path: Path) -> None:
     vase, elsewhere = made(maker, "Vase"), tmp_path / "elsewhere"
     maker.designs.delete(vase)

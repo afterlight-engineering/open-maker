@@ -166,7 +166,7 @@ function About({ version }: { version: string }) {
         <a href={CODE} target="_blank" rel="noopener noreferrer">Open Maker on GitHub</a>
         <a href={ON_X} target="_blank" rel="noopener noreferrer">@openmakerapp on X</a>
       </p>
-      <p><small>Open Maker {version}, by Opus Aether Private Limited, trading as Afterlight Engineering. Free, with open code, under the <a href={`${CODE}/blob/main/LICENSE.md`} target="_blank" rel="noopener noreferrer">PolyForm Shield License</a>. What you design with it is yours, and you may sell it.</small></p>
+      <p><small>Open Maker {version} beta, by Opus Aether Private Limited, trading as Afterlight Engineering. Free, with open code, under the <a href={`${CODE}/blob/main/LICENSE.md`} target="_blank" rel="noopener noreferrer">PolyForm Shield License</a>. What you design with it is yours, and you may sell it.</small></p>
       <details onToggle={(event) => event.currentTarget.open && read()}>
         <summary>What it is made of, and those licences</summary>
         <pre className="licences" tabIndex={0}>{licences || "Reading them"}</pre>

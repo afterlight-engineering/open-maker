@@ -10,7 +10,7 @@ import types
 from pathlib import Path
 
 import pytest
-from conftest import TRAY, Ask, draws
+from conftest import TRAY, Ask, draws, needs_links
 
 from open_maker.engine import Rough
 from open_maker.engine.box import Box
@@ -53,6 +53,7 @@ def test_a_box_that_used_up_its_share_is_replaced(engine: Native) -> None:
     assert size_mm(engine.rough(TRAY, {"width": 42}).triangles) == [42, 20, 10]
 
 
+@needs_links
 @draws
 def test_nothing_is_written_into_a_box_once_a_program_was_at_work_in_it(tmp_path: Path) -> None:
     """It could have put a link there that leads to a file of yours."""

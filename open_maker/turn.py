@@ -1,6 +1,6 @@
 """One message to the AI and everything that comes of it: what it may do here, and what the page is told meanwhile.
 
-Whichever AI answers, it gets the same ten tools and no others from Open Maker. They reach this one design, and what the
+Whichever AI answers, it gets the same eleven tools and no others from Open Maker. They reach this one design, and what the
 person brought into it, and nothing else on the computer. Open Maker itself keeps the limits, whatever the AI was told: after
 a question it has to stop, and after three failed attempts in a row it gets one last one, for the plainest shape that does the job.
 """
@@ -30,6 +30,7 @@ from .parts import turn as parts
 from .plugins import Plugins
 from .scene import says as scenes
 from .spot import Picture, Spot
+from .steps import tool as steps_tool
 
 MAX_FAILURES = 3
 MAX_QUESTIONS = 5
@@ -115,6 +116,7 @@ TOOLS: list[dict[str, Any]] = [
     *brought.TOOLS,
     filament_tool.TOOL,
     scenes.TOOL,
+    steps_tool.TOOL,
 ]
 
 
@@ -243,7 +245,7 @@ class Turn:
                 return Answer("Not done: the person pressed Stop.", failed=True)
             if self.over:
                 return Answer(self.over, failed=True)
-            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use}.get(name)
+            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use, "steps": self._steps}.get(name)
             if name in ("list_files", "read_file") and isinstance(given, dict):
                 return self._files(name, given)
             if tool is None or not isinstance(given, dict):
@@ -336,7 +338,7 @@ class Turn:
             return {None: design.filament if design.painted else None, **{part: one if one.get("by_hand") else None for part, one in design.dressed.items()}}
 
         before = by_hand()
-        says = filament_tool.with_the_drawing(Filaments(self.plugins.settings, self.designs), design, given, lambda part: "" if part in self.recoloured else message, new)
+        says = filament_tool.with_the_drawing(Filaments(self.plugins.settings, self.designs), design, given, lambda part: "" if part in self.recoloured else message, new, parts)
         # Their words are heard once. If they press another colour while the AI goes on drawing, that one counts.
         self.recoloured |= {part for part, one in by_hand().items() if one is not None and one is not before.get(part)}
         return says
@@ -393,6 +395,15 @@ class Turn:
         self.tell("scene", design=self.design.describe())
         return Answer(says)
 
+    def _steps(self, given: dict[str, Any]) -> Answer:
+        version = self._shown()
+        try:
+            says = steps_tool.use(self.designs, self.design, version, given)
+        except MakerError as exc:  # no failed attempt at drawing
+            return Answer(str(exc), failed=True)
+        self.line(f"Wrote how version {version.number} is put together", "done")
+        return Answer(says)
+
     # What the AI is given with the message
 
     def context(self, *, whole: bool) -> str:
@@ -439,7 +450,7 @@ def _as_said(one: dict[str, Any]) -> str:
 
 def may_run(version: Version) -> Version:
     if not version.ours:
-        raise MakerError(403, "not_ours", "This design's program was not written in this Open Maker, so Open Maker does not run it. You can look at the design and take its files. On a Mac, Open Maker's locked box is only meant for your own designs.")
+        raise MakerError(403, "not_ours", "This design's program was not written in this Open Maker, so Open Maker does not run it. You can look at the design and take its files. Open Maker's locked box is only meant for your own designs.")
     return version
 
 

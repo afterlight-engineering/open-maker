@@ -1,7 +1,7 @@
 {
   "name": "open-maker-app",
   "productName": "Open Maker",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "window": 2,
   "private": true,
   "description": "Open Maker as an app for the Mac and Windows.",
@@ -14,6 +14,7 @@
     "start": "npm run build && electron .",
     "bring": "node scripts/bring.mjs",
     "mac": "npm run build && npm run bring && electron-builder --mac && node scripts/sign-here.mjs && node scripts/image.mjs",
+    "win": "npm run build && node scripts/bring-windows.mjs && electron-builder --win",
     "typecheck": "tsc --noEmit",
     "test": "npm run typecheck && npm run build && node --test --test-concurrency=1 tests/*.test.mjs"
   },

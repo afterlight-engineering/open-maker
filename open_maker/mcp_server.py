@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import __version__
+from . import __version__, system
 from .ai import INSTRUCTIONS, always
 from .designs import Design, as_json
 from .engine.errors import MakerError
@@ -51,6 +51,8 @@ BEGIN_SECONDS, AGAIN_SECONDS = 90.0, 15.0
 BACKGROUND = "OPEN_MAKER_BACKGROUND"
 # What a started Open Maker gets of the agent's environment. The rest, keys among it, belongs to the agent.
 PASSED_ON = re.compile(r"(HOME|USER|LOGNAME|PATH|SHELL|TMPDIR|LANG|LC_\w+|BROWSER|(HTTPS?|ALL|NO)_PROXY|SSL_CERT_(FILE|DIR))\Z", re.IGNORECASE)
+if system.WINDOWS:  # nothing starts there without the first ones, and the others say where a person's folders are
+    PASSED_ON = re.compile(rf"{PASSED_ON.pattern[:-2]}|(SYSTEMROOT|WINDIR|SYSTEMDRIVE|COMSPEC|PATHEXT|TEMP|TMP|USERPROFILE|USERNAME|APPDATA|LOCALAPPDATA|PROGRAMFILES(\(X86\))?|PROGRAMDATA)\Z", re.IGNORECASE)
 _OPEN = re.compile(r"/open/([a-z0-9-]+?)(\.js)?\Z")
 
 GUIDE = "open-maker://how-to-draw"
@@ -98,6 +100,7 @@ def _tools() -> list[dict[str, Any]]:
         taken_over("read_plugin", {}, []),
         taken_over("filaments", design, ["design"]),
         taken_over("in_use", design, ["design"]),
+        taken_over("steps", design, ["design"]),
         _tool("open_window", "Show the design to the person, in Open Maker's window. Use it once, when you have finished.", design, ["design"], reads=False),
     ]
 
@@ -328,7 +331,7 @@ def _about(file: Path) -> dict[str, str] | None:
     """Where it is and the word that opens it, or ``None`` if that Open Maker has ended."""
 
     try:
-        os.kill(_pid(file), 0)
+        system.runs(_pid(file))
         about = json.loads(file.read_text(encoding="utf-8"))
         return about if about["tools"].startswith("http://127.0.0.1:") and isinstance(about["word"], str) else None
     except ProcessLookupError:  # it could not tidy up itself
@@ -349,11 +352,7 @@ def _started_by_open_maker(settings: Path) -> bool:
     makers = {_pid(file) for file in _files(settings) if _about(file)}
     if not makers:
         return False
-    try:
-        listed = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=10, check=False).stdout
-    except (OSError, subprocess.SubprocessError):
-        return False
-    parents = {int(pid): int(parent) for pid, parent in (line.split() for line in listed.splitlines() if len(line.split()) == 2)}
+    parents = system.parents()
     at = os.getpid()
     for _ in range(40):
         at = parents.get(at, 0)
@@ -411,27 +410,38 @@ class Link:
             raise NotThere("Open Maker gave an answer that can't be read.")
         return said["result"]
 
-    def _start(self) -> dict[str, str]:
-        import fcntl  # not on Windows, where nothing is drawn yet either
+    def _of(self, started: int) -> dict[str, str] | None:
+        """The one that was started with this number. On Windows a small program stands before it, so it has another one."""
 
+        if not system.WINDOWS:
+            return _about(_file(self.settings, started))
+        files = _files(self.settings)
+        above = system.parents() if files else {}
+        return next(filter(None, (_about(file) for file in files if started in (_pid(file), above.get(_pid(file))))), None)
+
+    def _start(self) -> dict[str, str]:
         self.settings.mkdir(parents=True, exist_ok=True, mode=0o700)
         with (self.settings / "starting.lock").open("w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)  # two agents may want it at once, and one Open Maker is enough
+            system.lock(lock.fileno(), alone=True, wait=True)  # two agents may want it at once, and one Open Maker is enough
             running = next(filter(None, map(_about, _files(self.settings))), None)
             if running:
                 return running
             told = self.settings / "background.log"
             private(told, "")
+            hidden = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if system.WINDOWS else {}
             with told.open("ab") as out:
                 command = [sys.executable, "-I", "-m", "open_maker", "--no-browser", *(["--designs", str(self.designs)] if self.designs else []), "--settings", str(self.settings)]
-                process = subprocess.Popen(command, env=_environment(), cwd=self.settings, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+                process = subprocess.Popen(command, env=_environment(), cwd=self.settings, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True, **hidden)
             until = time.monotonic() + BEGIN_SECONDS
             while time.monotonic() < until and process.poll() is None:
-                if about := _about(_file(self.settings, process.pid)):
+                if about := self._of(process.pid):
                     return about
                 time.sleep(0.1)
             last = next((line.strip() for line in reversed(told.read_text(encoding="utf-8", errors="replace").splitlines()) if line.strip()), "nothing")
-            process.terminate()
+            if system.WINDOWS:
+                system.end(process)  # a small program stands before it, which would leave it running
+            else:
+                process.terminate()
             raise NotThere(f"Open Maker could not be started. It says: {last[:300]}")
 
 

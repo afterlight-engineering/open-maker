@@ -4,11 +4,19 @@ import type { AllDesigns, Version } from "../api/types";
 import { IconButton } from "../components/Icon";
 import { saveFile, saveStep } from "../components/SaveStep";
 import { nameOf, same, type Where } from "../explorer/where";
+import { keep, kept } from "../lib/kept";
 import { said } from "../state";
 import type { Listed } from "./useShell";
 
 /** So long one can take it back with one press. After that it still lies under Deleted. */
 const UNDO_SECONDS = 10;
+
+const LAST = "open-maker.last";
+/** The design that was opened last, also when a new one is being begun now. */
+export const lastOpen = () => {
+  const last = kept(LAST);
+  return typeof last === "string" ? last : null;
+};
 
 export type FileKind = "3mf" | "stl" | "step";
 
@@ -52,6 +60,9 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
   useEffect(() => {
     opens.current = onOpen;
   });
+  useEffect(() => {
+    if (open) keep(LAST, open);
+  }, [open]);
   useEffect(() => {
     if (!told || told.bad || told.going) return;
     const timer = window.setTimeout(() => setTold(null), UNDO_SECONDS * 1000);

@@ -13,6 +13,7 @@
         1/version.json       its sizes, how its joints were left, and what it says about itself
         1/part.step          its exact shape, once somebody saved it that way
         1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
+        1/steps.json         how it is put together, once an AI has said it (steps/kept.py)
         files/               what you brought along (brought.py)
 
 Designs may also lie in folders of the person's own, as deep as they like: ``Open Maker/Gifts/Diwali/cable-clip-3f9a1c``. Such a
@@ -61,6 +62,7 @@ from .engine.stl import Triangle, read_stl_bytes
 from .filaments.filament import Filament, sound
 from .parts import named
 from .roots import FIRST, Root, Walk, folders_in, is_design, walk, within
+from .system import FILES, patiently, words_in
 
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _KEY = re.compile(r"[0-9a-f]{12}\Z")
@@ -82,7 +84,7 @@ def write(path: Path, content: bytes | str) -> None:
     beside = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
     try:
         beside.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
-        os.replace(beside, path)
+        patiently(lambda: os.replace(beside, path))
     except OSError as exc:
         beside.unlink(missing_ok=True)
         raise MakerError(507, "not_saved", f"Open Maker could not save into {path.parent}. Is the disk full?") from exc
@@ -94,7 +96,7 @@ def as_json(value: Any) -> str:
 
 def _read(path: Path) -> dict[str, Any]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(words_in(path))
     except (OSError, ValueError) as exc:
         raise MakerError(404, "unknown_design", "This design is not here, or its files are damaged.") from exc
     if not isinstance(value, dict):
@@ -312,7 +314,7 @@ class Designs:
 
     def mark_says(self, folder: Path) -> str | None:
         try:
-            said = json.loads((folder / self.MARK).read_text(encoding="utf-8"))["id"]
+            said = json.loads(words_in(folder / self.MARK))["id"]
         except (OSError, ValueError, KeyError, TypeError):
             return None
         return said if isinstance(said, str) and said else None
@@ -509,7 +511,7 @@ class Designs:
                 self._save(twin)
                 if twin.dressed:
                     self._dress(twin, twin.dressed)
-                os.rename(beside, place)
+                patiently(lambda: os.rename(beside, place))
             except (OSError, MakerError) as exc:
                 shutil.rmtree(beside, ignore_errors=True)
                 raise MakerError(507, "not_copied", f"“{design.title}” could not be duplicated. Is the disk full?") from exc
@@ -537,7 +539,7 @@ class Designs:
         try:
             # `group` is for an older Open Maker, which knows only folders at the top.
             write(box / "deleted.json", as_json({"format": FORMAT, "design": design.id, "title": design.title, "path": path, "group": path if path and "/" not in path else None, "at": now()}))
-            os.rename(was, box / was.name)
+            patiently(lambda: os.rename(was, box / was.name))
         except (OSError, MakerError) as exc:
             if not (box / was.name).exists():
                 shutil.rmtree(box, ignore_errors=True)
@@ -747,7 +749,7 @@ class Designs:
         folder = self._inside(root, path)
         holds = next((one.folder for one in self.roots if one.folder.is_relative_to(folder)), None)
         if holds:
-            raise MakerError(409, "holds_another", f"“{holds.name}” stands in the list by itself, so this can only be done in Finder." if holds != folder else f"“{folder.name}” stands in the list by itself. Rename it in Finder, and add it again.")
+            raise MakerError(409, "holds_another", f"“{holds.name}” stands in the list by itself, so this can only be done in {FILES}." if holds != folder else f"“{folder.name}” stands in the list by itself. Rename it in {FILES}, and add it again.")
         return folder
 
     def _folder_name(self, name: Any, parent: Path, but: str | None = None) -> str:
@@ -769,7 +771,7 @@ class Designs:
     @staticmethod
     def _does(change: Callable[[], Any]) -> None:
         try:
-            change()
+            patiently(change)
         except OSError as exc:
             raise MakerError(507, "not_changed", f"This could not be changed in your folder: {exc.strerror or exc}.") from exc
 
@@ -868,7 +870,7 @@ class Designs:
 
     def talk(self, design: Design) -> list[dict[str, Any]]:
         try:
-            said = json.loads((design.folder / "talk.json").read_text(encoding="utf-8"))
+            said = json.loads(words_in(design.folder / "talk.json"))
         except (OSError, ValueError):
             return []
         return [one for one in said if isinstance(one, dict)] if isinstance(said, list) else []

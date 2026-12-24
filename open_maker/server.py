@@ -10,6 +10,7 @@ import contextlib
 import hmac
 import json
 import mimetypes
+import os
 import re
 import subprocess
 import sys
@@ -42,6 +43,7 @@ from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
 from .settings import Settings
+from .steps import page as steps
 from .turn import BY_HAND, OVER, Turn, changed, describe, may_run, set_by_hand
 from .updates import SIX_HOURS, Updates
 
@@ -417,6 +419,8 @@ def _folder(given: dict[str, Any]) -> tuple[Any, Any]:
 def _in_finder(folder: Path) -> None:
     if sys.platform == "darwin":
         subprocess.run(["/usr/bin/open", str(folder)], check=False)
+    elif sys.platform == "win32":
+        os.startfile(folder)  # noqa: S606 - a folder of the designs, in the Explorer
 
 
 def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], dict[str, float]]:
@@ -503,7 +507,7 @@ class Handler(BaseHTTPRequestHandler):
             name = files.file_name(design.title, version.number, found[3])
             whose = {"Open_Maker_Parts": quote(json.dumps([[part["name"], part["triangles"]] for part in version.parts]))} if found[3] == "stands" and version.parts else {}  # so that the small picture knows which colour goes where
             self._send(200, kind, content, **whose, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
-        elif found := several.answer(maker.designs, path):
+        elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
         elif path.startswith("/api/") or path == "/tools":
             raise MakerError(404, "not_found", "Open Maker has no such address.")

@@ -1,4 +1,4 @@
-"""The engine of today: build123d in Python, in a box that macOS locks (:mod:`box`)."""
+"""The engine of today: build123d in Python, in a box that the system locks (:mod:`box`)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 
 from ..parts.proven import together
 from . import Drawing, Rough, never
-from .box import MAX_STL_BYTES, Box, Boxes, why_not
+from .box import MAX_STL_BYTES, WINDOWS, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
 from .program import params_for, safe_traceback, source, validate_source
@@ -67,6 +67,9 @@ def left_in_the_box(path: Path, begins: bytes) -> bytes | None:
     what it says."""
 
     try:
+        if WINDOWS:
+            content = left(path)
+            return content if content.startswith(begins) and len(content) < MAX_STL_BYTES else None
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
             content = file.read(MAX_STL_BYTES) if stat.S_ISREG(os.fstat(file.fileno()).st_mode) else b""
     except OSError:

@@ -1,0 +1,228 @@
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Box3, Vector3 } from "three";
+import type { BuiltRevision, Filament } from "../api/types";
+import type { Parts } from "../parts";
+import { asText, needsOf } from "./needs";
+import type { Said, Step } from "./said";
+import { StepLine } from "./StepLine";
+import { StepsCard } from "./StepsCard";
+import { useSteps } from "./useSteps";
+import { lasts, standing, Walk } from "./walk";
+
+const step = (more: Partial<Step>): Step => ({ do: "put", parts: [0], from: null, says: "", careful: "", needs: [], ...more });
+const block = (low: [number, number, number], high: [number, number, number]) => new Box3(new Vector3(...low), new Vector3(...high));
+const screws = (number: number) => ({ what: "Screw", size: "M3 × 12", number, tool: false });
+const key = { what: "Hex key", size: "", number: 1, tool: true };
+
+/** A foot at z = 4, a post that comes from above, a knob that is screwed in from the right, and a sole under all of it. */
+const boxes = [block([0, 0, 4], [40, 40, 10]), block([10, 10, 8], [20, 20, 50]), block([20, 10, 30], [30, 20, 40]), block([0, 0, 0], [40, 40, 4])];
+const STEPS = [
+  step({ says: "Stand the foot on the table." }),
+  step({ do: "slide", parts: [1], from: [0, 0, 30], says: "Slide the post in." }),
+  step({ do: "screw", parts: [2], from: [20, 0, 0], says: "Turn the knob in.", careful: "Not too tight.", needs: [screws(1), key] }),
+  step({ do: "fasten", parts: [1], says: "Fix the post.", needs: [screws(4), key] }),
+  step({ do: "glue", parts: [3], from: [0, 0, -25], says: "Glue the sole under it." }),
+];
+const corner = (at: number, part: number, still = false) => new Vector3().applyMatrix4(standing(STEPS, boxes, 0, at, still).poses[part]!).toArray().map((one) => Math.round(one * 100) / 100 + 0);
+const during = (now: number, seconds: number) => now + seconds / lasts(STEPS[now]!);
+
+describe("where the parts are", () => {
+  it("lets what is there stand on the table, and shows only what has come", () => {
+    expect(standing(STEPS, boxes, 0, 1).there).toEqual([true, false, false, false]);
+    expect(corner(1, 0)).toEqual([0, 0, -4]); // its sole is still missing
+    expect(standing(STEPS, boxes, 0, 3).there).toEqual([true, true, true, false]);
+    expect([0, 1, 2, 3].map((part) => corner(5, part))).toEqual(Array(4).fill([0, 0, 0]));
+  });
+
+  it("shows a part beside the design first, and then it goes to its place", () => {
+    expect([0.1, 0.5].map((seconds) => corner(during(1, seconds), 1)[2])).toEqual([26, 26]);
+    expect(corner(during(1, 1.25), 1)[2]).toBe(11); // halfway
+    expect(corner(during(1, 2), 1)[2]).toBe(-4);
+    expect(corner(during(1, 0.1), 1, true)[2]).toBe(-4); // for whoever wants nothing to move it is there at once
+  });
+
+  it("turns what is screwed in, around its own middle", () => {
+    const middle = boxes[2]!.getCenter(new Vector3());
+    const pose = standing(STEPS, boxes, 0, during(2, 0.8)).poses[2]!;
+    const there = middle.clone().applyMatrix4(pose);
+    expect([there.y, there.z]).toEqual([expect.closeTo(middle.y), expect.closeTo(middle.z - 4)]);
+    expect(new Vector3(0, 0, 1).transformDirection(pose).z).toBeLessThan(0.99);
+  });
+
+  it("lifts the design while something comes from below, and nothing comes up through the table", () => {
+    const early = standing(STEPS, boxes, 0, during(4, 0.2));
+    expect([early.there[3], corner(during(4, 0.2), 0)[2]! > -4]).toEqual([false, true]);
+    expect([standing(STEPS, boxes, 0, during(4, 0.5)).there[3], corner(during(4, 0.5), 0), corner(during(4, 0.5), 3)]).toEqual([true, [0, 0, 25], [0, 0, 0]]);
+    expect(corner(during(4, 2), 3)).toEqual([0, 0, 25]);
+    expect(corner(5, 0)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("going along the steps", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] }));
+  afterEach(() => vi.useRealTimers());
+  const pass = (seconds: number) => act(() => void vi.advanceTimersByTime(seconds * 1000));
+  const total = STEPS.slice(1).reduce((sum, one) => sum + lasts(one), 0);
+
+  it("shows one step once, or all of them to the end, and stops where one says", () => {
+    const walk = new Walk(STEPS, false);
+    walk.enter();
+    pass(1);
+    expect([walk.at, walk.seen]).toEqual([1, 1]);
+    walk.onward(1);
+    pass(1);
+    expect(walk.at).toBeGreaterThan(1.2);
+    pass(5);
+    expect(walk.at).toBe(2);
+    walk.play();
+    walk.onward(1); // it goes on playing from there
+    pass(total + 2);
+    expect(walk.at).toBe(5);
+    walk.play(); // from the beginning again
+    pass(1);
+    walk.pause();
+    const rests = walk.at;
+    pass(5);
+    expect([walk.at, rests > 1 && rests < 2]).toEqual([rests, true]);
+    walk.onward(-1);
+    expect(walk.at).toBe(1);
+    walk.stop();
+  });
+
+  it("takes its time for a long sentence, and goes at once where nothing should move", () => {
+    expect(lasts(step({ says: "word ".repeat(20) }))).toBeGreaterThan(5);
+    const walk = new Walk(STEPS, true);
+    walk.enter();
+    walk.go(3);
+    expect(walk.at).toBe(3);
+    walk.stop();
+  });
+
+  it("lights up what something bought holds, only while that is done", () => {
+    const walk = new Walk(STEPS, false);
+    walk.pull(3.5);
+    expect(walk.holds).toBe(1);
+    walk.pull(4);
+    expect(walk.holds).toBeNull();
+    walk.stop();
+  });
+
+  it("steps back as far as the parts come from, once and softly", () => {
+    const whole = boxes.reduce((sum, box) => sum.union(box), new Box3());
+    const walk = new Walk(STEPS, false);
+    expect(walk.stand(boxes, whole).far).toBe(1);
+    walk.enter();
+    pass(1);
+    const far = walk.stand(boxes, whole).far;
+    walk.pull(3.4);
+    expect([far > 1.1, walk.stand(boxes, whole).far]).toEqual([true, far]);
+    walk.leave();
+    pass(1);
+    expect([walk.at, walk.stand(boxes, whole).far]).toEqual([5, 1]);
+  });
+
+  it("goes with the line and its buttons, and with the arrows", async () => {
+    const walk = new Walk(STEPS, true);
+    render(<StepLine walk={walk} onDone={vi.fn()} />);
+    const line = screen.getByRole("slider", { name: "Where you are" });
+    expect(screen.getByRole("button", { name: "One step back" })).toBeDisabled();
+    act(() => screen.getByRole("button", { name: "One step on" }).click());
+    expect(line).toHaveAttribute("aria-valuetext", "Step 2 of 5");
+    act(() => line.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(line).toHaveValue("3");
+    act(() => walk.play());
+    expect(screen.getByRole("button", { name: "Pause" })).toBeEnabled();
+    act(() => walk.stop());
+  });
+});
+
+describe("what one needs", () => {
+  const lilac = { maker: "Bambu Lab", line: "PLA Matte", name: "Lilac" } as Filament;
+  const groups = needsOf(STEPS, [{ name: "Foot" }, { name: "Post" }], (part) => (part === "Foot" ? lilac : undefined));
+
+  it("counts together what several steps use, a tool once, and says of what each part is", () => {
+    expect(groups).toEqual([["To buy", ["5 × Screw, M3 × 12"]], ["Tools", ["Hex key"]], ["To print", ["Foot: Bambu Lab · PLA Matte · Lilac", "Post"]]]);
+    expect(needsOf([step({})], [{ name: "Foot" }], () => undefined).map(([says]) => says)).toEqual(["To print"]);
+  });
+
+  it("is a text that one can take along", () => {
+    expect(asText("Lamp", 2, groups)).toBe("What you need for Lamp, version 2\n\nTo buy\n5 × Screw, M3 × 12\n\nTools\nHex key\n\nTo print\nFoot: Bambu Lab · PLA Matte · Lilac\nPost\n");
+  });
+});
+
+describe("the list", () => {
+  const names = ["Foot", "Post", "Knob", "Sole"];
+  const card = (version: number | null, steps = STEPS) => {
+    const [onAsk, onClose, walk] = [vi.fn(), vi.fn(), new Walk(steps, true)];
+    const { rerender } = render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version }, trouble: "", version: 3, names, walk, parts: {} as Parts }} right={0} rests={false} onClose={onClose} title="Lamp" filament={() => undefined} onAsk={onAsk} />);
+    return { onAsk, onClose, walk, rerender };
+  };
+
+  it("says each step with its warning and what it takes, and a press shows it", async () => {
+    const { walk, onClose } = card(3);
+    expect(screen.queryByText(/version/)).toBeNull();
+    const row = screen.getByRole("button", { name: /Turn the knob in/ });
+    expect(row).toHaveTextContent("3Turn the knob in. Not too tight.1 × Screw, M3 × 12 · Hex key");
+    await userEvent.click(row);
+    expect([walk.at, row.getAttribute("aria-current")]).toEqual([3, "step"]);
+    walk.stop();
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("says that the steps are from an older version, and one press asks for new ones", async () => {
+    const { onAsk } = card(1);
+    expect(screen.getByText(/These steps are from version 1/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Bring them up to date" }));
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Bring the steps for putting it together up to date"));
+  });
+
+  it("names the parts where nobody has written anything, and offers to have it written", async () => {
+    const { onAsk } = card(null, [step({ parts: [0] }), step({ parts: [1, 2], from: [0, 0, 9] })]);
+    expect(screen.getByRole("button", { name: /Post, Knob/ })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Let my AI write it" }));
+    expect(onAsk).toHaveBeenCalledOnce();
+  });
+
+  it("can be copied", async () => {
+    const user = userEvent.setup();
+    card(3);
+    await user.click(screen.getByRole("button", { name: "What you need" }));
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await navigator.clipboard.readText()).toContain("5 × Screw, M3 × 12");
+  });
+});
+
+describe("the steps of the open design", () => {
+  const parts = { list: [{ name: "Foot" }, { name: "Post" }], lit: 1, hidden: new Set([1]), apart: 0.5 } as unknown as Parts;
+  const built = (number: number, design = "a") => ({ kind: design, revision: `${design}/${number}`, mesh: { vertices: [], indices: [] }, of: { design, number } }) as unknown as BuiltRevision;
+  const answers = (said: Said) => vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ ok: true, data: said })));
+  afterEach(() => vi.restoreAllMocks());
+
+  it("are asked for when somebody opens them, and again when an AI was at work or the version is another one", async () => {
+    const asked = answers({ version: null, steps: [step({}), step({ parts: [1], from: [0, 0, 9] })] });
+    const { result, rerender, unmount } = renderHook(({ number, rests, design }) => useSteps(built(number, design), parts, rests), { initialProps: { number: 1, rests: false, design: "a" } });
+    expect([asked.mock.calls.length, result.current?.parts]).toEqual([0, parts]);
+    act(() => result.current!.show(true));
+    await waitFor(() => expect(result.current?.walk).not.toBeNull());
+    expect(result.current?.parts).toMatchObject({ walk: result.current!.walk, hidden: new Set(), lit: null, apart: 0, moved: true });
+    const walk = result.current!.walk;
+    rerender({ number: 1, rests: true, design: "a" });
+    rerender({ number: 1, rests: false, design: "a" });
+    await waitFor(() => expect(asked).toHaveBeenCalledTimes(3));
+    expect(result.current!.walk).toBe(walk); // the same steps: one stays where one is
+    answers({ version: 2, steps: [step({ says: "Stand it up.", parts: [0, 1] })] });
+    rerender({ number: 2, rests: false, design: "a" });
+    expect([result.current!.said, result.current!.parts]).toEqual([null, parts]); // the old ones may be about parts that are gone
+    await waitFor(() => expect(result.current!.said?.version).toBe(2));
+    rerender({ number: 1, rests: false, design: "b" });
+    expect(result.current!.open).toBe(false); // another design doesn't begin with its steps
+    unmount();
+  });
+
+  it("aren't there for a design in one part", () => {
+    expect(renderHook(() => useSteps(built(1), null, false)).result.current).toBeNull();
+  });
+});

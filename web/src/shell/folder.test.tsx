@@ -87,3 +87,9 @@ it("says so when the folder is gone, and offers to look again or to choose", asy
   expect(onLook).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "Change folder" })).toBeVisible();
 });
+
+it("calls the bin what the system calls it", async () => {
+  vi.resetModules();
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
+  expect(await import("./words")).toMatchObject({ BIN: "Recycle Bin", FILES: "Explorer", WITH: "Ctrl" });
+});

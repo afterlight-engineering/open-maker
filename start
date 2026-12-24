@@ -15,7 +15,7 @@ offline="Open Maker needs the internet once, to fetch Python and the drawing lib
 
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "Open Maker runs on a Mac for now. It runs programs that an AI wrote, and only does that inside" >&2
-  echo "a locked box, which it has for macOS so far." >&2
+  echo "a locked box, which this script has for macOS. On Windows use start.cmd instead." >&2
   exit 1
 fi
 if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 12 ]; then

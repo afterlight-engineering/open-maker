@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import shlex
 import struct
 import sys
@@ -17,15 +18,15 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from conftest import TRAY, Ask, draws, events
+from conftest import PLAIN_PATH, TRAY, Ask, a_program, draws, events
 
 from open_maker.ai import INSTRUCTIONS, instructions
-from open_maker.ai.agent import AcpAgent, _ours_by_input
+from open_maker.ai.agent import AcpAgent, OwnAgent, _ours_by_input
 from open_maker.ai.known import Known, agents
 from open_maker.ai.models import How, from_agent, from_anthropic, from_claude_code, from_codex, usual_level
 from open_maker.engine.native import Native
 from open_maker.server import Maker
-from open_maker.turn import Turn
+from open_maker.turn import TOOLS, Turn
 
 STANDINS = Path(__file__).with_name("standins")
 
@@ -50,9 +51,8 @@ def standing_in(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> P
 
     program = tmp_path / "bin" / name
     program.parent.mkdir(exist_ok=True)
-    program.write_text((STANDINS / name).read_text(encoding="utf-8").replace("#!PYTHON", f"#!{sys.executable}"), encoding="utf-8")
-    program.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{program.parent}:/usr/bin:/bin")
+    a_program(program, (STANDINS / name).read_text(encoding="utf-8").removeprefix("#!PYTHON\n"))
+    monkeypatch.setenv("PATH", f"{program.parent}{os.pathsep}{PLAIN_PATH}")
     monkeypatch.setenv("STANDIN_NOTES", str(tmp_path / f"notes-{name}"))
     monkeypatch.setenv("STANDIN_PROGRAM", TRAY)
     return tmp_path / f"notes-{name}"
@@ -72,7 +72,7 @@ def notes(file: Path) -> list[dict]:
 @draws
 def test_claude_code_designs_and_goes_on_with_the_same_conversation(ask: Ask, claude: Path, maker: Maker) -> None:
     text, listed = heard(ask("/api/say", {"message": "A tray for my desk"}))
-    assert text == "Here it is. 10 tools, image/png, 5 checks."
+    assert text == "Here it is. 11 tools, image/png, 5 checks."
     drawn = only("version", listed)[0]
     assert drawn["design"]["title"] == "Desk tray" and drawn["version"]["size_mm"] == [40, 20, 10]
 
@@ -94,7 +94,7 @@ def test_claude_code_is_started_the_way_its_makers_allow(ask: Ask, claude: Path,
     assert run["options"]["--tools"] == "" and "--strict-mcp-config" in run["options"]
     assert run["options"]["--permission-mode"] == "dontAsk"
     assert not [option for option in run["options"] if "skip-permissions" in option or "bypass" in option]
-    assert set(run["options"]["--allowedTools"].split(",")) == {f"mcp__maker__{name}" for name in ("ask", "draw", "resize", "look", "check", "read_plugin", "list_files", "read_file", "filaments", "in_use")}
+    assert set(run["options"]["--allowedTools"].split(",")) == {f"mcp__maker__{name}" for name in ("ask", "draw", "resize", "look", "check", "read_plugin", "list_files", "read_file", "filaments", "in_use", "steps")}
     assert Path(run["cwd"]).resolve() == (maker.settings.folder / "work").resolve()
     assert run["told"].startswith(INSTRUCTIONS.read_text(encoding="utf-8"))
     assert not list(maker.settings.folder.glob("tools-*")) and not list(maker.settings.folder.glob("told-*"))
@@ -222,22 +222,33 @@ def test_without_an_ai_the_page_says_what_to_do(ask: Ask) -> None:
 # Agents that have tools of their own
 
 
-def test_agents_with_tools_of_their_own_are_told_to_ask_first() -> None:
-    """OpenCode runs commands, writes files and opens pages without a question, unless it is told otherwise. Tried with 1.18."""
+def test_agents_with_tools_of_their_own_touch_no_files_and_ask_before_the_web() -> None:
+    """OpenCode runs commands, writes files and opens pages without a question, unless it is told otherwise. Tried with 1.18, and Cursor 2026.12."""
 
-    asks = json.loads(agents()["opencode"].more["OPENCODE_PERMISSION"])
-    assert asks == {"*": "ask", "maker_*": "allow"} and list(asks)[0] == "*"  # the last one that fits counts
+    order = json.loads(agents()["opencode"].more["OPENCODE_PERMISSION"])
+    assert list(order)[0] == "*" and order["*"] == "ask"  # the last one that fits counts, so the others stand after it
+    assert {name for name, says in order.items() if says == "deny"} >= {"bash", "edit", "read", "external_directory", "task"}
+    assert {name for name, says in order.items() if says == "ask"} == {"*", "webfetch", "websearch", "codesearch"}
+    assert {name for name, says in order.items() if says == "allow"} == {f"maker_{tool['name']}" for tool in TOOLS}  # by their exact names
     assert agents()["cursor"].start == ("acp", "--trust")  # our own folder, and nothing more: --force would run everything
     assert json.loads(agents()["cursor"].rules[".cursor/cli.json"]) == {"permissions": {"allow": [], "deny": ["Shell(*)", "Read(**)", "Write(**)"]}}
     for known in agents().values():
         assert not {"--force", "-f", "--yolo", "--dangerously-skip-permissions"} & set(known.start), known.name
 
 
+def test_an_agent_that_somebody_names_by_its_command_gets_the_same_rules(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("open_maker.ai.programs.find", lambda name: [name])
+    own = OwnAgent(maker.settings, maker.plugins, maker.door)
+    for command, known in (("opencode acp", agents()["opencode"]), ("/somewhere/cursor-agent acp", agents()["cursor"])):
+        maker.settings.set(agent_command=command)
+        assert own.command() == shlex.split(command) and (own.known.more, own.known.rules) == (known.more, known.rules)
+    maker.settings.set(agent_command="something-else --acp")
+    assert own.command() and not own.known.more and not own.known.rules
+
+
 def test_the_order_and_the_rule_reach_the_program_that_is_started(maker: Maker, tmp_path: Path) -> None:
     noted = tmp_path / "noted.json"
-    program = tmp_path / "some-agent"
-    program.write_text(f"#!{sys.executable}\nimport json, os\nfrom pathlib import Path\nPath({str(noted)!r}).write_text(json.dumps([os.environ.get('MAY'), Path('.its/rules.json').read_text()]))\n", encoding="utf-8")
-    program.chmod(0o755)
+    program = a_program(tmp_path / "some-agent", f"import json, os\nfrom pathlib import Path\nPath({str(noted)!r}).write_text(json.dumps([os.environ.get('MAY'), Path('.its/rules.json').read_text()]))\n")
     known = Known(id="some", name="Some", program=str(program), get="", sign_in="", tells_models=True, more={"MAY": "ask"}, rules={".its/rules.json": "no files"})
     agent = AcpAgent(known, maker.settings, maker.plugins, maker.door)
     (agent.folder / ".its").mkdir(parents=True)
@@ -305,15 +316,14 @@ def test_an_ai_is_ready_once_it_has_drawn_something_here(ask: Ask, maker: Maker,
 def test_an_ai_that_we_have_tried_goes_before_one_that_nobody_has(ask: Ask, maker: Maker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     folder = tmp_path / "later"
     folder.mkdir()
-    (folder / "gemini").write_text("#!/bin/sh\nexit 1\n")
-    (folder / "gemini").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
-    assert state(ask, "gemini")["chosen"]  # it is alone
+    a_program(folder / "copilot", "raise SystemExit(1)\n")
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{PLAIN_PATH}")
+    assert state(ask, "copilot")["chosen"]  # it is alone
     standing_in("codex", tmp_path, monkeypatch)
-    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:/usr/bin:/bin:{folder}")
-    assert state(ask, "codex")["chosen"] and not state(ask, "gemini")["chosen"]
-    maker.settings.set(ai_found="gemini", tests={"gemini": {"with": ""}})
-    assert state(ask, "gemini")["state"] == "ready" and state(ask, "gemini")["chosen"]  # it has drawn here
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path / "bin"), PLAIN_PATH, str(folder)]))
+    assert state(ask, "codex")["chosen"] and not state(ask, "copilot")["chosen"]
+    maker.settings.set(ai_found="copilot", tests={"copilot": {"with": ""}})
+    assert state(ask, "copilot")["state"] == "ready" and state(ask, "copilot")["chosen"]  # it has drawn here
 
 
 def test_an_ai_that_does_not_work_says_why(ask: Ask, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -398,15 +408,14 @@ def test_a_key_is_offered_the_models_that_can_do_it() -> None:
 
 
 def test_no_sign_in_opens_by_itself(ask: Ask, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    program = tmp_path / "bin" / "gemini"
+    program = tmp_path / "bin" / "copilot"
     program.parent.mkdir()
-    program.write_text(f'#!/bin/sh\nenv >> "{tmp_path}/env"\n', encoding="utf-8")
-    program.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{program.parent}:/usr/bin:/bin")
+    a_program(program, f"import os\nwith open({str(tmp_path / 'env')!r}, 'a') as file:\n    file.write('A RUN\\n' + ''.join(f'{{name}}={{value}}\\n' for name, value in os.environ.items()))\n")
+    monkeypatch.setenv("PATH", f"{program.parent}{os.pathsep}{PLAIN_PATH}")
     ask("/api/ai/look", {})
-    after_its_test(ask, "gemini")  # it ends at once, so it fails
+    after_its_test(ask, "copilot")  # it ends at once, so it fails
     runs = (tmp_path / "env").read_text(encoding="utf-8")
-    assert runs.count("PWD=") >= 2 and runs.count("NO_OPEN_BROWSER=1") == runs.count("DEBIAN_FRONTEND=noninteractive") == runs.count("PWD=") - runs.count("OLDPWD=")
+    assert runs.count("A RUN") >= 2 and runs.count("NO_OPEN_BROWSER=1") == runs.count("DEBIAN_FRONTEND=noninteractive") == runs.count("A RUN")
 
 
 def test_every_agent_has_a_page_that_says_how_to_get_it() -> None:

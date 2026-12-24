@@ -6,7 +6,7 @@
 
 **Add folders from anywhere,** even from an external drive: press *Add folder* in *My projects*. Nothing is copied or moved. Open Maker only writes one small hidden file into the folder, `.open-maker.json`, so that it knows it again. When you take a folder out of the list, nothing in it is deleted. When its drive isn't plugged in, it stays in the list and waits.
 
-**Move a design to another disk,** and Open Maker copies it and compares the copy before the old one goes to the Trash.
+**Move a design to another disk,** and Open Maker copies it and compares the copy before the old one goes to the Trash, or on Windows to the Recycle Bin.
 
 **Keep all new designs somewhere else:** choose the folder under *Settings*, *Folder*, and take your designs along if you like.
 

@@ -1,69 +1,39 @@
-/* The plugins (PluginsPage.tsx). Every colour is a variable of open-maker.css, so that each look fits by itself, and every size one of sizes.css.
-   Nothing has a line around it, and nothing moves for longer than 140 ms. */
+/* The plugins (PluginsPage.tsx): a list as in an app store, without a box around anything. Every size is one of sizes.css. Nothing moves for longer than 140 ms. */
 
-/* which ones: three words with their number */
-.tabs { display: flex; gap: var(--x4); }
-.tabs button { display: flex; align-items: center; gap: var(--x6); height: var(--press); padding: 0 var(--x12); border-radius: var(--r); color: var(--soft); font-weight: 500; white-space: nowrap; }
-.tabs button:hover { background: var(--over); color: var(--ink); }
-.tabs [aria-selected="true"] { background: var(--on); color: var(--ink); }
-.tabs span { min-width: 2ch; text-align: start; color: var(--soft); font-size: var(--text-small); font-weight: 400; }
-
-/* the row that stays: to search, and how it is shown */
-.plugins > .find { margin-bottom: var(--x16); }
-
-/* the groups */
+/* one width for all of it, so that the search ends where the lines end; on a very wide screen it stands in the middle */
+.plugins > .top, .plugins .scroll > * { width: 100%; max-width: var(--list-wide); margin-inline: auto; }
+.plugins .top .search { flex: 0 1 calc(0.8 * var(--menu)); height: var(--press); border-radius: var(--r); }
 .plugins .scroll { gap: var(--x24); scrollbar-gutter: stable; }
-.plugins .scroll > .lead { margin-bottom: calc(-1 * var(--x8)); }
-.plugins section { display: grid; gap: var(--x12); }
-.plugins section h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--x2) var(--x12); }
-.plugins section h2 small { font-weight: 400; }
-.plugins .heading { display: flex; align-items: center; justify-content: space-between; gap: var(--x12); }
-.plugins .heading .text-button { margin: calc(-1 * var(--x4)) calc(-1 * var(--x8)) calc(-1 * var(--x4)) 0; color: var(--soft); }
-.plugins .heading .text-button:hover { color: var(--ink); }
+.plugins section > .hint { margin-top: var(--x2); text-wrap: balance; }
+.plugins .another { width: fit-content; margin-left: calc(-1 * var(--x8)); color: var(--soft); }
+.plugins .another:hover { color: var(--ink); }
+.plugins .nothing { padding: 9vh 0; color: var(--soft); text-align: center; }
 
-.its-sign { --box: calc(var(--row) + var(--x4)); display: grid; flex: none; place-items: center; width: var(--box); height: var(--box); border-radius: var(--r-tile); background: var(--paper); color: var(--body); }
+/* One line: sign, what it is for with a sentence under it, and what one can press. Two beside each other where there is room.
+   The tone under the pointer reaches a little further than the words, so that the signs stand in line with the title of the page. */
+.plugin-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--plugin-least), 100%), 1fr)); column-gap: var(--x12); margin: var(--x8) calc(-1 * var(--x12)) 0; }
+.plugin-list article { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--x12); min-height: calc(var(--row) + var(--x24)); padding: var(--x8) var(--x12); border-radius: var(--r-card); }
+.plugin-list article:hover:has(.opens):not(:has(.press :hover)) { background: var(--over); }
+.plugin-list article:hover .done { background: var(--deep); }
+.plugin-list h3 { font-size: var(--text); line-height: 1.4; }
+.plugin-list p { display: -webkit-box; overflow: hidden; color: var(--soft); font-size: var(--text-small); line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.plugins p.red { color: var(--red); }
+
+/* Its sign, on one of four soft tones. Each is mixed into the paper and the ink of the page, so it fits by night and in every theme. One from elsewhere has none. */
+.its-sign { display: grid; flex: none; place-items: center; width: var(--row); height: var(--row); border-radius: var(--r-tile); background: color-mix(in oklab, var(--tone, var(--groove)) 24%, var(--paper)); color: color-mix(in oklab, var(--tone, var(--ink)) 42%, var(--ink)); }
+.its-sign .icon { width: calc(0.6 * var(--row)); height: calc(0.6 * var(--row)); stroke-width: 1.5; }
+.its-sign:is([data-sign="drop"], [data-sign="weight"], [data-sign="overhang"], [data-sign="table"]) { --tone: oklch(0.72 0.13 45); }
+.its-sign:is([data-sign="hinge"], [data-sign="bin"], [data-sign="case"], [data-sign="beam"]) { --tone: oklch(0.7 0.1 230); }
+.its-sign:is([data-sign="screw"], [data-sign="boards"], [data-sign="electronics"]) { --tone: oklch(0.76 0.12 90); }
+.its-sign:is([data-sign="metal"], [data-sign="look"]) { --tone: oklch(0.7 0.09 160); }
 .state-word { color: var(--soft); font-size: var(--text-small); }
 
-/* A card: sign, name, two lines and the foot. They stand on the same height with those of its neighbours, whatever is written in them.
-   How many stand in a row says lib/rows.ts, so that no row has a hole. */
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--plugin-least), 100%), 1fr)); gap: var(--x12); }
-.cards article { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; padding: var(--x16); border-radius: var(--r-card); background: var(--tile); }
-.cards .press { align-self: center; justify-self: end; }
-.cards :is(h3, p, small) { grid-column: 1 / -1; min-width: 0; }
-.cards h3 { height: 1.4em; margin-top: var(--x12); font-size: var(--text-head); line-height: 1.4; }
-.cards p { display: -webkit-box; height: 2.9em; margin-top: var(--x2); overflow: hidden; color: var(--body); line-height: 1.45; text-wrap: pretty; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.cards small { height: 1.5em; margin-top: var(--x12); overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
-.cards article:hover:has(.opens):not(:has(.press :hover)) { background: var(--tile-over); }
-.cards .empty { height: 13.8em; opacity: 0.6; }
-
-/* the few that stand large: the sentence first, and the name under it */
-.cards.large { grid-template-columns: repeat(auto-fill, minmax(min(var(--featured-least), 100%), 1fr)); }
-.cards.large article { padding: var(--x24); }
-.cards.large .its-sign { --box: calc(var(--row) + var(--x12)); }
-.cards.large p { height: 2.7em; margin-top: var(--x16); color: var(--ink); font-size: calc(var(--text-head) + 2px); line-height: 1.35; }
-.cards.large h3 { margin-top: var(--x16); font-size: var(--text); }
-.cards.large small { margin-top: var(--x2); }
-
-/* the list: one line each */
-.lines { --press-wide: calc(4.4 * var(--row)); display: grid; margin: 0 calc(-1 * var(--x8)); }
-.lines article { position: relative; display: grid; grid-template-columns: var(--press) minmax(9em, 17em) minmax(0, 1fr) minmax(0, 11em) var(--press-wide) var(--tool); align-items: center; gap: var(--x12); height: calc(var(--row) + var(--x12)); padding: 0 var(--x8); border-radius: var(--r-tile); }
-.lines article:hover:has(.opens) { background: var(--over); }
-.lines .its-sign { --box: var(--press); border-radius: var(--r); background: var(--tile); }
-.lines h3 { min-width: 0; font-weight: 600; }
-.lines :is(h3, p, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lines p { color: var(--body); }
-.lines .press { justify-self: end; }
-.lines .icon-button { position: relative; z-index: 1; color: var(--soft); }
-.lines article:hover .done { background: var(--deep); }
-
-/* the whole card opens its sheet, and what one presses in it stays above that */
+/* the whole line opens its sheet, and what one presses in it stays above that */
 .opens { max-width: 100%; overflow: hidden; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .opens::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .plugins .opens:active:enabled { translate: none; } /* a moved button would hold its ::after in, and then only the name could be pressed */
 .opens:focus-visible { outline: none; }
 .opens:focus-visible::after { outline: 2px solid var(--forest); outline-offset: -2px; border-radius: var(--r-card); }
-[data-soon] :is(.its-sign, h3) { opacity: 0.72; }
-.plugins p.red { color: var(--red); }
 
 /* the one thing to press, always at the same place */
 .press { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--x8); height: var(--press); white-space: nowrap; }
@@ -73,13 +43,8 @@
 .press.going i { position: absolute; right: 0; bottom: -1px; left: var(--x4); height: 3px; border-radius: 2px; background: linear-gradient(var(--cobalt) 0 0) 0 0 / calc(var(--far) * 100%) 100% no-repeat var(--groove); overflow: hidden; }
 
 /* from any address */
-.anywhere { display: grid; gap: var(--x12); }
-.anywhere form { display: flex; gap: var(--x8); width: min(calc(1.8 * var(--menu)), 100%); }
-.anywhere .permission { max-width: calc(1.8 * var(--menu)); padding: var(--x16); border-radius: var(--r-card); background: var(--tile); box-shadow: none; }
-
-/* nothing here, and what one can do about it */
-.nothing { display: grid; gap: var(--x6); place-items: center; padding: 11vh var(--x24); color: var(--soft); text-align: center; }
-.nothing .link { font-size: inherit; }
+.from-github { display: grid; gap: var(--x12); line-height: 1.5; }
+.from-github .permission { padding: var(--x16); border-radius: var(--r-card); background: var(--tile); box-shadow: none; }
 
 /* the sheet: everything in full. Only it scrolls */
 .panel:has(> .inside > .details) { width: min(calc(2.2 * var(--menu)), 100%); max-height: min(100%, calc(1.3 * var(--sheet-high))); }
@@ -93,7 +58,6 @@
 .details .who { display: flex; align-items: center; gap: var(--x12); }
 .details .who > p { flex: 1; min-width: 0; }
 .details .who :is(b, small) { display: block; }
-.details .its-sign { background: var(--tile); }
 .details .told-so { margin-top: var(--x8); padding: var(--x12); border-radius: var(--r-tile); background: var(--tile); color: var(--red); }
 .details .programs { margin-top: var(--x6); }
 .details dl { display: grid; grid-template-columns: minmax(5.8em, auto) minmax(0, 1fr); gap: var(--x6) var(--x24); margin-top: var(--x16); padding: var(--x16); border-radius: var(--r-tile); background: var(--tile); }
@@ -106,16 +70,8 @@
 /* in the list at the left: something is being fetched */
 .list .fetches { flex: none; width: var(--x8); height: var(--x8); border-radius: 50%; background: var(--cobalt); }
 
-@media (max-width: 1100px) { .lines article { grid-template-columns: var(--press) minmax(8em, 15em) minmax(0, 1fr) var(--press-wide) var(--tool); } .lines small { display: none; } }
-@media (max-width: 699px) {
-  .plugins > .top { flex-wrap: wrap; }
-  .tabs { overflow-x: auto; scrollbar-width: none; }
-  .plugins .choice button { gap: 0; font-size: 0; }
-  .lines article { grid-template-columns: var(--press) minmax(0, 1fr) auto; }
-  .lines :is(p, .icon-button) { display: none; }
-}
 @media (prefers-reduced-motion: no-preference) {
-  .cards article, .lines article, :is(.toggle, .flip, .switch input), .search { transition: background-color 0.14s; }
+  .plugin-list article, :is(.toggle, .flip, .switch input), .search { transition: background-color 0.14s; }
   :is(.toggle, .flip, .switch input)::after { transition: translate 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
   .press.going i { transition: background-size 0.14s; }
   .list .fetches { animation: dot 1.4s infinite; }

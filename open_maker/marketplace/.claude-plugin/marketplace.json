@@ -5,13 +5,15 @@
   "plugins": [
     {
       "name": "3dp-compliant-mechanisms",
+      "displayName": "Clips and hinges that bend",
       "category": "make",
       "source": { "source": "github", "repo": "static74/3dp-compliant-mechanisms", "sha": "a5896bb74514fb251d36eadd253edc0840ba1272" },
-      "description": "Lids, clips and pins that bend instead of needing an exact gap.",
+      "description": "Lids, clips and pins that need no exact gap.",
       "author": { "name": "Shane Bremseth" },
       "homepage": "https://github.com/static74/3dp-compliant-mechanisms",
       "license": "MIT",
       "metadata": {
+        "sign": "hinge",
         "on_from_the_start": true,
         "folder": "skill",
         "pages": [
@@ -41,14 +43,16 @@
     },
     {
       "name": "text-to-cad",
+      "displayName": "Bent sheet metal",
       "category": "make",
       "source": { "source": "github", "repo": "earthtojake/text-to-cad", "sha": "505e299a1bfe506a31c20a655f677c1bed951533" },
-      "description": "Where drawings go wrong without an error, and rules for bent metal.",
+      "description": "Rules for bends, and for finding mistakes.",
       "version": "0.11.30",
       "author": { "name": "Thompson Labs Inc." },
       "homepage": "https://github.com/earthtojake/text-to-cad",
       "license": "MIT",
       "metadata": {
+        "sign": "metal",
         "pages": [
           "skills/cad/references/build123d-modeling.md",
           "skills/cad/references/manufacturing-printing.md",
@@ -67,14 +71,16 @@
     },
     {
       "name": "print3d-kit",
+      "displayName": "Walls, holes and overhangs",
       "category": "make",
       "source": { "source": "github", "repo": "skurzynowski/print3d-kit", "sha": "9daf6093e1f942738ee8f9c0af6bf6654bd69e2a" },
-      "description": "Rules for printable walls, holes, lids and overhangs.",
+      "description": "One short page of rules for printing.",
       "version": "0.2.1",
       "author": { "name": "Sebastian Kurzynowski" },
       "homepage": "https://github.com/skurzynowski/print3d-kit",
       "license": "MIT",
       "metadata": {
+        "sign": "overhang",
         "pages": [
           "skills/print3d/SKILL.md"
         ],
@@ -89,14 +95,15 @@
     },
     {
       "name": "agentcad",
-      "displayName": "AgentCAD",
+      "displayName": "Cases in two parts",
       "category": "make",
       "source": { "source": "github", "repo": "n3r/AgentCAD", "sha": "4b00aa503776eef9404bea9e489f3a244f423d3c" },
-      "description": "Cases, clips and print rules with worked numbers.",
+      "description": "Snaps and walls, with worked numbers.",
       "author": { "name": "n3r" },
       "homepage": "https://github.com/n3r/AgentCAD",
       "license": "Apache-2.0",
       "metadata": {
+        "sign": "case",
         "folder": "agentcad/skills",
         "pages": [
           "enclosures/SKILL.md",
@@ -118,13 +125,15 @@
     },
     {
       "name": "vibe-cading",
+      "displayName": "Parts that carry weight",
       "category": "make",
       "source": { "source": "github", "repo": "fa-mc/vibe-cading", "sha": "94f5b7688f2903ad6ec8c98d7c9fd47a8b206573" },
-      "description": "Which way to print, how thick, and which plastic for which load.",
+      "description": "Which way to print, how thick, which plastic.",
       "author": { "name": "Marcus Chen" },
       "homepage": "https://github.com/fa-mc/vibe-cading",
       "license": "Apache-2.0",
       "metadata": {
+        "sign": "weight",
         "folder": "vibe/skills",
         "pages": [
           "dfam-fdm/references/rules.md",
@@ -134,7 +143,6 @@
         "about": "Rules for the way a part lies on the bed, for load and wall thickness, and for choosing the plastic. Read it when a part has to carry something, or when it matters which plastic it is printed in. In them n is the nozzle (0.4 mm), e one line (0.45) and h one layer (0.2).",
         "note": "Its own programs don't run here. Its strengths are first guesses for calculating, not measured values. Nobody has tested that a part holds.",
         "tried": "Tried twice, with a bracket for 5 kg. With it the AI asked for PETG both times, because PLA slowly sags under a constant load, and its first drawing stood. Without it, it named no plastic and had to correct the drawing, both times.",
-        "featured": "Ask for a part that carries weight, and hear which plastic to print it in.",
         "words": 6181,
         "fingerprints": {
           "vibe/skills/dfam-fdm/references/rules.md": "6ff7ecaaa3aab00957cfac01b02e56d1fd8fd7fc",
@@ -146,13 +154,15 @@
     },
     {
       "name": "workshop",
+      "displayName": "Gridfinity bins",
       "category": "make",
       "source": { "source": "github", "repo": "alexnodeland/workshop", "sha": "0e0b7412faac403026574c0099b8c30252c1770c" },
-      "description": "Gridfinity bins, boxes, clasps, and the gaps between printed parts.",
+      "description": "Bins that stack, and boxes that close.",
       "author": { "name": "Alex Nodeland" },
       "homepage": "https://github.com/alexnodeland/workshop",
       "license": "MIT",
       "metadata": {
+        "sign": "bin",
         "folder": "plugins/workshop/skills",
         "pages": [
           "gridfinity/SKILL.md",
@@ -167,7 +177,6 @@
         "about": "Gridfinity bins and baseplates to the standard, boxes with lids, clasps, hinges and snaps, and the gaps between printed parts. Read it for everything that has to do with Gridfinity, and when something opens, turns, slides or snaps.",
         "note": "Eight of its pages. The others steer a printer, a slicer, FreeCAD or Blender, and its own programs don't run here. Many of its gaps were not printed yet when it was written, and it says which.",
         "tried": "Tried twice, with a Gridfinity bin for batteries. With it the bin had the rim that the next one stacks on, as the standard has it. Without it the rim was left out, both times.",
-        "featured": "Ask for Gridfinity bins made for your own things, with the rim that they stack on.",
         "words": 8604,
         "fingerprints": {
           "plugins/workshop/skills/gridfinity/SKILL.md": "eec020761d2dfb24f4074244bca792e577dac748",
@@ -184,13 +193,15 @@
     },
     {
       "name": "torno",
+      "displayName": "Wrong shapes without an error",
       "category": "make",
       "source": { "source": "github", "repo": "luisg0nc/torno", "sha": "587bc7c14da5778e86d9cb3305409ba3c536e58b" },
-      "description": "Mistakes in a drawing that give no error, and how your AI notices.",
+      "description": "How your AI finds them and mends them.",
       "author": { "name": "luisg0nc" },
       "homepage": "https://github.com/luisg0nc/torno",
       "license": "Apache-2.0",
       "metadata": {
+        "sign": "look",
         "folder": "skill/build123d",
         "pages": [
           "SKILL.md"
@@ -206,13 +217,15 @@
     },
     {
       "name": "woodworking-skill",
+      "displayName": "Wooden boards with printed corners",
       "category": "make",
       "source": { "source": "github", "repo": "bacarndiaye/woodworking-skill", "sha": "d701b00a23a11c53ef72a2cb16c1e6b30ebc269d" },
-      "description": "Shelf spans, joints and hardware for furniture.",
+      "description": "Joints, hinges, and how far a shelf may span.",
       "author": { "name": "bacarndiaye" },
       "homepage": "https://github.com/bacarndiaye/woodworking-skill",
       "license": "MIT",
       "metadata": {
+        "sign": "boards",
         "folder": "skill/references",
         "pages": [
           "joinery-calculations.md",
@@ -221,7 +234,6 @@
         "about": "Wooden furniture: joints, gaps for doors and drawers, how far a shelf may span, boards, hinges and slides. Read it when a printed part holds boards, or when somebody plans a shelf or a piece of furniture.",
         "note": "Two of its five pages. Open Maker draws one part at a time, not a whole cupboard. The others want plans and a 3D page as files, which Open Maker doesn't make.",
         "tried": "Tried once, with a printed corner for two 18 mm boards. With it both boards slide into the corner and are held from two sides. Without it came a plain bracket for the inside.",
-        "featured": "Join wooden boards with printed corners, and learn how far a shelf may span.",
         "words": 2020,
         "fingerprints": {
           "skill/references/joinery-calculations.md": "fef206b512092027ab3dba38f8825a4b9e01247f",
@@ -232,13 +244,15 @@
     },
     {
       "name": "design-build-fab",
+      "displayName": "Stands, carts and tables",
       "category": "make",
       "source": { "source": "github", "repo": "jonoisart/design-build-fab", "sha": "644d7b8cebfd9d4713319dbbc7055339419d4063" },
-      "description": "A method for stands, carts and tables: load, tipping and cut list.",
+      "description": "Load, tipping and a list of what to cut.",
       "author": { "name": "jonoisart" },
       "homepage": "https://github.com/jonoisart/design-build-fab",
       "license": "MIT",
       "metadata": {
+        "sign": "table",
         "folder": "skills/design-build-fab",
         "pages": [
           "SKILL.md"
@@ -254,13 +268,15 @@
     },
     {
       "name": "boulder-hardware-skills",
+      "displayName": "Sensors, motors and batteries",
       "category": "electronics",
       "source": { "source": "github", "repo": "gkochievi/boulder-hardware-skills", "sha": "f668966ecf29b53c5305883023ab47d79b18fda8" },
-      "description": "Choosing sensors, motors and batteries, and cases for boards.",
+      "description": "Which ones to choose, and cases for boards.",
       "author": { "name": "Gela Kochiev" },
       "homepage": "https://github.com/gkochievi/boulder-hardware-skills",
       "license": "MIT",
       "metadata": {
+        "sign": "electronics",
         "folder": "skills",
         "pages": [
           "enclosure-design/references/enclosure-design.md",
@@ -284,13 +300,15 @@
     },
     {
       "name": "pre-3d-print-check",
+      "displayName": "Screw and bearing sizes",
       "category": "check",
       "source": { "source": "github", "repo": "210nacho/pre-3d-print-check", "sha": "2b84e76e6feaf5b6467e11cabde5ef07d87d3be1" },
-      "description": "Sizes for screws, nuts, bearings and fits.",
+      "description": "Gaps for screws, nuts, inserts and magnets.",
       "author": { "name": "José Ignacio Correa" },
       "homepage": "https://github.com/210nacho/pre-3d-print-check",
       "license": "MIT",
       "metadata": {
+        "sign": "screw",
         "on_from_the_start": true,
         "pages": [
           "references/tolerances.md",
@@ -308,13 +326,15 @@
     },
     {
       "name": "mechanical-engineering-skills",
+      "displayName": "Beams, shafts and plates",
       "category": "check",
       "source": { "source": "github", "repo": "BaratiLab/mechanical-engineering-skills", "sha": "119b1a946e2ea43784f5d045057b59757a1a7dd1" },
-      "description": "Beam sums, and rules for milling, bending and moulding.",
+      "description": "Sums for loads, and rules for milling.",
       "author": { "name": "Barati Lab" },
       "homepage": "https://github.com/BaratiLab/mechanical-engineering-skills",
       "license": "MIT",
       "metadata": {
+        "sign": "beam",
         "folder": "skills",
         "pages": [
           "quick-fea/references/hand_calcs.md",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shlex
 import signal
 import stat
 import subprocess
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import TRAY, draws
+from conftest import TRAY, a_program, draws
 
 from open_maker import mcp_server
 from open_maker.mcp_server import ABOUT, TOOLS, Link, NotThere, Visitors, how_to_draw, let_in
@@ -29,8 +30,7 @@ def browser(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """A browser that only writes down what it was asked to open."""
 
     opened, program = tmp_path / "opened", tmp_path / "browser"
-    program.write_text(f'#!/bin/sh\necho "$1" >> "{opened}"\n')
-    program.chmod(0o700)
+    program = a_program(program, f"import sys\nwith open({str(opened)!r}, 'a') as file:\n    file.write(sys.argv[1] + '\\n')\n")
     monkeypatch.setenv("BROWSER", str(program))
     return opened
 
@@ -64,7 +64,7 @@ def design_of(said: str) -> str:
 def test_what_every_agent_reads_is_short_enough_and_names_the_tools() -> None:
     assert len(ABOUT) < 2000
     names = {tool["name"] for tool in TOOLS}
-    assert names == {"how_to_draw", "list_designs", "read_design", "draw", "resize", "look", "check", "read_plugin", "filaments", "in_use", "open_window"}
+    assert names == {"how_to_draw", "list_designs", "read_design", "draw", "resize", "look", "check", "read_plugin", "filaments", "in_use", "steps", "open_window"}
     assert {"how_to_draw", "draw", "read_design", "open_window"} <= {word for word in names if f"`{word}`" in ABOUT}
     page = how_to_draw()
     assert "def build(p):" in page and "You are not in Open Maker's window" in page and "# How to work" in page
@@ -132,7 +132,7 @@ def test_stop_in_the_window_stops_it(use: Use, ask: Any) -> None:
 @draws
 def test_only_one_ai_at_a_time_and_the_design_comes_back_by_itself(use: Use, server: Server, ask: Any) -> None:
     design = design_of(use("draw", title="Tray", program=TRAY, change="First")[0])
-    server.maker.settings.set(agent_command="/bin/cat", ai="agent")
+    server.maker.settings.set(agent_command=shlex.join([Path(sys.executable).as_posix(), "-c", "import sys; sys.stdin.read()"]), ai="agent")
     assert ask("/api/say", {"design": design, "message": "Rounder"})[1]["error"]["code"] == "busy"
     assert use("resize", by="Cursor", design=design, sizes={"width": 60}) == ("Codex is working on this design right now. Try again when it has finished.", True)
     time.sleep(2)
@@ -145,7 +145,7 @@ def test_only_one_ai_at_a_time_and_the_design_comes_back_by_itself(use: Use, ser
 def test_nothing_is_looser(use: Use, server: Server, ask: Any, tmp_path: Path) -> None:
     call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_designs", "arguments": {}}}
     file = next(server.maker.settings.folder.glob("running-*.json"))
-    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    assert sys.platform == "win32" or stat.S_IMODE(file.stat().st_mode) == 0o600  # there the home folder is closed to others
     word = json.loads(file.read_text())["word"]
     assert ask("/tools", call)[0] == 403 and ask("/tools", call, X_Maker_Word="a guess")[0] == 403
     assert ask("/tools", call, X_Maker_Word=word, Origin="https://a.example")[0] == 403
@@ -175,7 +175,7 @@ class Agent:
     """As an agent does it: starts the program and speaks in lines."""
 
     def __init__(self, *more: str) -> None:
-        self.process = subprocess.Popen([sys.executable, "-I", "-m", "open_maker", "mcp", *more], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.process = subprocess.Popen([sys.executable, "-I", "-m", "open_maker", "mcp", *more], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
         self.number = 0
 
     def ask(self, method: str, **params: Any) -> dict[str, Any]:
@@ -265,13 +265,13 @@ def test_it_starts_open_maker_and_the_next_agent_uses_the_same(agents: Callable[
 
 
 def test_what_one_that_ended_badly_left_behind_is_passed_over(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    ended = subprocess.Popen(["/usr/bin/true"])
+    ended = subprocess.Popen([sys.executable, "-c", ""])
     ended.wait()
     stale = tmp_path / f"running-{ended.pid}.json"
     stale.write_text('{"tools": "http://127.0.0.1:9/tools", "word": "x"}')
     elsewhere = tmp_path / f"running-{os.getpid()}.json"
     elsewhere.write_text('{"tools": "http://evil.example/tools", "word": "x"}')
-    hung = subprocess.Popen(["/bin/sleep", "60"])  # its number belongs to something else by now
+    hung = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # its number belongs to something else by now
     silent = tmp_path / f"running-{hung.pid}.json"
     silent.write_text('{"tools": "http://127.0.0.1:9/tools", "word": "x"}')
     monkeypatch.setattr(mcp_server, "AGAIN_SECONDS", 0.6)

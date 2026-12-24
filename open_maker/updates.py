@@ -4,7 +4,7 @@ It fetches our public list of versions from GitHub and compares it here. It says
 version you have. The list has to be signed by us, or it is as if it were not there.
 
 A new one is fetched and tried in the background by ``install.sh``, the same program that installed this version. It puts
-the new one beside the old one, which goes on running. Only when the new one has shown its page and drawn something does the
+the new one beside the old one, which goes on running. In the app for Windows ``update_windows.py`` does the same. Only when the new one has shown its page and drawn something does the
 next start take it: "Relaunch to update", or whenever somebody starts Open Maker the next time.
 """
 
@@ -28,11 +28,13 @@ from typing import Any
 from .engine.errors import MakerError
 from .plugins import fetch
 from .settings import Settings
+from .system import WINDOWS, ssh_keygen
 
 ROOT = Path(__file__).resolve().parents[1]
 A_WHILE = 10 * 60.0  # whoever opens the page again and again does not make it ask each time
 SIX_HOURS, A_DAY = 6 * 60 * 60.0, 24 * 60 * 60.0
 NOT_FETCHED = 75  # what install.sh ends with when only the internet was missing: the next look tries again
+PAGE = "https://github.com/afterlight-engineering/open-maker/releases/latest"  # where one gets a new app by hand
 _VERSION = re.compile(r"[0-9][0-9a-z.]{0,30}\Z")
 _FOLDER = re.compile(r"[0-9][0-9a-z.]{0,30}-[0-9]+\Z")  # of a version, as install.sh names it
 _SET_ASIDE = re.compile(r"[0-9][0-9a-z.]{0,30}-[0-9]+\.gone\Z")  # and one that is being deleted
@@ -89,7 +91,7 @@ class Updates:
     def look(self) -> None:
         trouble = ""
         try:
-            self.settings.set(newest=self._signed_list())
+            self.settings.set(newest=read_list(signed_list(self.root, self._get)))
         except (MakerError, OSError) as exc:
             trouble = why_not(exc)
         except (ValueError, subprocess.SubprocessError):
@@ -105,23 +107,6 @@ class Updates:
 
         looked = self.settings.get("looked")
         return looked if isinstance(looked, dict) and isinstance(looked.get("at"), (int, float)) else None
-
-    def _signed_list(self) -> dict[str, Any]:
-        installer = (self.root / "install.sh").read_text(encoding="utf-8")
-        signer = re.search(r"^  signed_by='([^']+)'$", installer, re.MULTILINE)
-        usual = re.search(r'^  from="\$\{OPEN_MAKER_FROM:-([^}]+)\}"$', installer, re.MULTILINE)
-        if not signer or not usual:
-            raise ValueError("This installer knows nobody who signs.")
-        where = os.environ.get("OPEN_MAKER_FROM") or usual[1]
-        text, signature = self._get(f"{where}/latest"), self._get(f"{where}/latest.sig")
-        with tempfile.TemporaryDirectory(prefix="open-maker-") as held:
-            signers, signed = Path(held) / "signers", Path(held) / "latest.sig"
-            signers.write_text(signer[1] + "\n", encoding="utf-8")
-            signed.write_bytes(signature)
-            command = ["/usr/bin/ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", "open-maker", "-n", "open-maker-release", "-s", str(signed)]
-            if subprocess.run(command, input=text, capture_output=True, timeout=20, check=False).returncode:
-                raise ValueError("This list is not signed by us.")
-        return read_list(text.decode("utf-8"))
 
     def _newest(self) -> dict[str, Any]:
         """The newest one that we know of, if it is newer than this one."""
@@ -175,8 +160,9 @@ class Updates:
         try:
             while not self._idle():  # it would take the time of what somebody waits for
                 time.sleep(1)
-            command = ["/usr/bin/nice", "-n", "10", "/bin/sh", str(self.root / "install.sh"), "--quiet"]
-            running = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            command = [sys.executable, "-I", "-X", "utf8", "-m", "open_maker.update_windows"] if WINDOWS else ["/usr/bin/nice", "-n", "10", "/bin/sh", str(self.root / "install.sh"), "--quiet"]
+            quietly = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS} if sys.platform == "win32" else {}
+            running = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **quietly)
             for line in running.stdout or ():
                 says = line.strip()[:300] or says
             code = running.wait()
@@ -256,6 +242,32 @@ class Updates:
                 continue
             with contextlib.suppress(OSError):
                 folder.rename(folder.with_name(f"{folder.name}.gone"))
+
+
+def where_from(root: Path) -> str:
+    """Where our releases lie. The installer of each version says so."""
+
+    usual = re.search(r'^  from="\$\{OPEN_MAKER_FROM:-([^}]+)\}"$', (root / "install.sh").read_text(encoding="utf-8"), re.MULTILINE)
+    if not usual:
+        raise ValueError("This installer knows no place to fetch from.")
+    return os.environ.get("OPEN_MAKER_FROM") or usual[1]
+
+
+def signed_list(root: Path, get: Callable[[str], bytes]) -> str:
+    """The list of versions, when it is signed by whom the installer of this version knows. Otherwise a ``ValueError``."""
+
+    signer, where = re.search(r"^  signed_by='([^']+)'$", (root / "install.sh").read_text(encoding="utf-8"), re.MULTILINE), where_from(root)
+    if not signer:
+        raise ValueError("This installer knows nobody who signs.")
+    text, signature = get(f"{where}/latest"), get(f"{where}/latest.sig")
+    with tempfile.TemporaryDirectory(prefix="open-maker-") as held:
+        signers, signed = Path(held) / "signers", Path(held) / "latest.sig"
+        signers.write_text(signer[1] + "\n", encoding="utf-8", newline="\n")
+        signed.write_bytes(signature)
+        command = [ssh_keygen(), "-Y", "verify", "-f", str(signers), "-I", "open-maker", "-n", "open-maker-release", "-s", str(signed)]
+        if subprocess.run(command, input=text, capture_output=True, timeout=20, check=False).returncode:
+            raise ValueError("This list is not signed by us.")
+    return text.decode("utf-8")
 
 
 def why_not(exc: BaseException) -> str:

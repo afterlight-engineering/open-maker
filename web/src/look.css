@@ -103,6 +103,6 @@
 :root[data-look="dark"] :is(.side, .over) > .chat :is(.box form, .next button, .made) { background: #1a2748; }
 :root[data-look="dark"] :is(.side, .over) > .chat .box form:focus-within { background: #1f2e55; }
 :root[data-look="dark"] :is(.side, .over) > .chat .next button:hover { background: #24345f; }
-:root[data-look="dark"] .last .thumb { background: #34477c; } /* light enough for black plastic, dark enough for white */
+:root[data-look="dark"] :is(.last, .branch) .thumb { background: #34477c; } /* light enough for black plastic, dark enough for white */
 :root[data-look="dark"] .choice > button[aria-pressed="true"] { background: color-mix(in srgb, var(--tile) 82%, var(--ink)); box-shadow: none; }
 :root[data-look="dark"] .pieces .shade { filter: brightness(0); opacity: 0.9; }

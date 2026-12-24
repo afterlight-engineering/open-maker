@@ -225,6 +225,21 @@ def test_one_colour_for_all_of_it_takes_the_ones_of_the_parts_away_and_stays(mak
     assert worn(design) == {"Star": "Bahama Yellow"}
 
 
+def test_the_ai_hears_which_parts_keep_their_own_colour(maker: Maker, ask: Ask) -> None:
+    """It gave a design a grey green, told the person that the case was grey green, and the case was still red."""
+
+    first = turn(maker, "a small tree with a star")
+    assert "of their own" not in dress(first, {"part": "Star", **LEMON})  # it just said so itself
+    design = first.design
+    told = dress(turn(maker, "all of it in orange", design), main=ORANGE)
+    assert "still in one of their own: “Star” in Numakers · PLA+ · Bahama Yellow. If" in told and "Tree" not in told
+    assert "of their own" not in dress(turn(maker, "the star, too", design), {"part": "Star", **ORANGE}, main=ORANGE)
+    assert worn(design) == {"Star": design.filament["name"]}  # in the same step
+    ask("/api/filaments/paint", {"design": design.id, "part": "Star", "name": "Red", "hex": "#c0392b"})
+    assert "“Star” in Red, which the person chose." in dress(turn(maker, "a little taller", design), {"part": "Star", **LEMON}, main=ORANGE)
+    assert "of their own" not in dress(turn(maker, "without the star", design), parts=("Tree",))
+
+
 def test_a_part_with_a_new_name_takes_the_colour_of_the_design_and_the_old_one_comes_back(maker: Maker, ask: Ask) -> None:
     first = turn(maker, "a small tree with a star")
     dress(first, {"part": "Star", **LEMON})

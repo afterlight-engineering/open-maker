@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from conftest import needs_links
 
 from open_maker import __main__, connect
 from open_maker.connect import AGENTS, NAME, Json, Toml, Unclear, Yaml
@@ -140,12 +141,18 @@ def test_what_the_agent_added_to_our_entry_stays_and_goes_with_it() -> None:
 # The command
 
 
+def _closed(file: Path) -> bool:
+    """To others. On Windows the home folder is closed to them, with all that is in it."""
+
+    return sys.platform == "win32" or file.stat().st_mode & 0o777 == 0o600
+
+
 @pytest.mark.parametrize("agent", WRITTEN, ids=lambda agent: agent.id)
 def test_each_agent_is_connected_and_let_go(agent: connect.Agent, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    file = Path.home() / agent.file
+    file = connect._file(agent)
     assert run("connect", agent.id, "--yes", monkeypatch=monkeypatch) == 0
     said = capsys.readouterr().out
-    assert str(file) in said and NAME in said and file.stat().st_mode & 0o777 == 0o600
+    assert str(file) in said and NAME in said and _closed(file)
     entry = agent.form.find(file.read_text())
     starts = entry.get("command", entry.get("cmd"))
     starts = starts if isinstance(starts, list) else [starts, *(entry.get("args") or ["mcp"])]
@@ -159,6 +166,7 @@ def test_each_agent_is_connected_and_let_go(agent: connect.Agent, monkeypatch: p
     assert not list((usual_folder() / "connected").iterdir())
 
 
+@needs_links
 def test_disconnect_leaves_the_file_as_it_was(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     kept = tmp_path / "dotfiles.json"  # some keep their settings elsewhere, with a link
     kept.write_text(JSONS["comments"])
@@ -179,11 +187,11 @@ def test_disconnect_leaves_the_file_as_it_was(monkeypatch: pytest.MonkeyPatch, t
 def test_what_changed_meanwhile_stays(monkeypatch: pytest.MonkeyPatch) -> None:
     file = Path.home() / ".gemini/settings.json"
     file.parent.mkdir()
-    file.write_text('{\n  "a": 1\n}\n')
+    file.write_bytes(b'{\n  "a": 1\n}\n')
     run("connect", "gemini", "--yes", monkeypatch=monkeypatch)
-    file.write_text(file.read_text().replace('"a": 1', '"a": 2'))
+    file.write_bytes(file.read_bytes().replace(b'"a": 1', b'"a": 2'))
     run("disconnect", "gemini", "--yes", monkeypatch=monkeypatch)
-    assert file.read_text() == '{\n  "a": 2\n}\n'
+    assert file.read_bytes() == b'{\n  "a": 2\n}\n'  # and its line ends are the same on every system
 
 
 def test_it_asks_once_and_a_no_writes_nothing(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -258,7 +266,7 @@ def test_the_table() -> None:
     assert len({agent.id for agent in AGENTS}) == len(AGENTS) == 21
     assert {"trae", "dsh"} == BY_HAND
     assert all(agent.paste for agent in AGENTS if not agent.form)
-    source = Path(connect.__file__).read_text().split("AGENTS = (")[1].splitlines()
+    source = Path(connect.__file__).read_text(encoding="utf-8").split("AGENTS = (")[1].splitlines()
     for number, line in enumerate(source):  # above each one stands where that comes from
         if line.startswith("    Agent("):
             above = next(part for part in reversed(source[:number]) if "https://" in part or part.startswith("    Agent("))

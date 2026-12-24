@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .designs import as_json
+from .system import patiently, words_in
 
 
 def usual_folder() -> Path:
@@ -19,6 +20,8 @@ def usual_folder() -> Path:
 
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "Open Maker"
+    if sys.platform == "win32":  # only you, Windows itself and its administrators can read in there
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Open Maker"
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "open-maker"
 
 
@@ -34,19 +37,20 @@ class Settings:
         self.damaged = False
         if self._file.is_file():
             try:
-                self.damaged = not isinstance(json.loads(self._file.read_text(encoding="utf-8")), dict)
+                self.damaged = not isinstance(json.loads(words_in(self._file)), dict)
             except ValueError:
                 self.damaged = True
             except OSError:
                 pass
         if self.damaged:  # kept for whoever wants to look, and never written over
             with contextlib.suppress(OSError):
-                os.replace(self._file, self._file.with_name(f"settings.damaged-{secrets.token_hex(3)}.json"))
+                aside = self._file.with_name(f"settings.damaged-{secrets.token_hex(3)}.json")
+                patiently(lambda: os.replace(self._file, aside))
         self._kept = self._read()
 
     def _read(self) -> dict[str, Any]:
         try:
-            kept = json.loads(self._file.read_text(encoding="utf-8"))
+            kept = json.loads(words_in(self._file))
         except (OSError, ValueError):
             return self._kept
         return kept if isinstance(kept, dict) else self._kept
@@ -77,11 +81,11 @@ class Settings:
 def private(path: Path, text: str) -> None:
     beside = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
     try:
-        with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
+        with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8", newline="") as file:  # as it is: Windows would write its own line ends
             file.write(text)
             file.flush()
             os.fsync(file.fileno())  # or after a power cut the new name could stand for an empty file
-        os.replace(beside, path)
+        patiently(lambda: os.replace(beside, path))
     except OSError:
         beside.unlink(missing_ok=True)
         raise

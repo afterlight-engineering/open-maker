@@ -14,36 +14,41 @@ const FIELD = 30;
 const TOO_MANY_FOR_EDGES = 40_000;
 
 const drawn = new Map<string, string>();
-let line: Promise<unknown> = Promise.resolve();
-let waiting = 0;
+const soon: (() => Promise<void>)[] = [];
+const late: (() => Promise<void>)[] = [];
+let draws = false;
 let renderer: WebGLRenderer | null = null;
 
 /** The picture if it was drawn before, or "". */
 export const pictureNow = (design: string, number: number, colour: string) => drawn.get(`${design}/${number}${colour}`) ?? "";
 
-/** One after the other, so that a long list of designs doesn't hold the page up. "" when there is nothing to draw. */
-export function pictureOf(design: string, number: number, colour: string): Promise<string> {
+/** One after the other, so that a long list of designs doesn't hold the page up. "" when there is nothing to draw. `later`: after all the others, as the tree is less to look at than the tiles beside it. */
+export function pictureOf(design: string, number: number, colour: string, later = false): Promise<string> {
   const key = `${design}/${number}${colour}`;
-  waiting += 1;
-  const mine = line.then(async () => {
-    try {
-      if (!drawn.has(key)) {
-        const answer = await fetch(`/api/designs/${design}/${number}.stands`);
-        const corners = answer.ok ? cornersOf(await answer.arrayBuffer()) : null;
-        const parts = JSON.parse(decodeURIComponent(answer.headers.get("Open-Maker-Parts") ?? "null")) as [string, number][] | null;
-        const picture = corners ? draw(corners, colour, parts ?? undefined) : "";
-        if (picture) drawn.set(key, picture);
+  return new Promise((done) => {
+    (later ? late : soon).push(async () => {
+      try {
+        if (!drawn.has(key)) {
+          const answer = await fetch(`/api/designs/${design}/${number}.stands`);
+          const corners = answer.ok ? cornersOf(await answer.arrayBuffer()) : null;
+          const parts = JSON.parse(decodeURIComponent(answer.headers.get("Open-Maker-Parts") ?? "null")) as [string, number][] | null;
+          const picture = corners ? draw(corners, colour, parts ?? undefined) : "";
+          if (picture) drawn.set(key, picture);
+        }
+      } catch {
+        // a design without a picture is still a design
       }
-      return drawn.get(key) ?? "";
-    } catch {
-      return ""; // a design without a picture is still a design
-    } finally {
-      waiting -= 1;
-      if (waiting === 0) rest();
-    }
+      done(pictureNow(design, number, colour));
+    });
+    if (!draws) void drawAll();
   });
-  line = mine;
-  return mine;
+}
+
+async function drawAll() {
+  draws = true;
+  for (let next = soon.shift() ?? late.shift(); next; next = soon.shift() ?? late.shift()) await next();
+  draws = false;
+  rest();
 }
 
 /** The corners of a binary STL file, three numbers each. */

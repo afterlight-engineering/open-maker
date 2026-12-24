@@ -33,7 +33,7 @@ const OPENS_SECONDS = 0.7;
 
 /** The parts, each where the slider and the lid have it. `geometry` is the whole design, put together. Draws only while something moves. */
 export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, spreadRef, area, shape, spot }: SeveralProps) {
-  const { list, about, hidden, lit, light } = parts;
+  const { list, about, hidden, lit, light, walk } = parts;
   const invalidate = useThree((state) => state.invalidate);
   const still = useReducedMotion();
   const each = eachOf(geometry);
@@ -47,23 +47,32 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
   useEffect(() => {
     asked.current = true;
     invalidate();
-  }, [invalidate, parts.apart, parts.open, parts.bent, about, geometry, hidden]);
+  }, [invalidate, parts.apart, parts.open, parts.bent, about, geometry, hidden, walk]);
+  useEffect(() => walk?.listen(() => { asked.current = true; invalidate(); }), [walk, invalidate]);
 
   useFrame((_, delta) => {
     if (!asked.current) return;
     const now = shown.current;
+    const boxes = each.map((one) => one.own);
+    const stand = (poses: Matrix4[], { far, shift }: Spread, there?: boolean[]) => {
+      posesRef.current = poses;
+      for (const { at, group } of placesRef.current) put(group, poses[at]!, there?.[at]);
+      spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y) };
+    };
+    if (walk) {
+      const { poses, there, ...spread } = walk.stand(boxes, geometry.box);
+      now.bent = list.map(() => 0); // afterwards they bend again, softly
+      asked.current = false;
+      return stand(poses, spread, there);
+    }
     const step = Math.min(delta, 0.05);
     const follows = (from: number, to: number, near: number) => (still || Math.abs(to - from) < near ? to : from + (to - from) * (1 - Math.exp(-step * 16))); // softly
     now.apart = follows(now.apart, parts.apart, 0.002);
     now.bent = list.map((_, at): number => follows(now.bent[at] ?? 0, parts.bent[at] ?? 0, 0.1));
     now.open = list.map((_, at): number => (still ? Number(parts.open.has(at)) : approach(now.open[at] ?? 0, Number(parts.open.has(at)), step, OPENS_SECONDS)));
-    const boxes = each.map((one) => one.own);
     const there = posesOf(geometry.parts, about?.parts, now.apart, now.open.map(easeInOut), now.bent);
     const poses = now.apart > 0 ? lifted(boxes, there, geometry.box.min.z) : there;
-    posesRef.current = poses;
-    for (const { at, group } of placesRef.current) put(group, poses[at]!);
-    const { far, shift } = spreadOf(boxes, poses, geometry.box);
-    spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y) };
+    stand(poses, spreadOf(boxes, poses, geometry.box));
     asked.current = now.apart !== parts.apart || now.open.some((open, at) => open !== Number(parts.open.has(at))) || now.bent.some((bent, at) => bent !== (parts.bent[at] ?? 0));
     invalidate(); // once more at the end, for the eye that follows
   });
@@ -96,7 +105,8 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
   );
 }
 
-function put(group: Group, pose: Matrix4) {
+function put(group: Group, pose: Matrix4, there = true) {
+  group.visible = there;
   group.matrix.copy(pose);
   group.matrixWorldNeedsUpdate = true;
 }

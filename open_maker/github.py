@@ -67,17 +67,17 @@ class _Reaching(urllib.request.HTTPSHandler):
         return self.do_open(_Connection, request, context=ssl.create_default_context())
 
 
-def fetch(url: str) -> bytes:
+def fetch(url: str, most: int = MAX_BYTES) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "open-maker", "Accept": "application/vnd.github+json"})
     try:
         with urllib.request.build_opener(_Reaching).open(request, timeout=20) as answer:
-            content = answer.read(MAX_BYTES + 1)
+            content = answer.read(most + 1)
     except urllib.error.HTTPError as exc:
         why = {404: "GitHub does not know it.", 403: "GitHub allows no more requests for now. Try again in an hour."}.get(exc.code, f"GitHub answered with {exc.code}.")
         raise MakerError(502, "not_fetched", f"The plugin could not be fetched. {why}") from exc
     except (urllib.error.URLError, OSError) as exc:
         raise MakerError(502, "not_fetched", "The plugin could not be fetched. Are you online?") from exc
-    if len(content) > MAX_BYTES:
+    if len(content) > most:
         raise MakerError(422, "too_large", "This plugin is larger than Open Maker takes.")
     return content
 

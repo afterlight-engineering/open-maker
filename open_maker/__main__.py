@@ -51,7 +51,7 @@ def main() -> int:
     mcp_server.let_in(server)
     maker.updates.runs()
     maker.updates.tidy_soon()
-    for ends in (signal.SIGTERM, signal.SIGHUP):  # the second one comes when the Terminal's window is closed
+    for ends in (signal.SIGTERM, signal.SIGBREAK if sys.platform == "win32" else signal.SIGHUP):  # the second one comes when the Terminal's window is closed
         signal.signal(ends, lambda *_: threading.Thread(target=server.shutdown).start())
     if given.stop_with_parent:
         threading.Thread(target=_end_with_parent, args=(server,), daemon=True).start()
@@ -111,6 +111,7 @@ def _try() -> int:
         finally:
             server.shutdown()
             server.server_close()
+            server.maker.folder.close()  # Windows deletes no file that somebody holds
     print("It works.")
     return 0
 

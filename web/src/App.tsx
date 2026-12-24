@@ -188,6 +188,7 @@ export function App() {
     const its = colour.parts?.[part] ?? colour;
     return <Colour {...painting} part={part} filament={design?.dressed?.[part] ?? design?.filament} hex={its.hexes[0]!} onPaint={(one) => void maker.paint(one, part)} onPicking={onPicking} />;
   };
+  const onAsk = (message: string) => (usable(ai) ? void send(message) : settings());
   const adjusting = design && version && adjust ? (
     <Adjust
       version={version}
@@ -199,7 +200,7 @@ export function App() {
       saving={now.settling}
       unsaved={unsaved}
       onCheck={() => void maker.check()}
-      onFix={(message) => (usable(ai) ? void send(message) : settings())}
+      onFix={onAsk}
       onProgram={() => { maker.clear(); setPanel("program"); }}
       onFold={() => setFolded({ ...folded, adjust: true })}
     />
@@ -227,7 +228,7 @@ export function App() {
   const inUse = useInUse(design?.title ?? "", version, colour, room, maker.save, now.scenes);
   const viewing = (
     <div className="view">
-      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} />
+      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
       {inUse.scene}
       {open3d ? <Words style={{ left: room.left, right: room.right }} /> : null}
       <div className="told" style={{ left: room.left }} aria-live="polite">

@@ -42,6 +42,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [opentelemetry-api](https://pypi.org/project/opentelemetry-api/) | 1.46.2 | Apache-2.0 |
 | [parso](https://pypi.org/project/parso/) | 0.8.8 | MIT License |
 | [pexpect](https://pypi.org/project/pexpect/) | 4.9.0 | ISC License (ISCL) |
+| [pillow](https://pypi.org/project/pillow/) | 13.0.0 | MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own. Only on Windows |
 | [prompt-toolkit](https://pypi.org/project/prompt-toolkit/) | 3.0.53 | BSD License |
 | [psutil](https://pypi.org/project/psutil/) | 7.2.2 | BSD-3-Clause |
 | [ptyprocess](https://pypi.org/project/ptyprocess/) | 0.7.0 | ISC License (ISCL) |
@@ -50,6 +51,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [pydantic-core](https://pypi.org/project/pydantic-core/) | 2.50.5 | MIT |
 | [pygments](https://pypi.org/project/pygments/) | 2.21.1 | BSD-2-Clause |
 | [pyparsing](https://pypi.org/project/pyparsing/) | 3.3.4 | MIT |
+| [pypdfium2](https://pypi.org/project/pypdfium2/) | 5.16.0 | BSD-3-Clause or Apache-2.0; holds PDFium (BSD-3-Clause and Apache-2.0) and what that is made of. Only on Windows |
 | [requests](https://pypi.org/project/requests/) | 2.34.2 | Apache Software License |
 | [scipy](https://pypi.org/project/scipy/) | 1.18.1 | BSD-3-Clause; holds libgfortran and libgcc (GPL-3.0 with the runtime exception) and libquadmath (LGPL-2.1) |
 | [sniffio](https://pypi.org/project/sniffio/) | 1.3.1 | MIT License; Apache Software License |

@@ -152,7 +152,7 @@ class Plugins:
             "teaches": str(more.get("about") or "")[:400],
             "note": str(more.get("note") or "")[:400],
             "tried": str(more.get("tried") or "")[:400],
-            "featured": str(more.get("featured") or "")[:200],
+            "sign": str(more.get("sign") or "")[:20],
             "version": str(about.get("version") or "")[:40],
             "by": str(author.get("name") if isinstance(author, dict) else author or "")[:80],
             "license": str(about.get("license") or "not stated")[:40],
@@ -204,7 +204,7 @@ class Plugins:
             address = github.owner_and_name(repo)
             for one in self._listed().values():
                 if isinstance(one["source"], dict) and one["source"]["repo"].lower() == address.lower():
-                    raise MakerError(422, "listed", f"“{one.get('displayName') or one['name']}” is on Open Maker's list, with the pages that work here. Install it from there.")
+                    raise MakerError(422, "listed", f"“{one.get('displayName') or one['name']}” is on Open Maker's list, with the pages that work here. Add it from there.")
             self.jobs.start(address, Job("install", {"repo": address}), lambda job: self._from_any_address(address, job))
             return self.all()
         listed = self._listed().get(name) if isinstance(name, str) else None
@@ -269,7 +269,7 @@ class Plugins:
         if not listed and ours and isinstance(ours["source"], str):
             raise MakerError(422, "bad_plugin", f"“{name}” is the name of a plugin that comes with Open Maker.")
         if not listed and ours:
-            raise MakerError(422, "bad_plugin", f"“{name}” is the name of a plugin on Open Maker's list. Install it from there.")
+            raise MakerError(422, "bad_plugin", f"“{name}” is the name of a plugin on Open Maker's list. Add it from there.")
         runs = ".mcp.json" in files or "mcpServers" in about
         # Pages are enough for a plugin that only teaches. One with programs needs its other files as well.
         rest = github.take(repo, commit, files, [path for path in files if path != manifest and (runs or _is_page(path))], get, job.step, job.comparing)
@@ -375,7 +375,7 @@ class Plugins:
         chosen = page if page in pages else _meant(page, pages)
         if chosen not in pages:
             raise MakerError(404, "unknown_page", f"This plugin has these pages: {', '.join(pages) or 'none'}.")
-        text = (root / chosen).read_text(encoding="utf-8", errors="replace")[:MAX_PAGE_CHARS]
+        text = _read(root / chosen)[:MAX_PAGE_CHARS]
         return f"(From the plugin {name}, written by others.)\n\n{text}"
 
     def programs(self) -> dict[str, dict[str, Any]]:
@@ -414,7 +414,7 @@ class Plugins:
         for path in paths:
             if path.is_symlink() or not path.is_file():
                 continue
-            head = path.read_text(encoding="utf-8", errors="replace")[:4000]
+            head = _read(path)[:4000]
             about = re.search(r"^description:\s*(?:[>|]-?\s*\n\s*)?(.+)$", head, re.MULTILINE) if head.startswith("---") else None
             found[path.relative_to(root).as_posix()] = about.group(1).strip().strip("\"'")[:300] if about else ""
         return found
@@ -511,7 +511,16 @@ def _text(page: str, content: bytes) -> str:
 def _words(root: Path, pages: tuple[str, ...]) -> int:
     """How much there is to read. A version of a plugin keeps its folder for good, so it is counted once."""
 
-    return sum(len((root / page).read_text(encoding="utf-8", errors="replace").split()) for page in pages)
+    return sum(len(_read(root / page).split()) for page in pages)
+
+
+def _read(page: Path) -> str:
+    """The list is asked for while a plugin is being removed, too. A page that goes away in this moment is an empty one."""
+
+    try:
+        return page.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return ""
 
 
 def _meant(page: str | None, pages: dict[str, str]) -> str | None:
@@ -522,7 +531,7 @@ def _meant(page: str | None, pages: dict[str, str]) -> str | None:
 
 
 def _title(page: Path) -> str:
-    found = re.search(r"^#{1,2}\s+(.+)$", page.read_text(encoding="utf-8", errors="replace")[:6000], re.MULTILINE)
+    found = re.search(r"^#{1,2}\s+(.+)$", _read(page)[:6000], re.MULTILINE)
     return found.group(1).strip()[:120] if found else ""
 
 

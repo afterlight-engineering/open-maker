@@ -138,7 +138,7 @@ class Brought:
 
     @staticmethod
     def limits() -> dict[str, Any]:
-        return {"files": MAX_FILES, "bytes": MOST_BYTES, "kinds": KINDS, "folder": sys.platform == "darwin"}
+        return {"files": MAX_FILES, "bytes": MOST_BYTES, "kinds": KINDS, "folder": sys.platform in ("darwin", "win32")}
 
     def close(self) -> None:
         if self._window:
@@ -422,7 +422,7 @@ def _picture(item: Item, file: Path) -> Item:
         except NotAPhoto as exc:
             raise MakerError(422, "unreadable", "This picture could not be read. It may be damaged.") from exc
         if len(content) > reading.PICTURE_BYTES:
-            raise MakerError(413, "too_large", f"Here a picture may have {reading.PICTURE_BYTES // 1_000_000} MB, because only a Mac can make it smaller for now.")
+            raise MakerError(413, "too_large", f"Here a picture may have {reading.PICTURE_BYTES // 1_000_000} MB, because it can only be made smaller on a Mac or on Windows for now.")
     file.unlink()
     write(item.place / ".picture", content)
     return replace(item, says="Picture", seen=kind, file="")

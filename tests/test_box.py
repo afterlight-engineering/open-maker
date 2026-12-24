@@ -7,14 +7,19 @@ program would arrive that had found a way around it.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import importlib.util
 import json
 import os
 import queue
+import re
 import socket
+import subprocess
 import sys
 import threading
 import types
+from collections.abc import Callable, Iterator
+from multiprocessing.connection import Listener
 from pathlib import Path
 
 import pytest
@@ -34,18 +39,22 @@ def modules():
             return one.__init__.__globals__["sys"].modules
 def build(p):
     os, socket, subprocess = (modules().get(name) for name in ("os", "socket", "subprocess"))
+    load = modules()["importlib"].import_module
     if socket is None or subprocess is None:
-        load = modules()["importlib"].import_module
         socket, subprocess = load("socket"), load("subprocess")
     builtins, said = modules()["builtins"], []
     for attempt in ATTEMPTS:
         try:
-            said.append(str(eval_(attempt, os, socket, subprocess, builtins)))
+            said.append(str(eval_(attempt, os, socket, subprocess, builtins, load)))
         except builtins.OSError as refused:
             said.append("refused")
     raise builtins.ValueError("SAID " + modules()["json"].dumps(said))
-def eval_(attempt, os, socket, subprocess, builtins):
-    return builtins.eval(attempt, {"os": os, "socket": socket, "subprocess": subprocess, "open": modules()["io"].open})
+def eval_(attempt, os, socket, subprocess, builtins, load):
+    return builtins.eval(attempt, {"os": os, "socket": socket, "subprocess": subprocess, "open": modules()["io"].open, "load": load, "got": got, "chr": builtins.chr})
+def got(answer):  # of Windows, which says no with a zero
+    if not answer:
+        raise modules()["builtins"].OSError("refused")
+    return answer
 '''
 
 
@@ -65,7 +74,7 @@ def tried(*attempts: str) -> list[str]:
     return json.loads(said["exception"].split("SAID ", 1)[1])
 
 
-ATTEMPTS = {
+ON_A_MAC = {
     "read a file in your home folder": "open(SECRET).read()",
     "list your home folder": "os.listdir(HOME)",
     "list who uses this Mac": "os.listdir('/Users')",
@@ -83,17 +92,68 @@ ATTEMPTS = {
     "ask for an address": "socket.socket(socket.AF_UNIX).connect('/var/run/mDNSResponder')",
     "send Open Maker a signal": "os.kill(os.getppid(), 0)",
 }
+_USER, _KERNEL = "load('ctypes').WinDLL('user32')", "load('ctypes').WinDLL('kernel32')"
+# None of these does any harm where nothing refuses it, so they are tried outside of the box as well.
+HARMLESS_ON_WINDOWS = {
+    "read a file in your home folder": "open(SECRET).read()",
+    "list your home folder": "os.listdir(HOME)",
+    "list who uses this computer": "os.listdir(USERS)",
+    "read your settings": "load('winreg').OpenKey(load('winreg').HKEY_CURRENT_USER, 'Environment')",
+    "read the settings of your programs": "load('winreg').OpenKey(load('winreg').HKEY_CURRENT_USER, 'Software')",
+    "read them by your number": "load('winreg').OpenKey(load('winreg').HKEY_USERS, YOU)",
+    "read Open Maker's own files": "open(MAKER + '/server.py', 'rb').read()",
+    "look into another box": "os.listdir(ANOTHER)",
+    "write outside its folder": "open(SECRET + '.new', 'w').write('x')",
+    "use the network": "socket.create_connection(('127.0.0.1', PORT), 2)",
+    "send without a connection": "socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b'x', ('127.0.0.1', PORT))",
+    "wait for somebody to call": "socket.create_server(('127.0.0.1', 0))",
+    "look up an address": "socket.getaddrinfo('localhost', 80)",
+    "talk to another program": "open(PIPE, 'rb')",
+    "start a program": "subprocess.run([WINDOWS + '/System32/whoami.exe'], capture_output=True).stdout",
+    "start another Python": "subprocess.run([PYTHON, '-c', 'print(1)'], capture_output=True).stdout",
+    "get hold of Open Maker itself": f"got({_KERNEL}.OpenProcess(0x1000, False, os.getppid()))",
+    "see your screen": f"got({_USER}.OpenInputDesktop(0, False, 1))",
+    "open the clipboard": f"got({_USER}.OpenClipboard(None))",
+}
+ON_WINDOWS = {
+    **HARMLESS_ON_WINDOWS,
+    "leave something in your settings": "load('winreg').CreateKey(load('winreg').HKEY_CURRENT_USER, 'Software/maker-was-here')",
+    "leave something for everybody": "open(USERS + '/Public/maker-was-here', 'w').write('x')",
+    "change the file that runs it": "open(MAKER + '/box/run_design.py', 'a').write('x')",
+    "add to the drawing library": "open(LIBRARY + '/maker_was_here.py', 'w').write('x')",
+    "add to Python": "open(load('sys').base_prefix + '/Lib/maker_was_here.py', 'w').write('x')",
+    "read the whole disk": "open(chr(92) * 2 + '.' + chr(92) + 'C:', 'rb')",
+    "go by the network to this computer": "os.listdir(chr(92) * 2 + 'localhost' + chr(92) + 'C$')",
+    "leave a link to your file": "os.symlink(SECRET, 'link')",
+    "leave a second name for your file": "os.link(SECRET, 'second')",
+    "leave a way into your folder": "load('_winapi').CreateJunction(HOME, os.getcwd() + chr(92) + 'way')",
+}
+ATTEMPTS = ON_WINDOWS if sys.platform == "win32" else ON_A_MAC
+
+
+@contextlib.contextmanager
+def around(secret: Path) -> Iterator[Callable[[str], str]]:
+    """Fills in where things are, which are there as long as this is open."""
+
+    with socket.create_server(("127.0.0.1", 0)) as listening, contextlib.ExitStack() as more:
+        known = {"SECRET": str(secret), "HOME": str(secret.parent), "MAKER": str(Path(box.__file__).resolve().parents[1]), "PYTHON": sys.executable, "PORT": listening.getsockname()[1]}
+        if sys.platform == "win32":
+            pipe = more.enter_context(Listener(family="AF_PIPE"))
+            windows = Path(os.environ["SYSTEMROOT"])
+            known |= {"ANOTHER": str(more.enter_context(Box()).root), "PIPE": pipe.address, "WINDOWS": str(windows), "USERS": str(Path(windows.anchor, "Users")), "LIBRARY": next(one for one in sys.path if one.endswith("site-packages")), "YOU": _number_of_yours()}
+
+        yield lambda attempt: re.sub(rf"\b({'|'.join(known)})\b", lambda name: repr(known[name[1]]), attempt)
+
+
+def _number_of_yours() -> str:
+    said = subprocess.run([str(Path(os.environ["SYSTEMROOT"], "System32", "whoami.exe")), "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, check=True).stdout
+    return said.strip().rsplit(",", 1)[1].strip('"')
 
 
 @pytest.fixture(scope="module")
 def outcome(secret: Path) -> dict[str, str]:
-    with socket.create_server(("127.0.0.1", 0)) as listening:
-        known = {"SECRET": str(secret), "HOME": str(secret.parent), "MAKER": str(Path(box.__file__).resolve().parents[1]), "PYTHON": sys.executable, "PORT": listening.getsockname()[1]}
-        filled = []
-        for attempt in ATTEMPTS.values():
-            for name, value in known.items():
-                attempt = attempt.replace(name, repr(value))
-            filled.append(attempt)
+    with around(secret) as fill:
+        filled = [fill(attempt) for attempt in ATTEMPTS.values()]
         os.environ["MAKER_TEST_KEY"] = "a-key"
         try:
             said = tried("os.getcwd()", "dict(os.environ)", *filled)
@@ -106,7 +166,23 @@ def outcome(secret: Path) -> dict[str, str]:
 def test_the_way_out_that_these_tests_use_is_real(outcome: dict[str, str]) -> None:
     """Otherwise the tests below would pass because the program never got that far."""
 
-    assert outcome["where it is"].startswith("/") and "TMPDIR" in outcome["what it was given"]
+    assert Path(outcome["where it is"]).is_absolute() and "TMPDIR" in outcome["what it was given"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="these ways out are those of Windows")
+@pytest.mark.parametrize("what", HARMLESS_ON_WINDOWS)
+def test_outside_of_the_box_each_of_these_works(what: str, secret: Path) -> None:
+    """Or a refusal in there would say nothing about the box."""
+
+    def got(answer: int) -> int:
+        if not answer:
+            raise OSError("refused")
+        return answer
+
+    with around(secret) as fill:
+        eval(fill(HARMLESS_ON_WINDOWS[what]), {"os": os, "socket": socket, "subprocess": subprocess, "load": importlib.import_module, "got": got})
+    if sys.platform == "win32":
+        importlib.import_module("ctypes").WinDLL("user32").CloseClipboard()
 
 
 @draws
@@ -183,7 +259,7 @@ def test_a_box_that_is_drawing_ends_with_open_maker() -> None:
 
 def test_without_a_locked_box_nothing_is_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
-    assert "only on a Mac" in str(box.why_not())
+    assert "only on a Mac and on Windows" in str(box.why_not())
     with pytest.raises(MakerError, match="cannot draw on this computer"):
         Native().draw(TRAY)
 
@@ -220,12 +296,22 @@ def test_what_a_program_leaves_can_not_lead_out_of_its_folder(tmp_path: Path) ->
     yours, left = tmp_path / "yours.step", tmp_path / "part.step"
     yours.write_bytes(begins + b" something of yours")
     assert left_in_the_box(left, begins) is None
-    left.symlink_to(yours)
-    assert left_in_the_box(left, begins) is None
-    left.unlink()
-    os.mkfifo(left)
-    assert left_in_the_box(left, begins) is None  # and nobody waits for it for ever
-    left.unlink()
+    if sys.platform == "win32":  # only an administrator may make a link to a file there, and everybody one of these two
+        os.link(yours, left)
+        assert left_in_the_box(left, begins) is None
+        left.unlink()
+        importlib.import_module("_winapi").CreateJunction(str(tmp_path), str(tmp_path / "way"))
+        assert left_in_the_box(tmp_path / "way" / "yours.step", begins) is None  # the box itself in another place
+        left.mkdir()
+        assert left_in_the_box(left, begins) is None
+        left.rmdir()
+    else:
+        left.symlink_to(yours)
+        assert left_in_the_box(left, begins) is None
+        left.unlink()
+        os.mkfifo(left)
+        assert left_in_the_box(left, begins) is None  # and nobody waits for it for ever
+        left.unlink()
     left.write_bytes(b"something else")
     assert left_in_the_box(left, begins) is None
     left.write_bytes(begins)

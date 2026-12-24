@@ -6,6 +6,8 @@ import { Pop } from "../components/Pop";
 import type { Paint } from "../filaments/look";
 import { useEscape } from "../lib/keyboard";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
+import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
+import { useTryIt } from "../tryit";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
 import { View, type From, type Room } from "./View";
@@ -30,13 +32,16 @@ export interface StageProps {
   colouring?: PartsCardProps["colouring"];
   /** One more button in the bar: "In use". */
   more?: ReactNode;
+  /** Sends the AI a wish. Not there while something is being made. */
+  onAsk?: ((wish: string) => void) | undefined;
+  forSteps: ForSteps;
 }
 
 const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["side", "Side"], ["top", "Top"]];
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more }: StageProps) {
+export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -57,23 +62,30 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   useEscape(() => setCut(null), cut !== null);
   const beside = roomBeside(free, window.innerWidth, true);
   const parts = useParts(built, beside.narrow);
+  const steps = useSteps(built, parts, rests);
+  const putTogether = (open: boolean) => {
+    reset();
+    steps?.show(open);
+  };
   const [picking, setPicking] = useState(false);
   const aside = roomToPick(picking, window.innerWidth);
-  const around = parts && !parts.folded ? beside.room : free;
-  const room = { ...around, left: around.left + aside, briefly: (around.briefly ?? 0) + aside };
+  const around = steps?.open ? roomForSteps(free, window.innerWidth) : parts && !parts.folded ? beside.room : free;
+  const trying = useTryIt(built, { seen, room: { ...around, left: around.left + aside, briefly: (around.briefly ?? 0) + aside }, filament: colour, parts, rests: !onAsk, onAsk });
+  const { room } = trying;
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={parts}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
         {spot.probe}
+        {trying.scene}
       </View>
       {spot.layer}
-      {parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
+      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>
             <div className="tools">
-            {cut ? (
+            {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} /> : cut ? (
               <div className="card bar" role="group" aria-label="Cut through">
                 {CUTS.map(([axis, says]) => (
                   <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} data-hint={cut.axis === axis ? "Press again for the other half" : undefined} onClick={() => setCut(cut.axis === axis ? { ...cut, turned: !cut.turned } : { ...cut, axis })}>
@@ -88,7 +100,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 <p>{spot.caption}</p>
                 <button type="button" className="done" onClick={spot.toggle}>Done</button>
               </div>
-            ) : (
+            ) : trying.open ? trying.card : (
               <div className="card bar" role="toolbar" aria-label="Look at the design">
                 <Pop className="icon-button" listClass="views" label="View" more="See it from the front, the side or the top" button={<Icon name="view" />}>
                   {(close) => VIEWS.map(([from, says]) => (
@@ -98,10 +110,12 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 <IconButton icon="measure" label="Measure" data-more="Shows how wide, deep and high it is" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
                 <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
+                {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}
+                {trying.button}
                 {more}
               </div>
             )}
-              {turned || cut || parts?.apartOrOpen ? <button type="button" className="card bar reset" data-hint="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}
+              {!trying.open && (turned || cut || parts?.apartOrOpen) ? <button type="button" className="card bar reset" data-hint="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}
             </div>
           </div>
         </div>

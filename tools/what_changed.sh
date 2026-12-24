@@ -3,8 +3,9 @@
 #
 #     git diff --name-only origin/main... | sh tools/what_changed.sh -     what your branch would need
 #
-# A file that nobody thought of here counts for the Mac: rather one test too many. Texts, the page and the app need none there,
-# but whoever changes the checks themselves gets all of them. The app has tests of its own, and shows all that Open Maker does.
+# A file that nobody thought of here counts for the Mac, and for Windows with it: rather one test too many. Texts, the page and
+# the app need none there, but whoever changes the checks themselves gets all of them. The app has tests of its own, and shows
+# all that Open Maker does.
 set -eu
 
 if [ "${1:-}" = - ]; then
@@ -23,12 +24,13 @@ while IFS= read -r file; do
     THIRD_PARTY.md | tools/third_party.py | web/public/licences.txt) libraries=yes page=yes ;;
     web/package.json | web/package-lock.json) libraries=yes page=yes ;;
     web/* | open_maker/page/*) page=yes ;;
+    desktop/windows/*) mac=yes ;; # Open Maker's own tests start it (tests/test_update_windows.py)
     '' | *.md | docs/* | .github/* | desktop/*) ;;
     *) mac=yes ;;
   esac
   case "$file" in
     *.md) ;;
-    .github/workflows/ci.yml | tools/what_changed.sh | uv.lock | pyproject.toml) app=yes ;;
+    .github/workflows/ci.yml | .github/workflows/windows-installer.yml | tools/what_changed.sh | tools/release.py | uv.lock | pyproject.toml) app=yes ;;
     desktop/* | open_maker/* | web/* | install.sh | start) app=yes ;;
   esac
 done <<EOF

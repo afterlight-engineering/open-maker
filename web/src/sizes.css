@@ -52,8 +52,8 @@
   --branch: 32px; /* one of them */
   --deeper: 18px; /* so far a folder stands in for each one that it lies in */
   --picture-least: 210px; /* a design in My projects, a piece in Community */
-  --plugin-least: 330px;
-  --featured-least: 440px;
+  --plugin-least: 436px; /* a line of the plugins: two beside each other from 860 on */
+  --list-wide: 1112px; /* they never get wider than this together: all of a page in a window of 1440 */
   --theme-least: 168px;
   --lamp-width: 204px; /* on the start page, beside the box */
   --sheet: 1040px;
@@ -95,8 +95,6 @@
     --page: 20px;
     --tree: 212px;
     --picture-least: 190px;
-    --plugin-least: 300px;
-    --featured-least: 400px;
     --x16: 14px;
     --x24: 20px;
     --r-card: 12px;
@@ -148,8 +146,8 @@
     --branch: 36px;
     --deeper: 20px;
     --picture-least: 240px;
-    --plugin-least: 376px;
-    --featured-least: 500px;
+    --plugin-least: 498px;
+    --list-wide: 1257px;
     --theme-least: 192px;
     --lamp-width: 233px;
     --sheet: 1190px;
@@ -212,8 +210,8 @@
     --branch: 41px;
     --deeper: 23px;
     --picture-least: 270px;
-    --plugin-least: 424px;
-    --featured-least: 566px;
+    --plugin-least: 561px;
+    --list-wide: 1414px;
     --theme-least: 216px;
     --lamp-width: 262px;
     --sheet: 1340px;

@@ -155,8 +155,8 @@ class Draws:
 
 
 def until_over(maker: Maker, given: dict[str, Any]) -> list[dict[str, Any]]:
-    heard = []
-    for _ in range(600):
+    heard, end = [], time.monotonic() + 60  # the first drawing takes ten seconds on Windows, and more on a busy one
+    while time.monotonic() < end:
         heard.append(maker.plays.ask(given))
         if heard[-1].get("over") or heard[-1].get("trouble"):
             return heard
@@ -252,6 +252,7 @@ def test_two_windows_with_two_designs_dont_take_the_turn_from_each_other(maker: 
     draws_ = Draws()
     slow = draws_.rough
     monkeypatch.setattr(draws_, "rough", lambda *given: (time.sleep(0.05), slow(*given))[1])
+    monkeypatch.setattr("open_maker.scene.plays.LEFT", 60.0)  # a busy computer may need more than the usual three seconds for the first one
     maker.plays._engine = draws_  # type: ignore[assignment]
     first, second = ({"design": one.id, "number": version.number} for one in (design, maker.designs.duplicate(design)))
     while maker.plays.ask(first)["done"] < ways.STEPS // 2:

@@ -4,7 +4,7 @@ import tab from "../../index.html?raw";
 import type { AboutAI, Design, Health, Update } from "../api/types";
 import { CommunityPage } from "./CommunityPage";
 import { DesignsPage } from "./DesignsPage";
-import { cornersOf } from "./picture";
+import { cornersOf, pictureOf } from "./picture";
 import { WALL, type Section } from "./places";
 import { useRelaunch } from "./Relaunch";
 import { Settings } from "./Settings";
@@ -371,4 +371,12 @@ it("reads a binary STL file, and leaves anything else alone", () => {
   expect([...cornersOf(file)!]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   expect(cornersOf(file.slice(0, 100))).toBeNull();
   expect(cornersOf(new TextEncoder().encode("solid a\nendsolid a\n".repeat(9)).buffer as ArrayBuffer)).toBeNull();
+});
+
+it("draws the small pictures of the tree after all the others, as they are less to look at", async () => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => { asked.push(path.split("/")[3]!); return new Response(null, { status: 404 }); }));
+  await Promise.all([pictureOf("first", 1, "", true), pictureOf("in-the-tree", 1, "", true), pictureOf("tile", 1, ""), pictureOf("another-tile", 1, "")]);
+  expect(asked).toEqual(["first", "tile", "another-tile", "in-the-tree"]); // the first one was begun when nobody else was there
+  vi.unstubAllGlobals();
 });

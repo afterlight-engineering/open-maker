@@ -5,27 +5,67 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
-import signal
 import subprocess
 import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from ..system import WINDOWS, end
 from ..turn import Turn
 
 # Where installers put programs. An app that is started from the Dock does not know the Terminal's PATH.
 USUAL = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin")
+if WINDOWS:
+    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin")
 
 
 def path() -> str:
-    known = os.environ.get("PATH", "/usr/bin:/bin").split(os.pathsep)
+    known = os.environ.get("PATH", "" if WINDOWS else "/usr/bin:/bin").split(os.pathsep)
     return os.pathsep.join([*known, *(folder for folder in (str(Path(usual).expanduser()) for usual in USUAL) if folder not in known)])
 
 
-def find(name: str) -> str | None:
-    return shutil.which(name, path=path())
+def find(name: str) -> list[str] | None:
+    """What starts it: the program, and on Windows sometimes what has to stand before everything else."""
+
+    found = shutil.which(name, path=path())
+    return (_itself(Path(found)) if WINDOWS else [found]) if found else None
+
+
+_HERE = r"%(?:~dp0|dp0%)\\?"
+_A_PROGRAM = re.compile(rf'"{_HERE}([^"%]+\.exe)"', re.IGNORECASE)
+_FOR_NODE = re.compile(rf'(?:"%_prog%"|"{_HERE}node\.exe"|\bnode)[ \t]+((?:--?[\w.=:-]+[ \t]+)*)"{_HERE}([^"%]+)"[ \t]+%\*', re.IGNORECASE)
+
+
+def _itself(found: Path) -> list[str] | None:
+    """On Windows npm puts a script for the command line in front of a program. That would read what is handed on as commands,
+    and an AI is told what somebody wrote. So what stands behind it is started: a program, or Node with a file in JavaScript.
+    Anything else is never started."""
+
+    if found.suffix.lower() == ".exe":
+        return [str(found)]
+    with contextlib.suppress(OSError, UnicodeDecodeError):
+        says = found.read_text(encoding="utf-8")
+        if for_node := _FOR_NODE.findall(says):
+            more, file = for_node[-1]
+            node, script = _node(found.parent), found.parent / file
+            return [node, *more.split(), str(script.resolve())] if node and "node" in says and script.is_file() else None
+        starts = _A_PROGRAM.findall(says)
+        behind = found.parent / starts[-1] if starts else None
+        if behind and behind.is_file():
+            return [str(behind.resolve())]
+    return None
+
+
+def _node(beside: Path) -> str | None:
+    """The one that the script would take: beside itself, or else the first one on the path."""
+
+    if (beside / "node.exe").is_file():
+        return str(beside / "node.exe")
+    found = shutil.which("node", path=path())
+    return found if found and found.lower().endswith(".exe") else None
 
 
 # To look whether an AI is ready, or to start it, must never open a sign-in in the browser. Somebody signs in themselves, in the Terminal.
@@ -36,18 +76,6 @@ def environment() -> dict[str, str]:
     """As the person has it. Open Maker takes nothing away: how they sign in to their AI is between the two of them."""
 
     return {**os.environ, **NO_BROWSER, "PATH": path()}
-
-
-def end(process: subprocess.Popen[bytes], seconds: float = 3) -> None:
-    """Ask it to end, then make it. Together with what it started itself."""
-
-    for sign in (signal.SIGTERM, signal.SIGKILL):
-        if process.poll() is not None:
-            return
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, sign)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(seconds)
 
 
 class Running:

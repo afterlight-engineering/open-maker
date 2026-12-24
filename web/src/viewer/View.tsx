@@ -12,6 +12,7 @@ import { AtWork } from "../atwork/AtWork";
 import { asItStands, follow, Several, together, type Parts, type ShapeProps, type Spread } from "../parts";
 import { useDark } from "../start/look";
 import { useScene } from "../themes/on";
+import type { Moved } from "../tryit";
 import { AreaBox } from "./AreaProbe";
 import { CutAway, CutHandle, SeesAll } from "./Cut";
 import { planeOf, type CutThrough } from "./cutting";
@@ -53,6 +54,8 @@ export interface ViewProps {
   choosing: boolean;
   /** When the design is in several parts: which of them are shown, and where. */
   parts?: Parts | null;
+  /** Present while a hand may push the design (tryit): what moves it, and how far one stands back for it. */
+  moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
   children?: ReactNode;
 }
@@ -68,7 +71,7 @@ const FIELD = 30;
 const STEP = 1.3;
 
 /** Puts the design in the middle of what is free, from where it was asked for. Draws only while it moves. */
-function Camera({ of, geometry, room, look, still, measured, spread }: { of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; measured: boolean; spread: RefObject<Spread> }) {
+function Camera({ of, geometry, room, look, still, stands, spread }: { of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread> }) {
   const { camera, controls, size, invalidate } = useThree();
   const store = useStore();
   const flight = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number } | null>(null);
@@ -81,7 +84,7 @@ function Camera({ of, geometry, room, look, still, measured, spread }: { of: str
   const fits = (left: number) => Math.min(Math.max(0.3, (size.width - left - room.right) / size.width) * (size.width / size.height), high);
   const free = fits(room.left);
   // The lines of the sizes stand around the design, and a card that is open for a moment takes room beside it. So one takes a step back, and the same step forward again.
-  const back = (measured ? STEP : 1) * (room.briefly ? fits(room.left - room.briefly) / free : 1);
+  const back = stands * (room.briefly ? fits(room.left - room.briefly) / free : 1);
 
   useEffect(() => {
     const eye = camera as PerspectiveCamera;
@@ -130,11 +133,11 @@ function Camera({ of, geometry, room, look, still, measured, spread }: { of: str
     const sides = geometry ? sizeOf(geometry.box) : new Vector3(80, 80, 60);
     const radius = Math.max(sides.length() / 2, 8);
     stepped.current = back;
-    const away = (radius * 1.12) / (Math.tan((FIELD * Math.PI) / 360) * free) * (measured ? STEP : 1) * seen.current.far;
+    const away = (radius * 1.12) / (Math.tan((FIELD * Math.PI) / 360) * free) * stands * seen.current.far;
     const target = new Vector3(0, sides.z / 2, 0).add(seen.current.shift);
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(EYES[look.from], away)], t: still || first ? 1 : 0 };
     invalidate();
-  }, [back, camera, controls, free, geometry, invalidate, key, look.from, measured, still]);
+  }, [back, camera, controls, free, geometry, invalidate, key, look.from, stands, still]);
 
   useEffect(() => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
@@ -245,7 +248,7 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, children }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -264,14 +267,14 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         <directionalLight position={[-90, 50, 40]} intensity={0.5} />
         <directionalLight position={[20, -120, 40]} intensity={0.5} />
         {geometry && built ? (
-          <group rotation={[-Math.PI / 2, 0, 0]}>
+          <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
             <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
               {parts && geometry.parts.length === parts.list.length ? (
                 <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} area={area} spot={spot} shape={Shape} />
               ) : (
                 <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
               )}
-              {sizes && !parts?.moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
+              {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
               {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
             </group>
           </group>
@@ -279,13 +282,13 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
         {/* it grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
         <Grid ref={under} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={10} cellThickness={0.8} cellColor={scene.cell} sectionSize={50} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, reach * 9)} fadeStrength={1.5} infiniteGrid />
-        {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null} /> : null}
+        {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}
         {children}
         <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />
         <SeesAll />
         <Turned onTurned={onTurned} />
         <OrbitControls makeDefault enabled={!choosing} enableDamping={false} minDistance={reach * 0.6} maxDistance={reach * 14} />
-        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} measured={sizes} spread={spread} />
+        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} />
       </Canvas>
     </Held>
   );

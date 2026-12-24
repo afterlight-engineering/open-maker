@@ -769,17 +769,38 @@ def test_with_the_app_the_list_is_signed_once_more_and_stays_the_same_version(ou
 
 def test_the_button_in_the_readme_finds_the_app_of_each_release(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="lead nowhere"):
-        release.under_one_name("0.2.0", tmp_path)
-    app = tmp_path / "Open-Maker-0.2.0-mac-arm64.dmg"
-    app.write_bytes(b"the app")
-    release.under_one_name("0.2.0", tmp_path)
-    assert (tmp_path / "Open-Maker.dmg").samefile(app)
+        release.under_one_name("0.2.0", tmp_path, release.MAC)
+    for name, always in (("Open-Maker-0.2.0-mac-arm64.dmg", "Open-Maker.dmg"), ("Open-Maker-0.2.0-windows-x64.exe", "Open-Maker.exe")):
+        (tmp_path / name).write_bytes(name.encode())
+        release.under_one_name("0.2.0", tmp_path, always)
+        assert (tmp_path / always).samefile(tmp_path / name)
+
+
+def test_the_installer_for_windows_holds_the_same_code_and_gives_the_version_its_number(ours: Ours, tmp_path: Path) -> None:
+    """GitHub made it for the pull request. With another number everybody who installs it would be offered the same version again."""
+
+    ours.release("0.2.0")
+    made = tmp_path / "windows"
+    release.pack(ours.code, "0.2.0", [], None, made, time.gmtime(1_800_000_000))
+    installer = made / "Open-Maker-0.2.0-windows-x64.exe"
+    with pytest.raises(SystemExit, match="has to lead to"):
+        release.of_the_same_code(installer, "0.2.0", ours.code)
+    installer.write_bytes(b"an app")
+    assert not (made / "latest.sig").exists()  # there is no key on GitHub
+    at = release.of_the_same_code(installer, "0.2.0", ours.code)
+    assert f"\nnumber {time.strftime('%Y%m%d%H%M%S', at)}\n" in (made / "latest").read_text()
+    (ours.code / "start").write_text("#!/bin/sh\necho another\n")
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qam", "x"], cwd=ours.code, check=True)
+    with pytest.raises(SystemExit, match="other code than this folder"):
+        release.of_the_same_code(installer, "0.2.0", ours.code)
 
 
 def test_a_release_leaves_the_apps_out(ours: Ours) -> None:
     (ours.code / "desktop").mkdir()
     (ours.code / "desktop" / "main.ts").touch()
+    (ours.code / "docs" / "made").mkdir(parents=True)
+    (ours.code / "docs" / "made" / "film.webp").touch()  # 9 MB, and an update is 3
     out = ours.release("0.1.0", "New")
     listed = subprocess.run(["tar", "-tzf", str(out / "open-maker-0.1.0.tar.gz")], capture_output=True, text=True, check=True).stdout.split()
-    assert "open-maker-0.1.0/install.sh" in listed and not [name for name in listed if "desktop" in name]
+    assert "open-maker-0.1.0/install.sh" in listed and not [name for name in listed if "desktop" in name or "film" in name]
     assert {path.name for path in out.iterdir()} == {"install.sh", "latest", "latest.sig", "open-maker-0.1.0.tar.gz"}

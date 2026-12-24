@@ -22,6 +22,7 @@ class Measured(NamedTuple):
     fits: dict[tuple[int, int], fit.Fit]  # only of parts that have something to do with each other
     opens: list[tuple[dict[str, Any], str | None] | None]  # how each one is moved, and what it runs into
     bends: list[tuple[str, str, float] | None]  # of each one with a joint: what runs into what, and at how many degrees
+    how: apart.Pairs  # how each two of them stand to each other
 
 
 def measure(parts: Sequence[Part]) -> Measured:
@@ -34,7 +35,7 @@ def measure(parts: Sequence[Part]) -> Measured:
             fits[one, other] = found
     opens = [apart.opening(parts, corners, at) if part.opens else None for at, part in enumerate(parts)]
     bends = [apart.bending(parts, corners, at) if part.bends else None for at, part in enumerate(parts)]
-    return Measured(corners, apart.steps(parts, corners, how, fits), fits, opens, bends)
+    return Measured(corners, apart.steps(parts, corners, how, fits), fits, opens, bends, how)
 
 
 def in_the_air(measured: Measured, at: int) -> bool:
