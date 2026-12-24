@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import _winapi
 import contextlib
 import ctypes
 import io
@@ -22,6 +21,7 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("this is about Windows", allow_module_level=True)
 
+import _winapi
 import msvcrt
 from ctypes import wintypes
 
