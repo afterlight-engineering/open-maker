@@ -3,6 +3,7 @@ import {
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, Vector3, WebGLRenderer,
 } from "three";
 import { lit } from "../filaments/lit";
+import { mainOf, partsOf } from "../lib/colours";
 
 /** Small pictures of designs, drawn here from the design as it stands when it is opened, and with the light of the large view. */
 
@@ -29,7 +30,8 @@ export function pictureOf(design: string, number: number, colour: string): Promi
       if (!drawn.has(key)) {
         const answer = await fetch(`/api/designs/${design}/${number}.stands`);
         const corners = answer.ok ? cornersOf(await answer.arrayBuffer()) : null;
-        const picture = corners ? draw(corners, colour) : "";
+        const parts = JSON.parse(decodeURIComponent(answer.headers.get("Open-Maker-Parts") ?? "null")) as [string, number][] | null;
+        const picture = corners ? draw(corners, colour, parts ?? undefined) : "";
         if (picture) drawn.set(key, picture);
       }
       return drawn.get(key) ?? "";
@@ -57,8 +59,8 @@ export function cornersOf(file: ArrayBuffer): Float32Array | null {
   return corners;
 }
 
-/** The design on nothing, in the middle of a square, with the beginning of its shadow. */
-export function draw(corners: Float32Array, colour: string): string {
+/** The design on nothing, in the middle of a square, with the beginning of its shadow. `parts`: their names, and how many triangles each has. */
+function draw(corners: Float32Array, colour: string, parts: [string, number][] = [["", corners.length / 9]]): string {
   if (!renderer) {
     renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setSize(SIDE, SIDE, false);
@@ -75,8 +77,10 @@ export function draw(corners: Float32Array, colour: string): string {
   const reach = min.distanceTo(max) / 2;
 
   const scene = new Scene();
-  const material = new MeshStandardMaterial({ color: lit(colour), roughness: 0.7, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  const shape = new Mesh(surface, material);
+  const own = partsOf(colour);
+  const materials = parts.map(([name]) => new MeshStandardMaterial({ color: lit(own.get(name) ?? mainOf(colour)), roughness: 0.7, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  parts.reduce((from, [, triangles], at) => (surface.addGroup(from, triangles * 3, at), from + triangles * 3), 0);
+  const shape = new Mesh(surface, materials);
   shape.castShadow = true;
   scene.add(shape);
   const edges = corners.length / 9 <= TOO_MANY_FOR_EDGES ? new EdgesGeometry(surface, 28) : null;
@@ -123,7 +127,7 @@ export function draw(corners: Float32Array, colour: string): string {
   camera.setViewOffset(1, 1, ((low.x + high.x) / 2 + 1) / 2 - side / 2, (1 - (low.y + high.y) / 2) / 2 - side / 2, side, side);
   renderer.render(scene, camera);
   const picture = renderer.domElement.toDataURL("image/webp", 0.9);
-  [surface, edges, material, pen, floor, shade].forEach((one) => one?.dispose());
+  [surface, edges, ...materials, pen, floor, shade].forEach((one) => one?.dispose());
   return picture;
 }
 

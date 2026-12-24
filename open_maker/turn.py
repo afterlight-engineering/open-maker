@@ -12,7 +12,7 @@ import json
 import queue
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -81,6 +81,7 @@ TOOLS: list[dict[str, Any]] = [
                 "change": {"type": "string", "description": "What is new in this version, in eight words or fewer, with its number: “Cup 12 mm taller”."},
                 "next": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "Up to three changes that the person might want next, each as they would say it, in two to five words. Only what fits this very thing: “A handle for the cup”, never “Make it better”."},
                 "colour": filament_tool.COLOUR,
+                "part_colours": filament_tool.PARTS,
             },
         },
     },
@@ -143,7 +144,7 @@ class Turn:
     watched: bool = True  # somebody sits in front of it and can answer
     trouble: str | None = None
     failures: int = 0
-    recoloured: bool = False  # the colour they asked for in this message is there
+    recoloured: set[str | None] = field(default_factory=set)  # the parts for which the colour that they asked for in this message is there, and None for the design
     over: str | None = None  # why no further tool runs in this turn
     asks: dict[str, queue.SimpleQueue[str | None]] = field(default_factory=dict)  # permissions that wait for the person
 
@@ -286,7 +287,7 @@ class Turn:
         ideas = given.get("next") if isinstance(given.get("next"), list) else []
         self.next = [" ".join(idea.split())[:60] for idea in ideas if isinstance(idea, str) and idea.strip()][:3]
         program = given.get("program")
-        return self._new_version(program, set_by_hand(self._shown(), program) if self.design.shown else None, change, title, given.get("colour"))
+        return self._new_version(program, set_by_hand(self._shown(), program) if self.design.shown else None, change, title, given.get("colour"), given.get("part_colours"))
 
     def _resize(self, given: dict[str, Any]) -> Answer:
         before = self._shown()
@@ -295,7 +296,7 @@ class Turn:
             raise MakerError(422, "bad_sizes", f"Name one or more of these sizes, each with a number: {', '.join(before.sizes)}.")
         return self._new_version(may_run(before).code, {**before.sizes, **{name: float(value) for name, value in sizes.items()}}, changed(before, sizes), "")
 
-    def _new_version(self, code: Any, sizes: dict[str, float] | None, change: str, title: str, colour: Any = None) -> Answer:
+    def _new_version(self, code: Any, sizes: dict[str, float] | None, change: str, title: str, colour: Any = None, part_colours: Any = None) -> Answer:
         if len(self.made) >= MAX_DRAWINGS:
             self.over = "Not done: there were enough drawings for this message. Tell the person where it stands."
             return Answer(self.over, failed=True)
@@ -308,7 +309,7 @@ class Turn:
             self.designs.rename(self.design, title)
         self.made.append(version.number)
         self.failures = 0
-        shown_in = self._paint(colour)
+        shown_in = self._paint(colour, part_colours, [part["name"] for part in version.parts])
         self.line(f"Version {version.number}: {' × '.join(f'{side:.4g}' for side in version.size_mm)} mm, drawn in {time.monotonic() - start:.1f} s", "done")
         self.tell("version", design=self.design.describe(), version=describe(self.designs, self.design, version))
         told = {"version": version.number, "size_mm": version.size_mm, "sizes": version.sizes, **parts.told(version), **({"notes": version.notes} if version.notes else {}), **({"colour": shown_in} if shown_in else {})}
@@ -319,16 +320,23 @@ class Turn:
             told["your_answer"] = ONE_SENTENCE
         return Answer(json.dumps(told, ensure_ascii=False))
 
-    def _paint(self, colour: Any) -> str:
-        """In the colour that the AI gave the thing. What the person chose stays, unless they asked for another one just now."""
+    def _paint(self, colour: Any, part_colours: Any = None, parts: Sequence[str] = ()) -> str:
+        """In the colours that the AI gave the thing and its parts. What the person chose stays, unless they asked for another one just now."""
 
         new = len(self.design.versions) == len(self.made)
         mine = [str(one.get("text", "")) for one in self.designs.talk(self.design) if one.get("who") == "you"] if new else []
-        message = "" if self.recoloured else None if not self.watched and not self.design.painted else "\n".join([*mine, self.message])
-        before = self.design.filament
-        says = filament_tool.with_the_drawing(Filaments(self.plugins.settings, self.designs), self.design, colour, message, new)
+        message = None if not self.watched and not self.design.painted else "\n".join([*mine, self.message])
+        design, given = self.design, {None: colour}
+        for one in part_colours if isinstance(part_colours, list) else []:
+            given |= {name: one for name in parts if isinstance(one, dict) and name.casefold() == str(one.get("part")).strip().casefold()}
+
+        def by_hand() -> dict[str | None, Any]:
+            return {None: design.filament if design.painted else None, **{part: one if one.get("by_hand") else None for part, one in design.dressed.items()}}
+
+        before = by_hand()
+        says = filament_tool.with_the_drawing(Filaments(self.plugins.settings, self.designs), design, given, lambda part: "" if part in self.recoloured else message, new)
         # Their words are heard once. If they press another colour while the AI goes on drawing, that one counts.
-        self.recoloured = self.recoloured or (self.design.painted and self.design.filament is not before)
+        self.recoloured |= {part for part, one in by_hand().items() if one is not None and one is not before.get(part)}
         return says
 
     def _look(self, _given: dict[str, Any]) -> Answer:
@@ -397,6 +405,9 @@ class Turn:
         if self.design.filament and self.design.filament["maker"]:
             whose = "They chose its filament themselves, and it stays until they ask for another one" if self.design.painted else "It is shown in the real filament nearest to its colour"
             says.append(f"({whose}: {filament_tool.about(self.design.filament)})")
+        if self.design.dressed and self.design.shown:
+            own = [f"{part['name']} in {name_of(one)}{', which they chose themselves' if one.get('by_hand') else ''}" for part in version.parts if (one := self.design.dressed.get(part["name"]))]
+            says.append(f"(Parts with a colour of their own: {'; '.join(own) or 'none in this version'}.)")
         if self.along:
             says.append(self.along.in_words(whole=whole))
         return "\n".join(part for part in says if part)

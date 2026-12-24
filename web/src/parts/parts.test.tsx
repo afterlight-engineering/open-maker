@@ -187,7 +187,7 @@ describe("what one can do with the parts", () => {
 describe("the list of parts", () => {
   const Card = ({ shown }: { shown: BuiltRevision }) => {
     const parts = useParts(shown, false);
-    return parts ? <PartsCard parts={parts} left={12} below={false} /> : <p>One part</p>;
+    return parts ? <PartsCard parts={parts} left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} /> : <p>One part</p>;
   };
 
   it("names each with its size, lights it, hides it and opens it, also with the keyboard", async () => {
@@ -296,7 +296,7 @@ describe("an arm with joints", () => {
     let changes!: Changes;
     const Card = ({ shown }: { shown: BuiltRevision }) => {
       changes = useChanges(shown.of!);
-      return <PartsCard parts={useParts(shown, false)!} left={0} below={false} />;
+      return <PartsCard parts={useParts(shown, false)!} left={0} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} />;
     };
     const { rerender } = render(<Card shown={made(1, lamp)} />);
     const slider = screen.getByRole("slider", { name: "Lower arm" });

@@ -43,6 +43,8 @@ export interface Design {
   versions: { number: number; why: string; made_at: string }[];
   /** What it is shown in, once somebody chose it. It changes nothing in the shape. */
   filament?: Filament | undefined;
+  /** The parts that have one of their own, by name. */
+  dressed?: Record<string, Filament> | undefined;
   /** What was changed by hand and not saved, by the number of the version that it was changed on. */
   unsaved?: Record<string, Change>;
 }
@@ -96,6 +98,8 @@ export interface DesignInList {
   changed_at: string;
   /** The first colour of its filament. Without it, it keeps the one that this browser remembers. */
   colour?: string;
+  /** The same for the parts that have their own. */
+  dressed?: Record<string, string>;
   /** The folder it lies in: in which root, and the way to it in there. */
   root: string;
   path: string;

@@ -224,7 +224,7 @@ class Filaments:
     # What a design is shown in
 
     def paint(self, design: Design, given: dict[str, Any]) -> Filament:
-        """In a filament by its ``id``, or in a colour that is no filament, by ``name`` and ``hex``."""
+        """In a filament by its ``id``, or in a colour that is no filament, by ``name`` and ``hex``. All of it, or only one ``part``."""
 
         if given.get("id") is not None:
             chosen = self.one(given["id"])
@@ -234,8 +234,19 @@ class Filaments:
             if plain is None:
                 raise MakerError(422, "bad_colour", "Give the colour a name and six digits, such as #7fb8ad.")
             chosen = plain
-        self.designs.paint(design, chosen, by_hand=True)
+        self.put_on(design, chosen, given.get("part"))
         return chosen
+
+    def put_on(self, design: Design, chosen: Filament, part: Any = None) -> None:
+        """The person wants it so."""
+
+        if part is None:
+            return self.designs.paint(design, chosen, by_hand=True, all_of_it=True)
+        names = [one["name"] for one in self.designs.version(design, design.shown).parts]
+        name = next((name for name in names if isinstance(part, str) and name.casefold() == part.strip().casefold()), None)
+        if name is None:
+            raise MakerError(404, "unknown_part", f"The design has no such part. Its parts are: {', '.join(names)}." if names else "This design is in one piece.")
+        self.designs.dress(design, {name: {**chosen, "by_hand": True}})
 
 
 def _first() -> tuple[str, ...]:

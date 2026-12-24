@@ -494,7 +494,8 @@ class Handler(BaseHTTPRequestHandler):
                 "py": lambda: ("text/x-python; charset=utf-8", version.code.encode("utf-8")),
             }[found[3]]()
             name = files.file_name(design.title, version.number, found[3])
-            self._send(200, kind, content, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
+            whose = {"Open_Maker_Parts": quote(json.dumps([[part["name"], part["triangles"]] for part in version.parts]))} if found[3] == "stands" and version.parts else {}  # so that the small picture knows which colour goes where
+            self._send(200, kind, content, **whose, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
         elif found := several.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
         elif path.startswith("/api/") or path == "/tools":

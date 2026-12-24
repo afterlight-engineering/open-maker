@@ -5,7 +5,7 @@ import { Icon, IconButton } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import type { Paint } from "../filaments/look";
 import { useEscape } from "../lib/keyboard";
-import { PartsCard, roomBeside, useParts } from "../parts";
+import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
 import { View, type From, type Room } from "./View";
@@ -26,13 +26,15 @@ export interface StageProps {
   seen: BuiltRevision | null;
   /** Reset and Save, when Adjust isn't there to show them. */
   unsaved?: ReactNode;
+  /** What one sets for the colour of one part. */
+  colouring?: PartsCardProps["colouring"];
 }
 
 const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["side", "Side"], ["top", "Top"]];
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, seen, unsaved }: StageProps) {
+export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, seen, unsaved, colouring }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -53,7 +55,10 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   useEscape(() => setCut(null), cut !== null);
   const beside = roomBeside(free, window.innerWidth, true);
   const parts = useParts(built, beside.narrow);
-  const room = parts && !parts.folded ? beside.room : free;
+  const [picking, setPicking] = useState(false);
+  const aside = roomToPick(picking, window.innerWidth);
+  const around = parts && !parts.folded ? beside.room : free;
+  const room = { ...around, left: around.left + aside, briefly: (around.briefly ?? 0) + aside };
 
   return (
     <div className="stage">
@@ -61,7 +66,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
         {spot.probe}
       </View>
       {spot.layer}
-      {parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} /> : null}
+      {parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>

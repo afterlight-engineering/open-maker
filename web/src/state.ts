@@ -116,10 +116,10 @@ export function useMaker() {
   /** One after the other, so that the last colour somebody pressed is the one that is kept. */
   const painting = useRef(Promise.resolve());
   /** It is seen at once and kept with the design. When it can't be kept, it goes back to what it was. */
-  const paint = useCallback((design: Design, filament: Filament) => {
-    const put = (one: Filament | undefined) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament: one } } : before));
-    put(filament);
-    painting.current = painting.current.then(() => api.paint(design.id, filament)).then(() => undefined, (error) => { put(design.filament); change({ trouble: said(error) }); });
+  const paint = useCallback((design: Design, filament: Filament, part?: string) => {
+    const put = ({ filament, dressed }: Pick<Design, "filament" | "dressed">) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament, dressed } } : before));
+    put(part === undefined ? { filament, dressed: undefined } : { filament: design.filament, dressed: { ...design.dressed, [part]: filament } });
+    painting.current = painting.current.then(() => api.paint(design.id, filament, part)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
   }, [change]);
 
   const drawn = useCallback(async (work: () => Promise<{ design: Design; version: Version }>, how: "drawing" | "settling" = "drawing") => {
@@ -309,7 +309,8 @@ export function useMaker() {
     show: (number: number) => now.design && drawn(() => api.show(now.design!.id, number)),
     save,
     program: async (code: string) => (now.design && (await save()) ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),
-    paint: (filament: Filament) => now.design && paint(now.design, filament),
+    /** All of it, or only one part. */
+    paint: (filament: Filament, part?: string) => now.design && paint(now.design, filament, part),
     check: async () => {
       const version = await save();
       if (!version) return;

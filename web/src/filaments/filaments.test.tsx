@@ -153,13 +153,13 @@ describe("the colour of a design", () => {
   const nothing = { rests: false, onPaint: vi.fn(), onPicking: vi.fn() };
 
   it("is said by its name, and none of the eight is ringed", () => {
-    render(<Colour design={lemon} hex="#ffcc33" filaments {...nothing} />);
+    render(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} />);
     expect(screen.getByText("Bahama Yellow, Numakers PLA+")).toBeVisible();
     for (const each of screen.getAllByRole("radio")) expect(each).not.toBeChecked();
   });
 
   it("is one of the eight when somebody presses it", async () => {
-    render(<Colour design={{ ...lemon, filament: undefined }} hex="#c0392b" filaments={false} {...nothing} />);
+    render(<Colour filament={undefined} hex="#c0392b" filaments={false} {...nothing} />);
     expect(screen.getByRole("radio", { name: "Red" })).toBeChecked();
     expect(screen.queryByRole("button", { name: "More colours" })).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Olive" }));
@@ -167,14 +167,14 @@ describe("the colour of a design", () => {
   });
 
   it("rests while an AI is at it, like everything in Adjust", () => {
-    render(<Colour design={lemon} hex="#ffcc33" filaments {...nothing} rests />);
+    render(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} rests />);
     for (const each of [...screen.getAllByRole("radio"), screen.getByRole("button", { name: "More colours" })]) expect(each).toBeDisabled();
   });
 
   it("goes into the small pictures too, of this design and of all others in the list", async () => {
     paint("old-1", "#c0392b"); // from before there were filaments: its file says nothing
     const { result } = renderHook(() => useColours(lemon, [{ id: "lemon-1", colour: "#000000" }, { id: "whale-1", colour: "#536c8b" }, { id: "old-1" }]));
-    expect(result.current).toBe(lemon.filament);
+    expect(result.current).toMatchObject(lemon.filament!);
     await waitFor(() => expect([colourOf("lemon-1"), colourOf("whale-1"), colourOf("old-1")]).toEqual(["#ffcc33", "#536c8b", "#c0392b"]));
     expect(renderHook(() => useColours({ ...lemon, id: "old-1", filament: undefined }, null)).result.current.hexes).toEqual(["#c0392b"]);
   });

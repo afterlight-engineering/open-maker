@@ -26,7 +26,7 @@ import { useFollow, useWidths } from "./lib/widths";
 import { ago, ideasIn } from "./lib/words";
 import { useChanges, useSeen } from "./live/live";
 import { Unsaved } from "./live/Unsaved";
-import { SaveParts } from "./parts";
+import { roomToPick, SaveParts } from "./parts";
 import { CommunityPage, DesignsPage, FolderGone, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
 import { said, useMaker } from "./state";
 import { useFolding } from "./lib/folding";
@@ -41,8 +41,6 @@ const NARROW = 180;
 const ROOMY = 1360;
 /** With less than this, the chat begins folded as well. */
 const HARDLY = 760;
-/** The card with more colours stands on the picture. From this width on the design moves aside for it. */
-const PICKING = { from: 1280, room: 360 };
 const NO_FACINGS = {};
 
 export function App() {
@@ -93,7 +91,7 @@ export function App() {
   // The 3D view fills the whole window, and everything else floats on it. The design is moved to where it can be seen.
   const [beside, across] = [adjustWidth, columns ? widths.chat : size("--chat")];
   const [gap, air] = [size("--gap"), size("--x24")];
-  const briefly = picking && width >= PICKING.from ? PICKING.room : 0;
+  const briefly = roomToPick(picking, width);
   const room = { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
 
   const settings = (section?: Section) => {
@@ -183,11 +181,16 @@ export function App() {
     help: () => setPanel("help"),
   });
 
+  const painting = { rests: now.working || now.drawing, filaments: health?.filaments ?? false };
+  const colouring = (part: string, onPicking: (open: boolean) => void) => {
+    const its = colour.parts?.[part] ?? colour;
+    return <Colour {...painting} part={part} filament={design?.dressed?.[part] ?? design?.filament} hex={its.hexes[0]!} onPaint={(one) => void maker.paint(one, part)} onPicking={onPicking} />;
+  };
   const adjusting = design && version && adjust ? (
     <Adjust
       version={version}
       rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
-      colour={<Colour design={design} hex={colour.hexes[0]!} rests={now.working || now.drawing} filaments={health?.filaments ?? false} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
+      colour={<Colour {...painting} filament={design.filament} hex={colour.hexes[0]!} paintsAll={design.dressed !== undefined} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
       checks={checks}
       checking={checking}
       onChecking={(open) => void check(open ? 1 : 0)}
@@ -221,7 +224,7 @@ export function App() {
   ) : null;
   const viewing = (
     <div className="view">
-      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} />
+      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} />
       {open3d ? <Words style={{ left: room.left, right: room.right }} /> : null}
       <div className="told" style={{ left: room.left }} aria-live="polite">
         {now.trouble && panel !== "program" ? <p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p> : null}

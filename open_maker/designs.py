@@ -4,6 +4,8 @@
       cable-clip-3f9a1c/
         design.json          its title, its versions, which one is shown, the filament that was chosen for it, and what was
                              changed by hand and not saved yet
+        colours.json         the parts that have a filament of their own. Beside design.json, because an Open Maker before 0.1.2
+                             writes that one anew without them
         talk.json            what you and your AI said
         1/part.py            the program that draws version 1
         1/part.stl           version 1 as a mesh
@@ -137,16 +139,17 @@ class Design:
     archived: bool = False
     filament: Filament | None = None  # what it is shown in. It changes nothing in the shape
     painted: bool = False  # the person chose it, so no AI changes that
+    dressed: dict[str, Filament] = field(default_factory=dict)  # the parts that have one of their own, by name. ``by_hand``: the person chose it
     unsaved: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
 
     def same_as(self, other: Design) -> bool:
         """The same design and as far, and not a copy that somebody has worked on."""
 
-        return all(getattr(self, what) == getattr(other, what) for what in ("made_at", "versions", "title", "named", "archived", "filament"))
+        return all(getattr(self, what) == getattr(other, what) for what in ("made_at", "versions", "title", "named", "archived", "filament", "dressed"))
 
     def describe(self) -> dict[str, Any]:
-        return {"id": self.id, "title": self.title, "made_at": self.made_at, "shown": self.shown, "versions": self.versions, "archived": self.archived, **({"filament": self.filament} if self.filament else {}), **({"unsaved": self.unsaved} if self.unsaved else {})}
+        return {"id": self.id, "title": self.title, "made_at": self.made_at, "shown": self.shown, "versions": self.versions, "archived": self.archived, **({"filament": self.filament} if self.filament else {}), **({"dressed": self.dressed} if self.dressed else {}), **({"unsaved": self.unsaved} if self.unsaved else {})}
 
 
 def writes(method: Callable[..., Any]) -> Callable[..., Any]:
@@ -360,7 +363,7 @@ class Designs:
             except MakerError:
                 continue
             last = design.versions[-1]["made_at"] if design.versions else design.made_at
-            found.append({"id": design.id, "title": design.title, "versions": len(design.versions), "shown": design.shown, "changed_at": last, **self._where(path), "archived": design.archived, "size_mm": self._size_of(design), **({"colour": design.filament["hexes"][0]} if design.filament else {})})
+            found.append({"id": design.id, "title": design.title, "versions": len(design.versions), "shown": design.shown, "changed_at": last, **self._where(path), "archived": design.archived, "size_mm": self._size_of(design), **({"colour": design.filament["hexes"][0]} if design.filament else {}), **({"dressed": {part: one["hexes"][0] for part, one in design.dressed.items()}} if design.dressed else {})})
         return sorted(found, key=lambda one: one["changed_at"], reverse=True)
 
     def untouched(self, program: str) -> Design | None:
@@ -422,7 +425,7 @@ class Designs:
                 for one in kept.get("versions", [])
             ]
             sessions = {str(ai): str(session) for ai, session in dict(kept.get("sessions", {})).items()}
-            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _unsaved(kept.get("unsaved"), versions))
+            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions))
         except (KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_design", "This design's files are damaged.") from exc
 
@@ -437,17 +440,31 @@ class Designs:
             self._save(design)
 
     @writes
-    def paint(self, design: Design, filament: Filament, by_hand: bool = False) -> None:
-        """Like the name: its colour follows what the design has become, until the person chooses one."""
+    def paint(self, design: Design, filament: Filament, by_hand: bool = False, all_of_it: bool = False) -> None:
+        """Like the name: its colour follows what the design has become, until the person chooses one. ``all_of_it``: also the parts that had their own."""
 
         with design.lock:
             if design.painted and not by_hand:
                 return
             design.filament, design.painted = filament, by_hand
             self._save(design)
+            if all_of_it and design.dressed:
+                self._dress(design, {})
+
+    @writes
+    def dress(self, design: Design, parts: dict[str, Filament]) -> None:
+        """The same for some of its parts, by their names."""
+
+        with design.lock:
+            self._dress(design, design.dressed | {part: one for part, one in parts.items() if one.get("by_hand") or not design.dressed.get(part, {}).get("by_hand")})
+
+    def _dress(self, design: Design, dressed: dict[str, Filament]) -> None:
+        design.dressed = dressed
+        write(design.folder / "colours.json", as_json({"format": FORMAT, "parts": dressed}))
 
     def _save(self, design: Design) -> None:
-        write(design.folder / "design.json", as_json({"format": FORMAT, **design.describe(), "named": design.named, "painted": design.painted, "sessions": design.sessions}))
+        kept = {what: value for what, value in design.describe().items() if what != "dressed"}
+        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions}))
 
     def _size_of(self, design: Design) -> list[float] | None:
         last = next((one["made_at"] for one in design.versions if one["number"] == design.shown), None)
@@ -479,7 +496,7 @@ class Designs:
         words = numbered[1] if numbered and numbered[1].casefold() in titles else design.title
         title = next(says for number in itertools.count(2) if (says := f"{words[: MAX_TITLE - 5].rstrip()} {number}").casefold() not in titles)
         with design.lock:
-            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted)
+            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed)
             place, beside = design.folder.parent / twin.id, design.folder.parent / f".{twin.id}"
             try:
                 beside.mkdir()
@@ -487,6 +504,8 @@ class Designs:
                     shutil.copytree(design.folder / str(one["number"]), beside / str(one["number"]), symlinks=True)
                 twin.folder = beside
                 self._save(twin)
+                if twin.dressed:
+                    self._dress(twin, twin.dressed)
                 os.rename(beside, place)
             except (OSError, MakerError) as exc:
                 shutil.rmtree(beside, ignore_errors=True)
@@ -872,6 +891,17 @@ def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, d
     numbers = {str(one["number"]) for one in versions}
     found = {number: {"sizes": _numbers(one.get("sizes")), "bent": _numbers(one.get("bent"))} for number, one in said.items() if number in numbers and isinstance(one, dict)} if isinstance(said, dict) else {}
     return {number: one for number, one in found.items() if one["sizes"] or one["bent"]}
+
+
+def _dressed(folder: Path) -> dict[str, Filament]:
+    """If the file is damaged, all of it is in the colour of the design."""
+
+    try:
+        said = _read(folder / "colours.json").get("parts")
+    except MakerError:
+        return {}
+    found = {str(part): (sound(one), one) for part, one in said.items()} if isinstance(said, dict) else {}
+    return {part: {**one, **({"by_hand": True} if kept.get("by_hand") is True else {})} for part, (one, kept) in found.items() if one}
 
 
 def _new_id(title: str) -> str:

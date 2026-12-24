@@ -50,7 +50,7 @@ export function MoreColours({ chosen, onChoose, rests = false, onOpen }: MoreCol
   };
   const open = () => {
     const button = opener.current!.getBoundingClientRect();
-    const panel = (opener.current!.closest(".adjust") ?? opener.current!).getBoundingClientRect();
+    const panel = (opener.current!.closest(".card") ?? opener.current!).getBoundingClientRect();
     const { width, high, edge } = sizes();
     setPlace({ left: Math.max(edge, Math.min(panel.right + edge, window.innerWidth - width - edge)), top: Math.max(edge, Math.min(button.top - high / 3, window.innerHeight - high - edge)), width, maxHeight: high });
   };
