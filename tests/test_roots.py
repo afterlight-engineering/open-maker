@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -129,7 +130,8 @@ def test_one_level_after_the_other_and_only_what_a_person_takes_for_a_folder(she
     designs, top = shelf.designs, shelf.designs.folder
     for name in ("Folder 10", "Folder 2", ".hidden", "Photo.app"):
         new(top, name)
-    (top / "link").symlink_to(tmp_path / "trash")
+    if sys.platform != "win32":  # there only an administrator may make one
+        (top / "link").symlink_to(tmp_path / "trash")
     assert designs.new_folder("first", "Folder 2", "Diwali") == "Folder 2/Diwali" and designs.new_folder("first", "Folder 2/Diwali", "2026") == "Folder 2/Diwali/2026"
     designs.put(shelf.titled("Desk tray"), "first", "Folder 2/Diwali/2026")
     said = designs.look("first", "")
@@ -378,6 +380,7 @@ def test_the_page_can_do_all_of_it(ask: Ask, maker: Maker, tmp_path: Path, monke
     assert ask("/api/folders/put", {"designs": [vase.id], "root": root, "path": "Maya"})[0] == 404
     shown_in = []
     monkeypatch.setattr("open_maker.server.subprocess.run", lambda command, **_: shown_in.append(command[-1]))
+    monkeypatch.setattr("open_maker.server.os.startfile", lambda folder: shown_in.append(str(folder)), raising=False)  # only Windows has it
     ask("/api/folders/show", {"root": root, "path": "Asha"})
     assert shown_in in ([str(clients / "Asha")], [])
     assert [one["name"] for one in ask("/api/roots/remove", {"root": root})[1]["data"]["roots"]] == ["designs"]

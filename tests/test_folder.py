@@ -134,6 +134,7 @@ def test_macos_asks_for_the_folder_and_somebody_may_close_the_window(kept: Kept,
         assert kept.folder.ask() == said
 
 
+@needs_a_shell
 def test_the_window_opens_at_home_or_where_the_last_one_was_chosen(kept: Kept, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     asks, chosen = tmp_path / "bin" / "osascript", new(tmp_path, 'Größe "1"') / "Lamps"
     chosen.mkdir()

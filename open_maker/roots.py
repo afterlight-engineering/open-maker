@@ -138,7 +138,7 @@ class Roots:
     def add(self, chosen: Any) -> dict[str, str]:
         """Where it stands now. One that lies in another one already is only shown there."""
 
-        if not isinstance(chosen, str) or not chosen.startswith("/"):
+        if not isinstance(chosen, str) or not Path(chosen).is_absolute():
             raise MakerError(422, "no_folder", "Choose a folder.")
         folder = Path(chosen).resolve()
         if not folder.is_dir():
