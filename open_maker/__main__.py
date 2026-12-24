@@ -100,9 +100,10 @@ def _try() -> int:
         server = Server(0, Maker(Path(held).resolve() / "designs", Path(held).resolve() / "settings"))
         server.maker.ours.soon = lambda: None  # whether our own server answers is not what is tried here
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy: it is this computer
         try:
             for path in ("", "api/health"):
-                urllib.request.urlopen(server.address + path, timeout=30).close()  # noqa: S310 - this computer
+                direct.open(server.address + path, timeout=30).close()
             server.maker.designs.add(server.maker.designs.new("Trial"), server.maker.engine.draw(TRIAL), "Trial")
         except (MakerError, OSError) as exc:
             print(f"{exc} {getattr(exc, 'traceback', None) or ''}", file=sys.stderr)
