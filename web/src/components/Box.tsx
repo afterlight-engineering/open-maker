@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import type { AreaSelection, Health } from "../api/types";
 import { Cards, PlusMenu, useAround, useSlash } from "../bring";
 import { useTyped } from "../lib/typed";
+import { wholeUndo } from "../lib/wholeUndo";
 import type { Maker } from "../state";
 import { Icon } from "./Icon";
 import { PickAI, usable } from "./PickAI";
@@ -47,6 +48,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   useEffect(() => {
     if (given || large) field.current?.focus();
   }, [given, large]);
+  useLayoutEffect(() => wholeUndo(field.current), []);
   useLayoutEffect(() => {
     const area = field.current;
     if (!area) return;
