@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { Design, Filament, Filaments } from "../api/types";
-import { colourOf, paint } from "../lib/colours";
+import { colourOf, mainOf, paint, partsOf } from "../lib/colours";
 import { heard, type Now } from "../state";
 import { Colour } from "./Colour";
 import { sample } from "./look";
@@ -177,5 +177,20 @@ describe("the colour of a design", () => {
     expect(result.current).toMatchObject(lemon.filament!);
     await waitFor(() => expect([colourOf("lemon-1"), colourOf("whale-1"), colourOf("old-1")]).toEqual(["#ffcc33", "#536c8b", "#c0392b"]));
     expect(renderHook(() => useColours({ ...lemon, id: "old-1", filament: undefined }, null)).result.current.hexes).toEqual(["#c0392b"]);
+  });
+
+  it("is a different one for each part that has its own, also in the small pictures", async () => {
+    const dressed = { Star: one("Numakers", "PLA+", "Bahama Yellow", "#ffcc33"), Ball: one("", "", "Red", "#c0392b") };
+    const { result } = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, [{ id: "cat-1", colour: "#e98b2d", dressed: { Hat: "#c0392b" } }]));
+    expect(result.current.parts).toBe(dressed);
+    await waitFor(() => expect(colourOf("tree-1")).toBe("#ffcc33\nBall\t#c0392b\nStar\t#ffcc33"));
+    expect([mainOf(colourOf("cat-1")), ...partsOf(colourOf("cat-1"))]).toEqual(["#e98b2d", ["Hat", "#c0392b"]]);
+  });
+
+  it("of all parts can be chosen again when some have their own, also the one that it has", async () => {
+    render(<Colour filament={undefined} hex="#c0392b" paintsAll filaments={false} {...nothing} />);
+    expect(screen.getByText("for all parts")).toBeVisible();
+    await userEvent.click(screen.getByRole("radio", { name: "Red" }));
+    expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));
   });
 });

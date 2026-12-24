@@ -213,6 +213,20 @@ describe("the list of parts", () => {
     expect(screen.getByRole("region", { name: "Parts" })).toBeVisible();
   });
 
+  it("shows the colour of each, and where one changes it", async () => {
+    answers(about);
+    const Coloured = () => <PartsCard parts={useParts(built("list/5"), false)!} left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "", parts: { Lid: { hexes: ["#c0392b"], finish: "" } } }} colouring={(part) => <p>Colours for {part}</p>} />;
+    render(<Coloured />);
+    const [box, lid] = ["Box", "Lid"].map((name) => screen.getByRole("button", { name: `Colour of ${name}` }));
+    expect([box, lid].map((dot) => dot!.querySelector("i")!.style.background)).toEqual([expect.stringContaining("rgb(127, 184, 173)"), expect.stringContaining("rgb(192, 57, 43)")]);
+    await userEvent.click(lid!);
+    expect(screen.getByText("Colours for Lid")).toBeVisible();
+    await userEvent.click(box!);
+    expect(screen.queryByText("Colours for Lid")).toBeNull();
+    await userEvent.click(box!);
+    expect(screen.queryByText("Colours for Box")).toBeNull();
+  });
+
   it("isn't there when there is only one", () => {
     answers(about);
     render(<Card shown={built("list/2", [])} />);
