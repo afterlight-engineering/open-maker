@@ -2,7 +2,6 @@
 
 ## Next
 
-- Goose, Kimi Code, Mistral Vibe, DeepSeek Harness and Reasonix can be chosen. We haven't made a design with them yet.
 - A cut through a design shows what it took away as a faint shadow. Draw it with the arrow, or press on the design where it should be, also when its parts stand apart.
 - A plugin can bring a theme.
 - *Filament colours* has a card on the page *Plugins*, and can be switched off there.
@@ -14,7 +13,6 @@ Design real things with your own AI, on your own computer: say what you want, se
 - Say what you need, and your own AI draws it: Claude Code, Codex, Cursor, OpenCode, or another agent that speaks the Agent Client Protocol. A key from Anthropic is in, but nobody has tried a real one yet.
 - Or stay in your own agent, such as Codex, Cursor or Claude Desktop, and let it use Open Maker: `open-maker connect`.
 - Choose the AI, its model and how hard it thinks, right where you type.
-- While it works, a lamp sketches in the 3D view, and your design rises out of its own edges.
 - Bring photos, PDFs, texts and 3D files along, a whole folder, or a design of yours to go by. Your AI reads them and can't change them.
 - Type a slash for the commands, such as `/check` or `/download 3mf`.
 - Change sizes with sliders or by typing, and the design moves along with your hand. Point at a spot and say what should be different there, or change the code. After a change the AI says in one sentence what is different, and *Undo* stands beside it. Every version is kept.
