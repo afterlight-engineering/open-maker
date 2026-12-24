@@ -118,10 +118,10 @@ def test_who_stops_it_in_the_middle_can_begin_again(ours: Ours, person: Person) 
 
 
 @not_on_windows
-def test_elsewhere_it_says_what_comes(ours: Ours, person: Person) -> None:
-    for platform in ("win32", "linux"):
+def test_elsewhere_it_says_what_there_is(ours: Ours, person: Person) -> None:
+    for platform, says in (("win32", "/releases/latest/download/Open-Maker.exe\n"), ("linux", "For this system it has none yet.\n")):
         done = npx(ours, person, ours.release("0.1.0"), platform=platform)
-        assert done.returncode == 1 and done.stderr.startswith("Open Maker works on Macs today. Windows is next.\n")
+        assert done.returncode == 1 and done.stderr.endswith(says)
     done = npx(ours, person, ours.release("0.1.0"), platform="darwin", user=0)
     assert done.returncode == 1 and "without sudo" in done.stderr
     assert not person.folder.exists()
