@@ -162,10 +162,11 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
   return { does, line, hush: () => setTold(null) };
 }
 
-/** Which ones have gone, by their names, when one of them couldn’t. */
+/** Which ones have gone, by their names as long as there are few, when one of them couldn’t. */
 function halfWay(ones: Listed[], { moved, trouble }: { moved: string[]; trouble: string }, where: string) {
   const names = ones.filter((one) => moved.includes(one.id)).map((one) => `“${one.title}”`);
-  const all = names.length === 1 ? `${names[0]} is` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are`;
+  const [some, rest] = names.length > 4 ? [names.slice(0, 3), `${names.length - 3} more`] : [names.slice(0, -1), names.at(-1)];
+  const all = names.length === 1 ? `${names[0]} is` : `${some.join(", ")} and ${rest} are`;
   return `${all} in “${where}” now, and the rest is where it was. ${trouble}`;
 }
 

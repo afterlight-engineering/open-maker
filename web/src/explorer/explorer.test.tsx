@@ -352,6 +352,20 @@ describe("designs", () => {
     expect(asked).toEqual([["/api/folders/put", { designs: ["vase"], root: "first", path: "Workshop" }], ["/api/folders/put", { designs: ["vase"], root: "first", path: "Gifts" }]]);
   });
 
+  it("name three of many that have gone, and how many more", async () => {
+    const state = maker();
+    const more = ["Jig", "Hook", "Tray", "Lamp"].map((title) => ({ ...state.designs[1]!, id: title.toLowerCase(), title }));
+    state.designs.push(...more);
+    render(<Mine />);
+    await waitFor(() => expect(branch("Gifts")).toBeVisible());
+    await userEvent.click(branch("Gifts"));
+    await waitFor(() => expect(designs()).toHaveLength(6));
+    for (const name of [/^Vase/, /^Cup/, /^Jig/, /^Hook/, /^Tray/, /^Lamp/]) fireEvent.click(screen.getByRole("button", { name }), { metaKey: true });
+    state.stuck = "lamp";
+    fireEvent.drop(branch("Workshop"), { dataTransfer: { types: [DRAGGED], getData: () => "vase" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("“Vase”, “Cup”, “Jig” and 2 more are in “Workshop” now, and the rest is where it was.");
+  });
+
   it("say which ones have gone when one can’t, and Undo takes back just those", async () => {
     const state = maker();
     state.designs.push({ ...state.designs[1]!, id: "jig", title: "Jig" });
