@@ -86,3 +86,12 @@ it("shows its face in the design's own tone, and never in the same one", () => {
     expect(Math.abs(outside!.l - inside!.l)).toBeGreaterThan(0.15);
   }
 });
+
+it("shows it nearer to its own when the parts have several, and brings out no colour that one doesn't see outside", () => {
+  const [white, dark] = ["#eef3f8", "#52595d"].map((colour) => insideOf(colour, true).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace));
+  expect(white!.g - dark!.g).toBeGreaterThan(0.3); // a white rod in a dark cylinder
+  for (const several of [true, false]) {
+    const { r, b } = insideOf("#eef3f8", several).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace);
+    expect(b - r).toBeLessThan(0.05); // it is a cool white, and no blue
+  }
+});
