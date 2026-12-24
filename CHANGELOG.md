@@ -4,6 +4,7 @@
 
 - Open Maker runs on Windows, from its source: `start.cmd`. Designs are drawn in a locked box there, too. It was tried on one computer with Windows 11, and [some things only work on a Mac so far](docs/install.md#on-windows-from-the-source).
 - Photos up to 40 MB and PDFs are read on Windows, too, in the locked box. An iPhone's HEIC pictures aren't yet.
+- A whole folder can be added for your AI on Windows, too. What is hidden there, and every link, is left out.
 - AIs that npm installed as a script are found on Windows: Codex, Gemini CLI, Copilot CLI and Qwen Code.
 - There is an app for Windows, with an installer. So far one has to [make it from the code](desktop/README.md#on-windows): it isn’t part of a release yet.
 

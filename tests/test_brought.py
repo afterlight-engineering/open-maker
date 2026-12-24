@@ -50,7 +50,7 @@ def send(server: Server) -> Send:
     return sent
 
 
-not_on_windows = pytest.mark.skipif(sys.platform == "win32", reason="no folder can be added on Windows for now")
+not_on_windows = pytest.mark.skipif(sys.platform == "win32", reason="its system has other folders (test_windows.py)")
 reads_pdfs = pytest.mark.skipif(not reading.can_read(), reason="photos and PDFs are only read in a locked box")
 has_sips = pytest.mark.skipif(sys.platform != "darwin" or not reading.can_read(), reason="photos are read with a program of macOS, and on Windows in another way (test_windows.py)")
 
@@ -59,8 +59,6 @@ has_sips = pytest.mark.skipif(sys.platform != "darwin" or not reading.can_read()
 def plans(tmp_path: Path) -> Path:
     """A folder like many: with what belongs to a design, and with things that are nobody's business."""
 
-    if sys.platform == "win32":
-        pytest.skip("no folder can be added on Windows for now")
     root = tmp_path / "home" / "Pläne"
     for name, text in {
         "sizes.txt": EVIL, "drawings/deep/plate.csv": "side,mm\na,40", "notes.docx": "x", "secret-box.stl": "solid",
@@ -69,10 +67,15 @@ def plans(tmp_path: Path) -> Path:
         "a/b/c/d/e/f/too-deep.txt": "no",
     }.items():  # fmt: skip
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text, encoding="utf-8")
+        (root / name).write_text(text, encoding="utf-8", newline="\n")
     outside = tmp_path / "home" / "outside"
     outside.mkdir()
     (outside / "diary.txt").write_text("dear diary", encoding="utf-8")
+    if sys.platform == "win32":  # there anybody can make this kind of link, and only an administrator the others
+        import _winapi
+
+        _winapi.CreateJunction(str(outside), str(root / "away"))
+        return root
     (root / "out.txt").symlink_to(outside / "diary.txt")
     (root / "away").symlink_to(outside)
     (root / "innocent.txt").symlink_to(root / ".env")
@@ -108,7 +111,8 @@ def test_the_ai_sees_what_belongs_to_a_design_and_not_the_rest(lent: Turn) -> No
     assert re.findall(r'  - "(.+?)"', listed) == ["Pläne/harmless.txt", "Pläne/secret-box.stl", "Pläne/sizes.txt", "Pläne/drawings/deep/plate.csv"]
     assert MATERIAL in listed
     assert "71.5" in read(lent, "Pläne/sizes.txt").text and "a,40" in read(lent, "drawings/deep/plate.csv").text
-    assert "71.5" in read(lent, "Pläne/same.txt").text  # a link to something that lies in it is fine
+    if sys.platform != "win32":
+        assert "71.5" in read(lent, "Pläne/same.txt").text  # a link to something that lies in it is fine
 
 
 @pytest.mark.parametrize(

@@ -138,7 +138,7 @@ class Brought:
 
     @staticmethod
     def limits() -> dict[str, Any]:
-        return {"files": MAX_FILES, "bytes": MOST_BYTES, "kinds": KINDS, "folder": sys.platform == "darwin"}
+        return {"files": MAX_FILES, "bytes": MOST_BYTES, "kinds": KINDS, "folder": sys.platform in ("darwin", "win32")}
 
     def close(self) -> None:
         if self._window:

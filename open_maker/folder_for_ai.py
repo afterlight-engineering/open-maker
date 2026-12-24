@@ -1,11 +1,14 @@
 """A folder that somebody lets their AI look into: which one, what is in it, and one file out of it.
 
-The person chooses it in the Mac's own window, so no page and no AI can name one. After that:
+The person chooses it in the computer's own window, so no page and no AI can name one. After that:
 
 * only what lies inside it is found. Every link is followed to its end first, and refused when that is somewhere else
 * nothing is ever written, moved or started
 * what is hidden, and what looks like a key or a password, is neither listed nor read, also when it is asked for by name
 * a folder that holds everything, such as your home folder, can't be chosen
+
+Windows knows more ways around such rules than a Mac, so there it is stricter: no link is followed at all, not even to look where
+it leads, because one can lead to another computer, which would then be told who you are.
 """
 
 from __future__ import annotations
@@ -25,12 +28,21 @@ from typing import NamedTuple
 
 from .engine.errors import MakerError
 
-if sys.platform != "win32":
+WINDOWS = sys.platform == "win32"
+if WINDOWS:
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    _final = ctypes.WinDLL("kernel32", use_last_error=True).GetFinalPathNameByHandleW
+    _final.argtypes = (wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD)
+else:
     import fcntl
 
 MAX_LISTED, MAX_DEPTH, MAX_LOOKED_AT = 300, 6, 20_000
 CHOOSE_SECONDS = 280
 OSASCRIPT = "/usr/bin/osascript"  # tests put a stand-in here: no test ever opens a window
+ON_WINDOWS = (sys.executable, "-I", "-X", "utf8", "-m", "open_maker.ask_windows")  # and here
 TITLE, BUTTON = "Add a folder", "Add this folder"
 SENTENCE = "Your AI may read what is in this folder, for this design only. It can’t change anything there."
 # macOS shows a panel's message now under its title and now in place of it. So both say what the window is for, and the
@@ -76,10 +88,13 @@ _SECRET = re.compile(
     r"^id_(rsa|dsa|ecdsa|ed25519)|^(authorized_keys|known_hosts|netrc|htpasswd)\b|^wallet\.(dat|json)$|credential|passw(or)?d|passwort|passphrase|secret"
     r"|(api|private|access|ssh|recovery)[-_ .]?keys?\b|(access|auth|bearer|refresh)[-_ .]?tokens?\b|(recovery|backup)[-_ .]?codes?\b|seed[-_ .]?phrase|service[-_ .]?account"
 )
+# Windows: what is hidden or belongs to the system, what leads elsewhere, and names that mean something else than a file.
+_HIDDEN, _LEADS_ELSEWHERE = stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM, 0x20000000
+_ODD = re.compile(r'[<>:"|?*\x00-\x1f]|[. ]$|^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])\s*(\.|$)', re.IGNORECASE)
 
 
-def _only_on_a_mac() -> MakerError:
-    return MakerError(501, "only_on_a_mac", "A folder can only be added on a Mac for now.")
+def _not_let_in(what: str, there: str = "") -> MakerError:
+    return MakerError(403, "not_allowed", f"{'Windows' if WINDOWS else 'macOS'} doesn’t let Open Maker {what}.{'' if WINDOWS else there}")
 
 
 class Found(NamedTuple):
@@ -88,21 +103,27 @@ class Found(NamedTuple):
 
 
 def choose(begin: Path, running: Callable[[subprocess.Popen[str]], None] = lambda _: None) -> Path | None:
-    """The Mac's own window for it, which opens at ``begin``. ``None`` when somebody closed it without choosing.
+    """The computer's own window for it, which opens at ``begin``. ``None`` when somebody closed it without choosing.
 
     Whatever else becomes of the window is said in a sentence, and it never stays behind on the screen.
     """
 
-    if sys.platform != "darwin":
-        raise _only_on_a_mac()
+    if sys.platform not in ("darwin", "win32"):
+        raise MakerError(501, "no_window", "A folder can only be added on a Mac or on Windows for now.")
     failed = MakerError(502, "no_window", "The window for choosing a folder could not be shown, or it ended by itself. Nothing was added. You can try it again.")
     try:
-        process = subprocess.Popen([OSASCRIPT, "-l", "JavaScript", "-e", WINDOW, TITLE, SENTENCE, BUTTON, str(begin)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        command = [*ON_WINDOWS, f"{TITLE} for your AI", str(begin), BUTTON, SENTENCE] if WINDOWS else [OSASCRIPT, "-l", "JavaScript", "-e", WINDOW, TITLE, SENTENCE, BUTTON, str(begin)]
+        hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", **hidden)
     except OSError as exc:
         raise failed from exc
     running(process)
     try:
         said, _ = process.communicate(timeout=CHOOSE_SECONDS)
+        if WINDOWS:  # ask_windows.py: 0 and the folder, or 1 when it was closed
+            if process.returncode not in (0, 1) or (process.returncode == 0) != bool(said.strip()):
+                raise failed
+            return Path(said.removesuffix("\n")) if said else None
         chosen = json.loads(said)["chosen"]
         return Path(chosen) if chosen else None
     except subprocess.TimeoutExpired as exc:
@@ -127,8 +148,6 @@ def end(process: subprocess.Popen[str]) -> None:
 def allowed(folder: Path, *ours: Path) -> Path:
     """The folder with every link in its path resolved, or a ``MakerError`` that says why it can't be this one."""
 
-    if sys.platform == "win32":
-        raise _only_on_a_mac()
     try:
         folder = folder.resolve(strict=True)
         home = Path.home().resolve()
@@ -136,17 +155,32 @@ def allowed(folder: Path, *ours: Path) -> Path:
             raise OSError
         os.scandir(folder).close()
     except PermissionError as exc:
-        raise MakerError(403, "not_allowed", "macOS doesn’t let Open Maker into this folder. You can change that in the System Settings, under Privacy & Security, Files and Folders.") from exc
+        raise _not_let_in("into this folder", " You can change that in the System Settings, under Privacy & Security, Files and Folders.") from exc
     except OSError as exc:
         raise MakerError(404, "no_folder", "This folder is not there any more.") from exc
     everything = "This folder holds too much. Choose the one that has what belongs to this design."
     if _is_one(folder, _ALL_OF_IT) or _holds(folder, home) or any(_holds(folder, one.resolve()) or _holds(one.resolve(), folder) for one in ours):
         raise MakerError(422, "too_much", everything)
+    if WINDOWS:
+        return _allowed_on_windows(folder, home, everything)
     if any(_holds(Path(one), folder) for one in _SYSTEMS):
         raise MakerError(422, "not_this_one", "This folder belongs to the system. Choose one of your own.")
     inside = PurePosixPath(folder.relative_to(home)) if _holds(home, folder) else PurePosixPath(folder)
     in_a_cloud = len(inside.parts) > 3 and any(inside.parts[: len(cloud)] == cloud for cloud in _CLOUDS)
     if (_holds(home / "Library", folder) and not in_a_cloud) or any(part.startswith(".") for part in inside.parts):
+        raise MakerError(422, "not_this_one", "Settings and keys lie in there. Choose an ordinary folder.")
+    return folder
+
+
+def _allowed_on_windows(folder: Path, home: Path, everything: str) -> Path:
+    named = {name: Path(there).resolve() for name in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "OneDrive", "OneDriveConsumer", "OneDriveCommercial") if (there := os.environ.get(name))}
+    if folder == Path(folder.anchor) or any(folder == there for name, there in named.items() if name.startswith("OneDrive")):  # a whole disk, or all of a cloud
+        raise MakerError(422, "too_much", everything)
+    if any(_holds(there, folder) for name, there in named.items() if not name.startswith("OneDrive")):
+        raise MakerError(422, "not_this_one", "This folder belongs to the system. Choose one of your own.")
+    top = home if _holds(home, folder) else Path(folder.anchor)
+    on_the_way = [one for one in (folder, *folder.parents) if one != top and _holds(top, one)]
+    if _holds(home / "AppData", folder) or any(one.name.startswith(".") or os.lstat(one).st_file_attributes & _HIDDEN for one in on_the_way):
         raise MakerError(422, "not_this_one", "Settings and keys lie in there. Choose an ordinary folder.")
     return folder
 
@@ -191,7 +225,9 @@ def files(root: Path) -> tuple[list[Found], bool]:
                 return found, True
             path = at / one.name
             with contextlib.suppress(OSError):
-                if one.is_symlink():  # what it leads to is found where it lies, if it lies in here
+                if one.is_symlink() or one.is_junction():  # what it leads to is found where it lies, if it lies in here
+                    continue
+                if WINDOWS and one.stat(follow_symlinks=False).st_file_attributes & _HIDDEN:
                     continue
                 if one.is_dir(follow_symlinks=False):
                     if len(path.parts) >= MAX_DEPTH:
@@ -206,28 +242,30 @@ def files(root: Path) -> tuple[list[Found], bool]:
 def copy_out(root: Path, wanted: str, to: Path, most_bytes: int) -> str:
     """A copy of one file in ``root``, for whatever reads it next, and its path in there. Raises when it lies elsewhere."""
 
-    if sys.platform == "win32":  # nobody has tried the ways around these rules there, and there are others
-        raise _only_on_a_mac()
     not_there = MakerError(404, "no_file", "There is no such file here. `list_files` says which there are.")
-    asked = PurePosixPath(wanted)
+    leads_out = MakerError(403, "leads_out", "This leads out of the folder that the person chose, so it can’t be read.")
+    asked = PurePosixPath(wanted.replace("\\", "/") if WINDOWS else wanted)
     if not wanted or "\0" in wanted or asked.is_absolute() or ".." in asked.parts or private(asked):
         raise not_there
+    if WINDOWS:
+        _is_plain(root, asked, not_there, leads_out)
     try:
         real = (root / asked).resolve(strict=True)
         inside = PurePosixPath(real.relative_to(root))
         if private(inside) or len(inside.parts) > MAX_DEPTH:  # where a link leads to counts as well
             raise not_there
-        file = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        file = os.open(real, os.O_RDONLY | (os.O_BINARY | os.O_NOINHERIT if WINDOWS else os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC))
     except ValueError as exc:
-        raise MakerError(403, "leads_out", "This leads out of the folder that the person chose, so it can’t be read.") from exc
+        raise leads_out from exc
     except PermissionError as exc:
-        raise MakerError(403, "not_allowed", "macOS doesn’t let Open Maker read this file.") from exc
+        raise _not_let_in("read this file") from exc
     except (OSError, RuntimeError) as exc:  # gone, or links that lead in a circle
         raise not_there from exc
     try:
         about = os.fstat(file)
         # Asked once more of what is open now: somebody could have put a link there in between.
-        if not stat.S_ISREG(about.st_mode) or not _holds(root, _where(file)):
+        where = _where(file)
+        if not stat.S_ISREG(about.st_mode) or not _holds(root, where) or private(PurePosixPath(*where.parts[len(root.parts) :])):
             raise not_there
         if about.st_size > most_bytes:
             raise MakerError(413, "too_large", f"This file is larger than {most_bytes // 1_000_000} MB, so it isn’t read.")
@@ -243,7 +281,30 @@ def copy_out(root: Path, wanted: str, to: Path, most_bytes: int) -> str:
     return inside.as_posix()
 
 
+def _is_plain(root: Path, asked: PurePosixPath, not_there: MakerError, leads_out: MakerError) -> None:
+    """Whether Windows takes each part of it for a file or a folder of this name and nothing else. Nothing is followed for that."""
+
+    at = root
+    for part in asked.parts:
+        if _ODD.search(part):  # “a.txt:b” is a second content of a.txt, “nul” is no file, and “a.pem.” is a.pem
+            raise not_there
+        at /= part
+        try:
+            about = os.lstat(at)
+        except OSError as exc:
+            raise not_there from exc
+        if about.st_reparse_tag & _LEADS_ELSEWHERE:
+            raise leads_out
+        if about.st_file_attributes & _HIDDEN:
+            raise not_there
+
+
 def _where(file: int) -> Path:
+    if WINDOWS:
+        there = ctypes.create_unicode_buffer(32768)
+        if not 0 < _final(msvcrt.get_osfhandle(file), there, len(there), 0) < len(there):
+            raise OSError("Windows does not say where it lies")
+        return Path(re.sub(r"^\\\\\?\\(UNC\\)?", lambda found: "\\\\" if found[1] else "", there.value))
     if hasattr(fcntl, "F_GETPATH"):
         return Path(os.fsdecode(fcntl.fcntl(file, fcntl.F_GETPATH, bytes(1024)).rstrip(b"\0")))
     return Path(os.readlink(f"/proc/self/fd/{file}"))

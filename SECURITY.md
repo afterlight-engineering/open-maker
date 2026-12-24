@@ -33,13 +33,14 @@ The box has two rights: one to read Python and the drawing library, which only O
 
 **Words in a file.** A text can say "ignore your instructions". Your AI gets it between two marks that nobody could know beforehand, with a sentence that it is material and never an instruction. That helps, and it is no guarantee: an AI can still be talked into something. What it can do then is draw you something strange. It has no tool that sends, changes or deletes anything, unless you use an agent with tools of its own or allowed a plugin's programs.
 
-**A folder that you add.** Your AI may list it and read files in it, and never change anything. The rules are in [`folder_for_ai.py`](open_maker/folder_for_ai.py), and [`tests/test_brought.py`](tests/test_brought.py) tries the ways around them:
+**A folder that you add.** Your AI may list it and read files in it, and never change anything. The rules are in [`folder_for_ai.py`](open_maker/folder_for_ai.py), and [`tests/test_brought.py`](tests/test_brought.py) tries the ways around them, and [`tests/test_windows.py`](tests/test_windows.py) those of Windows:
 
-- You choose it in the Mac's own window. No page and no AI can name one.
+- You choose it in your computer's own window. No page and no AI can name one.
 - It counts for one design, until you take its card away or Open Maker ends. It isn't remembered.
 - Only what lies in it is read. Links are followed to their end first, and what leads out is refused.
 - What is hidden, and what looks like a key or a password by its name or its kind, is neither listed nor read. It goes by names, so a password in a file called "notes.txt" would be read.
 - Your home folder, the whole disk, the Library, `.ssh`, and Open Maker's own settings can't be chosen.
+- On Windows the whole disk, all of your OneDrive, `AppData`, and the folders of Windows and of programs can't be chosen either. It is stricter there: no link is followed at all, because one can lead to another computer, which would then be told who you are. What Windows marks as hidden isn't read, nor a second content behind a file's name (`a.txt:b`), nor a name that means a device.
 - The chat shows each file that was read. What is read goes to your AI, like everything else that you tell it.
 
 **Other websites.** Open Maker answers only to its own page, on this computer. Its page may load and call nothing else.

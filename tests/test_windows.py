@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import _winapi
 import contextlib
 import ctypes
 import io
@@ -31,7 +32,6 @@ from test_brought import pdf
 from open_maker import folder_for_ai, system
 from open_maker.ai import programs
 from open_maker.ai.known import agents
-from open_maker.brought import Brought
 from open_maker.designs import Designs, write
 from open_maker.engine import box, reading
 from open_maker.engine import box_windows as walls
@@ -336,11 +336,107 @@ def test_the_same_file_can_be_saved_by_several_at_once(tmp_path: Path) -> None:
 # What is switched off
 
 
-def test_what_needs_a_mac_says_so(tmp_path: Path) -> None:
-    for asked in (lambda: folder_for_ai.choose(tmp_path), lambda: folder_for_ai.allowed(tmp_path), lambda: folder_for_ai.copy_out(tmp_path, "plan.pdf", tmp_path / "out", 9)):
-        with pytest.raises(MakerError, match="only be added on a Mac"):
-            asked()
-    assert Brought.limits()["folder"] is False
+# A folder for the AI, and the ways around its rules that only Windows has
+
+
+@pytest.fixture
+def plans(tmp_path: Path) -> Path:
+    root, outside = tmp_path / "home" / "Pläne für Oma", tmp_path / "home" / "outside"
+    for file, text in {root / "sizes.txt": "71.5", root / "server.pem": "a key", root / "My Credentials" / "a.txt": "a key", root / "deep" / "hidden.txt": "nobody's business", outside / "diary.txt": "dear diary"}.items():
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+    Path(f"{root / 'sizes.txt'}:note").write_text("where it came from", encoding="utf-8")
+    (root / "Settings").mkdir()
+    (root / "Settings" / "a.txt").write_text("nobody's business", encoding="utf-8")
+    for hidden in (root / "deep" / "hidden.txt", root / "Settings"):
+        assert ctypes.windll.kernel32.SetFileAttributesW(str(hidden), 2)
+    _winapi.CreateJunction(str(outside), str(root / "away"))
+    _winapi.CreateJunction(str(root / "deep"), str(root / "inner"))
+    return root.resolve()
+
+
+def test_an_ai_is_told_only_of_what_it_may_read(plans: Path) -> None:
+    assert [one.path for one in folder_for_ai.files(plans)[0]] == ["sizes.txt"]
+
+
+def test_what_it_may_read_is_read_however_it_is_written(plans: Path, tmp_path: Path) -> None:
+    (plans / "deep" / "b.txt").write_text("22", encoding="utf-8")
+    for wanted, inside, text in (("sizes.txt", "sizes.txt", "71.5"), ("SIZES.TXT", "sizes.txt", "71.5"), ("deep/b.txt", "deep/b.txt", "22"), ("deep\\b.txt", "deep/b.txt", "22")):
+        assert folder_for_ai.copy_out(plans, wanted, tmp_path / "copy", 99) == inside and (tmp_path / "copy").read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize(
+    "wanted",
+    ["sizes.txt:note", "sizes.txt::$DATA", "server.pem", "server.pem.", "server.pem ", "server.pem::$DATA", "SERVER.PEM", "My Credentials/a.txt", "deep/hidden.txt", "Settings/a.txt", "away/diary.txt", "inner/b.txt",
+     "..\\outside\\diary.txt", "deep\\..\\..\\outside\\diary.txt", "C:sizes.txt", "C:\\Windows\\win.ini", "\\Windows\\win.ini", "\\\\?\\C:\\Windows\\win.ini", "\\\\.\\C:", "nul", "NUL.txt", "con", "deep/com1.txt", "LPT¹", "*.txt", "deep"],
+)  # fmt: skip
+def test_no_way_of_windows_leads_to_anything_else(plans: Path, tmp_path: Path, wanted: str) -> None:
+    with pytest.raises(MakerError):
+        folder_for_ai.copy_out(plans, wanted, tmp_path / "copy", 9999)
+    assert not (tmp_path / "copy").exists()
+
+
+def test_the_short_name_of_a_file_doesn_t_hide_what_it_is(plans: Path, tmp_path: Path) -> None:
+    short = ctypes.create_unicode_buffer(300)
+    ctypes.windll.kernel32.GetShortPathNameW(str(plans / "My Credentials"), short, 300)
+    if "~" not in Path(short.value).name:
+        pytest.skip("this disk has no short names")
+    with pytest.raises(MakerError):
+        folder_for_ai.copy_out(plans, f"{Path(short.value).name}/a.txt", tmp_path / "copy", 99)
+
+
+def test_another_computer_is_never_asked(plans: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It would be told who you are. So a way there is refused before anything looks at it."""
+
+    def looked(*_: object, **__: object) -> None:
+        pytest.fail("it was looked at")
+
+    monkeypatch.setattr(folder_for_ai.os, "lstat", looked)
+    monkeypatch.setattr(Path, "resolve", looked)
+    for wanted in ("\\\\elsewhere\\share\\a.txt", "//elsewhere/share/a.txt", "\\\\?\\UNC\\elsewhere\\share\\a.txt", "/\\elsewhere\\share\\a.txt"):
+        with pytest.raises(MakerError):
+            folder_for_ai.copy_out(plans, wanted, tmp_path / "copy", 99)
+
+
+def test_a_link_that_comes_in_between_is_noticed(plans: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    opens = os.open
+    monkeypatch.setattr(folder_for_ai.os, "open", lambda _path, flags: opens(plans.parent / "outside" / "diary.txt", flags))
+    with pytest.raises(MakerError):
+        folder_for_ai.copy_out(plans, "sizes.txt", tmp_path / "copy", 99)
+    assert not (tmp_path / "copy").exists()
+
+
+def test_large_folders_and_those_with_settings_can_t_be_chosen(tmp_path: Path, plans: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home, ours, cloud = tmp_path / "home", tmp_path / "elsewhere" / "settings", tmp_path / "home" / "OneDrive"
+    monkeypatch.setenv("OneDrive", str(cloud))
+    for path in (home / "AppData" / "Roaming" / "Mail", home / ".ssh", home / "Prints", cloud / "Prints", ours):
+        path.mkdir(parents=True, exist_ok=True)
+    system = Path(os.environ["SYSTEMROOT"])
+    for refused in (system.anchor, system, system / "System32", os.environ["PROGRAMFILES"], os.environ["PROGRAMDATA"], home, home.parent, home / "AppData", home / "appdata" / "Roaming" / "Mail", home / ".ssh", cloud, plans / "Settings", ours, ours.parent, home / "gone", plans / "sizes.txt"):
+        with pytest.raises(MakerError):
+            folder_for_ai.allowed(Path(refused), ours)
+    for fine in (home / "Prints", cloud / "Prints", plans):
+        assert folder_for_ai.allowed(fine, ours) == fine.resolve()
+
+
+def test_the_window_for_it_says_what_it_is_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    told, answer = tmp_path / "told", tmp_path / "answer"
+    asks = a_program(tmp_path / "asks", f"""import sys
+open({str(told)!r}, "w", encoding="utf-8").write("\\n".join(sys.argv[1:]))
+code, said = open({str(answer)!r}, encoding="utf-8").read().split("|")
+sys.stdout.write(said)
+sys.exit(int(code))
+""")
+    monkeypatch.setattr(folder_for_ai, "ON_WINDOWS", (str(asks),))
+    answer.write_text("0|C:\\Pläne für Oma\n", encoding="utf-8")
+    assert folder_for_ai.choose(tmp_path) == Path("C:\\Pläne für Oma")
+    assert told.read_text(encoding="utf-8").splitlines() == ["Add a folder for your AI", str(tmp_path), "Add this folder", folder_for_ai.SENTENCE]
+    answer.write_text("1|", encoding="utf-8")
+    assert folder_for_ai.choose(tmp_path) is None
+    for wrong in ("2|", "0|", "3|C:\\x"):
+        answer.write_text(wrong, encoding="utf-8")
+        with pytest.raises(MakerError, match="could not be shown"):
+            folder_for_ai.choose(tmp_path)
 
 
 # The Recycle Bin

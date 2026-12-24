@@ -98,6 +98,8 @@ def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr("open_maker.folder.OSASCRIPT", "/usr/bin/false")
     monkeypatch.setattr("open_maker.folder.TRASH", ("/nowhere/trash",))
     monkeypatch.setattr("open_maker.folder_for_ai.OSASCRIPT", "/usr/bin/false")
+    for one in ("folder", "folder_for_ai"):  # no test opens a real window
+        monkeypatch.setattr(f"open_maker.{one}.ON_WINDOWS", (sys.executable, "-c", "raise SystemExit(2)"))
 
 
 @pytest.fixture

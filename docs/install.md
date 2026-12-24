@@ -46,7 +46,6 @@ The first drawing after a start takes about ten seconds, because Windows looks t
 **What doesn't work on Windows yet:**
 
 - An iPhone's HEIC pictures. Save them as a JPEG first.
-- Adding a whole folder for your AI.
 
 **What it changes on your computer.** On Windows a folder says itself who may read it. So that the locked box can read Python and the drawing library, Open Maker adds two lines to the permissions of four places, all of them in its own folder: Python in `.open-maker`, the libraries in `.venv`, the file `.venv\pyvenv.cfg`, and `open_maker\box`. One line lets in programs with a right that only Open Maker gives, and the other one lets the users of this computer read there, if they can't already. Your home folder, *Documents* and the folders of Windows are never changed. This shows the lines, and takes them out again:
 
