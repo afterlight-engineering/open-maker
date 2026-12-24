@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { CheckRow } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
+import { onRelease } from "../lib/release";
 import { measures } from "../lib/words";
 import { letGo } from "../live/live";
 import type { Parts } from "./useParts";
@@ -58,7 +59,7 @@ export function PartsCard({ parts, left, below, unsaved, rests }: { parts: Parts
               <b>{Math.round(bent[at]!)}°</b>
               <span className="slide" style={{ "--at": (bent[at]! - bends.from) / (bends.to - bends.from) } as CSSProperties}>
                 <i />
-                <input type="range" min={bends.from} max={bends.to} step={1} value={bent[at]} aria-label={bends.label} aria-valuetext={`${Math.round(bent[at]!)} degrees`} disabled={rests} onChange={(event) => parts.bend(at, Number(event.target.value))} onPointerUp={letGo} onPointerCancel={letGo} onKeyUp={letGo} onBlur={letGo} />
+                <input type="range" min={bends.from} max={bends.to} step={1} value={bent[at]} aria-label={bends.label} aria-valuetext={`${Math.round(bent[at]!)} degrees`} disabled={rests} onChange={(event) => parts.bend(at, Number(event.target.value))} onPointerDown={() => onRelease(letGo)} onKeyUp={letGo} onBlur={letGo} />
               </span>
             </label>
           ))}

@@ -16,6 +16,7 @@
 - Our own designs move along the first time you touch a slider, without a pause.
 - If you send a message while a photo is still being read, it goes out by itself as soon as the photo is ready.
 - When you choose a colour, the design steps back, so you can still see all of it.
+- Sliders can be pulled with the mouse in Safari, too.
 - The list stays open when you leave a design.
 - The blue tick beside your AI is gone. A sign says what kind of AI it is, and a mark appears only when something is wrong.
 - *My designs* shows the name of your folder. Two buttons beside it open the folder in Finder or change it, right there.

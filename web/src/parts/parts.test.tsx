@@ -299,8 +299,9 @@ describe("an arm with joints", () => {
     const slider = screen.getByRole("slider", { name: "Lower arm" });
     expect([slider.getAttribute("min"), slider.getAttribute("max"), slider]).toEqual(["-30", "90", expect.objectContaining({ value: "20" })]);
     expect(changes).toMatchObject({ unsaved: false, undo: undefined });
+    fireEvent.pointerDown(slider);
     for (const to of ["50", "80"]) fireEvent.change(slider, { target: { value: to } });
-    fireEvent.pointerUp(slider);
+    fireEvent.pointerUp(document.body); // the hand is beside it by now
     expect(slider).toHaveAttribute("aria-valuetext", "80 degrees");
     expect(toSave(made(1, lamp).of!)).toEqual({ sizes: {}, bent: { Arm: 80 } });
     act(() => changes.undo!());

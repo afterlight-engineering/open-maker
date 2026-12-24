@@ -80,6 +80,27 @@ describe("a size", () => {
     expect(onDone).toHaveBeenCalledExactlyOnceWith(60);
   });
 
+  it("is done when the hand lets go beside it, and never captures the pointer: in Safari it would stand still", () => {
+    const capture = vi.fn();
+    Object.assign(Element.prototype, { setPointerCapture: capture });
+    const { unmount } = render(<One />);
+    const slider = screen.getByRole("slider");
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "60" } });
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.pointerUp(document.body);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(60);
+    fireEvent.pointerUp(document.body);
+    expect(onDone).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "30" } });
+    unmount();
+    fireEvent.pointerUp(document.body);
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(capture).not.toHaveBeenCalled();
+    delete (Element.prototype as Partial<Element>).setPointerCapture;
+  });
+
   it("has a field as wide as its longest number", () => {
     expect([digits([size()]), digits([size({ max: 120, step: 1 })]), digits([size({ min: 1.6, max: 140, step: 0.25 })])]).toEqual([4, 3, 6]);
   });

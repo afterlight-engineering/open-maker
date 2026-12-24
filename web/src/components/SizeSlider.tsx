@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { onRelease } from "../lib/release";
 import { number, onStep } from "../lib/words";
 
 interface SizeSliderProps {
@@ -113,6 +114,12 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
     setKnob(null);
     leave();
   };
+  const release = useRef(letGo);
+  useEffect(() => {
+    release.current = letGo;
+  });
+  const forget = useRef(() => undefined as void);
+  useEffect(() => () => forget.current(), []); // it went away under the hand
   if (disabled && knob !== null) setKnob(null);
 
   const share = (Math.min(size.max, Math.max(size.min, knob ?? value)) - size.min) / (size.max - size.min || 1);
@@ -134,10 +141,8 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
           step={knob === null ? size.step : "any"}
           value={knob ?? value}
           disabled={disabled}
-          onPointerDown={(event) => { if (event.button) return; event.currentTarget.setPointerCapture?.(event.pointerId); setLimit(""); setKnob(value); }}
+          onPointerDown={(event) => { if (event.button) return; forget.current(); forget.current = onRelease(() => release.current()); setLimit(""); setKnob(value); }}
           onChange={(event) => { const at = Number(event.target.value); if (knob !== null) setKnob(at); go(onStep(at, size)); }}
-          onPointerUp={letGo}
-          onPointerCancel={letGo}
           onKeyUp={() => knob === null && doneSoon()}
           onBlur={() => { setKnob(null); leave(); }}
         />
