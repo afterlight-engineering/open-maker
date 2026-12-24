@@ -7,8 +7,9 @@ Open Maker itself. What comes out of the box is plain: corners in millimetres, w
 * a PDF by the Mac's own library, one page at a time, through ``box_reading/pdf.js``
 * a photo by ``sips``, which belongs to macOS
 
-The last two are programs of Apple. Their box is narrower: no Python, and nothing of Open Maker but the one script. On
-Windows there is nothing like them that would work in a box, so there only 3D files are read.
+The last two are programs of Apple. Their box is narrower: no Python, and nothing of Open Maker but the one script.
+Windows has nothing like them that works in a box. There ``box_reading/pdf.py`` and ``box_reading/photo.py`` do the same with
+libraries of others, in the box that 3D files are read in, too.
 """
 
 from __future__ import annotations
@@ -74,7 +75,7 @@ class Page(NamedTuple):
 def can_read() -> bool:
     """Photos and PDFs."""
 
-    return sys.platform == "darwin" and box.why_not() is None
+    return sys.platform in ("darwin", "win32") and box.why_not() is None
 
 
 def model(file: Path, kind: str) -> Shape:
@@ -101,6 +102,8 @@ def model(file: Path, kind: str) -> Shape:
 def page(file: Path, number: int) -> Page:
     with _job(file, "pdf") as (root, copy):
         script, words, picture = shutil.copy(SCRIPTS / "pdf.js", root / "pdf.js"), root / "words.txt", root / "page.jpg"
+        if box.WINDOWS:
+            return _page_on_windows(root, copy, number)
         said = _run([OSASCRIPT, "-l", "JavaScript", str(script), str(copy), str(number), str(words), str(picture)], _apples(OSASCRIPT, root), root, PAGE_SECONDS).strip()
         if said == "locked":
             raise Unreadable("This PDF is locked with a password.")
@@ -116,7 +119,11 @@ def page(file: Path, number: int) -> Page:
 def photo(file: Path, kind: str) -> tuple[str, bytes]:
     """A new picture of the same, small enough for an AI, without place, time and camera: its type and its bytes."""
 
+    if box.WINDOWS and kind == "heic":  # its own reader doesn't start in the box, and what is inside HEIC is under patents
+        raise Unreadable("An iPhone’s HEIC pictures can’t be read on Windows for now. Save it as a JPEG and add that one.")
     with _job(file, kind) as (root, copy):
+        if box.WINDOWS:
+            return _photo_on_windows(root, copy, kind)
         locked = _apples(SIPS, root) + (f"\n{_HEIC}" if kind == "heic" else "")
         asked = _run([SIPS, "-g", "pixelWidth", "-g", "pixelHeight", str(copy)], locked, root, PICTURE_SECONDS)
         sides = [int(one) for one in re.findall(r"pixel(?:Width|Height): (\d+)", asked)]
@@ -139,6 +146,40 @@ def photo(file: Path, kind: str) -> tuple[str, bytes]:
         raise Unreadable("This picture could not be read. It may be damaged.")
 
 
+def _page_on_windows(root: Path, copy: Path, number: int) -> Page:
+    script, words, picture, answer = shutil.copy(SCRIPTS / "pdf.py", root / "pdf.py"), root / "words.txt", root / "page.jpg", root / "answer"
+    _run_on_windows([str(script), str(copy), str(number), str(words), str(picture), str(answer)], root, PAGE_SECONDS)
+    said = _left(answer).decode("utf-8", "replace")
+    if said == "locked":
+        raise Unreadable("This PDF is locked with a password.")
+    if not said.isdigit():
+        raise Unreadable("This PDF could not be read. It may be damaged.")
+    seen = None
+    with contextlib.suppress(NotAPhoto):
+        seen = only_the_picture(_left(picture), "image/jpeg")
+    return Page(_left(words).decode("utf-8", "replace"), seen, int(said))
+
+
+def _photo_on_windows(root: Path, copy: Path, kind: str) -> tuple[str, bytes]:
+    script = shutil.copy(SCRIPTS / "photo.py", root / "photo.py")
+    _run_on_windows([str(script), str(copy), kind, str(PICTURE_SIDE), str(root)], root, PICTURE_SECONDS)
+    for media_type in ("image/png", "image/jpeg"):
+        with contextlib.suppress(NotAPhoto):
+            picture = only_the_picture(_left(root / f"made.{media_type.removeprefix('image/')}"), media_type)
+            if len(picture) <= PICTURE_BYTES:
+                return media_type, picture
+    raise Unreadable("This picture could not be read. It may be damaged.")
+
+
+def _left(file: Path) -> bytes:
+    """What the box left there, or nothing."""
+
+    try:
+        return box.left(file)
+    except OSError:
+        return b""
+
+
 def _is_black(picture: Path, root: Path) -> bool:
     """Whether nothing came of it. A new macOS may name its service another way, and nobody would notice otherwise."""
 
@@ -155,7 +196,7 @@ def _job(file: Path, ending: str, can: bool | None = None) -> Iterator[tuple[Pat
     """A folder for this one file, deleted afterwards. The box sees the copy in it, and not where the file really lies."""
 
     if not (can_read() if can is None else can):
-        raise Unreadable("Files of this kind can only be read on a Mac for now.")
+        raise Unreadable("Files of this kind can only be read on a Mac or on Windows for now.")
     with _ONE_BY_ONE, tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=box.WINDOWS) as folder:
         root = Path(folder).resolve()
         copy = root / f"file.{ending}"

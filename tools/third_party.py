@@ -23,12 +23,19 @@ KNOWN = {  # looked up by hand, where a package does not say it in a way that ca
     "webgl-constants": "MIT",
     "scipy": "BSD-3-Clause; holds libgfortran and libgcc (GPL-3.0 with the runtime exception) and libquadmath (LGPL-2.1)",
 }
+ONLY_ON_WINDOWS = {  # by hand, too: this list is written and compared on computers that don't fetch them
+    "pillow": "MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own. Only on Windows",
+    "pypdfium2": "BSD-3-Clause or Apache-2.0; holds PDFium (BSD-3-Clause and Apache-2.0) and what that is made of. Only on Windows",
+}
 
 
 def python_packages() -> list[tuple[str, str, str, str]]:
     found = []
     for package in tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]:
         name = package["name"]
+        if name in ONLY_ON_WINDOWS:
+            found.append((name, package["version"], ONLY_ON_WINDOWS[name], f"https://pypi.org/project/{name}/"))
+            continue
         try:
             about = metadata.metadata(name)
         except metadata.PackageNotFoundError:
