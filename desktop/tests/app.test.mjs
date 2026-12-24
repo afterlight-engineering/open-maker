@@ -6,7 +6,7 @@ import http from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { folder, launch, menu, PACKED, PICTURES, start, until } from "./stand-ins/app.mjs";
+import { folder, launch, menu, PACKED, picture, start, until } from "./stand-ins/app.mjs";
 
 /** Another program on this computer, which writes down what it is told. */
 const other = async () => {
@@ -35,7 +35,7 @@ test("one window shows Open Maker's own page, and everything opens in it", async
   await page.getByRole("button", { name: "Show the list" }).waitFor();
   await page.getByRole("button", { name: "Show the list" }).click();
   assert.equal(app.windows().length, 1);
-  await page.screenshot({ path: join(PICTURES, "1-window.png") });
+  await picture(page, "1-window");
 
   await page.getByRole("link", { name: "Shop" }).click();
   await until("the shop, in the browser", () => app.evaluate(() => globalThis.opened.includes("https://afterlight.engineering/") || globalThis.opened.includes("https://afterlight.engineering")));
@@ -77,7 +77,7 @@ test("when Open Maker stops, the window says so and starts it again", async () =
   assert.ok(ids.length >= 1);
   ids.forEach((id) => process.kill(id, "SIGKILL"));
   await page.getByText("Open Maker stopped.").waitFor();
-  await page.screenshot({ path: join(PICTURES, "2-stopped.png") });
+  await picture(page, "2-stopped");
   await page.getByRole("link", { name: "Start it again" }).click();
   await page.getByRole("navigation", { name: "Open Maker" }).waitFor();
   await app.close();
@@ -146,7 +146,7 @@ test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== 
   await page.getByRole("button", { name: "Version 2" }).first().waitFor();
   await page.getByRole("button", { name: "Show the list" }).waitFor();
   await wait(1200);
-  await page.screenshot({ path: join(PICTURES, "3-design.png") });
+  await picture(page, "3-design");
 
   void draw(35);
   const core = all().find(({ command }) => command.includes(join(trial, "designs")));
