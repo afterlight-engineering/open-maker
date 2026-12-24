@@ -22,7 +22,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 | `open_maker/connect.py`, `mcp_server.py` | The other way round: an agent that somebody sits in uses Open Maker's tools. Where each agent keeps its settings stands in one table | How anything is drawn |
 | `open_maker/turn.py` | One message: the tools an AI has here, and the limits it can't change | Which AI it is |
 | `open_maker/brought.py`, `folder_for_ai.py` | What a person brings along, all limits for it, and how far an AI may read in it | Which AI it is |
-| `open_maker/designs.py`, `folder.py`, `plugins.py`, `settings.py` | Plain files on this computer | |
+| `open_maker/designs.py`, `roots.py`, `folder.py`, `plugins.py`, `settings.py` | Plain files on this computer: the designs, the folders that they lie in, and moving them without losing any | |
 | `open_maker/github.py`, `jobs.py` | Fetches a plugin's files and compares them with their commit; says how far each one is | What is in them |
 | `open_maker/filaments` | The colours of real filaments, finding one, and the tool for it. `tools/filaments.py` writes its file, and [docs/filaments.md](docs/filaments.md) says how good it is | How anything is drawn |
 | `open_maker/server.py` | The page and its few addresses, for this computer alone | |

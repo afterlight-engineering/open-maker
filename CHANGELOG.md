@@ -1,5 +1,14 @@
 # What changed
 
+## 0.1.2, December 2026
+
+**New**
+
+- *My designs* is a file explorer now. Put folders into folders, as deep as you like, and see all of them at the left.
+- Add as many folders as you want, from anywhere, even from a USB stick. Nothing is copied, and taking a folder out of the list deletes nothing.
+- A new design is saved in the folder that is open.
+- Move a design to another folder, even on another disk. It's copied and compared there before the old one goes to the Trash.
+
 ## 0.1.1, December 2026
 
 **New**
