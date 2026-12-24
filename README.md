@@ -39,13 +39,23 @@ Open Maker is text to CAD, for single objects and for things with several parts.
 
 ## Install
 
-**Open Maker works on Macs today. Windows is next.**
+**Open Maker works on Macs today. Windows is next.** There are three ways to get it. You get the same Open Maker each time, with the same designs, and it always runs on your own computer.
+
+**In your browser, without an app.** Paste this into the Terminal. It installs Open Maker, starts it as a small server that only your Mac can reach, and opens it in your browser:
 
 ```sh
 curl -fsSL https://github.com/afterlight-engineering/open-maker/releases/latest/download/install.sh | sh
 ```
 
-You'll need macOS 12 or newer, 2 GB of free space, and an AI on your computer, such as Claude Code. The installation takes about a minute, and then Open Maker opens in your browser. If you'd rather have a normal Mac app, [there's one too](docs/install.md#as-an-app). The same page explains how to update or remove Open Maker.
+**With npm,** if you have Node.js. This does the same, and you can use it every time you want to start Open Maker:
+
+```sh
+npx open-maker
+```
+
+**As a Mac app,** in a window of its own. [Download it here](https://github.com/afterlight-engineering/open-maker/releases/latest). You need a Mac with Apple silicon and macOS 13 or newer, and you have to [allow it once in System Settings](docs/install.md#as-an-app), because we don't pay for Apple's signature yet.
+
+You'll need macOS 12 or newer, 2 GB of free space, and an AI on your computer, such as Claude Code. [How to update or remove Open Maker](docs/install.md)
 
 No AI yet? Open any design on the start page and play with its sliders. That works without one.
 
