@@ -29,6 +29,12 @@ fetch Open-Maker.dmg "The button in the README leads nowhere:"
 [ "$(sum Open-Maker.dmg)" = "$(signed 'mac-arm64[.]dmg$')" ] || stop "The button in the README doesn't bring the app that we signed."
 echo "The button works"
 
+if [ -n "$(signed 'windows-x64[.]exe$')" ]; then # a version may come out for the Mac alone
+  fetch Open-Maker.exe "The button for Windows leads nowhere:"
+  [ "$(sum Open-Maker.exe)" = "$(signed 'windows-x64[.]exe$')" ] || stop "The button for Windows doesn't bring the installer that we signed."
+  echo "The button for Windows works"
+fi
+
 fetch install.sh "The line for the Terminal leads nowhere:"
 [ "$(sum install.sh)" = "$(signed '^install[.]sh$')" ] || stop "The line for the Terminal doesn't bring the installer that we signed."
 echo "The line for the Terminal works"

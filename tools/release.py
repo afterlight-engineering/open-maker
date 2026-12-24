@@ -1,10 +1,13 @@
 """Make a release of everything, ready to be published:
 
     uv run python tools/release.py 0.2.0 --number
-    uv run python tools/release.py 0.2.0 --what "Corners can be rounded" --what "Starts twice as fast"
+    uv run python tools/release.py 0.2.0 --windows ~/Downloads/windows/Open-Maker-0.2.0-windows-x64.exe --what "Corners can be rounded" --what "Starts twice as fast"
 
 `main` on GitHub takes only pull requests. So the first line comes before one: it writes the number into the code, and what is new
 goes into CHANGELOG.md by hand. The second is for `main` as GitHub has it then, and changes nothing in it any more.
+
+The installer for Windows can't be made on a Mac. GitHub makes one for each pull request (`.github/workflows/windows-installer.yml`), and
+that of its last commit is the right one: `gh run download <run> --name windows` brings it. Without `--windows` there is only the Mac.
 
 One version number for Open Maker and its app, which `desktop/release.sh` makes when it is there. The app carries the signed
 release inside, so the list is signed twice: without the app for what is in it, and then with it for everybody. The files end up
@@ -31,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from collections.abc import Iterator
@@ -41,7 +45,8 @@ PRIVATE = f"{REPO}-private"  # where everybody works on it. The public one gets 
 ROOT = Path(__file__).resolve().parents[1]
 NUMBER = Path("open_maker/__init__.py")  # the one place where the number of the version stands
 VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
-ALWAYS = "Open-Maker.dmg"  # the app under a name that never changes. The button in the README leads there
+MAC, WINDOWS = "Open-Maker.dmg", "Open-Maker.exe"  # the apps under names that never change. The buttons in the README lead there
+CALLED = {MAC: "Open-Maker-{}-mac-arm64.dmg", WINDOWS: "Open-Maker-{}-windows-x64.exe"}  # and what each is called in a release
 SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)
 
 
@@ -54,17 +59,21 @@ MAIN = """query($owner: String!, $name: String!) { repository(owner: $owner, nam
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Make a release, ready to be published.")
-    parser.add_argument("version", help="its number, like 0.2.0")
+    parser.add_argument("version", nargs="?", help="its number, like 0.2.0")
     parser.add_argument("--what", action="append", help="something new, in one plain sentence; may be given several times")
     parser.add_argument("--number", action="store_true", help="only write the number into the code, for the pull request")
+    parser.add_argument("--windows", type=Path, metavar="FILE", help="the installer for Windows that GitHub made for the pull request, with what lay beside it")
+    parser.add_argument("--code", type=Path, metavar="FOLDER", help="what GitHub makes that installer of: the code and a list that nobody has signed, into this folder")
     parser.add_argument("--lines", action="store_true", help="only say once more how a version that was made is published")
     parser.add_argument("--key", type=Path, default=Path.home() / ".ssh" / "open-maker-release", help="the key that signs the list of versions")
     given = parser.parse_args()
     sys.stdout.reconfigure(line_buffering=True)  # its own words stay in order with those of the programs that it starts
-    out = ROOT / "dist" / given.version
-
-    if not VERSION.match(given.version):
+    if given.code:
+        version = re.search(r'__version__ = "([^"]*)"', (ROOT / NUMBER).read_text(encoding="utf-8"))[1]  # type: ignore[index]
+        return pack(ROOT, version, [], None, given.code.resolve())
+    if not VERSION.match(given.version or ""):
         raise SystemExit("The number of a release has three parts, like 0.2.0.")
+    out = ROOT / "dist" / given.version
     if given.number:
         notes(ROOT, given.version)
         set_number(ROOT, given.version)
@@ -83,9 +92,10 @@ def main() -> None:
     notes(ROOT, given.version)
     if not first and f'"{given.version}"' not in (ROOT / NUMBER).read_text(encoding="utf-8"):
         raise SystemExit(f"The code doesn't say {given.version} yet. That comes to `main` with a pull request: uv run python tools/release.py {given.version} --number")
+    at = of_the_same_code(given.windows.expanduser(), given.version, ROOT) if given.windows else time.gmtime()
     signed_by = fits(ROOT, given.key, first)
     with unlocked(given.key) as opened:
-        make(given.version, given.what, out, first, signed_by, given.key, opened)
+        make(given.version, given.what, out, first, signed_by, given.key, opened, at, given.windows and given.windows.expanduser())
 
     print(f"\nVersion {given.version} is in {out.relative_to(ROOT)}. Nothing is published yet.\n")
     say_how(given.version)
@@ -99,7 +109,7 @@ def say_how(version: str) -> None:
             print(f"    cd {ROOT} && {' && '.join(commands)}\n")
 
 
-def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, key: Path, opened: dict[str, str]) -> None:
+def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, key: Path, opened: dict[str, str], at: time.struct_time, windows: Path | None) -> None:
     """Nothing in the repository changes before everything is tested. So one can always begin again."""
 
     what_is_left_to_test(checked(ROOT))
@@ -117,13 +127,15 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
     with tempfile.TemporaryDirectory(prefix="open-maker-release-") as held:
         made = Path(held) / version
         made.mkdir()
-        public, at = key.with_name(f"{key.name}.pub"), time.gmtime()
+        public = key.with_name(f"{key.name}.pub")
         pack(ROOT, version, what, public, made, at, opened)
         if (ROOT / "desktop" / "release.sh").is_file():
             print("Making the app")
             show("sh", "desktop/release.sh", str(made))
+            if windows:
+                shutil.copy(windows, made)
             sign_list(version, what, public, made, at, opened, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
-            under_one_name(version, made)
+            under_one_name(version, made, *(CALLED if windows else (MAC,)))
         print("Installing it once, in a folder of its own")
         try_it(made, Path(held) / "home")
         out.parent.mkdir(exist_ok=True)
@@ -292,7 +304,7 @@ def set_number(root: Path, version: str) -> None:
             lock.write_text(json.dumps(held, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def pack(root: Path, version: str, what: list[str], key: Path, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None) -> None:
+def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None) -> None:
     """What `install.sh` fetches: the code as it is committed, and the list that names it."""
 
     out.mkdir(parents=True, exist_ok=True)
@@ -303,7 +315,7 @@ def pack(root: Path, version: str, what: list[str], key: Path, out: Path, at: ti
     sign_list(version, what, key, out, at or time.gmtime(), opened)
 
 
-def sign_list(version: str, what: list[str], key: Path, out: Path, at: time.struct_time, opened: dict[str, str] | None = None, window: int = 0) -> None:
+def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time, opened: dict[str, str] | None = None, window: int = 0) -> None:
     """The list names every file that lies there by now, so the app can trust it as well.
 
     ``window``: the number of the app's window (desktop/package.json). Only when that is higher does somebody's app fetch the new one.
@@ -321,17 +333,39 @@ def sign_list(version: str, what: list[str], key: Path, out: Path, at: time.stru
         *(f"file {checksum(file)} {file.name}" for file in sorted(out.iterdir())),
         *(f"what {' '.join(one.split())}" for one in what),
     ]
-    (out / "latest").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    subprocess.run(["/usr/bin/ssh-keygen", "-q", "-Y", "sign", "-f", str(key), "-n", "open-maker-release", str(out / "latest")], env=opened, check=True)
+    (out / "latest").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    if key:
+        subprocess.run(["/usr/bin/ssh-keygen", "-q", "-Y", "sign", "-f", str(key), "-n", "open-maker-release", str(out / "latest")], env=opened, check=True)
 
 
-def under_one_name(version: str, made: Path) -> None:
+def of_the_same_code(windows: Path, version: str, root: Path) -> time.struct_time:
+    """When the installer for Windows was made. Its number comes from that, and the whole version gets the same one: otherwise everybody
+    who has just installed it would be offered the same version again. Beside it lie its list and its code, and that has to be the code
+    that is here."""
+
+    beside, called = windows.parent, CALLED[WINDOWS].format(version)
+    if windows.name != called or not all((beside / name).is_file() for name in (called, "latest", f"open-maker-{version}.tar.gz")):
+        raise SystemExit(f"--windows has to lead to {called}, with the two files that GitHub put beside it.")
+    with tempfile.TemporaryDirectory() as name:
+        pack(root, version, [], None, Path(name))
+        if _inside(Path(name) / f"open-maker-{version}.tar.gz") != _inside(beside / f"open-maker-{version}.tar.gz"):
+            raise SystemExit("The installer for Windows holds other code than this folder. Take the one of the last commit of the pull request.")
+    return time.strptime(re.search(r"^number (\d{14})$", (beside / "latest").read_text(encoding="utf-8"), re.MULTILINE)[1], "%Y%m%d%H%M%S")  # type: ignore[index]
+
+
+def _inside(archive: Path) -> dict[str, str]:
+    with tarfile.open(archive) as files:
+        return {one.name: hashlib.sha256(files.extractfile(one).read()).hexdigest() for one in files if one.isfile()}  # type: ignore[union-attr]
+
+
+def under_one_name(version: str, made: Path, *names: str) -> None:
     """The same file with a second name, so it takes no room. The list doesn't name it: what it says of the first one holds for both."""
 
-    app = made / f"Open-Maker-{version}-mac-arm64.dmg"
-    if not app.is_file():
-        raise SystemExit(f"{app.name} is missing, so the button in the README would lead nowhere. No release was made.")
-    os.link(app, made / ALWAYS)
+    for always in names:
+        app = made / CALLED[always].format(version)
+        if not app.is_file():
+            raise SystemExit(f"{app.name} is missing, so the button in the README would lead nowhere. No release was made.")
+        os.link(app, made / always)
 
 
 def checksum(file: Path) -> str:

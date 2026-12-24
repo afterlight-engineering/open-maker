@@ -1,0 +1,76 @@
+# The one file that somebody on Windows downloads: made, installed, tried and removed again, on a computer of GitHub that has never seen
+# Open Maker. It holds a release of this commit, with a number of its own, so it finds the next versions by itself. The file of the last
+# commit of a pull request is the one that goes out with the version: `tools/release.py --windows` puts it on our signed list, with the same
+# number. It can be fetched from the run, for whoever wants to try it before others get it.
+name: Installer for Windows
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  make:
+    name: made and tried
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.5" # the same as in `start`
+          require-checksums: true
+          enable-cache: false # what everybody gets comes from nowhere but its makers
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: A release of this commit
+        run: uv run --no-project --python (Get-Content .python-version) python tools/release.py --code made
+      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+        working-directory: desktop
+      - name: Make the installer
+        run: npm run win
+        working-directory: desktop
+        env:
+          OPEN_MAKER_RELEASE: ${{ github.workspace }}\made
+      - name: Install it as somebody does, let it draw, start its window, and remove it
+        run: |
+          $file = Get-Item desktop\release.noindex\Open-Maker-*-windows-x64.exe
+          Start-Process $file -ArgumentList /S -Wait
+          $app = Get-ChildItem $env:LOCALAPPDATA\Programs -Recurse -Filter 'Open Maker.exe' | Select-Object -First 1
+          if (-not $app) { throw 'It installed nothing.' }
+          $python = Join-Path $app.Directory 'resources\open-maker\python\python.exe'
+          & $python -I -m open_maker_where --version
+          if ($LASTEXITCODE) { throw 'It does not say which version it is.' }
+          & $python -I -m open_maker_where --try
+          if ($LASTEXITCODE) { throw 'It does not draw in the locked box.' }
+          $env:OPEN_MAKER_UNSEEN = '1'
+          $window = Start-Process $app.FullName -PassThru
+          $running = Join-Path $env:LOCALAPPDATA 'Open Maker\running-*.json'
+          foreach ($second in 1..120) { if (Test-Path $running) { break }; Start-Sleep 1 }
+          if (-not (Test-Path $running)) { throw 'The window does not start Open Maker.' }
+          "The window started Open Maker after $second seconds"
+          taskkill /PID $window.Id /T /F | Out-Null
+          Start-Sleep 5
+          Start-Process (Join-Path $app.Directory 'Uninstall Open Maker.exe') -ArgumentList /S -Wait
+          foreach ($second in 1..60) { if (-not (Test-Path $app.FullName)) { break }; Start-Sleep 1 }
+          if (Test-Path $app.FullName) { throw 'It does not go when it is removed.' }
+      - name: The file, and the list that is inside it
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item desktop\release.noindex\Open-Maker-*-windows-x64.exe, made\latest, made\*.tar.gz out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: out
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0 # it is packed already

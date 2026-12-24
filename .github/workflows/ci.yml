@@ -297,9 +297,17 @@ jobs:
       - name: All of its tests that are not about the Mac
         run: npm test
 
+  windows-installer:
+    name: Installer for Windows
+    needs: changes
+    if: needs.changes.outputs.app == 'yes'
+    uses: ./.github/workflows/windows-installer.yml
+    permissions:
+      contents: read
+
   all:
     name: All checks
-    needs: [changes, python, page, licences, commits, mac, windows, app, windows-app]
+    needs: [changes, python, page, licences, commits, mac, windows, app, windows-app, windows-installer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2

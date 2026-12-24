@@ -78,18 +78,18 @@ To pack it, there has to be a signed release, in `dist` or where `OPEN_MAKER_SIG
 npm run mac         # the app and its disk image, in release.noindex
 ```
 
-On Windows it needs no release, only [uv](https://docs.astral.sh/uv) and git. It takes about ten minutes:
+On Windows it needs [uv](https://docs.astral.sh/uv) and git. It takes about ten minutes:
 
 ```sh
 npm run win         # the app and its installer, in release.noindex
 ```
 
-An app that is made like this looks for no new versions, because only a release has a number. For everybody it is made with a release inside: fetch `latest`, `latest.sig` and `open-maker-….tar.gz` from it into a folder, and name that folder in `OPEN_MAKER_RELEASE`.
+It has to have a release inside, or it would never look for a new version: `python tools/release.py --code <folder>` makes one of your commit, and `OPEN_MAKER_RELEASE` names the folder for `npm run win`. For an app that is only for you, say `OPEN_MAKER_PREVIEW=1` instead. `.github/workflows/windows-installer.yml` makes the one for everybody, for each pull request, and installs, tries and removes it there.
 
 `tools/release.py` does all of it for a release, with `release.sh`. The list is signed twice: without the app, for the app to carry, and then with it, for everybody.
 
 ## What isn't there yet
 
-- **Windows, in a release.** The app can be made and works, but `tools/release.py` doesn’t make it yet, and it has no signature. The first release with the app has to hold what makes it work on Windows, and from then on it brings the next ones by itself. It is only for ordinary (x64) processors. It was tried on one computer with Windows 11.
+- **Microsoft's signature,** and Windows on other processors. The installer is only for ordinary (x64) ones. Without a signature Windows warns before it starts the downloaded file.
 - **Macs with Intel.** The app is only made for Apple silicon. It needs macOS 13. In the Terminal, Open Maker runs from macOS 12 on.
 - **Apple's signature.** Without it macOS doesn't open a downloaded app at once. The person has to allow it, in *System Settings*, *Privacy & Security*, with *Open Anyway* and then *Open*. [Apple says how](https://support.apple.com/en-us/102445). That is once, for the first app: the ones that the app brings by itself have no mark of a download.

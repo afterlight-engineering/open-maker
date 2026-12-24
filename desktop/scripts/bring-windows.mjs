@@ -24,17 +24,18 @@ const { version } = JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8
 const says = /^__version__ = "([^"]+)"$/m.exec(readFileSync(join(ROOT, "open_maker", "__init__.py"), "utf8"))?.[1];
 if (says !== version) throw new Error(`Open Maker is ${says}, and the app says ${version}. They have one number.`);
 
-/** A release that we signed, unpacked. Its libraries have to be those of this folder, which the app is made from. */
+/** A release, unpacked. Its libraries have to be those of this folder, which the app is made from. */
 function signed(folder) {
   const [list, held] = [readFileSync(join(folder, "latest"), "utf8"), join(BUILD, "release")];
   const signer = /^ {2}signed_by='([^']+)'$/m.exec(readFileSync(join(ROOT, "install.sh"), "utf8"))?.[1];
   rmSync(held, { recursive: true, force: true });
   mkdirSync(held, { recursive: true });
   writeFileSync(join(BUILD, "signers"), `${signer}\n`);
-  run(join(process.env.SystemRoot, "System32", "OpenSSH", "ssh-keygen.exe"), ["-Y", "verify", "-f", join(BUILD, "signers"), "-I", "open-maker", "-n", "open-maker-release", "-s", join(folder, "latest.sig")], { input: list, stdio: ["pipe", "pipe", "inherit"] });
+  // One that GitHub has just made isn't signed yet. Whoever could change its list could change the app around it as well.
+  if (existsSync(join(folder, "latest.sig"))) run(join(process.env.SystemRoot, "System32", "OpenSSH", "ssh-keygen.exe"), ["-Y", "verify", "-f", join(BUILD, "signers"), "-I", "open-maker", "-n", "open-maker-release", "-s", join(folder, "latest.sig")], { input: list, stdio: ["pipe", "pipe", "inherit"] });
   const [version, checksum] = ["version", "sha256"].map((name) => new RegExp(`^${name} (\\S+)$`, "m").exec(list)?.[1]);
   const packed = readFileSync(join(folder, `open-maker-${version}.tar.gz`));
-  if (createHash("sha256").update(packed).digest("hex") !== checksum) throw new Error(`This is not the version ${version} that we signed.`);
+  if (createHash("sha256").update(packed).digest("hex") !== checksum) throw new Error(`This is not the version ${version} that its list names.`);
   run(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xzf", "-", "-C", held, "--strip-components", "1"], { input: packed, stdio: ["pipe", "pipe", "inherit"] });
   for (const one of ["uv.lock", ".python-version"]) if (readFileSync(join(held, one), "utf8") !== readFileSync(join(ROOT, one), "utf8")) throw new Error(`Version ${version} has other libraries than this folder.`);
   return { list, from: held, version };
@@ -43,6 +44,7 @@ function signed(folder) {
 const at = process.argv.indexOf("--release");
 const where = at > 0 ? process.argv[at + 1] : process.env.OPEN_MAKER_RELEASE;
 const release = where ? signed(resolve(where)) : null;
+if (!release && process.env.OPEN_MAKER_PREVIEW !== "1") throw new Error("Without a release inside, the app would never look for a new version. Name one in OPEN_MAKER_RELEASE (`python tools/release.py --code <folder>` makes it), or say OPEN_MAKER_PREVIEW=1 for an app that is only for you.");
 if (release && release.version !== version) throw new Error(`The release is ${release.version}, and the app says ${version}. They have one number.`);
 
 // The same libraries give the same Python, so it is made once for each `uv.lock`.
