@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from ..designs import Design
@@ -30,7 +30,7 @@ PART = {"type": "string", "description": "The name of the part, as the program g
 PARTS: dict[str, Any] = {
     "type": "array",
     "maxItems": 12,
-    "description": "If the thing has several named parts and they aren't all of one colour in the world: the colour of each part that differs from `colour`, which is then the one of the main part. The leaves green and the star yellow. Parts that belong together get the same one. Take as few colours as the thing needs.",
+    "description": "If the thing has several named parts and they aren't all of one colour in the world: the colour of each part that differs from `colour`, which is then the one of the main part. The leaves green and the star yellow. Parts that belong together get the same one. Take as few colours as the thing needs. A part that has a colour of its own already keeps it when `colour` changes, until you give it another one here.",
     "items": {
         "type": "object",
         "additionalProperties": False,
@@ -80,10 +80,11 @@ def use(filaments: Filaments, design: Design, given: dict[str, Any]) -> tuple[st
     return f"{says}{json.dumps(rows, ensure_ascii=False)}{more}", None
 
 
-def with_the_drawing(filaments: Filaments, design: Design, given: dict[str | None, Any], heard: Callable[[str | None], str | None], new: bool) -> str:
+def with_the_drawing(filaments: Filaments, design: Design, given: dict[str | None, Any], heard: Callable[[str | None], str | None], new: bool, there: Sequence[str] = ()) -> str:
     """The colours that came along with a drawing: for ``None`` the one of the design, and for the names of parts their own. What the AI should know of them, or nothing.
 
     ``heard`` is what the person wrote just now, as far as it may still count for this one, or ``None`` when that can't be known. ``new``: this message began the design.
+    ``there`` are all parts of it: the AI gave the design a colour, and may think that they all have it now.
     """
 
     says: list[str] = []
@@ -102,6 +103,10 @@ def with_the_drawing(filaments: Filaments, design: Design, given: dict[str | Non
         says += [f"{f'“{part}” is shown' if part else 'Shown'} in {told}."] if told else []
     if parts:
         filaments.designs.dress(design, parts)
+    kept = [(part, one) for part in there if part not in parts and (one := design.dressed.get(part)) and (one.get("by_hand") or part not in given)]
+    if kept:
+        named = "; ".join(f"“{part}” in {name_of(one)}{', which the person chose' if one.get('by_hand') else ''}" for part, one in kept)
+        says.append(f"Not in the colour of the design, but still in one of their own: {named}. If one of them should change, give it its colour in `part_colours`, or use `filaments` with `part`. Without `part`, all of it gets one colour.")
     return " ".join(says)
 
 

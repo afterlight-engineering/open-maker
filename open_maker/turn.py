@@ -338,7 +338,7 @@ class Turn:
             return {None: design.filament if design.painted else None, **{part: one if one.get("by_hand") else None for part, one in design.dressed.items()}}
 
         before = by_hand()
-        says = filament_tool.with_the_drawing(Filaments(self.plugins.settings, self.designs), design, given, lambda part: "" if part in self.recoloured else message, new)
+        says = filament_tool.with_the_drawing(Filaments(self.plugins.settings, self.designs), design, given, lambda part: "" if part in self.recoloured else message, new, parts)
         # Their words are heard once. If they press another colour while the AI goes on drawing, that one counts.
         self.recoloured |= {part for part, one in by_hand().items() if one is not None and one is not before.get(part)}
         return says
