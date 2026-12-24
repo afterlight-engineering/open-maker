@@ -59,7 +59,8 @@ export function setMenu({ page, reload, folder, log, newApp, zoom }: Acts, mac: 
       ],
     },
     { role: "windowMenu" },
-    { role: "help", submenu: [...(mac ? [] : [update]), window, { label: "Show the log", click: log }] },
+    // On Windows a new version comes with a new app, so there is one thing to look for.
+    { role: "help", submenu: [mac ? window : { label: "Get the newest version…", click: newApp }, { label: "Show the log", click: log }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

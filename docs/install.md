@@ -34,7 +34,7 @@ curl -fsSL https://github.com/afterlight-engineering/open-maker/archive/refs/hea
 
 ## On Windows, from the source
 
-There is no installer, no app and no update by itself on Windows yet. What there is was tried on one computer with Windows 11. It should run on Windows 10 from version 1809 on, but nobody has tried that.
+There is nothing to download that installs Open Maker on Windows yet, and no update by itself. [An app for Windows](../desktop/README.md#on-windows) can be made from the code. What there is was tried on one computer with Windows 11. It should run on Windows 10 from version 1809 on, but nobody has tried that.
 
 **What you need:** [uv](https://docs.astral.sh/uv/getting-started/installation/), 2 GB of room, and an AI on your computer. You need no administrator.
 

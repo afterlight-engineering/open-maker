@@ -1,4 +1,5 @@
 // The app itself, started and pressed, without showing a window.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +16,16 @@ const FIRST = PACKED ? 240_000 : 25_000;
 
 /** Only for somebody to look at. A busy Mac can't always take one, and then the test goes on without it. */
 export const picture = (page, name) => page.screenshot({ path: join(PICTURES, `${name}.png`), timeout: 10_000 }).catch((error) => console.log(`No picture of ${name}: ${error.message.split("\n")[0]}`));
+
+export const WINDOWS = process.platform === "win32";
+/** The Python of a folder that `uv sync` made. */
+export const python = (venv) => (WINDOWS ? join(venv, "Scripts", "python.exe") : join(venv, "bin", "python"));
+/** Every program that runs on this computer. */
+export const all = () => {
+  if (!WINDOWS) return execFileSync("/bin/ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").map((one) => one.trim().split(/\s+/)).map(([id, parent, ...command]) => ({ id, parent, command: command.join(" ") }));
+  const listed = execFileSync("powershell.exe", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, CommandLine | ConvertTo-Json -Compress"], { encoding: "utf8", maxBuffer: 1e8 });
+  return JSON.parse(listed).map((one) => ({ id: String(one.ProcessId), parent: String(one.ParentProcessId), command: one.CommandLine ?? "" })).filter(({ command }) => !command.startsWith("powershell.exe"));
+};
 
 export const until = async (what, look, ms = 20_000) => {
   for (const end = Date.now() + ms; ; await wait(100)) {

@@ -3,6 +3,7 @@
 ## Not released yet
 
 - Open Maker runs on Windows, from its source: `start.cmd`. Designs are drawn in a locked box there, too. It was tried on one computer with Windows 11, and [some things only work on a Mac so far](docs/install.md#on-windows-from-the-source).
+- There is an app for Windows, with an installer. So far one has to [make it from the code](desktop/README.md#on-windows): it isn’t part of a release yet.
 
 ## 0.1.1, December 2026
 

@@ -1,4 +1,4 @@
-# How the app is packed. `npm run mac` uses it.
+# How the app is packed. `npm run mac` and `npm run win` use it.
 # For good: updates, and later Windows itself, know the app by this name. It never changes, whatever the app is called.
 appId: engineering.afterlight.openmaker
 productName: Open Maker
@@ -27,3 +27,23 @@ mac:
   target:
     - target: dir
       arch: arm64
+
+win:
+  icon: resources/icon.png
+  # Open Maker, ready to run: see scripts/bring-windows.mjs
+  extraResources:
+    - from: build.noindex/open-maker
+      to: open-maker
+  target:
+    - target: nsis
+      arch: x64
+
+# One file that somebody starts. It asks no administrator, and puts the app into the person's own folder for programs. There, too, the locked
+# box may be given its right to read Python: in the folder for everybody's programs, Open Maker would change nothing.
+nsis:
+  oneClick: true
+  perMachine: false
+  shortcutName: Open Maker
+  artifactName: Open-Maker-${version}-windows-${arch}.${ext}
+  deleteAppDataOnUninstall: false # designs and settings belong to the person
+  differentialPackage: false

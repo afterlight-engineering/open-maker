@@ -1,12 +1,12 @@
 // The app with the real Open Maker behind it. OPEN_MAKER_APP=<the packed program> tries that one.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { folder, launch, menu, PACKED, picture, start, until } from "./stand-ins/app.mjs";
+import { all, folder, launch, menu, PACKED, picture, python, start, until, WINDOWS } from "./stand-ins/app.mjs";
 
 /** Another program on this computer, which writes down what it is told. */
 const other = async () => {
@@ -19,9 +19,8 @@ const other = async () => {
   after(() => server.close());
   return { heard, port: server.address().port };
 };
-const all = () => execFileSync("/bin/ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").map((one) => one.trim().split(/\s+/)).map(([id, parent, ...command]) => ({ id, parent, command: command.join(" ") }));
 /** Whether Open Maker is still running for this folder. */
-const left = (trial) => execFileSync("/bin/ps", ["-axo", "command"], { encoding: "utf8" }).includes(join(trial, "designs"));
+const left = (trial) => all().some(({ command }) => command.includes(join(trial, "designs")));
 const post = (page, path, body) => page.evaluate(async ([path, body]) => (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(), [path, body]);
 
 test("one window shows Open Maker's own page, and everything opens in it", async () => {
@@ -73,9 +72,15 @@ test("Open Maker answers this app and nobody else, and the page finds what it ke
 
 test("when Open Maker stops, the window says so and starts it again", async () => {
   const { app, page, trial } = await start();
-  const ids = execFileSync("/bin/ps", ["-axo", "pid=,command="], { encoding: "utf8" }).split("\n").filter((one) => one.includes(join(trial, "designs"))).map((one) => Number.parseInt(one, 10));
+  const ids = all().filter(({ command }) => command.includes(join(trial, "designs"))).map(({ id }) => Number(id));
   assert.ok(ids.length >= 1);
-  ids.forEach((id) => process.kill(id, "SIGKILL"));
+  for (const id of ids) {
+    try {
+      process.kill(id, "SIGKILL");
+    } catch {
+      // on Windows a small program stands before Python, and the two end together
+    }
+  }
   await page.getByText("Open Maker stopped.").waitFor();
   await picture(page, "2-stopped");
   await page.getByRole("link", { name: "Start it again" }).click();
@@ -99,7 +104,7 @@ test("another folder is chosen with the app's own window", async () => {
   await page.getByRole("button", { name: "Leave it where it is" }).click();
   await page.getByText(/New designs are kept in/).waitFor();
   const { designs } = await page.evaluate(async () => (await (await fetch("/api/health")).json()).data);
-  assert.ok(designs.folder.endsWith("/elsewhere") && designs.count === 0);
+  assert.ok(/[\\/]elsewhere$/.test(designs.folder) && designs.count === 0);
   await app.close();
 });
 
@@ -115,9 +120,12 @@ test("a port that somebody else has now is no trouble", async () => {
 
 test("it can be quit while Open Maker is still starting", { skip: PACKED !== undefined }, async () => {
   const never = folder();
-  mkdirSync(join(never, "bin"));
-  writeFileSync(join(never, "bin", "python"), "#!/bin/sh\nexec sleep 60\n");
-  chmodSync(join(never, "bin", "python"), 0o755);
+  mkdirSync(dirname(python(never)));
+  if (WINDOWS) copyFileSync(process.env.ComSpec, python(never)); // it waits for commands, and never says that it is ready
+  else {
+    writeFileSync(python(never), "#!/bin/sh\nexec sleep 60\n");
+    chmodSync(python(never), 0o755);
+  }
   const { app } = await launch(folder(), { OPEN_MAKER_VENV: never });
   const ended = new Promise((done) => app.process().once("exit", done));
   await app.evaluate(({ app }) => app.quit()).catch(() => undefined);
@@ -128,7 +136,7 @@ test("it can be quit while Open Maker is still starting", { skip: PACKED !== und
 function drawnBefore(trial, title) {
   const root = join(import.meta.dirname, "..", "..");
   const code = "import sys; from pathlib import Path; from open_maker.__main__ import TRIAL; from open_maker.server import Maker; maker = Maker(Path(sys.argv[1]), Path(sys.argv[2])); one = maker.designs.new(sys.argv[3]); maker.designs.add(one, maker.engine.draw(TRIAL), 'First'); maker.engine.close(); print(one.id)";
-  return execFileSync(join(process.env.OPEN_MAKER_VENV ?? join(root, ".venv"), "bin", "python"), ["-c", code, join(trial, "designs"), join(trial, "settings"), title], { cwd: root, encoding: "utf8" }).trim();
+  return execFileSync(python(process.env.OPEN_MAKER_VENV ?? join(root, ".venv")), ["-c", code, join(trial, "designs"), join(trial, "settings"), title], { cwd: root, encoding: "utf8" }).trim();
 }
 
 test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== undefined }, async () => {
@@ -149,9 +157,9 @@ test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== 
   await picture(page, "3-design");
 
   void draw(35);
-  const core = all().find(({ command }) => command.includes(join(trial, "designs")));
+  const cores = all().filter(({ command }) => command.includes(join(trial, "designs"))).map(({ id }) => id);
   await until("the drawing", () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data.busy));
-  const boxes = all().filter(({ parent }) => parent === core.id).map(({ id }) => id);
+  const boxes = all().filter(({ id, parent }) => cores.includes(parent) && !cores.includes(id)).map(({ id }) => id);
   assert.ok(boxes.length > 0);
   await app.evaluate(() => void (globalThis.answer = 1)); // "Stop and quit"
   const ended = new Promise((done) => app.process().once("exit", done));
