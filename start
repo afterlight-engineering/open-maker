@@ -13,28 +13,40 @@ here=$(pwd -P) # the real place, also when a link led here: what is prepared rem
 shared="${OPEN_MAKER_SHARED:-$here/.open-maker}"
 offline="Open Maker needs the internet once, to fetch Python and the drawing library, and can't reach it right now. Try again when you are online: what is here already is kept."
 
-if [ "$(uname -s)" != "Darwin" ]; then
-  echo "Open Maker runs on a Mac for now. It runs programs that an AI wrote, and only does that inside" >&2
-  echo "a locked box, which this script has for macOS. On Windows use start.cmd instead." >&2
-  exit 1
-fi
-if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 12 ]; then
-  echo "Open Maker needs macOS 12 or newer. This Mac has macOS $(sw_vers -productVersion)." >&2
-  exit 1
-fi
-
-# A Terminal that runs as if this were an Intel Mac: the locked box doesn't start there, so go on as what it is.
-if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then exec arch -arm64 /bin/sh "$here/start" "$@"; fi
+case "$(uname -s)" in
+  Darwin)
+    if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 12 ]; then
+      echo "Open Maker needs macOS 12 or newer. This Mac has macOS $(sw_vers -productVersion)." >&2
+      exit 1
+    fi
+    # A Terminal that runs as if this were an Intel Mac: the locked box doesn't start there, so go on as what it is.
+    if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then exec arch -arm64 /bin/sh "$here/start" "$@"; fi ;;
+  Linux) ;; # whether its kernel can lock the box, Open Maker finds out itself, and says it in the page
+  *)
+    echo "Open Maker runs on a Mac, on Windows and on Linux. It runs programs that an AI wrote, and only does that inside" >&2
+    echo "a locked box, which this script has for macOS and for Linux. On Windows use start.cmd instead." >&2
+    exit 1 ;;
+esac
 
 # What was put in place once needs neither uv nor the internet. The app starts this as well, and sees no uv of the person's own.
 UV_VERSION=0.13.5
+# Ubuntu brings wget and not curl. The limits as in install.sh: an address that never answers, and nothing that comes any more.
+get() {
+  if command -v curl >/dev/null 2>&1; then
+    curl --proto '=https' -fsL --retry 2 --connect-timeout 10 --speed-limit 1000 --speed-time 20 "$1" -o "$2"
+  else
+    wget --https-only -q --tries 3 --connect-timeout 10 --read-timeout 20 -O "$2" "$1"
+  fi
+}
+compare() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 -c - >/dev/null 2>&1; else sha256sum -c - >/dev/null 2>&1; fi; }
 in_place="$(cat uv.lock 2>/dev/null | cksum) $here"
 prepare() {
   # uv fetches Python and the libraries, each compared with its checksum in uv.lock. Yours is used if you have a recent one.
-  case "$(uname -m)" in
-    arm64) uv_for=aarch64 uv_sum=743f85035a1996ecb350659e01cd9faea9709829be09b1b4b03c73eaf3c9cd73 ;;
-    x86_64) uv_for=x86_64 uv_sum=b0f52b0e3945b4107d89024ea38e625683011fbfc05a0d98f9fa2d6dcee28c66 ;;
-    *) echo "Open Maker does not know this Mac: $(uname -m)." >&2; exit 1 ;;
+  case "$(uname -s) $(uname -m)" in
+    "Darwin arm64") uv_for=aarch64-apple-darwin uv_sum=743f85035a1996ecb350659e01cd9faea9709829be09b1b4b03c73eaf3c9cd73 ;;
+    "Darwin x86_64") uv_for=x86_64-apple-darwin uv_sum=b0f52b0e3945b4107d89024ea38e625683011fbfc05a0d98f9fa2d6dcee28c66 ;;
+    "Linux x86_64") uv_for=x86_64-unknown-linux-gnu uv_sum=f68d291c75783122dad58ab77def0e13f3233f358731db5d6d7e8715603b928f ;;
+    *) echo "Open Maker does not know this computer: $(uname -s), $(uname -m)." >&2; exit 1 ;;
   esac
 
   mkdir -p "$shared"
@@ -48,12 +60,11 @@ prepare() {
     export UV_CACHE_DIR="$shared/cache"
     if [ ! -x "$uv" ]; then
       echo "Fetching uv $UV_VERSION, which fetches the rest."
-      # the limits as in install.sh: an address that never answers, and nothing that comes any more
-      curl --proto '=https' -fsL --retry 2 --connect-timeout 10 --speed-limit 1000 --speed-time 20 "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$uv_for-apple-darwin.tar.gz" -o "$shared/uv.tar.gz" ||
+      get "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$uv_for.tar.gz" "$shared/uv.tar.gz" ||
         { echo "$offline" >&2; exit 1; }
-      echo "$uv_sum  $shared/uv.tar.gz" | shasum -a 256 -c - >/dev/null || { echo "What was fetched is not uv $UV_VERSION. Nothing was started." >&2; exit 1; }
+      echo "$uv_sum  $shared/uv.tar.gz" | compare || { echo "What was fetched is not uv $UV_VERSION. Nothing was started." >&2; exit 1; }
       tar -xzf "$shared/uv.tar.gz" -C "$shared"
-      mv "$shared/uv-$uv_for-apple-darwin" "$shared/uv-$UV_VERSION"
+      mv "$shared/uv-$uv_for" "$shared/uv-$UV_VERSION"
       : > "$shared/uv.tar.gz"
     fi
   fi

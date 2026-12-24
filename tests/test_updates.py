@@ -26,7 +26,8 @@ from open_maker.server import Server
 from open_maker.settings import Settings
 from open_maker.updates import A_WHILE, ROOT, SIX_HOURS, Updates, read_list, why_not
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="the installer is for the Mac")
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="on Windows update_windows.py does this (test_update_windows.py)")
+THIS = "Mac" if sys.platform == "darwin" else "computer"
 
 START = """#!/bin/sh
 here=$(cd "$(dirname "${0}")" && pwd -P)
@@ -195,7 +196,11 @@ def test_removing_it_puts_it_into_the_trash(ours: Ours, person: Person) -> None:
     done = person.types("remove")
     assert "in the Trash" in done.stdout and not person.folder.exists()
     assert not list((person.home / ".local/bin").iterdir())  # the command that led to it went along
-    assert len(list((person.home / ".Trash").glob("*/versions/0.1.0-*/start"))) == 1
+    bin_ = person.home / (".Trash" if THIS == "Mac" else ".local/share/Trash/files")
+    (thrown,) = bin_.glob("*/versions/0.1.0-*/start")
+    if THIS != "Mac":  # and the program for the files can put it back
+        note = (bin_.parent / "info" / f"{thrown.relative_to(bin_).parts[0]}.trashinfo").read_text(encoding="utf-8")
+        assert note.startswith(f"[Trash Info]\nPath={person.folder}\nDeletionDate=20")
 
 
 def test_without_a_key_of_ours_nothing_is_installed(person: Person, tmp_path: Path) -> None:
@@ -213,7 +218,7 @@ def test_a_version_that_does_not_start_gives_way_to_the_one_before(ours: Ours, p
     assert person.types("connect").returncode == 1 and person.uses == "0.2.0"  # only a real start counts
     assert person.types("--no-browser", "--port", "8765").returncode == 1  # the one after the button
     done = person.types()
-    assert done.stdout.startswith("Version 0.2.0 did not start on this Mac. Your designs are as they were.\nBack at version 0.1.0.\n0.1.0 started")
+    assert done.stdout.startswith(f"Version 0.2.0 did not start on this {THIS}. Your designs are as they were.\nBack at version 0.1.0.\n0.1.0 started")
     assert person.types().stdout == "0.1.0 started: \n" and (person.folder / "passed-over").read_text().strip().isdigit()
     person.installs(ours.release("0.3.0"), "--quiet")
     assert [person.types().stdout for _ in range(2)] == ["0.3.0 started: \n"] * 2
@@ -239,6 +244,8 @@ def test_it_says_what_is_missing(ours: Ours, person: Person, tmp_path: Path) -> 
     first = ours.release("0.1.0")
     done = person._run("/bin/sh", str(first / "install.sh"), out=tmp_path / "nowhere")
     assert done.returncode == 75 and done.stderr == "The list of versions could not be fetched. Are you online? Nothing was changed.\n"
+    if THIS != "Mac":
+        return
     old = tmp_path / "old"
     old.mkdir()
     (old / "sw_vers").write_text("#!/bin/sh\necho 11.7.10\n")
@@ -464,7 +471,7 @@ def test_one_that_does_not_work_here_bothers_nobody_and_is_tried_again_the_next_
     updates._idle = lambda: (tries.append(0), idle())[1]
     soon(updates)
     said = at_rest(updates)
-    assert (said["state"], person.uses, len(tries)) == ("failed", "0.1.0", 1) and "did not work on this Mac" in said["says"]
+    assert (said["state"], person.uses, len(tries)) == ("failed", "0.1.0", 1) and f"did not work on this {THIS}" in said["says"]
     soon(updates, 0)
     assert at_rest(updates)["state"] == "failed" and len(tries) == 1  # it looked again, and left it at that
     updates.bring(pressed=True)  # somebody wants to know now

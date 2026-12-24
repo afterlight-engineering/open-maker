@@ -22,7 +22,7 @@ PACKAGE = ROOT / "npm"
 NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node is not on this computer")
-on_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="Open Maker is only installed on a Mac")
+on_a_mac = pytest.mark.skipif(sys.platform == "win32", reason="on Windows Open Maker comes as an app")
 not_on_windows = pytest.mark.skipif(sys.platform == "win32", reason="its releases are signed with programs of a Mac")
 
 
@@ -119,7 +119,7 @@ def test_who_stops_it_in_the_middle_can_begin_again(ours: Ours, person: Person) 
 
 @not_on_windows
 def test_elsewhere_it_says_what_there_is(ours: Ours, person: Person) -> None:
-    for platform, says in (("win32", "/releases/latest/download/Open-Maker.exe\n"), ("linux", "For this system it has none yet.\n")):
+    for platform, says in (("win32", "/releases/latest/download/Open-Maker.exe\n"), ("freebsd", "For this system it has none yet.\n")):
         done = npx(ours, person, ours.release("0.1.0"), platform=platform)
         assert done.returncode == 1 and done.stderr.endswith(says)
     done = npx(ours, person, ours.release("0.1.0"), platform="darwin", user=0)
@@ -132,7 +132,7 @@ def test_who_does_not_have_it_gets_nothing_that_was_not_asked_for(ours: Ours, pe
     out = ours.release("0.1.0")
     for words in ("remove", "back", "update", "--version"):
         done = npx(ours, person, out, words, platform="darwin", user=501)
-        assert done.returncode == 1 and "isn't on this Mac yet" in done.stderr
+        assert done.returncode == 1 and "isn't on this computer yet" in done.stderr
     assert npx(ours, person, out, "--help", platform="darwin", user=501).returncode == 0
     assert not person.folder.exists()
 

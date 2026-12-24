@@ -34,8 +34,8 @@ def build(p):
     return Box(p["width"], 20, p["high"])
 '''
 
-cannot = why_not()
-if cannot and os.environ.get("HAS_TO_DRAW"):  # on GitHub's Mac: there a test that is left out would look like one that passed
+cannot = "this run leaves that to another one" if os.environ.get("DRAWS_NOTHING") else why_not()
+if cannot and os.environ.get("HAS_TO_DRAW"):  # on GitHub: there a test that is left out would look like one that passed
     raise pytest.UsageError(f"Nothing can be drawn here: {cannot}")
 _git = shutil.which("git")
 PLAIN_PATH = os.pathsep.join([str(Path(os.environ["SYSTEMROOT"], "System32")), *([str(Path(_git).parent)] if _git else [])]) if sys.platform == "win32" else "/usr/bin:/bin"

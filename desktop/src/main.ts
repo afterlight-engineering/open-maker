@@ -133,7 +133,7 @@ let next: { place: string; start: boolean } | null = null;
 
 /** Now and then by itself, unless they switched that off in the settings, and whenever they ask: `asked`. */
 async function lookForApp(asked = false): Promise<void> {
-  if (WINDOWS) return void (asked && (await shell.openExternal(PAGE))); // there the installer is fetched by hand, for now
+  if (!MAC) return void (asked && (await shell.openExternal(PAGE))); // elsewhere the installer is fetched by hand, for now
   const from = brings ? ours(readFileSync(join(brings, "install.sh"), "utf8")) : null;
   if (!from) return;
   if (looking || next) return void (asked && (await sayWhereItIs()));

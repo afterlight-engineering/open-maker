@@ -3,7 +3,7 @@
 #
 #     git diff --name-only origin/main... | sh tools/what_changed.sh -     what your branch would need
 #
-# A file that nobody thought of here counts for the Mac, and for Windows with it: rather one test too many. Texts, the page and
+# A file that nobody thought of here counts for the Mac, and for Windows and Linux with it: rather one test too many. Texts, the page and
 # the app need none there, but whoever changes the checks themselves gets all of them. The app has tests of its own, and shows
 # all that Open Maker does.
 set -eu

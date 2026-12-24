@@ -28,7 +28,7 @@ Right now, mostly. A 3D printer is the easiest way to turn a design into somethi
 
 ## Why doesn't it work on Linux?
 
-Your AI writes a small program for every design. We don't want to run a program like that on your computer without a locked box around it. We've built one for the Mac and one for Windows. Linux doesn't have one yet. [SECURITY.md](../SECURITY.md) explains what the box stops and what it doesn't.
+Your AI writes a small program for every design. We don't want to run a program like that on your computer without a locked box around it. We've built one for the Mac, one for Windows and one for Linux. [SECURITY.md](../SECURITY.md) explains what the box stops and what it doesn't.
 
 ## What happens to my data?
 

@@ -50,6 +50,12 @@ One file, `Open-Maker-…-windows-x64.exe`, installs the app for the person who 
 - **To remove it,** use *Installed apps* in the settings of Windows. Designs and settings stay.
 - **It isn't signed,** so Windows warns before it starts the downloaded file: *More info*, then *Run anyway*.
 
+## On Linux
+
+A `.deb` for Ubuntu and Debian. Inside it is what the Mac app has: a signed release, and beside it `uv`, Python and the libraries, which `install.sh` puts into `~/.open-maker` at the first start. New versions of Open Maker come the same way as on a Mac. A new window is fetched by hand, as on Windows.
+
+It is no AppImage: since 23.10, Ubuntu lets a program put its pages into a box of their own only when it was installed properly. `npm run linux` makes it, on a Linux, from a signed release.
+
 ## How the two talk
 
 - The app starts `~/.open-maker/open-maker --stop-with-parent --ready-json` and gives it a secret, new at every start. Open Maker answers only requests that carry it, and ends when the app is gone, also after a crash.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `npx open-maker`: brings Open Maker to this Mac the first time, and starts it from then on.
+// `npx open-maker`: brings Open Maker to this computer the first time, a Mac or one with Linux, and starts it from then on.
 //
 // Open Maker itself is not in this package. It comes from our releases on GitHub, with the same installer as the line in the
 // README. That installer is only run when our signature says that it is ours, and then checks for itself what it fetches.
@@ -20,7 +20,7 @@ const FROM = "https://github.com/afterlight-engineering/open-maker/releases/late
 /** Who signs our releases. The same key stands in install.sh, and a test compares the two. */
 export const SIGNED_BY = "open-maker ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOnI+Ycu+5qiyi0is+69PuuVOXrZBGmRjp3PnmLp4NP0";
 
-const HELP = `Open Maker: design real things with your own AI, on your own Mac.
+const HELP = `Open Maker: design real things with your own AI, on your own computer.
 
   npx open-maker            brings it the first time, and starts it
   npx open-maker connect    lets Codex, Cursor and other agents use it
@@ -66,15 +66,18 @@ function run(program, words, { input, ...options } = {}) {
 async function fetched(name, folder, what) {
   const file = join(folder, name);
   const from = process.env.OPEN_MAKER_FROM || FROM;
-  const { code, stopped } = await run("/usr/bin/curl", ["-fsSL", "--retry", "2", "--connect-timeout", "20", "--max-time", "120", `${from}/${name}`, "-o", file], { stdio: "ignore" });
+  const curl = existsSync("/usr/bin/curl"); // Ubuntu brings wget instead
+  const { code, stopped } = curl
+    ? await run("/usr/bin/curl", ["-fsSL", "--retry", "2", "--connect-timeout", "20", "--max-time", "120", `${from}/${name}`, "-o", file], { stdio: "ignore" })
+    : await run("/usr/bin/wget", ["-q", "--tries", "3", "--connect-timeout", "20", "--read-timeout", "60", "-O", file, `${from}/${name}`], { stdio: "ignore" });
   if (stopped) throw new Stop("Stopped. Nothing was installed.");
-  if (code === 22) throw new Stop("GitHub has no release of Open Maker right now. Nothing was installed.");
+  if (code === (curl ? 22 : 8)) throw new Stop("GitHub has no release of Open Maker right now. Nothing was installed.");
   if (code) throw new Stop(`${what} could not be fetched. Are you online? Nothing was installed.`);
   return readFileSync(file);
 }
 
 async function install(signedBy) {
-  say("Open Maker isn't on this Mac yet. It comes now, into the folder .open-maker in your home folder. This takes a minute or two.");
+  say("Open Maker isn't on this computer yet. It comes now, into the folder .open-maker in your home folder. This takes a minute or two.");
   const folder = mkdtempSync(join(tmpdir(), "open-maker-"));
   try {
     const list = await fetched("latest", folder, "The list of versions");
@@ -97,8 +100,8 @@ async function install(signedBy) {
 const FOR_WINDOWS = "https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe";
 
 export async function main(words, { platform = process.platform, user = process.getuid?.(), signedBy = SIGNED_BY } = {}) {
-  if (platform !== "darwin") {
-    say(platform === "win32" ? `This command is for Macs. For Windows, Open Maker is an app, in its first version. Download it here:\n${FOR_WINDOWS}` : "Open Maker works on Macs and on Windows.\nIt runs programs that an AI wrote, and only does that inside a locked box. For this system it has none yet.");
+  if (platform !== "darwin" && platform !== "linux") {
+    say(platform === "win32" ? `This command is for Macs and for Linux. For Windows, Open Maker is an app, in its first version. Download it here:\n${FOR_WINDOWS}` : "Open Maker works on Macs, on Windows and on Linux.\nIt runs programs that an AI wrote, and only does that inside a locked box. For this system it has none yet.");
     return 1;
   }
   if (user === 0) {
@@ -113,7 +116,7 @@ export async function main(words, { platform = process.platform, user = process.
       return 0;
     }
     if (["remove", "back", "update", "disconnect", "--version"].includes(words[0])) {
-      say("Open Maker isn't on this Mac yet. This brings it: npx open-maker");
+      say("Open Maker isn't on this computer yet. This brings it: npx open-maker");
       return 1;
     }
     try {

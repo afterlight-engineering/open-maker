@@ -15,7 +15,8 @@ const { version } = JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8
 const SIGNED = resolve(process.env.OPEN_MAKER_SIGNED ?? join(DESKTOP, "..", "dist", version));
 const run = (command, options, more = {}) => execFileSync(command, options, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8", ...more });
 
-if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("This is only for Macs with Apple silicon, and not under Rosetta.");
+const LINUX = process.platform === "linux";
+if (LINUX ? process.arch !== "x64" : process.platform !== "darwin" || process.arch !== "arm64") throw new Error("This is only for Macs with Apple silicon, and not under Rosetta, and for Linux on an ordinary (x64) processor. Windows has bring-windows.mjs.");
 if (!existsSync(join(SIGNED, "latest.sig"))) throw new Error(`There is no signed release in ${SIGNED}. tools/release.py makes one, and OPEN_MAKER_SIGNED names another folder.`);
 const says = /^version (\S+)$/m.exec(readFileSync(join(SIGNED, "latest"), "utf8"))?.[1];
 if (says !== version) throw new Error(`The release is ${says}, and the app says ${version}. They have one number: tools/release.py sets both.`);
@@ -32,12 +33,13 @@ if (!existsSync(shared)) {
   const home = mkdtempSync(join(tmpdir(), "open-maker-bring-"));
   try {
     console.log("Fetching Python and the libraries, about 170 MB");
-    // Without the tools of whoever works here: what an ordinary Mac has not, has to be in the package.
+    // Without the tools of whoever works here: what an ordinary computer has not, has to be in the package.
     const env = { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", TMPDIR: tmpdir(), OPEN_MAKER_FROM: pathToFileURL(SIGNED).href };
     run("/bin/sh", [join(SIGNED, "install.sh"), "--quiet"], { env, stdio: ["ignore", "inherit", "inherit"] });
     const from = join(home, ".open-maker", "shared");
     // Nobody's name goes along: tar would write down whose files these are.
-    run("/usr/bin/tar", ["-czf", `${shared}.new`, "--uid", "0", "--gid", "0", "--uname", "", "--gname", "", "--exclude", "builds-v0", "--exclude", "interpreter-v4", "-C", from, `uv-${uv}`, "python", "cache"]);
+    const nobody = LINUX ? ["--owner", "0", "--group", "0", "--numeric-owner"] : ["--uid", "0", "--gid", "0", "--uname", "", "--gname", ""];
+    run("/usr/bin/tar", ["-czf", `${shared}.new`, ...nobody, "--exclude", "builds-v0", "--exclude", "interpreter-v4", "-C", from, `uv-${uv}`, "python", "cache"]);
     renameSync(`${shared}.new`, shared);
   } finally {
     rmSync(home, { recursive: true, force: true });

@@ -85,7 +85,7 @@ export class Installed {
       } catch (error) {
         if (!this.now) throw error;
         console.error(String(error));
-        if (String(error).includes("did not work on this Mac")) this.unfit = this.brought?.number ?? 0;
+        if (/ did not work on this (Mac|computer)/.test(String(error))) this.unfit = this.brought?.number ?? 0;
       }
     }
     await this.#uv().catch((error: unknown) => console.error(String(error)));

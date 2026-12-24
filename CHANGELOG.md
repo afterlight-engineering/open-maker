@@ -1,5 +1,9 @@
 # What changed
 
+## Not released yet
+
+- **Open Maker runs on Linux:** Ubuntu 22.04 and newer, from the Terminal. Every design is drawn in a locked box there, too, which the kernel of Linux holds shut. [How to get it](docs/install.md#on-linux).
+
 ## 0.1.5, December 2026
 
 **Open Maker is open source now**

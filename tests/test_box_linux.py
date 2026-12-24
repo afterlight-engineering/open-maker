@@ -109,6 +109,59 @@ def test_the_rules_of_each_version_of_landlock() -> None:
         assert path.startswith(("/usr/", "/lib", "/etc/fonts", "/etc/ld.so.cache", "/etc/localtime", "/sys/devices/system/cpu", "/dev/random", "/dev/urandom", "/dev/zero", "/proc/cpuinfo", "/proc/meminfo")), path
 
 
+class Kernel:
+    """In place of the C library: it notes what is asked of it, and says yes."""
+
+    def __init__(self, landlock: int) -> None:
+        self.landlock, self.heard = landlock, []
+
+    def call(self, number: int, *given: object) -> int:
+        if number == walls._CREATE_RULESET and given[0] is None:
+            return self.landlock
+        self.heard.append({444: "list", 445: "rule", 446: "landlock"}[number])
+        if number == walls._ADD_RULE:
+            self.rules[self.opened[-1]] = struct.unpack("<Qi", given[2].value.ljust(12, b"\0") if len(given[2].value) < 12 else given[2].value)[0]
+        return 7
+
+    def prctl(self, what: int, *given: object) -> int:
+        self.heard.append({38: "no new rights", 22: "seccomp"}[what])
+        if what == 22:
+            self.length = given[1]._obj.length
+        return 0
+
+
+@pytest.mark.parametrize("landlock", [1, 4, 6])
+def test_it_locks_itself_in_step_by_step(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, landlock: int) -> None:
+    kernel = Kernel(landlock)
+    kernel.rules, kernel.opened = {}, []
+    monkeypatch.setattr(walls, "_call", kernel.call)
+    monkeypatch.setattr(walls.ctypes, "CDLL", lambda *_, **__: kernel)
+    for name in ("O_PATH", "O_CLOEXEC"):
+        monkeypatch.setattr(walls.os, name, 0, raising=False)
+    file, folder, library = tmp_path / "cpuinfo", tmp_path / "box", tmp_path / "library"
+    file.touch()
+    folder.mkdir()
+    library.mkdir()
+    monkeypatch.setattr(walls, "SYSTEM", (str(tmp_path / "not-on-this-one"),))
+    monkeypatch.setattr(walls, "SINGLE", (str(file),))
+    monkeypatch.setattr(walls, "NOTHING", str(file))
+
+    def opened(path: str, _how: int) -> int:
+        if not Path(path).exists():
+            raise FileNotFoundError(path)
+        kernel.opened.append(path)
+        return 5
+
+    monkeypatch.setattr(walls.os, "open", opened)
+    monkeypatch.setattr(walls.os, "close", lambda _file: None)
+    walls.lock([str(library)], str(folder))
+    assert kernel.heard == ["list", *["rule"] * 4, "no new rights", "landlock", "seccomp"]
+    assert kernel.rules[str(library)] == walls._READS and kernel.rules[str(folder)] == walls._WRITES & walls.rights(landlock)
+    assert kernel.rules[str(file)] == walls._READ_FILE | walls._WRITE_FILE and kernel.length == len(walls.filter_for(ME)) < 4096
+    with pytest.raises(FileNotFoundError):
+        walls.lock([], str(tmp_path / "gone"))
+
+
 def test_what_is_started_says_what_is_allowed() -> None:
     python, here, given, *job = walls.command(["python", "-I"][:1], ["/a"], Path("/box"), ["run.py", "x"])
     assert python == "python" and Path(here).name == "box_linux.py" and json.loads(given) == {"read": ["/a"], "write": str(Path("/box"))} and job == ["run.py", "x"]

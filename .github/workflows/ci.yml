@@ -68,6 +68,8 @@ jobs:
       - run: uv run --no-sync ruff check .
       - name: The tests that need no drawing
         run: uv run --no-sync pytest -q
+        env:
+          DRAWS_NOTHING: "yes" # that is for "Linux", when a change can have broken it
 
   page:
     name: Page
@@ -225,6 +227,36 @@ jobs:
           HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
           PART: ${{ matrix.part }}/4
 
+  linux:
+    name: Linux, part ${{ matrix.part }} of 4
+    needs: changes
+    if: needs.changes.outputs.mac == 'yes' # what needs a Mac needs Linux, too: all of them run these tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true
+      - run: uv sync --locked --group dev
+      - name: The locked box is shut, and something is drawn in it
+        if: matrix.part == 1
+        run: uv run --no-sync open-maker --try
+      - name: A quarter of all tests, with those that draw
+        run: uv run --no-sync pytest -q
+        env:
+          HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
+          PART: ${{ matrix.part }}/4
+
   # The app with the real Open Maker behind it, and the real installer. It shows no window.
   app:
     name: App, part ${{ matrix.part }} of 2
@@ -307,7 +339,7 @@ jobs:
 
   all:
     name: All checks
-    needs: [changes, python, page, licences, commits, mac, windows, app, windows-app, windows-installer]
+    needs: [changes, python, page, licences, commits, mac, windows, linux, app, windows-app, windows-installer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2

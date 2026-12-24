@@ -10,14 +10,15 @@
 #     shared/              Python, uv and what was fetched before, so that an update fetches only what is new
 #
 # A new version is put beside the old one, and has to draw something and show its page first. Only then is it used. Your designs lie in
-# "Open Maker" in your home folder and your settings in Library/Application Support: no update touches either.
+# "Open Maker" in your home folder and your settings in Library/Application Support, or on Linux in .config: no update touches either.
 #
 # This script deletes nothing, anywhere. Versions that nobody uses any more are tidied away by Open Maker itself
-# (open_maker/updates.py), and `open-maker remove` puts the folder into the Trash.
+# (open_maker/updates.py), and `open-maker remove` puts the folder into the Trash. It is the same on a Mac and on Linux.
 
 # Everything stands in functions, so that nothing runs when the download broke off in the middle.
 main() {
   set -eu
+  if [ "$(uname -s)" = Darwin ]; then computer=Mac; else computer=computer; fi
   from="${OPEN_MAKER_FROM:-https://github.com/afterlight-engineering/open-maker/releases/latest/download}"
   # Who signs our list of versions. As long as this is empty there is no release, and nothing is installed.
   signed_by='open-maker ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOnI+Ycu+5qiyi0is+69PuuVOXrZBGmRjp3PnmLp4NP0'
@@ -25,8 +26,13 @@ main() {
   home="$HOME/.open-maker"
   quiet=
   if [ "${1:-}" = "--quiet" ]; then quiet=yes; fi
-  [ "$(uname -s)" = "Darwin" ] || stop "Open Maker runs on a Mac for now."
-  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 12 ] || stop "Open Maker needs macOS 12 or newer. This Mac has macOS $(sw_vers -productVersion)."
+  case "$(uname -s)" in
+    Darwin) [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 12 ] || stop "Open Maker needs macOS 12 or newer. This Mac has macOS $(sw_vers -productVersion)." ;;
+    Linux)
+      [ "$(uname -m)" = x86_64 ] || stop "On Linux, Open Maker runs only on ordinary (x86-64) processors for now. This one is $(uname -m)."
+      [ -x /usr/bin/ssh-keygen ] || stop "Open Maker needs ssh-keygen, which looks at our signature. On Ubuntu: sudo apt install openssh-client" ;;
+    *) stop "Open Maker runs on a Mac, on Windows and on Linux. For Windows there is an app: https://github.com/afterlight-engineering/open-maker/releases/latest" ;;
+  esac
   [ -n "$signed_by" ] || stop "There is no release of Open Maker yet."
 
   held="$home/shared/fetched" # written over each time
@@ -57,7 +63,7 @@ main() {
 
   echo "Fetching version $version"
   fetch "open-maker-$version.tar.gz" "Version $version"
-  echo "$(field sha256 "$held/latest")  $held/open-maker-$version.tar.gz" | shasum -a 256 -c - >/dev/null 2>&1 ||
+  echo "$(field sha256 "$held/latest")  $held/open-maker-$version.tar.gz" | compare ||
     later "What was fetched is not version $version. Nothing was changed."
   # Its own folder, also when a version comes out again. If an attempt broke off, the same files are written once more.
   folder="$version-$number"
@@ -76,7 +82,7 @@ main() {
   unset OPEN_MAKER_HOME # set when the page asked for this: what is only tried shall not look for updates itself
   "$new/start" --prepare > "$held/out" 2>&1 || broken "could not be prepared"
   if [ "$mine" = 0 ]; then
-    echo "Trying it. The first time your Mac looks through the drawing library, which can take a minute"
+    echo "Trying it. The first time your computer looks through the drawing library, which can take a minute"
   else
     echo "Trying whether version $version draws on this computer"
   fi
@@ -116,24 +122,30 @@ broken() {
   fi
   tail -5 "$held/out" >&2
   if [ -L "$home/current" ]; then
-    stop "Version $version $1 on this Mac. Nothing was changed: you still have the one before."
+    stop "Version $version $1 on this $computer. Nothing was changed: you still have the one before."
   fi
-  stop "Version $version $1 on this Mac. Please send us what stands above: hello@afterlight.engineering"
+  stop "Version $version $1 on this $computer. Please send us what stands above: hello@afterlight.engineering"
 }
 
 # GitHub's names have several addresses, and on some networks one of them never answers. Without the first limit each file would
 # wait almost a minute for it. There is none for the whole time: slow internet is fine, as long as something comes.
 fetch() {
-  curl -fsL --retry 2 --connect-timeout 10 --speed-limit 1000 --speed-time 20 "$from/$1" -o "$held/$1" || later "$2 could not be fetched. Are you online? Nothing was changed."
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsL --retry 2 --connect-timeout 10 --speed-limit 1000 --speed-time 20 "$from/$1" -o "$held/$1"
+  else # Ubuntu brings this one instead
+    case "$from" in file://*) cp "$(printf %s "${from#file://}" | sed 's/%20/ /g')/$1" "$held/$1" ;; *) wget -q --tries 3 --connect-timeout 10 --read-timeout 20 -O "$held/$1" "$from/$1" ;; esac
+  fi || later "$2 could not be fetched. Are you online? Nothing was changed."
 }
+
+compare() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 -c - >/dev/null 2>&1; else sha256sum -c - >/dev/null 2>&1; fi; }
 
 # A line of the list: its name, a space, its value
 field() { awk -v name="$1" '$1 == name { print $2; exit }' "$2"; }
 
 # Let `current` or `previous` point somewhere else, in one step: there is no moment without it.
 point() {
-  ln -sfh "$2" "$home/.$1.new"
-  mv -fh "$home/.$1.new" "$home/$1"
+  ln -sfn "$2" "$home/.$1.new"
+  if [ "$computer" = Mac ]; then mv -fh "$home/.$1.new" "$home/$1"; else mv -fT "$home/.$1.new" "$home/$1"; fi
 }
 
 how_to_start() {
@@ -150,13 +162,23 @@ write_command() {
 set -eu
 home="$HOME/.open-maker"
 
+case "$(uname -s)" in
+  Darwin) computer=Mac settings="Library/Application Support/Open Maker" bin="$HOME/.Trash" ;;
+  *) computer=computer settings="${XDG_CONFIG_HOME:-.config}/open-maker" bin="${XDG_DATA_HOME:-$HOME/.local/share}/Trash" ;;
+esac
+
+point() {
+  ln -sfn "$2" "$home/.$1.new"
+  if [ "$computer" = Mac ]; then mv -fh "$home/.$1.new" "$home/$1"; else mv -fT "$home/.$1.new" "$home/$1"; fi
+}
+
 back() {
   [ -L "$home/previous" ] || { echo "There is no version before this one." >&2; exit 1; }
   now=$(readlink "$home/current")
   before=$(readlink "$home/previous")
   awk '$1 == "number" { print $2; exit }' "$home/$now/.release" > "$home/passed-over" # it isn't offered again
-  ln -sfh "$before" "$home/.current.new" && mv -fh "$home/.current.new" "$home/current"
-  ln -sfh "$now" "$home/.previous.new" && mv -fh "$home/.previous.new" "$home/previous"
+  point current "$before"
+  point previous "$now"
   : > "$home/on-trial"
   echo "Back at version $(awk '$1 == "version" { print $2; exit }' "$home/current/.release")."
 }
@@ -165,11 +187,20 @@ case "${1:-}" in
   update) exec /bin/sh "$home/current/install.sh" ;;
   back) back; exit 0 ;;
   remove)
-    trash="$HOME/.Trash/Open Maker (the program) $(date +%Y-%m-%d-%H%M%S)"
-    mkdir -p "$HOME/.Trash" # a new account may not have one yet
+    name="Open Maker (the program) $(date +%Y-%m-%d-%H%M%S)"
+    if [ "$computer" = Mac ]; then
+      mkdir -p "$bin" # a new account may not have one yet
+      trash="$bin/$name"
+    else # the desktops of Linux want a note beside it that says where it was
+      mkdir -p "$bin/files" "$bin/info"
+      trash="$bin/files/$name"
+    fi
     mv "$home" "$trash"
+    if [ "$computer" != Mac ]; then
+      printf '[Trash Info]\nPath=%s\nDeletionDate=%s\n' "$(printf %s "$home" | sed 's/%/%25/g; s/ /%20/g')" "$(date +%Y-%m-%dT%H:%M:%S)" > "$bin/info/$name.trashinfo"
+    fi
     if [ "$(readlink "$HOME/.local/bin/open-maker")" = "$home/open-maker" ]; then mv "$HOME/.local/bin/open-maker" "$trash/"; fi
-    echo "Open Maker is in the Trash. Your designs are still in \"Open Maker\" in your home folder, and your settings in Library/Application Support/Open Maker."
+    echo "Open Maker is in the Trash. Your designs are still in \"Open Maker\" in your home folder, and your settings in $settings."
     exit 0 ;;
 esac
 
@@ -181,7 +212,7 @@ case "${1:-}" in
       new) echo begun > "$home/on-trial" ;;
       begun)
         if [ -L "$home/previous" ]; then
-          echo "Version $(awk '$1 == "version" { print $2; exit }' "$home/current/.release") did not start on this Mac. Your designs are as they were."
+          echo "Version $(awk '$1 == "version" { print $2; exit }' "$home/current/.release") did not start on this $computer. Your designs are as they were."
           back
         fi ;;
     esac ;;
@@ -194,7 +225,7 @@ COMMAND
   mv -f "$home/.open-maker.new" "$home/open-maker"
   mkdir -p "$HOME/.local/bin"
   if [ -L "$HOME/.local/bin/open-maker" ] || [ ! -e "$HOME/.local/bin/open-maker" ]; then
-    ln -sfh "$home/open-maker" "$HOME/.local/bin/open-maker"
+    ln -sfn "$home/open-maker" "$HOME/.local/bin/open-maker"
   fi
 }
 
