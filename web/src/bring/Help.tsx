@@ -1,10 +1,10 @@
 import { Panel } from "../components/Panel";
 import type { Command } from "./commands";
-import { keys } from "./context";
+import { DELETES, keys } from "./context";
 
 /** What one can type and press. */
 export function Help({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
-  const pressed: [string, string][] = [[keys("U"), "Add files or photos"], [keys("B"), "The list at the left"], [keys(","), "Settings"], ["Enter", "Send"], ["Shift Enter", "A new line"], ["Esc", "Close what is open"]];
+  const pressed: [string, string][] = [[keys("U"), "Add files or photos"], [keys("B"), "The list at the left"], [keys(","), "Settings"], ["Enter", "Send"], ["Shift Enter", "A new line"], [DELETES, "Delete the designs you chose in My projects"], ["Esc", "Close what is open"]];
   return (
     <Panel title="Help" onClose={onClose}>
       <p>Say what you want in your own words. A slash in the empty box shows these, too:</p>

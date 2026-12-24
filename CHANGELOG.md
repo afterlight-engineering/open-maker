@@ -13,6 +13,8 @@
 
 **Better**
 
+- To delete the designs you chose, press ⌘⌫, as in Finder. ⌫ alone doesn't do it any more, because it was too easy to press by mistake.
+- In a design with many parts, the names under *Only one part* in the *Download* menu were cut in half. Now you can read them.
 - When a drive isn't plugged in, its folder says so. Before, it looked empty.
 - In the app, the three buttons of the window stay in the middle of the bar when you change the window's size, on slow Macs too.
 

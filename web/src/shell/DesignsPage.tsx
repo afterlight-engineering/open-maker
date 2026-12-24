@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { api } from "../api/client";
 import type { AllDesigns, Root } from "../api/types";
-import { keys } from "../bring/context";
+import { DELETES, deletes, keys } from "../bring/context";
 import { Icon, IconButton } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { chosenInApp } from "../explorer/choose";
@@ -97,9 +97,8 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
       if (document.querySelector("[aria-modal=true]")) return; // the settings lie over it, or the help
       const typing = (event.target as HTMLElement).closest("input, textarea, .pop");
       const command = event.metaKey || event.ctrlKey;
-      const act = command
-        ? { "[": back, "]": forth, a: typing || !seen.length ? undefined : () => setPicked(seen.map((one) => one.id)) }[event.key]
-        : ["Delete", "Backspace"].includes(event.key) && !typing && chosen.length ? () => { does.delete(chosen); clear(); } : undefined;
+      const act = deletes(event) ? (typing || !chosen.length ? undefined : () => { does.delete(chosen); clear(); })
+        : command ? { "[": back, "]": forth, a: typing || !seen.length ? undefined : () => setPicked(seen.map((one) => one.id)) }[event.key] : undefined;
       if (!act) return;
       event.preventDefault();
       act();
@@ -279,7 +278,7 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
               <button type="button" className="done" onClick={() => { does.archive(chosen, !away); clear(); }}>{away ? "Bring back" : "Archive"}</button>
               <button type="button" className="done" onClick={() => does.save(chosen, "3mf")}>Download as 3MF</button>
               <MoveMenu ones={chosen} folders={folders} does={does} />
-              <button type="button" className="done" onClick={() => { does.delete(chosen); clear(); }}>Delete</button>
+              <button type="button" className="done" data-hint="You can bring them back, under Deleted" data-hotkey={DELETES} onClick={() => { does.delete(chosen); clear(); }}>Delete</button>
               <IconButton icon="close" label="Choose none" onClick={clear} />
             </div>
           ) : (

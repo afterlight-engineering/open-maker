@@ -199,7 +199,7 @@ describe("several at once", () => {
     expect(tile("Cat")).toHaveAttribute("aria-pressed", "true");
     expect(tile("Elk")).toHaveAttribute("aria-pressed", "false");
     expect(around.onOpen).not.toHaveBeenCalled();
-    await user.keyboard("{Backspace}");
+    await user.keyboard("{Delete}");
     expect(asked).toEqual([["/api/designs/delete", { designs: ["bee", "cat", "dog"] }]]);
     expect(await screen.findByText("3 designs are deleted.")).toBeVisible();
     expect(screen.queryByRole("toolbar")).toBeNull();
@@ -223,19 +223,31 @@ describe("several at once", () => {
     await userEvent.keyboard("{Delete}");
     fireEvent.click(tile("Bee"), { metaKey: true });
     await more("Bee", "Rename");
-    await userEvent.keyboard("{Backspace}");
+    await userEvent.keyboard("{Delete}");
     expect(asked).toEqual([]);
+  });
+
+  it("on a Mac ⌘⌫ deletes them, as in Finder, and ⌫ alone does nothing", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+    const asked = server({});
+    render(<Mine designs={five} />);
+    fireEvent.click(tile("Bee"), { metaKey: true });
+    await userEvent.keyboard("{Backspace}{Delete}");
+    expect(asked).toEqual([]);
+    await userEvent.keyboard("{Meta>}{Backspace}{/Meta}");
+    expect(asked).toContainEqual(["/api/designs/delete", { designs: ["bee"] }]);
+    vi.restoreAllMocks();
   });
 
   it("no key does anything here while the settings or the help lie over it", async () => {
     const asked = server({});
     const { rerender } = render(<><Mine designs={five} /><div role="dialog" aria-modal="true" aria-label="Settings" /></>);
     fireEvent.click(tile("Bee"), { metaKey: true });
-    await userEvent.keyboard("{Backspace}{Meta>}a{/Meta}");
+    await userEvent.keyboard("{Delete}{Meta>}a{/Meta}");
     expect(asked).toEqual([]);
     expect(screen.getByRole("toolbar")).toHaveTextContent("1 of 5 chosen");
     rerender(<><Mine designs={five} />{null}</>);
-    await userEvent.keyboard("{Backspace}");
+    await userEvent.keyboard("{Delete}");
     expect(asked).toContainEqual(["/api/designs/delete", { designs: ["bee"] }]);
   });
 });
