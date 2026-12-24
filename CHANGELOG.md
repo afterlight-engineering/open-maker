@@ -1,17 +1,15 @@
 # What changed
 
-## Not released yet
-
-- Open Maker runs on Windows, from its source: `start.cmd`. Designs are drawn in a locked box there, too. It was tried on one computer with Windows 11, and [some things only work on a Mac so far](docs/install.md#on-windows-from-the-source).
-- Photos up to 40 MB and PDFs are read on Windows, too, in the locked box. An iPhone's HEIC pictures aren't yet.
-- A whole folder can be added for your AI on Windows, too. What is hidden there, and every link, is left out.
-- AIs that npm installed as a script are found on Windows: Codex, Gemini CLI, Copilot CLI and Qwen Code.
-- There is an app for Windows, with an installer. So far one has to [make it from the code](desktop/README.md#on-windows): it isn’t part of a release yet. Once it is, it brings new versions by itself, as on a Mac. Only one with other libraries needs a new installer.
 ## 0.1.4, December 2026
+
+**New: Open Maker for Windows, as a beta**
+
+- Download one file, open it, and Open Maker is there, with the same window as on a Mac. It brings new versions by itself.
+- Windows shows a blue warning before the first start, because the file has no Microsoft signature yet. Press *More info*, then *Run anyway*.
+- Every design is drawn in a locked box there, too. The box for Windows is new, and nobody outside this project has checked it. We tried it with Windows 11. [Here's what doesn't work there yet.](docs/install.md#on-windows)
 
 **New**
 
-- Your AI can look things up on the web, such as how big a phone is or where the holes of a servo are. You see what it searched for, with the pages. It works with Claude Code and Codex, and you can switch it off under *Settings*, *Your AI*.
 - Press *Put it together* under a design in several parts. Each part moves to its place, one step after the other, with a sentence that says what to do. *What you need* lists the screws, nuts, glue and tools to buy. Your AI writes the steps when it draws the design, or when you ask.
 - Press *Push it*, take the design with the mouse, and push. You see whether it slides, leans or falls, with how many grams, and what would help. Put a phone, pens or a plant on it where they have a place. It's our estimate, not a test.
 - The list at the left of *My projects* shows your designs too, not only the folders. Press one to open it, or drag it to another folder. The one you opened last is marked.
@@ -20,6 +18,8 @@
 
 - At the bottom of *My projects*, the way to the open folder appears only where it leads somewhere, with a folder sign before each name.
 - *Archived* and *Deleted* stay in sight, however long the list above them is.
+- The app has a new icon. You get it with a fresh download.
+- **OpenCode can't read or write your files any more** when Open Maker starts it, nor run commands. Before it opens a page on the web it asks you.
 - When you ask for one colour for the whole design, your AI now knows which parts have a colour of their own and changes them, too. Before, it said that everything was green while one part was still red.
 - The *Plugins* page is one calm list now. Each plugin says what it is for, what you added stands at the top, and a press on its line tells you the rest: who made it, its licence, and what it teaches your AI.
 - When you removed a plugin, the page could say for a moment that something went wrong. It doesn't any more.

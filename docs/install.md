@@ -1,10 +1,10 @@
 # Installing, updating and removing Open Maker
 
-**Open Maker works on Macs today, and on Windows [from the source](#on-windows-from-the-source), as a first try.** It can't draw on Linux yet, so please don't install it there.
+**Open Maker works on Macs, and in its first version [on Windows](#on-windows).** It can't draw on Linux yet, so please don't install it there.
 
-**What you'll need:** a Mac with macOS 12 or newer, and 2 GB of free space. You won't be asked for your password.
+**What you'll need on a Mac:** macOS 12 or newer, and 2 GB of free space. You won't be asked for your password.
 
-There are three ways to get Open Maker: the line for the Terminal in [the README](../README.md#install), `npx open-maker` if you have Node.js, and the [Mac app](#as-an-app). They all give you the same Open Maker.
+There are three ways to get Open Maker on a Mac: the line for the Terminal in [the README](../README.md#install), `npx open-maker` if you have Node.js, and the [Mac app](#as-an-app). They all give you the same Open Maker.
 
 ## In the Terminal
 
@@ -32,20 +32,31 @@ You can read [install.sh](../install.sh) before you run it, or not use it at all
 curl -fsSL https://github.com/afterlight-engineering/open-maker/archive/refs/heads/main.tar.gz | tar xz && cd open-maker-main && ./start
 ```
 
-## On Windows, from the source
+## On Windows
 
-There is nothing to download that installs Open Maker on Windows yet, and no update by itself. [An app for Windows](../desktop/README.md#on-windows) can be made from the code. What there is was tried on one computer with Windows 11. It should run on Windows 10 from version 1809 on, but nobody has tried that.
+This is the first version for Windows. We tried it with Windows 11. It should run on Windows 10 from version 1809 on, but nobody has tried that. It needs an ordinary (x64) processor and 2 GB of free space, and you don't have to be the administrator.
 
-**What you need:** [uv](https://docs.astral.sh/uv/getting-started/installation/), 2 GB of room, and an AI on your computer. You need no administrator.
+1. Download `Open-Maker.exe` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest) and open it.
+2. Windows says that it protected your PC, because the file has no Microsoft signature yet. Press *More info*, then *Run anyway*. You only have to do this once.
 
-1. [Download the code](https://github.com/afterlight-engineering/open-maker/archive/refs/heads/main.zip) and unpack it into a folder of its own, not into *Documents* itself or onto the desktop.
-2. Start `start.cmd` in that folder. The first time it fetches Python and the drawing library, which takes some minutes, and then it opens Open Maker in your browser. Keep its window open while you use it.
+Everything it needs is already inside. New versions come by themselves, a few megabytes each, and you start them with *Relaunch to update*. Only now and then a version needs a new download, and then it says so.
 
 The first drawing after a start takes about ten seconds, because Windows looks through the drawing library. After that Open Maker keeps it ready while you work.
 
 **What doesn't work on Windows yet:**
 
 - An iPhone's HEIC pictures. Save them as a JPEG first.
+
+**To remove it,** use *Installed apps* in the settings of Windows. Your designs stay in *Open Maker* in your home folder, and the settings in `%LOCALAPPDATA%\Open Maker`.
+
+### On Windows, from the source
+
+It's the same program, but it doesn't look for new versions.
+
+**What you need:** [uv](https://docs.astral.sh/uv/getting-started/installation/), 2 GB of room, and an AI on your computer. You need no administrator.
+
+1. [Download the code](https://github.com/afterlight-engineering/open-maker/archive/refs/heads/main.zip) and unpack it into a folder of its own, not into *Documents* itself or onto the desktop.
+2. Start `start.cmd` in that folder. The first time it fetches Python and the drawing library, which takes some minutes, and then it opens Open Maker in your browser. Keep its window open while you use it.
 
 **What it changes on your computer.** On Windows a folder says itself who may read it. So that the locked box can read Python and the drawing library, Open Maker adds two lines to the permissions of four places, all of them in its own folder: Python in `.open-maker`, the libraries in `.venv`, the file `.venv\pyvenv.cfg`, and `open_maker\box`. One line lets in programs with a right that only Open Maker gives, and the other one lets the users of this computer read there, if they can't already. Your home folder, *Documents* and the folders of Windows are never changed. This shows the lines, and takes them out again:
 
@@ -56,7 +67,7 @@ The first drawing after a start takes about ten seconds, because Windows looks t
 
 Start it with `start.cmd` and not with `uv run`: that one could use a Python that other programs use as well, and then that folder would get the lines.
 
-**To remove it,** delete the folder. Your designs are in *Open Maker* in your home folder, and the settings in `%LOCALAPPDATA%\Open Maker`.
+**To remove what you started from the source,** delete its folder. Your designs are in *Open Maker* in your home folder, and the settings in `%LOCALAPPDATA%\Open Maker`.
 
 ## Updates
 

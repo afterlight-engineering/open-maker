@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Paper with our sun on it, on the grid Apple gives for Mac icons: 824 of 1024, corners 186 -->
-  <rect x="100" y="100" width="824" height="824" rx="186" fill="#fffefa"/>
-  <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#232321" stroke-opacity=".12" stroke-width="3"/>
-  <circle cx="512" cy="512" r="248" fill="#ffe9a8"/>
-  <circle cx="512" cy="512" r="182" fill="#ffc21a"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img"><title>Open Maker</title><rect x="100" y="100" width="824" height="824" rx="186" fill="#fffefa"/><rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#232321" stroke-opacity=".12" stroke-width="3"/><g transform="rotate(0 512 512) translate(232 232) scale(17.5)"><circle cx="16" cy="18" r="14" fill="#FFE9A8"/><path d="M2.08 16.5H20.5V21.5H29.56A14 14 0 0 1 2.08 16.5Z" fill="#FFC21A"/><path d="M15.3 0H25.7Q26.5 0 26.5 0.8V7.5L22.7 14.2H18.3L14.5 7.5V0.8Q14.5 0 15.3 0Z" fill="#153A29"/></g></svg>
