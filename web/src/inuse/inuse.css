@@ -6,6 +6,8 @@
 /* the bar at the top lies on the picture: by day in a dark window, or at night in a light one, nobody could read it */
 .playing::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--bar) + 3 * var(--x16)); background: linear-gradient(color-mix(in srgb, var(--ground) 88%, transparent) 35%, transparent); pointer-events: none; }
 .playing-note { width: fit-content; margin: 0 auto var(--x8); padding: var(--x2) var(--x12); border-radius: var(--r); background: color-mix(in srgb, var(--paper) 78%, transparent); color: var(--body); font-size: var(--text-small); text-align: center; }
+.playing-note[data-gone] { visibility: hidden; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .playing-note { transition: opacity 0.6s, visibility 0.6s; } }
 /* with little room the bar has two rows, and nothing of it is cut off */
 .playing .bar { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
 .playing .tools { max-width: 100%; }

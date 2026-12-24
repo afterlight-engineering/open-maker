@@ -26,6 +26,10 @@ export interface SceneProps {
 
 /** So many pictures are put together for one, step by step, once it stands still. */
 const FINER = [4, 12, 32];
+/** Three seconds are enough to read it. */
+const TOLD = 3000;
+/** With the arrow keys, so many seconds of the scene on or back. */
+const STEP = 0.25;
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 /** The design in use: it moves by itself, in a light of its own. It is a scene and no test, and it says so. */
@@ -40,7 +44,7 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
   const place = chosen?.of === scenes ? chosen.place : undefined;
   const [size, setSize] = useState<string | null>(null);
   const [plays, setPlays] = useState(() => !calm());
-  const [share, setShare] = useState(0);
+  const [told, setTold] = useState(false);
   const [wrong, setWrong] = useState(""); // the stage that could not be built
   const moving = useMoving(version, size ?? scene?.moved_by ?? null, scene?.also?.size ?? null, scene !== undefined);
   const ways = moving?.ways ?? null;
@@ -122,7 +126,6 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
       if (plays) {
         at.current = (at.current + step) % says.long;
         stage.draw(at.current);
-        setShare((is) => (Math.abs(is - at.current / says.long) > 0.004 ? at.current / says.long : is));
         // with more pixels than the graphics card can fill in time it would stutter
         slow = step > 0.026 ? slow + 1 : Math.max(0, slow - 0.5);
         if (slow > 24 && pixels > 0.75) {
@@ -146,6 +149,25 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
     };
   }, [plays, says, solids, left, right, top, bottom]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTold(true), TOLD);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const { long } = says;
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!way || stops.current || event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement).closest("input, textarea, [contenteditable], [role=slider], [role=separator], [role=tree], .pop, [aria-modal=true]")) return;
+      event.preventDefault();
+      setPlays(false);
+      at.current = (at.current + way * STEP + long) % long;
+      theatre.current?.turn(0, 0);
+    };
+    document.addEventListener("keydown", press);
+    return () => document.removeEventListener("keydown", press);
+  }, [long]);
+
   const held = useRef<{ x: number; y: number } | null>(null);
   const drag = {
     onPointerDown: (event: React.PointerEvent) => {
@@ -167,7 +189,7 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
     : moving?.trouble ? moving.trouble
       : moving?.size && !moving.over ? `Finding out how it moves, ${moving.done} of ${moving.of || 13}`
         : stiff.length ? `${[...new Set(stiff)].join(", ")}: changes its shape as it moves, so it stands still here`
-          : others ? "Press Save to see your change here" : "A scene, not a test";
+          : others ? "Press Save to see your change here" : told ? "" : "A scene, not a test";
 
   return (
     <div className="playing" data-light={night ? "night" : "day"}>
@@ -175,10 +197,9 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
       <div className="foot" style={{ left, right }}>
         <div className="foot-row" data-doing>
           <div className="tools">
-            <p className="playing-note" role="status">{note}</p>
+            <p className="playing-note" role="status" data-gone={!note || undefined}>{note || "A scene, not a test"}</p>
             <div className="card bar" role="toolbar" aria-label="In use">
               <button type="button" className="icon-button" disabled={saving !== null} aria-label={plays ? "Pause" : "Play"} data-hint={plays ? "Pause" : "Play"} onClick={() => setPlays(!plays)}><Icon name={plays ? "pause" : "play"} /></button>
-              <input type="range" min={0} max={1000} disabled={saving !== null} value={Math.round((saving ?? share) * 1000)} aria-label="Where in the scene" style={{ "--at": `${(saving ?? share) * 100}%` } as React.CSSProperties} onChange={(event) => { setPlays(false); at.current = (Number(event.target.value) / 1000) * says.long; setShare(Number(event.target.value) / 1000); theatre.current?.turn(0, 0); }} />
               {moving && moving.by.length > 1 ? (
                 <Above><Pop className="text-button" listClass="views" label="What moves it" button={<>{label(moving.size ?? moving.by[0]!)} <Icon name="down" size="small" /></>}>
                   {(close) => moving.by.map((one) => <button key={one} type="button" aria-pressed={one === moving.size} onClick={() => { close(); setSize(one); }}><b>{label(one)}</b></button>)}
