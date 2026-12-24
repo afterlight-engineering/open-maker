@@ -14,6 +14,8 @@ import tomllib
 from importlib import metadata
 from pathlib import Path
 
+import in_the_apps
+
 ROOT = Path(__file__).resolve().parents[1]
 TEXTS = ROOT / "web" / "public" / "licences.txt"
 KNOWN = {  # looked up by hand, where a package does not say it in a way that can be read
@@ -24,6 +26,7 @@ KNOWN = {  # looked up by hand, where a package does not say it in a way that ca
     "scipy": "BSD-3-Clause; holds libgfortran and libgcc (GPL-3.0 with the runtime exception) and libquadmath (LGPL-2.1)",
 }
 ONLY_ON_WINDOWS = {  # by hand, too: this list is written and compared on computers that don't fetch them
+    "colorama": "BSD-3-Clause. Only on Windows",
     "pillow": "MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own. Only on Windows",
     "pypdfium2": "BSD-3-Clause or Apache-2.0; holds PDFium (BSD-3-Clause and Apache-2.0) and what that is made of. Only on Windows",
 }
@@ -99,10 +102,13 @@ def main() -> None:
     TEXTS.write_text("What is built into this page, and the licences of its makers.\n\n" + "\n\n".join(f"{'=' * 80}\n{name} {version} ({licence})\n{link}\n\n{text or 'Its package holds no licence text. Its licence is the one named above.'}" for name, version, licence, link, text in page) + "\n", encoding="utf-8")
     (ROOT / "THIRD_PARTY.md").write_text(
         "# What Open Maker builds on\n\nThank you to everybody who made these. This list is written by `tools/third_party.py`.\n\n"
-        "## Fetched when it is installed\n\nThey are not part of this repository. `uv` fetches them from their makers, in exactly these versions.\n\n"
-        "The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (LGPL-2.1 with the Open CASCADE exception). It comes inside the package cadquery-ocp-novtk, from PyPI to your computer. "
-        "Open Maker neither contains nor changes it, and you may replace it with a version of your own.\n\n"
+        "## Fetched when it is installed\n\nThey are not part of this repository. Whoever installs Open Maker in the Terminal fetches them with `uv` from their makers, in exactly these versions. The apps for Mac and Windows bring them along, with the texts of their licences.\n\n"
+        "The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (LGPL-2.1 with the Open CASCADE exception). It comes inside the package cadquery-ocp-novtk: in the Terminal from PyPI, and in the apps already packed. "
+        "Open Maker doesn't change it. It is a file of its own, so you may replace it with a version of yours.\n\n"
         f"{table(python_packages())}\n\nBesides these: [Python](https://www.python.org) (PSF License) and [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0).\n\n"
+        "## Inside the packages and the apps\n\nThese lie inside the packages above, or come with the apps. Their own packages often leave out the texts of the licences, so we keep them in [`third_party`](third_party), and both apps bring them along. "
+        "The names lead to the source code, where we know it of exactly this version. If one of these addresses stops working, write to hello@afterlight.engineering, and we send you the source code of the parts under the LGPL.\n\n"
+        f"{in_the_apps.table()}\n\n"
         "## In the page\n\nThese libraries make the page, or come with those that do. Only a part of them ends up in it. The full texts are in [`licences.txt`](web/public/licences.txt), which Open Maker serves at `/licences.txt`.\n\n"
         f"{table([row[:4] for row in page])}\n\n"
         "## Colours of filaments\n\nThe colours, materials and temperatures in [`filaments.json`](open_maker/filaments/filaments.json) come from [SpoolmanDB](https://github.com/Donkie/SpoolmanDB) by Donkie and everybody who added to it ([MIT](open_maker/filaments/LICENCE-SpoolmanDB.txt)). "

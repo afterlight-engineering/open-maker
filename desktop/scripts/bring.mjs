@@ -50,5 +50,6 @@ for (const one of ["install.sh", "latest", "latest.sig", archive]) copyFileSync(
 copyFileSync(shared, join(OUT, "shared.tgz"));
 writeFileSync(join(OUT, "uv"), `${uv}\n`);
 for (const one of ["LICENSE.md", "THIRD_PARTY.md"]) writeFileSync(join(OUT, one), inside(one));
+run("/usr/bin/tar", ["-xzf", join(SIGNED, archive), "-C", OUT, "--strip-components", "1", `open-maker-${version}/third_party`]); // the licences of everything that is in here
 const size = readdirSync(OUT).reduce((all, one) => all + statSync(join(OUT, one)).size, 0);
 console.log(`Open Maker ${version} is in build.noindex/open-maker: ${Math.round(size / 1e6)} MB`);

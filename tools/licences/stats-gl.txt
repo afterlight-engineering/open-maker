@@ -1,0 +1,5 @@
+Its repository, https://github.com/RenaudRohlinger/stats-gl, holds no text of a licence. Its README says:
+
+"This project is licensed under the MIT License."
+
+The text of that licence: https://spdx.org/licenses/MIT.html

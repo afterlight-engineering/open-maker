@@ -132,6 +132,7 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
         if (ROOT / "desktop" / "release.sh").is_file():
             print("Making the app")
             show("sh", "desktop/release.sh", str(made))
+            show("uv", "run", "python", "tools/in_the_apps.py", str(ROOT / "desktop" / "release.noindex" / "mac-arm64" / "Open Maker.app"))  # nothing in it that nobody knows of
             if windows:
                 shutil.copy(windows, made)
             sign_list(version, what, public, made, at, opened, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
