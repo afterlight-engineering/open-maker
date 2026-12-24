@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 import type { Version } from "../api/types";
 import type { Room } from "../viewer/View";
 import type { SceneProps } from "./Scene";
@@ -13,6 +13,20 @@ const Older = ({ room }: SceneProps) => (
 
 /** It has a room and effects of its own, so it comes when somebody wants to see it. */
 const Scene = lazy(() => import("./Scene").catch(() => ({ default: Older })));
+
+/** Whatever goes wrong in a scene, the rest of the window stays. */
+class Safe extends Component<{ room: Room; onClose: () => void; children: ReactNode }, { broken: boolean }> {
+  override state = { broken: false };
+  static getDerivedStateFromError = () => ({ broken: true });
+  override render() {
+    if (!this.state.broken) return this.props.children;
+    return (
+      <div className="told" role="alert" style={{ left: this.props.room.left }}>
+        <p className="card news red">This scene can’t be shown. Your design is as it was. <button type="button" className="link" onClick={this.props.onClose}>Close</button></p>
+      </div>
+    );
+  }
+}
 
 interface Used {
   /** For the bar under the design. */
@@ -35,6 +49,6 @@ export function useInUse(title: string, version: Version | null, colour: Painted
   };
   return {
     button: version ? <button type="button" className="text-button" data-hint="See it at work, on a desk, a window sill or the floor" onClick={() => void press()}>In use</button> : null,
-    scene: shows ? <Suspense fallback={null}><Scene title={title} version={version} colour={colour} room={room} scenes={scenes} onClose={() => setOn(null)} /></Suspense> : null,
+    scene: shows ? <Safe room={room} onClose={() => setOn(null)}><Suspense fallback={null}><Scene title={title} version={version} colour={colour} room={room} scenes={scenes} onClose={() => setOn(null)} /></Suspense></Safe> : null,
   };
 }

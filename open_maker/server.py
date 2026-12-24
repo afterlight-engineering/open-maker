@@ -264,7 +264,7 @@ class Maker:
         if path == "/api/in-use":
             return self.plays.ask(given)
         if path == "/api/in-use/scene":
-            return {"scene": scenes.kept(self.designs.open(given.get("design")))}
+            return {"scene": scenes.kept(self.designs, self.designs.open(given.get("design")))}
         if path == "/api/moves":
             return {"slopes": self.ours.moves(self.designs.version(self.designs.open(given.get("design")), given.get("number")).code)}
         if path == "/api/program":

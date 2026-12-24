@@ -177,6 +177,7 @@ class Designs:
     MARK = ".open-maker.json"
     KNOWS = "For my AI.txt"  # what the person wants every AI to know, in their own words
     FILAMENTS = "my-filaments.json"  # the ones they have at home
+    SCENE = "in-use.json"  # beside design.json: the scene that was asked for
     BESIDE = (KNOWS, FILAMENTS)  # these files are theirs as well, and go along when the designs move
     MAX_KNOWS = 4000
     DELETED = ".deleted"
@@ -812,7 +813,7 @@ class Designs:
 
     @writes
     def keep_scene(self, design: Design, scene: dict[str, Any]) -> None:
-        write(design.folder / "in-use.json", as_json(scene))
+        write(design.folder / self.SCENE, as_json(scene))
 
     def version(self, design: Design, number: Any) -> Version:
         if type(number) is not int or not any(one["number"] == number for one in design.versions):

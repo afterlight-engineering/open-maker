@@ -94,6 +94,7 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
   useEscape(clear, chosen.length > 0);
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
+      if (document.querySelector("[aria-modal=true]")) return; // the settings lie over it, or the help
       const typing = (event.target as HTMLElement).closest("input, textarea, .pop");
       const command = event.metaKey || event.ctrlKey;
       const act = command

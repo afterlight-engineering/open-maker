@@ -8,7 +8,6 @@ hears of it. The page plays what is left (``web/src/inuse``). So nothing that an
 from __future__ import annotations
 
 import json
-import math
 import re
 from collections.abc import Callable
 from itertools import pairwise
@@ -18,7 +17,7 @@ from ..designs import Design, Designs, Version
 from ..engine.errors import MakerError
 from .sizes import goes_round, movers
 
-FILE = "in-use.json"
+FILE = Designs.SCENE
 FORMAT = 1
 LONGEST = 30.0
 MOST_EFFECTS = 6
@@ -93,6 +92,10 @@ TOOL: dict[str, Any] = {
 }  # fmt: skip
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) <= 1e9  # so neither NaN nor endless
+
+
 class _Held:
     """Takes what fits, and remembers what didn't."""
 
@@ -100,17 +103,17 @@ class _Held:
         self.left_out: list[str] = []
 
     def number(self, value: Any, low: float, high: float, usual: float) -> float:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        if not _is_number(value):
             return usual
         return round(min(high, max(low, float(value))), 4)
 
     def track(self, value: Any, seconds: float, low: float, high: float) -> list[list[float]] | None:
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if _is_number(value):
             value = [{"at": 0, "is": value}]
         points: dict[float, float] = {}
         for one in value[:MOST_POINTS] if isinstance(value, list) else []:
             at, is_ = (one.get("at"), one.get("is")) if isinstance(one, dict) else one if isinstance(one, list) and len(one) == 2 else (None, None)
-            if all(isinstance(two, (int, float)) and not isinstance(two, bool) and math.isfinite(two) for two in (at, is_)):
+            if _is_number(at) and _is_number(is_):
                 points[self.number(at, 0, seconds, 0)] = self.number(is_, low, high, low)
         return [[at, points[at]] for at in sorted(points)] or None
 
@@ -123,13 +126,15 @@ class _Held:
         return found
 
     def point(self, value: Any) -> list[float] | None:
-        if not isinstance(value, dict) or not all(isinstance(value.get(one), (int, float)) and math.isfinite(value[one]) for one in "xyz"):
+        if isinstance(value, dict):
+            value = [value.get(one) for one in "xyz"]
+        if not isinstance(value, list) or len(value) != 3 or not all(map(_is_number, value)):
             return None
-        return [self.number(value[one], -5000, 5000, 0) for one in "xyz"]
+        return [self.number(one, -5000, 5000, 0) for one in value]
 
 
 def held(given: dict[str, Any], version: Version) -> tuple[dict[str, Any], list[str]]:
-    """The scene as the page may have it, and in words what was left out of it."""
+    """The scene as the page may have it, and in words what was left out of it. What it gives back can be given to it again."""
 
     take = _Held()
     seconds = take.number(given.get("seconds"), 6, LONGEST, 20)
@@ -141,8 +146,8 @@ def held(given: dict[str, Any], version: Version) -> tuple[dict[str, Any], list[
         "format": FORMAT, "says": " ".join(str(given.get("says") or "").split())[:120], "light": given.get("light") if given.get("light") in ("night", "day") else None,
         "seconds": seconds, "moved_by": by, "speed": take.track(given.get("speed"), seconds, 0, 4) or ([[0.0, 0.2]] if by else None),
     }  # fmt: skip
-    if given.get("place") in PLACES:
-        scene["place"] = given["place"]
+    if isinstance(place := given.get("place"), str) and place in PLACES:
+        scene["place"] = place
     beside = [one for one in given.get("beside") or [] if one in BESIDE] if isinstance(given.get("beside"), list) else []
     if beside:
         scene["beside"] = list(dict.fromkeys(beside))[:MOST_BESIDE]
@@ -184,7 +189,7 @@ def _round(value: Any, take: _Held, size: dict[str, Any]) -> list[list[float]] |
 
 def _effect(given: Any, take: _Held, parts: list[str], seconds: float, large: float) -> dict[str, Any] | None:
     kind = given.get("kind") if isinstance(given, dict) else None
-    if kind not in KINDS:
+    if not isinstance(kind, str) or kind not in KINDS:
         take.left_out.append(f"there is no effect “{str(kind)[:40]}”, only {', '.join(KINDS)}")
         return None
     one: dict[str, Any] = {"kind": kind, "strength": take.number(given.get("strength"), 0.1, 3, 1)}
@@ -208,7 +213,7 @@ def _effect(given: Any, take: _Held, parts: list[str], seconds: float, large: fl
         one["colours"] = colours[:8]
     if given.get("twinkles") is True:
         one["twinkles"] = True
-    opens = given.get("while_open")
+    opens = given.get("while_open", given.get("open"))
     if isinstance(opens, list) and len(opens) == 2:
         both = [take.name(name, parts, "part") for name in opens]
         if all(both) and both[0] != both[1]:
@@ -218,12 +223,16 @@ def _effect(given: Any, take: _Held, parts: list[str], seconds: float, large: fl
     return one
 
 
-def kept(design: Design) -> dict[str, Any] | None:
+def kept(designs: Designs, design: Design) -> dict[str, Any] | None:
+    """Held to what there is once more: the file may be damaged or come from somebody else, and a newer version may have other parts and sizes."""
+
     try:
         scene = json.loads((design.folder / FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
-    return scene if isinstance(scene, dict) and scene.get("format") == FORMAT else None
+    if not isinstance(scene, dict) or scene.get("format") != FORMAT or not design.shown:
+        return None
+    return held(scene, designs.version(design, design.shown))[0]
 
 
 def use(designs: Designs, design: Design, version: Version, given: dict[str, Any], line: Callable[[str], None]) -> str:

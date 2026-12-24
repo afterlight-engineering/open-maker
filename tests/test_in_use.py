@@ -331,6 +331,29 @@ def test_a_scene_is_held_to_what_there_is(machine_there: Any) -> None:
     assert len(left_out) == 4 and "confetti" in left_out[0]
 
 
+NONSENSE = [None, True, "x", "", -1, 10**400, float("nan"), float("inf"), [], [[]], [{}], {}, {"at": []}, {"x": 1}, [1, 2], [[0, 1]], [{"at": "0", "is": {}}], {"x": 10**400, "y": 0, "z": 0}, ["mug", {}], [["a"], ["b"]]]
+
+
+def test_nonsense_is_left_out_and_never_an_error(machine_there: Any) -> None:
+    version = machine_there[1]
+    whole = {
+        "says": "It runs", "light": "night", "place": "sill", "beside": ["mug", "books"], "seconds": 12, "moved_by": "crank", "speed": [{"at": 0, "is": 1}, {"at": 5, "is": 2}],
+        "one_round": [{"at": 0, "is": 0}, {"at": 4, "is": 360}], "also": {"size": "tilt", "over": [{"at": 0, "is": 0}, {"at": 9, "is": 5}]}, "camera": {"around": [{"at": 0, "is": 10}], "height": 12},
+        "effects": [{"kind": "fire", "part": "Piston", "at": [{"x": 1, "y": 2, "z": 3}], "towards": {"x": 1, "y": 0, "z": 0}, "colours": ["#ffffff"], "twinkles": True, "while_open": ["Piston", "Rod"]}, {"kind": "smoke", "at": [{"x": 1, "y": 2, "z": 3}], "during": [{"at": 0, "is": 1}]}],
+    }  # fmt: skip
+    scene, left_out = says.held(whole, version)
+    assert not left_out and scene["effects"][0]["open"] == ["Piston", "Rod"] and says.held(json.loads(json.dumps(scene)), version) == (scene, [])  # as it is read again
+    for bad in NONSENSE:
+        for what in [*whole, "room_lamp"]:
+            again = says.held({**whole, what: bad}, version)[0]
+            assert says.held(again, version)[0] == again
+        for where in ("also", "camera"):
+            for what in whole[where]:
+                says.held({**whole, where: {**whole[where], what: bad}}, version)
+        for what in [*whole["effects"][0], "size", "strength", "during", "open"]:
+            says.held({**whole, "effects": [{**whole["effects"][0], what: bad}, bad]}, version)
+
+
 def test_a_round_can_have_a_timetable_of_its_own(machine_there: Any) -> None:
     def round_of(*points: tuple[float, float], by: str = "crank") -> tuple[Any, list[str]]:
         scene, left_out = says.held({"says": "It snaps", "moved_by": by, "one_round": [{"at": at, "is": is_} for at, is_ in points]}, machine_there[1])
@@ -356,8 +379,13 @@ def test_the_ai_sets_a_scene_and_the_page_hears_of_it(maker: Maker, machine_ther
     assert turn.failures == 0
     (design.folder / "1" / "part.py").write_text("PARAMS = {'a': 1}")  # as if it came from elsewhere
     assert "it stands still there" in turn.use("in_use", {"says": "It runs"}).text
-    (design.folder / says.FILE).write_text("{", encoding="utf-8")
-    assert maker.post("/api/in-use/scene", {"design": design.id}) == {"scene": None}
+    file = design.folder / says.FILE
+    for broken in ("{", "[]", "[" * 100_000, '{"format": 2}'):
+        file.write_text(broken, encoding="utf-8")
+        assert maker.post("/api/in-use/scene", {"design": design.id}) == {"scene": None}
+    file.write_text('{"format": 1, "moved_by": "wing", "effects": [{"kind": "smoke", "part": "Wing"}, 7], "camera": null}', encoding="utf-8")  # the version has neither
+    scene = maker.post("/api/in-use/scene", {"design": design.id})["scene"]
+    assert scene["moved_by"] == "crank" and scene["effects"] == [] and scene["camera"] == {}
 
 
 def test_a_design_that_nothing_moves_can_have_a_scene_but_not_an_empty_one(maker: Maker, machine_there: Any) -> None:

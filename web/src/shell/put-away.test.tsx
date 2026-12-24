@@ -226,6 +226,18 @@ describe("several at once", () => {
     await userEvent.keyboard("{Backspace}");
     expect(asked).toEqual([]);
   });
+
+  it("no key does anything here while the settings or the help lie over it", async () => {
+    const asked = server({});
+    const { rerender } = render(<><Mine designs={five} /><div role="dialog" aria-modal="true" aria-label="Settings" /></>);
+    fireEvent.click(tile("Bee"), { metaKey: true });
+    await userEvent.keyboard("{Backspace}{Meta>}a{/Meta}");
+    expect(asked).toEqual([]);
+    expect(screen.getByRole("toolbar")).toHaveTextContent("1 of 5 chosen");
+    rerender(<><Mine designs={five} />{null}</>);
+    await userEvent.keyboard("{Backspace}");
+    expect(asked).toContainEqual(["/api/designs/delete", { designs: ["bee"] }]);
+  });
 });
 
 it("gives a design another name from its menu", async () => {

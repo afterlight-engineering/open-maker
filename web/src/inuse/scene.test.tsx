@@ -106,6 +106,18 @@ it("says that a size has to be saved first, and asks nothing while nobody sees t
   hidden.mockRestore();
 });
 
+it("keeps the rest of the window when a scene is broken", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined); // React says it there, too
+  answers["/api/in-use/scene"] = [{ scene: { says: "Broken", seconds: 8, moved_by: "crank", speed: "fast", camera: null, effects: 3 } }];
+  render(<><p>The rest</p><Page /></>);
+  await userEvent.click(screen.getByRole("button", { name: "In use" }));
+  expect(await screen.findByText(/This scene can’t be shown/, {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.getByText("The rest")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  quiet.mockRestore();
+});
+
 it("saves the scene as a film, and says why when it can't", async () => {
   const saved: string[] = [];
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
