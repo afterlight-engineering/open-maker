@@ -53,9 +53,17 @@ A release is one command, `uv run python tools/release.py 0.2.0 --what "What is 
 
 ## What GitHub looks at
 
-- **Linux checks,** within minutes: ruff, the tests that need no drawing, the page and whether the built one belongs to it, the list of licences, and your commits. For these there is `python3 tools/commits.py origin/main`, which you can run yourself. It wants no AI as an author, and our name in full: Afterlight Engineering, or Afterlight Studio.
-- **Mac,** on its own: all tests, with those that draw and those that try the locked box. If it is red after 15 minutes without a single step, then GitHub had no Mac to give. That is not your fault, and one of us starts it again.
-- **Each week and after a release,** `tools/from_zero.sh` installs what is published on a Mac that has never seen it, draws something, and removes it again.
+Everything is checked in your pull request, and it can be merged once **All checks** is green. That takes a few minutes. After the merge nothing runs a second time, so your branch has to contain the newest `main`: if it doesn't, press *Update branch* on the page of your pull request.
+
+You only wait for what your change can break. `tools/what_changed.sh` decides that:
+
+- **Always:** ruff, the Python tests that don't draw anything, and your commits. You can check your commits yourself with `python3 tools/commits.py origin/main`. No AI may be named as an author, and our name has to be complete: Afterlight Engineering or Afterlight Studio.
+- **When you change the page:** its tests, and whether the built page matches its source.
+- **When you change a library:** whether the list of licences is complete.
+- **When you change anything that runs:** all tests on a Mac, including the ones that draw and the ones that try to get out of the locked box. Four Macs share them. If one stays "queued" for a long time, GitHub has no Mac free at the moment. That's not your fault.
+- **When you change code:** GitHub's own search for security holes. It reports what it finds, but it doesn't block the merge.
+
+Once a week we run all of it on `main`, because GitHub's computers change even when our code doesn't. Once a week and after every release, `tools/from_zero.sh` also installs the published version on a Mac that has never seen Open Maker, draws something and removes it again.
 
 If you add or change a library, run `uv run python tools/third_party.py`, too. It writes the list of licences.
 

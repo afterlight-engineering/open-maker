@@ -4,8 +4,10 @@ name: Code scanning
 
 on:
   pull_request:
-  push:
+    paths-ignore: ["**.md", "docs/**", "open_maker/page/**"]
+  push: # the one thing that runs after a merge: GitHub compares each pull request with what it knows of `main`
     branches: [main]
+    paths-ignore: ["**.md", "docs/**", "open_maker/page/**"]
   schedule:
     - cron: "41 3 * * 3"
 

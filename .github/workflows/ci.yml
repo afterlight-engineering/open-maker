@@ -1,18 +1,28 @@
-# What is looked at before a change becomes part of Open Maker.
+# What is looked at before a change becomes part of Open Maker, all of it in the pull request.
 #
-# All of this runs on Linux and answers within minutes. What needs a Mac stands in mac.yml: there something is drawn, and the
-# locked box is tried. The rule for `main` (tools/protect-main.sh) asks for "Linux checks".
+# - Every change is checked here, on top of the newest `main`: the rule for `main` (tools/protect-main.sh) asks for "All checks",
+#   and for a branch that is up to date. So what gets merged is what was checked, and after the merge nothing runs a second time.
+# - Only what a change can break is run: "What changed" says what that is. A change to a text needs no Mac.
+# - Once a week everything runs on `main`, because GitHub's computers change, too, even when nobody touches the code.
+#
+# What is not here: the installer after each release (install.yml), and GitHub's own search for holes (code-scanning.yml).
 name: Checks
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "11 3 * * 1" # Mondays, 8:41 in India
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Which Mac. The Intel one is seldom missing, but nobody promises that Open Maker works on it.
+        type: choice
+        options: [macos-26, macos-26-intel]
 
 permissions:
   contents: read
 
+# A newer push to a pull request ends the run of the one before.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -21,6 +31,24 @@ env:
   UV: "0.13.5" # the same as in `start`
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      page: ${{ steps.look.outputs.page }}
+      libraries: ${{ steps.look.outputs.libraries }}
+      mac: ${{ steps.look.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # what GitHub checks is the merge: its first parent is `main`
+      - id: look
+        env:
+          EVENT: ${{ github.event_name }}
+        run: sh tools/what_changed.sh >> "$GITHUB_OUTPUT"
+
   python:
     name: Python
     runs-on: ubuntu-24.04
@@ -42,6 +70,8 @@ jobs:
 
   page:
     name: Page
+    needs: changes
+    if: needs.changes.outputs.page == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -72,6 +102,8 @@ jobs:
 
   licences:
     name: Licences
+    needs: changes
+    if: needs.changes.outputs.libraries == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -128,16 +160,48 @@ jobs:
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose --log-opts="HEAD^1..HEAD^2" .
 
-  linux:
-    name: Linux checks
-    needs: [python, page, licences, commits]
+  mac:
+    name: Mac, part ${{ matrix.part }} of 4
+    needs: changes
+    if: needs.changes.outputs.mac == 'yes'
+    runs-on: ${{ inputs.mac || 'macos-26' }} # GitHub's usual Mac, with Apple silicon, like those that Open Maker was tried on
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true
+      - run: uv sync --locked --group dev
+      - name: The locked box is shut, and something is drawn in it
+        if: matrix.part == 1
+        run: uv run --no-sync open-maker --try
+      - name: A quarter of all tests, with those that draw
+        run: uv run --no-sync pytest -q
+        env:
+          HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
+          PART: ${{ matrix.part }}/4
+
+  all:
+    name: All checks
+    needs: [changes, python, page, licences, commits, mac]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Everything above is green
+      - name: Everything above is green, or had nothing to do
         env:
-          CAME: ${{ join(needs.*.result, ' ') }} # "skipped" is right for the commits, when it is not a pull request
+          LOOKED: ${{ needs.changes.result }}
+          CAME: ${{ join(needs.*.result, ' ') }} # "skipped": the change can't have broken that, or it is not a pull request
         run: |
           echo "$CAME"
+          [ "$LOOKED" = success ] || exit 1 # without it the others would be left out, and look fine
           case "$CAME" in *failure* | *cancelled*) exit 1 ;; esac

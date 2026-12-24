@@ -34,6 +34,18 @@ if cannot and os.environ.get("HAS_TO_DRAW"):  # on GitHub's Mac: there a test th
 draws = pytest.mark.skipif(cannot is not None, reason=f"nothing is drawn here: {cannot}")
 
 
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """`PART=2/4 pytest` runs every fourth test, beginning with the second. GitHub's Macs share the tests like that."""
+
+    if not (wanted := os.environ.get("PART")):
+        return
+    part, parts = map(int, wanted.split("/"))
+    if not 1 <= part <= parts:
+        raise pytest.UsageError(f"There is no part {wanted}")
+    config.hook.pytest_deselected(items=[item for at, item in enumerate(items) if at % parts != part - 1])
+    items[:] = items[part - 1 :: parts]
+
+
 @pytest.fixture(autouse=True)
 def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """No test reaches a real AI, a real key or a real home folder, and none opens a window on somebody's screen."""
