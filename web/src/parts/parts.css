@@ -7,8 +7,8 @@
 .parts ul { display: grid; flex: 0 1 auto; gap: var(--x2); min-height: calc(2 * var(--row)); padding: 0 var(--x8); overflow-y: auto; scrollbar-width: thin; }
 .parts li { display: flex; flex-wrap: wrap; align-items: center; }
 .parts li .sample { width: var(--icon-small); height: var(--icon-small); }
-.parts li > :is(.colours, .more-colours) { flex: 1 0 100%; margin: 0; padding: var(--x6) var(--x8); }
-.parts li > .colours + .more-colours { padding-top: 0; }
+.parts li > :is(.colours, .more-colours) { flex: 1 0 100%; margin: 0; padding: 0 var(--x8) var(--x6); }
+.parts li > .colours { margin-top: var(--x6); }
 .parts .its-name { display: grid; flex: 1; min-width: 0; padding: var(--x4) var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }
 .parts .its-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parts .its-name b { font-weight: 500; }

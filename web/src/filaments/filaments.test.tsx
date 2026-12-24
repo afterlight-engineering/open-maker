@@ -181,8 +181,9 @@ describe("the colour of a design", () => {
 
   it("is a different one for each part that has its own, also in the small pictures", async () => {
     const dressed = { Star: one("Numakers", "PLA+", "Bahama Yellow", "#ffcc33"), Ball: one("", "", "Red", "#c0392b") };
-    const { result } = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, [{ id: "cat-1", colour: "#e98b2d", dressed: { Hat: "#c0392b" } }]));
+    const { result } = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, [{ id: "cat-1", colour: "#e98b2d", dressed: { Hat: "#c0392b" } }], [{ name: "Tree" }, { name: "Star" }]));
     expect(result.current.parts).toBe(dressed);
+    expect(renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }])).result.current.parts).toBeUndefined();
     await waitFor(() => expect(colourOf("tree-1")).toBe("#ffcc33\nBall\t#c0392b\nStar\t#ffcc33"));
     expect([mainOf(colourOf("cat-1")), ...partsOf(colourOf("cat-1"))]).toEqual(["#e98b2d", ["Hat", "#c0392b"]]);
   });

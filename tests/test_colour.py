@@ -225,6 +225,18 @@ def test_one_colour_for_all_of_it_takes_the_ones_of_the_parts_away_and_stays(mak
     assert worn(design) == {"Star": "Bahama Yellow"}
 
 
+def test_a_part_with_a_new_name_takes_the_colour_of_the_design_and_the_old_one_comes_back(maker: Maker, ask: Ask) -> None:
+    first = turn(maker, "a small tree with a star")
+    dress(first, {"part": "Star", **LEMON})
+    design = first.design
+    dress(turn(maker, "a bigger star", design), parts=("Tree", "Big star"))
+    assert "So far none has" in turn(maker, "?", design).context(whole=False)
+    add(turn(maker, "all in one piece", design), GREEN)
+    assert ask(f"/api/designs/{design.id}/3.3mf")[0] == 200 and "of its own" not in turn(maker, "?", design).context(whole=False)
+    ask("/api/show", {"design": design.id, "number": 1})
+    assert worn(design) == {"Star": "Bahama Yellow"} and "So far: Star in" in turn(maker, "?", design).context(whole=False)
+
+
 def test_the_ai_can_paint_one_part_without_a_drawing(maker: Maker) -> None:
     now = turn(maker, "a small tree with a star")
     dress(now)

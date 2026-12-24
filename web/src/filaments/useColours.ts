@@ -6,9 +6,9 @@ import type { Paint } from "./look";
 /**
  * What the open design is shown in. The truth lies in the design's own file. This browser only remembers the first colour of each
  * filament, for the small pictures, and learns from here what an AI or another window has painted. A design from before there
- * were filaments has nothing in its file, and keeps what the browser remembers.
+ * were filaments has nothing in its file, and keeps what the browser remembers. `parts` are the ones of the version that is shown.
  */
-export function useColours(design: Design | null, designs: Pick<DesignInList, "id" | "colour" | "dressed">[] | null): Paint {
+export function useColours(design: Design | null, designs: Pick<DesignInList, "id" | "colour" | "dressed">[] | null, parts: { name: string }[] = []): Paint {
   const open = design?.id ?? null;
   const remembered = useColour(open);
   const main = design?.filament?.hexes[0] ?? mainOf(remembered);
@@ -22,5 +22,5 @@ export function useColours(design: Design | null, designs: Pick<DesignInList, "i
       if ((colour || dressed) && id !== open && colourOf(id) !== all) paint(id, all);
     }
   }, [designs, open]);
-  return { ...(design?.filament ?? { hexes: [main], finish: "" }), parts: design?.dressed };
+  return { ...(design?.filament ?? { hexes: [main], finish: "" }), parts: parts.some(({ name }) => design?.dressed?.[name]) ? design!.dressed : undefined };
 }

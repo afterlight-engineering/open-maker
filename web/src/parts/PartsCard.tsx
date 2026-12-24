@@ -22,6 +22,7 @@ export interface PartsCardProps {
 }
 
 const nothing = () => {};
+const seen = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: "nearest" });
 
 /** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. */
 export function PartsCard({ parts, left, below, unsaved, rests, colour, colouring, onPicking = nothing }: PartsCardProps) {
@@ -45,7 +46,7 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
       </div>
       <ul>
         {list.map((part, at) => (
-          <li key={part.name} data-hidden={hidden.has(at) || undefined}>
+          <li key={part.name} ref={painting === part.name ? seen : undefined} data-hidden={hidden.has(at) || undefined}>
             {colouring ? (
               <button type="button" className="icon-button" aria-label={`Colour of ${part.name}`} title="Its colour" aria-expanded={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)}>
                 <i className="sample" style={{ background: sample(colour.parts?.[part.name] ?? colour) }} />

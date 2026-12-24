@@ -64,7 +64,7 @@ export function App() {
   const [into, setInto] = useState<Where | null>(null); // the folder for the next new design, when it isn't the first one
   const brought = useBrought(health?.takes, design?.id ?? null);
   const files = useRef<HTMLInputElement>(null);
-  const colour = useColours(design, designs);
+  const colour = useColours(design, designs, version?.mesh.parts);
   const ai = health?.ais.find((one) => one.chosen) ?? null;
   const built = useMemo<BuiltRevision | null>(() => (version ? { kind: version.design, revision: `${version.design}/${version.number}`, mesh: version.mesh, of: version } : null), [version]);
   const changes = useChanges(version);
@@ -190,7 +190,7 @@ export function App() {
     <Adjust
       version={version}
       rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
-      colour={<Colour {...painting} filament={design.filament} hex={colour.hexes[0]!} paintsAll={design.dressed !== undefined} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
+      colour={<Colour {...painting} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
       checks={checks}
       checking={checking}
       onChecking={(open) => void check(open ? 1 : 0)}
