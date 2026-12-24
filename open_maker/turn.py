@@ -393,6 +393,7 @@ class Turn:
         except MakerError as exc:  # no failed drawing
             return Answer(str(exc), failed=True)
         self.tell("scene", design=self.design.describe())
+        return Answer(says)
 
     def _steps(self, given: dict[str, Any]) -> Answer:
         version = self._shown()

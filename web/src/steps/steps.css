@@ -1,0 +1,34 @@
+/* How a design is put together: the list at its right, and the line of time under it. */
+.stage > .steps { --knob: var(--paper); position: absolute; z-index: 3; top: var(--bar); right: var(--gap); display: flex; flex-direction: column; width: var(--side); max-height: calc(100% - var(--bar) - var(--gap)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+.stage > .steps[data-below] { top: calc(var(--bar) + var(--row) + var(--gap)); max-height: calc(100% - var(--bar) - var(--row) - 2 * var(--gap)); } /* there "Chat" is folded, and stands above */
+@media (max-width: 760px) { .stage > .steps { max-height: 46%; } } /* it lies on the design, and leaves the line free */
+.steps > .head { padding: 0 var(--x8) 0 calc(var(--column) - var(--gap)); }
+.steps > .choice { width: auto; margin: 0 var(--x8) var(--x8); }
+.steps > .choice > button { height: var(--press-small); padding: 0 var(--x8); }
+.steps > .whose { display: grid; flex: none; gap: var(--x8); justify-items: start; padding: 0 calc(var(--column) - var(--gap)) var(--x12); color: var(--body); font-size: var(--text-small); line-height: 1.45; }
+.steps .quiet-press { height: var(--press-small); font-size: var(--text-small); }
+.steps > ol { display: grid; gap: var(--x2); min-height: 0; padding: 0 var(--x8) var(--x8); overflow-y: auto; scrollbar-width: thin; list-style: none; }
+.steps > ol button { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr); gap: var(--x8); width: 100%; padding: var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }
+.steps > ol button:hover { background: var(--over); }
+.steps > ol button[aria-current] { background: var(--on); }
+.steps > ol b { color: var(--soft); font-weight: 500; text-align: center; }
+.steps > ol button[aria-current] b { color: var(--olive); }
+.steps > ol span { display: block; min-width: 0; overflow-wrap: anywhere; }
+.steps .careful { position: relative; margin-top: var(--x4); padding-left: calc(var(--icon-small) + var(--x6)); font-size: var(--text-small); }
+.steps .careful > .icon { position: absolute; top: var(--x2); left: 0; color: var(--red); }
+.steps small { display: block; margin-top: var(--x4); }
+.steps > .needs { display: grid; gap: var(--x16); min-height: 0; padding: var(--x4) calc(var(--column) - var(--gap)) var(--x12); overflow-y: auto; scrollbar-width: thin; }
+.needs h3 { margin-bottom: var(--x4); color: var(--soft); font-size: var(--text-small); font-weight: 400; }
+.needs ul { display: grid; gap: var(--x6); }
+.needs li { line-height: 1.4; overflow-wrap: anywhere; }
+.steps > .take { display: flex; flex: none; gap: var(--x8); padding: var(--x8); }
+.take > button { flex: 1; }
+
+.put-together { gap: var(--x6); }
+.step-line { width: min(46em, 100%); }
+.foot-row:has(.step-line) > .tools { width: 100%; display: grid; justify-items: center; }
+.step-line .slide { flex: 1; min-width: 60px; margin: 0 var(--x8); }
+.step-line .slide > em { position: absolute; z-index: 1; top: 50%; left: calc(var(--knob-size) / 2 + var(--step) * (100% - var(--knob-size))); width: calc(2 * var(--x2)); height: calc(2 * var(--x2)); margin: calc(-1 * var(--x2)); border-radius: 50%; background: var(--faint); pointer-events: none; }
+.step-line .slide > em[data-done] { background: var(--paper); }
+.step-count { min-width: 4.4em; padding-right: var(--x4); color: var(--soft); font-size: var(--text-small); text-align: right; }
+@media (prefers-reduced-motion: no-preference) { .stage > .steps { animation: comes 0.12s ease-out; } }

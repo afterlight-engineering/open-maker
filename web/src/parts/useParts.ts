@@ -3,6 +3,7 @@ import type { BuiltRevision } from "../api/types";
 import { useBent } from "../live/live";
 import { aboutParts, type About } from "./about";
 import type { Bends, PartOfDesign } from "./pose";
+import type { Walk } from "../steps/walk";
 
 /** What one sees of the parts, and what one can do with them. */
 export interface Parts {
@@ -34,6 +35,8 @@ export interface Parts {
   /** For the lines of the sizes: as it is drawn, with its joints straight, until somebody moves one. */
   measure: (on: boolean) => void;
   fold: (folded: boolean) => void;
+  /** While one goes along the steps, these say where each part is, and not the slider, the lids and the joints. */
+  walk?: Walk;
 }
 
 const NONE: ReadonlySet<number> = new Set();
