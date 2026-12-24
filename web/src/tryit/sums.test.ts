@@ -113,6 +113,13 @@ describe("tipping", () => {
     expect(slides).toBeCloseTo(4.8, 6); // 8 g · 0.6
   });
 
+  it.each([["a wall", 200, 0.8, 100], ["a rail", 400, 1, 10], ["a long plate", 1000, 60, 1]] as const)("%s that is very thin has all its corners, and tips where one reckons by hand", (_, long, wide, high) => {
+    const one = body(box(long, wide, high));
+    expect(one.corners).toHaveLength(8);
+    expect(one.foot).toHaveLength(4);
+    expect(pushed(one, GRIPS, high, AWAY).lifts / one.grams).toBeCloseTo(wide / 2 / high, 4);
+  });
+
   it("a cone takes its weight times its foot by its height", () => {
     const one = body(cone(30, 80));
     expect(one.grams).toBeCloseTo((Math.PI * 900 * 80) / 3000, 1); // 75.4 g
