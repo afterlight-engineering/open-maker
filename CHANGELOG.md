@@ -13,6 +13,9 @@
 
 **Better**
 
+- **OpenCode asks you first now,** before it runs a command, writes a file or opens a page. Until now it did so without a question.
+- **Cursor can't read or write your files any more** when Open Maker starts it, nor run commands. Until now it could read and write them without a question.
+- Cursor works again. Its newest version stopped before it began, because it didn't know Open Maker's folder.
 - To delete the designs you chose, press ⌘⌫, as in Finder. ⌫ alone doesn't do it any more, because it was too easy to press by mistake.
 - In a design with many parts, the names under *Only one part* in the *Download* menu were cut in half. Now you can read them.
 - When a drive isn't plugged in, its folder says so. Before, it looked empty.

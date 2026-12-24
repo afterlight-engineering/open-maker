@@ -20,8 +20,8 @@ import pytest
 from conftest import TRAY, Ask, draws, events
 
 from open_maker.ai import INSTRUCTIONS, instructions
-from open_maker.ai.agent import _ours_by_input
-from open_maker.ai.known import agents
+from open_maker.ai.agent import AcpAgent, _ours_by_input
+from open_maker.ai.known import Known, agents
 from open_maker.ai.models import How, from_agent, from_anthropic, from_claude_code, from_codex, usual_level
 from open_maker.engine.native import Native
 from open_maker.server import Maker
@@ -217,6 +217,33 @@ def test_what_was_drawn_while_nobody_looked_is_there(ask: Ask, claude: Path, mak
 def test_without_an_ai_the_page_says_what_to_do(ask: Ask) -> None:
     status, said = ask("/api/say", {"message": "A tray"})
     assert status == 409 and "Choose an AI first" in said["error"]["message"]
+
+
+# Agents that have tools of their own
+
+
+def test_agents_with_tools_of_their_own_are_told_to_ask_first() -> None:
+    """OpenCode runs commands, writes files and opens pages without a question, unless it is told otherwise. Tried with 1.18."""
+
+    asks = json.loads(agents()["opencode"].more["OPENCODE_PERMISSION"])
+    assert asks == {"*": "ask", "maker_*": "allow"} and list(asks)[0] == "*"  # the last one that fits counts
+    assert agents()["cursor"].start == ("acp", "--trust")  # our own folder, and nothing more: --force would run everything
+    assert json.loads(agents()["cursor"].rules[".cursor/cli.json"]) == {"permissions": {"allow": [], "deny": ["Shell(*)", "Read(**)", "Write(**)"]}}
+    for known in agents().values():
+        assert not {"--force", "-f", "--yolo", "--dangerously-skip-permissions"} & set(known.start), known.name
+
+
+def test_the_order_and_the_rule_reach_the_program_that_is_started(maker: Maker, tmp_path: Path) -> None:
+    noted = tmp_path / "noted.json"
+    program = tmp_path / "some-agent"
+    program.write_text(f"#!{sys.executable}\nimport json, os\nfrom pathlib import Path\nPath({str(noted)!r}).write_text(json.dumps([os.environ.get('MAY'), Path('.its/rules.json').read_text()]))\n", encoding="utf-8")
+    program.chmod(0o755)
+    known = Known(id="some", name="Some", program=str(program), get="", sign_in="", tells_models=True, more={"MAY": "ask"}, rules={".its/rules.json": "no files"})
+    agent = AcpAgent(known, maker.settings, maker.plugins, maker.door)
+    (agent.folder / ".its").mkdir(parents=True)
+    (agent.folder / ".its" / "rules.json").write_text("all files", encoding="utf-8")  # somebody has changed it
+    assert agent.models() == []  # it ends at once, and has noted what it was given
+    assert json.loads(noted.read_text(encoding="utf-8")) == ["ask", "no files"]
 
 
 # Codex
