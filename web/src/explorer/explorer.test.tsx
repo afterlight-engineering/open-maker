@@ -16,7 +16,7 @@ function maker() {
   const one = (title: string, root: string, path: string, more: Partial<DesignInList> = {}): DesignInList => ({ id: title.toLowerCase(), title, versions: 1, shown: 1, busy: false, changed_at: "2026-12-24T10:00:00Z", root, path, archived: false, size_mm: [10, 10, 10], ...more });
   const designs = [one("Tray", "first", ""), one("Vase", "first", "Gifts"), one("Cup", "first", "Gifts"), one("Lantern", "first", "Gifts/Diwali/Lamps"), one("Number", "c1", "Hotel")];
   const asked: [string, unknown][] = [];
-  const state = { roots, folders, designs, asked, wrong: "", added: { root: "c1", path: "Hotel" } as Where | null, reading: false, pulled: false, looked: [] as string[] };
+  const state = { roots, folders, designs, asked, wrong: "", added: { root: "c1", path: "Hotel" } as Where | null, reading: false, pulled: false, waits: Promise.resolve() as Promise<void>, looked: [] as string[] };
   const under = (key: string) => [...state.folders].filter((one) => one.startsWith(key.endsWith("/") ? key : `${key}/`));
   const answer = (path: string, { root, path: at, name, designs: ids }: { root: string; path: string; name: string; designs: string[] }): object | string => {
     const key = `${root}/${at}`;
@@ -46,6 +46,7 @@ function maker() {
   };
   vi.stubGlobal("fetch", vi.fn(async (path: string, more?: { body: string }) => {
     if (path.endsWith(".stands")) return new Response(null, { status: 404 }); // the small pictures
+    if (path === "/api/folders/put") await state.waits;
     const data = answer(path, more ? JSON.parse(more.body) : {});
     return new Response(JSON.stringify(typeof data === "string" ? { ok: false, error: { message: data.split("|")[0], code: data.split("|")[1] } } : { ok: true, data }));
   }));
@@ -247,6 +248,21 @@ describe("designs", () => {
     expect(asked).toEqual([["/api/folders/put", { designs: ["vase"], root: "first", path: "Workshop" }], ["/api/folders/put", { designs: ["vase"], root: "first", path: "Gifts" }]]);
   });
 
+  it("say that they are moving to another disk, for as long as it takes", async () => {
+    const state = await gifts();
+    let arrive = () => undefined as void;
+    state.waits = new Promise((done) => (arrive = done));
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Vase/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to a folder" }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(within(screen.getByRole("tree", { name: "Into which folder" })).getByRole("treeitem", { name: "Client work" }));
+    expect(await screen.findByText(/^Moving “Vase”/)).toBeVisible();
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(screen.getByText(/^Moving “Vase”/)).toBeVisible();
+    await act(async () => arrive());
+    expect(await screen.findByText("“Vase” is in “Client work” now.")).toBeVisible();
+  });
+
   it("go into a new folder beside them", async () => {
     const { asked } = await gifts();
     await userEvent.click(screen.getByRole("button", { name: "More for Cup" }));
@@ -336,9 +352,11 @@ describe("designs", () => {
     const [last] = state.designs.splice(0, 1);
     render(<Mine />);
     expect(await screen.findByText("Still looking through your folders")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Gifts" })).toHaveTextContent(/^Gifts$/); // no number that is wrong a moment later
     state.designs.unshift(last!);
     state.reading = false;
     await waitFor(() => expect(designs()).toEqual(["Tray"]), { timeout: 2500 });
+    expect(screen.getByRole("button", { name: "Gifts 3" })).toBeVisible();
     expect(screen.queryByText("Still looking through your folders")).toBeNull();
   });
 });

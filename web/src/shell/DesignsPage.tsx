@@ -233,7 +233,7 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
       {tiles.length ? (
         <ul className="folder-tiles" aria-label="Folders in it">
           {tiles.map((one) => {
-            const count = live.filter((design) => within(design, one)).length;
+            const count = folders.reading ? 0 : live.filter((design) => within(design, one)).length; // as long as not all are known, no number is better than a wrong one
             return (
               <li key={one.path} onContextMenu={byRightButton} {...drops.on(one)}>
                 {renamed("tile")(one) ?? <button type="button" onClick={() => goTo(one)}><Sign name="folder" /> <b>{one.name}</b> {count ? <small>{count}</small> : null}</button>}

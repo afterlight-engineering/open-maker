@@ -30,6 +30,8 @@ interface Told {
   says: string;
   undo?: () => Promise<AllDesigns>;
   bad?: boolean;
+  /** It is still going on, so this stays until there is something else to say. */
+  going?: boolean;
 }
 
 interface Around {
@@ -51,7 +53,7 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
     opens.current = onOpen;
   });
   useEffect(() => {
-    if (!told || told.bad) return;
+    if (!told || told.bad || told.going) return;
     const timer = window.setTimeout(() => setTold(null), UNDO_SECONDS * 1000);
     return () => window.clearTimeout(timer);
   }, [told]);
@@ -85,7 +87,7 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
       if (!first) return;
       const ids = moves.map((one) => one.id);
       void attempt(async () => {
-        if (first.root !== to.root) setTold({ says: `Moving ${moves.length === 1 ? `“${first.title}”` : `${moves.length} designs`}. To another disk it may take a moment.` });
+        if (first.root !== to.root) setTold({ says: `Moving ${moves.length === 1 ? `“${first.title}”` : `${moves.length} designs`}. To another disk it may take a moment.`, going: true });
         const all = await api.put(ids, to);
         const back = moves.every((one) => same(one, first)) ? () => api.put(ids, first) : undefined;
         setTold({ says: `${named(moves)} in “${nameOf(to, all.roots)}” now.`, ...(back ? { undo: back } : {}) });
