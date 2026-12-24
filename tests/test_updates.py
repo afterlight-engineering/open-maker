@@ -627,13 +627,19 @@ def test_the_private_repository_is_renamed_before_there_is_a_public_one(folder: 
     assert make[1].startswith(f"gh repo create {release.REPO} --public") and "HEAD:refs/heads/main refs/tags/v0.1.0" in make[2]
 
 
-def test_the_lines_fit_what_is_on_github(folder: Path) -> None:
+def test_the_lines_fit_what_is_on_github(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(release, "on_main", lambda _root: True)
+
     def commands(here: str, private: str) -> str:
         return " ".join(command for step in release.publishing("0.1.1", folder, here, private) for command in step[1:])
 
     renamed, later = commands("", "PRIVATE"), commands("PUBLIC", "PRIVATE")
     assert "gh repo create" in renamed and "rename" not in renamed
     assert later.startswith("git push") and "gh release create v0.1.1" in later and "gh repo" not in later
+    assert "refs/heads/main" in renamed and "refs/heads" not in later  # `main` takes only pull requests by then, so only the tag goes there
+    monkeypatch.setattr(release, "on_main", lambda _root: False)
+    assert commands("PUBLIC", "PRIVATE") == ""  # a version that nobody could find in `main`
+    monkeypatch.setattr(release, "on_main", lambda _root: True)
     for unclear in (("PRIVATE", "PRIVATE"), ("?", ""), ("PRIVATE", "?")):
         assert commands(*unclear) == ""  # then only a sentence, and no line that could make something public
 
@@ -674,6 +680,25 @@ def test_the_passphrase_is_asked_for_at_the_beginning(tmp_path: Path, monkeypatc
         assert "ED25519" in knows.stdout
     assert (tmp_path / "out" / "latest.sig").read_text().startswith("-----BEGIN SSH SIGNATURE")
     assert subprocess.run(["/usr/bin/ssh-add", "-l"], env=opened, capture_output=True, check=False).returncode  # and is forgotten
+
+
+def test_the_number_and_what_is_new_come_before_the_release(tmp_path: Path) -> None:
+    (tmp_path / "open_maker").mkdir()
+    (tmp_path / "desktop").mkdir()
+    (tmp_path / "open_maker/__init__.py").write_text('__version__ = "0.1.0"\n')
+    for name in ("package.json", "package-lock.json"):
+        (tmp_path / "desktop" / name).write_text((ROOT / "desktop" / name).read_text(encoding="utf-8"), encoding="utf-8")
+    release.set_number(tmp_path, "7.8.9")
+    assert (tmp_path / "open_maker/__init__.py").read_text() == '__version__ = "7.8.9"\n'
+    for name, times in (("package.json", 1), ("package-lock.json", 2)):  # nothing else in there moves
+        before, after = ((folder / "desktop" / name).read_text(encoding="utf-8").splitlines() for folder in (ROOT, tmp_path))
+        assert [new.strip() for old, new in zip(before, after, strict=True) if old != new] == ['"version": "7.8.9",'] * times
+    changes = tmp_path / "CHANGELOG.md"
+    changes.write_text("# What changed\n\n## 0.2.0, May 2027\n\n- Round corners.\n\n## 0.1.0, December 2026\n\nThe first.\n")
+    assert (release.notes(tmp_path, "0.2.0"), release.notes(tmp_path, "0.1.0")) == ("- Round corners.\n", "The first.\n")
+    for missing in ("0.2", "0.3.0"):
+        with pytest.raises(SystemExit, match="says nothing about"):
+            release.notes(tmp_path, missing)
 
 
 def test_the_signed_list_names_every_file(ours: Ours) -> None:

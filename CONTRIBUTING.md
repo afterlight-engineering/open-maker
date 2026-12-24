@@ -49,7 +49,7 @@ npm run typecheck && npm run lint && npm test
 npm run build                       # before you commit: the built page belongs to the repository
 ```
 
-A release is one command, `uv run python tools/release.py 0.2.0 --what "What is new, in a sentence"`. It tests, builds, signs, and installs the result once in a folder of its own. It publishes nothing: that is a step of its own, for the few who may.
+`main` takes only pull requests, so a release begins with one: what is new under its number in CHANGELOG.md, and the number itself, which `uv run python tools/release.py 0.2.0 --number` writes. Once that is on `main`, the release is one command, `uv run python tools/release.py 0.2.0 --what "What is new, in a sentence"`. It tests, builds, signs, and installs the result once in a folder of its own. It publishes nothing: that is a step of its own, for the few who may.
 
 ## What GitHub looks at
 
