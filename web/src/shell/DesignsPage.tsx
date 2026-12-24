@@ -222,8 +222,10 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
     );
   };
   const nothing = designs && !missing && !wanted && !seen.length && !inner.length && !naming;
-  const place = (one: Where, sign: "archive" | "delete", count: number) =>
-    count || same(one, here) ? <button type="button" className="branch-alone" aria-current={same(one, here) ? "true" : undefined} onClick={() => goTo(one)} {...drops.on(one)}><Sign name={sign} /> <span>{nameOf(one, roots)}</span> <small>{count || ""}</small></button> : null;
+  /** Always there, so that one can drop something on it. */
+  const place = (one: Where, sign: "archive" | "delete", count: number) => (
+    <button type="button" className="branch-alone" aria-current={same(one, here) ? "true" : undefined} onClick={() => goTo(one)} {...drops.on(one)}><Sign name={sign} /> <span>{nameOf(one, roots)}</span> <small>{count || ""}</small></button>
+  );
 
   return (
     <Page
@@ -284,7 +286,7 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
               <nav aria-label="The way to this folder">
                 {way(here).map((one, at) => <span key={keyOf(one)}>{at ? <Sign name="into" size="small" /> : null}<button type="button" aria-current={same(one, here) ? "true" : undefined} onClick={() => goTo(one)} {...(isFolder(one) ? drops.on(one) : null)}>{nameOf(one, roots)}</button></span>)}
               </nav>
-              <p role="status">{folders.reading ? "Still looking through your folders" : same(here, DELETED) && !wanted ? "" : [inner.length ? many(inner.length, "folder") : "", many(seen.length, "design")].filter(Boolean).join(", ")}</p>
+              <p role="status">{folders.reading ? "Still looking through your folders" : missing ? "Not plugged in" : same(here, DELETED) && !wanted ? "" : [inner.length ? many(inner.length, "folder") : "", many(seen.length, "design")].filter(Boolean).join(", ")}</p>
             </>
           )}
         </div>

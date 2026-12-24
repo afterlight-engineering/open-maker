@@ -42,7 +42,7 @@ function maker() {
     if (path === "/api/folders/remove") state.folders.delete(key);
     if (path === "/api/folders/put") state.designs = state.designs.map((one) => (ids.includes(one.id) ? { ...one, root, path: at } : one));
     if (path === "/api/roots/remove") [state.roots, state.designs] = [state.roots.filter((one) => one.id !== root), state.designs.filter((one) => one.root !== root)];
-    return { ...all(), path: made, added: state.added };
+    return { ...all(), path: made, added: state.added, deleted: ["k1"], stopped: 0, back: ["tray"] };
   };
   vi.stubGlobal("fetch", vi.fn(async (path: string, more?: { body: string }) => {
     if (path.endsWith(".stands")) return new Response(null, { status: 404 }); // the small pictures
@@ -167,6 +167,7 @@ describe("the tree", () => {
     expect(screen.getByText(/isn’t there right now/)).toHaveTextContent("/Volumes/Stick/Archive");
     await make("Design");
     expect(onNew).toHaveBeenCalledWith({ root: "first", path: "" }); // it can't lie in there
+    expect(screen.getByRole("status")).toHaveTextContent("Not plugged in"); // and not that there is nothing in it
     await userEvent.click(tree().getByRole("button", { name: "More for Archive" }));
     expect(screen.getAllByRole("button", { name: /Rename|Show in|New folder in it|Take out of the list/ }).map((one) => one.textContent?.trim())).toEqual(["Take out of the list"]);
   });
@@ -414,6 +415,14 @@ describe("as in a file manager", () => {
     const bar = screen.getByRole("toolbar", { name: "The chosen designs" });
     expect(bar).toHaveTextContent("2 of 2 chosen");
     expect(within(bar).getAllByRole("button").map((one) => one.textContent?.trim() || one.getAttribute("aria-label"))).toEqual(["Archive", "Download as 3MF", "Move to a folder", "Delete", "Choose none"]);
+  });
+
+  it("takes what is dropped on Deleted, also while it is still empty, and Undo brings it back", async () => {
+    const state = await page();
+    fireEvent.drop(screen.getByRole("button", { name: "Deleted" }), { dataTransfer: { types: [DRAGGED], getData: () => "tray" } });
+    expect(await screen.findByText("“Tray” is deleted.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(state.asked.map(([path]) => path)).toEqual(["/api/designs/delete", "/api/deleted/back"]));
   });
 
   it("puts away what is dropped on Archived or Deleted, and shows it there", async () => {
