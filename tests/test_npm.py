@@ -24,6 +24,7 @@ NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node is not on this computer")
 on_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="Open Maker is only installed on a Mac")
+not_on_windows = pytest.mark.skipif(sys.platform == "win32", reason="its releases are signed with programs of a Mac")
 
 
 @pytest.fixture
@@ -117,6 +118,7 @@ def test_who_stops_it_in_the_middle_can_begin_again(ours: Ours, person: Person) 
     assert npx(ours, person, out).stdout == "0.1.0 started: \n"
 
 
+@not_on_windows
 def test_elsewhere_it_says_what_comes(ours: Ours, person: Person) -> None:
     for platform in ("win32", "linux"):
         done = npx(ours, person, ours.release("0.1.0"), platform=platform)
@@ -126,6 +128,7 @@ def test_elsewhere_it_says_what_comes(ours: Ours, person: Person) -> None:
     assert not person.folder.exists()
 
 
+@not_on_windows
 def test_who_does_not_have_it_gets_nothing_that_was_not_asked_for(ours: Ours, person: Person) -> None:
     out = ours.release("0.1.0")
     for words in ("remove", "back", "update", "--version"):
@@ -158,7 +161,7 @@ def test_the_package_brings_no_code_of_others_and_nothing_that_runs_by_itself() 
     assert not {"scripts", "dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "devDependencies"} & set(about)
     assert about["license"] == "SEE LICENSE IN LICENSE.md" and (PACKAGE / "LICENSE.md").read_bytes() == (ROOT / "LICENSE.md").read_bytes()
     code = (PACKAGE / "open-maker.js").read_text(encoding="utf-8")
-    assert code.startswith("#!/usr/bin/env node\n") and (PACKAGE / "open-maker.js").stat().st_mode & 0o111
+    assert code.startswith("#!/usr/bin/env node\n") and (sys.platform == "win32" or (PACKAGE / "open-maker.js").stat().st_mode & 0o111)  # Windows has no such mark
     assert all(name.startswith("node:") for name in re.findall(r'^import .* from "([^"]+)";$', code, re.MULTILINE))
     assert {path.name for path in PACKAGE.iterdir()} == {"package.json", "open-maker.js", "README.md", "LICENSE.md"}
 
