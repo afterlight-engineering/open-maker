@@ -144,6 +144,14 @@ def said(path: Path) -> str:
     return subprocess.run([system.of_windows("icacls.exe"), str(path)], capture_output=True, text=True, check=True).stdout
 
 
+def marked(*paths: Path) -> None:
+    """Some Windows, that of GitHub for one, marks the lines from the folder above with an ``(I)`` only when the permissions are
+    changed for the first time. So that happens here, before anybody compares: nobody loses or gets a right by it."""
+
+    for path in paths:
+        walls._change(path, walls.READS_THE_LIBRARY, walls._READ, walls._REVOKE)
+
+
 def test_the_line_goes_in_and_out_again_and_the_others_stay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     library = tmp_path / "library"
     library.mkdir()
@@ -152,6 +160,7 @@ def test_the_line_goes_in_and_out_again_and_the_others_stay(tmp_path: Path, monk
     monkeypatch.setattr(walls, "_settings_of_python", lambda: None)
     monkeypatch.setattr(walls, "_looked_at", set())
 
+    marked(library)
     before = said(library), said(library / "one.py")
     walls.open_library()
     assert walls.lines() == {library: True}
@@ -169,6 +178,7 @@ def test_a_line_for_the_users_that_was_there_before_stays(tmp_path: Path, monkey
     monkeypatch.setattr(walls, "_settings_of_python", lambda: alone)
     monkeypatch.setattr(walls, "_looked_at", set())
     walls._change(library, walls.EVERY_USER, walls._CHANGE)  # somebody lets everybody change what is in it
+    marked(library, alone)
     before = said(library), said(alone)
     walls.open_library()
     walls.look_again()
