@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Health } from "../api/types";
+import type { Folders } from "../explorer/useFolders";
 import { useEscape } from "../lib/keyboard";
 import { LookSwitch } from "../start/LookSwitch";
 import { DesignMenu, Rename } from "./DesignMenu";
@@ -18,7 +19,7 @@ interface SidebarProps {
   place: Place;
   health: Health | null;
   designs: Listed[] | null;
-  groups: string[];
+  folders: Folders;
   /** The design that is on the screen. */
   open: string | null;
   does: Actions;
@@ -31,7 +32,7 @@ interface SidebarProps {
 }
 
 /** The list at the left: everything one can go to. All of it opens in this window, only the shop is our website. */
-export function Sidebar({ shell: { folded, over, onFold }, place, health, designs, groups, open, does, onNew, onOpen, onGo, onSettings, relaunches }: SidebarProps) {
+export function Sidebar({ shell: { folded, over, onFold }, place, health, designs, folders, open, does, onNew, onOpen, onGo, onSettings, relaunches }: SidebarProps) {
   const list = useRef<HTMLElement>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const recent = designs?.filter((one) => !one.archived).slice(0, LAST) ?? [];
@@ -70,10 +71,10 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
           <ul className="last" aria-labelledby="recent">
             {recent.map((one) => (
               <li key={one.id} onContextMenu={byRightButton}>
-                {renaming === one.id ? <Rename one={one} does={does} onDone={() => setRenaming(null)} /> : <button type="button" aria-current={place === "make" && one.id === open ? "page" : undefined} title={one.title} onClick={then(() => onOpen(one.id))}>
+                {renaming === one.id ? <Rename name={one.title} onName={(name) => does.rename(one, name)} onDone={() => setRenaming(null)} /> : <button type="button" aria-current={place === "make" && one.id === open ? "page" : undefined} title={one.title} onClick={then(() => onOpen(one.id))}>
                   <Thumb design={one.id} number={shownOf(one)} /> <span>{one.title}</span> <State of={one} />
                 </button>}
-                <DesignMenu one={one} groups={groups} does={does} here={place === "make" && one.id === open} onRename={() => setRenaming(one.id)} />
+                <DesignMenu one={one} folders={folders} does={does} here={place === "make" && one.id === open} onRename={() => setRenaming(one.id)} />
               </li>
             ))}
           </ul>

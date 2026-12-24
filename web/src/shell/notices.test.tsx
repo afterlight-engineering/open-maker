@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Notices, useNotices } from "./notices";
 import type { Listed } from "./useShell";
 
-const tray: Listed = { id: "tray-1", title: "Tray 1", versions: 1, shown: 1, busy: false, changed_at: "", group: null, archived: false, size_mm: null, news: false };
+const tray: Listed = { id: "tray-1", title: "Tray 1", versions: 1, shown: 1, busy: false, changed_at: "", root: "first", path: "", archived: false, size_mm: null, news: false };
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => {

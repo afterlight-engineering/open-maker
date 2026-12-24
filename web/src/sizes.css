@@ -48,6 +48,9 @@
   --chat-most: 680px;
   --menu: 280px;
   --page: 28px; /* the edge of a page */
+  --tree: 220px; /* the folders at the left of My designs */
+  --branch: 32px; /* one of them */
+  --deeper: 18px; /* so far a folder stands in for each one that it lies in */
   --picture-least: 210px; /* a design in My designs, a piece in Community */
   --plugin-least: 330px;
   --featured-least: 440px;
@@ -90,6 +93,7 @@
     --side-least: 232px;
     --chat: 340px;
     --page: 20px;
+    --tree: 212px;
     --picture-least: 190px;
     --plugin-least: 300px;
     --featured-least: 400px;
@@ -140,6 +144,9 @@
     --chat-most: 780px;
     --menu: 320px;
     --page: 32px;
+    --tree: 252px;
+    --branch: 36px;
+    --deeper: 20px;
     --picture-least: 240px;
     --plugin-least: 376px;
     --featured-least: 500px;
@@ -201,6 +208,9 @@
     --chat-most: 880px;
     --menu: 360px;
     --page: 36px;
+    --tree: 284px;
+    --branch: 41px;
+    --deeper: 23px;
     --picture-least: 270px;
     --plugin-least: 424px;
     --featured-least: 566px;
@@ -231,6 +241,7 @@
     --tool: 44px;
     --press-small: 44px;
     --row: 48px;
+    --branch: 44px;
     --bar: 52px;
     --head: 52px;
     --slider: 44px;

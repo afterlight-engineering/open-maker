@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { AllDesigns, Version } from "../api/types";
 import { IconButton } from "../components/Icon";
 import { saveFile, saveStep } from "../components/SaveStep";
+import { nameOf, same, type Where } from "../explorer/where";
 import { said } from "../state";
 import type { Listed } from "./useShell";
 
@@ -16,8 +17,8 @@ export interface Actions {
   open: (one: Listed) => void;
   rename: (one: Listed, title: string) => Promise<void>;
   duplicate: (one: Listed) => void;
-  put: (ones: Listed[], group: string | null) => void;
-  /** Into a folder that is made for them. `false`: that could not be done, and it says why. */
+  put: (ones: Listed[], to: Where) => void;
+  /** Into a folder that is made for them, where the first one lies. `false`: that could not be done, and it says why. */
   putNew: (ones: Listed[], name: string) => Promise<boolean>;
   show: (one: Listed) => void;
   save: (ones: Listed[], kind: FileKind) => void;
@@ -78,10 +79,23 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
       });
     },
     duplicate: (one) => void attempt(async () => (one.versions && !(await last(one)) ? undefined : api.duplicate(one.id))),
-    put: (ones, group) => void attempt(() => each(ones.filter((one) => one.group !== group), (one) => api.put(one.id, group))),
+    put: (ones, to) => {
+      const moves = ones.filter((one) => !same(one, to));
+      const [first] = moves;
+      if (!first) return;
+      const ids = moves.map((one) => one.id);
+      void attempt(async () => {
+        if (first.root !== to.root) setTold({ says: `Moving ${moves.length === 1 ? `“${first.title}”` : `${moves.length} designs`}. To another disk it may take a moment.` });
+        const all = await api.put(ids, to);
+        const back = moves.every((one) => same(one, first)) ? () => api.put(ids, first) : undefined;
+        setTold({ says: `${named(moves)} in “${nameOf(to, all.roots)}” now.`, ...(back ? { undo: back } : {}) });
+        return all;
+      });
+    },
     putNew: (ones, name) => attempt(async () => {
-      const all = await api.newGroup(name);
-      return (await each(ones, (one) => api.put(one.id, all.group))) ?? all;
+      const { root, path } = ones[0]!;
+      const made = await api.newFolder({ root, path }, name);
+      return api.put(ones.map((one) => one.id), { root, path: made.path });
     }),
     show: (one) => void attempt(async () => void (await api.folder(one.id))),
     save: (ones, kind) => void attempt(async () => {
@@ -125,10 +139,3 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
 }
 
 const named = (ones: Listed[]) => (ones.length === 1 ? `“${ones[0]!.title}” is` : `${ones.length} designs are`);
-
-/** One after the other, and what the server said last. */
-async function each(ones: Listed[], work: (one: Listed) => Promise<AllDesigns>) {
-  let all: AllDesigns | undefined;
-  for (const one of ones) all = await work(one);
-  return all;
-}

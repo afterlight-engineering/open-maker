@@ -219,6 +219,10 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .box textarea::placeholder { color: #67624f; } /* 5.4 : 1 also on the quiet ground of the chat */
 .under { display: flex; align-items: center; gap: var(--x2); min-width: 0; padding: var(--x6); }
 .under > .icon-button { width: var(--press); height: var(--press); border-radius: 50%; }
+.into { display: flex; align-items: center; min-width: 0; margin-left: var(--x4); color: var(--soft); font-size: var(--text-small); }
+.into > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.into .icon-button { width: var(--press-small); height: var(--press-small); }
+.into .icon { width: var(--icon-small); height: var(--icon-small); stroke-width: var(--stroke-small); }
 .pick { display: flex; flex: 0 0 auto; align-items: center; gap: var(--x6); min-width: 0; height: var(--press); padding: 0 var(--x8) 0 var(--x12); border-radius: var(--press); color: var(--body); }
 .pick:hover { background: var(--over); }
 .pick[aria-expanded="true"] { background: var(--on); }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, say, Trouble, type Heard, type Message } from "./api/client";
 import type { Card } from "./bring/api";
+import type { Where } from "./explorer/where";
 import { bring, onTrouble, saved, toSave, written } from "./live/live";
 import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
 
@@ -232,11 +233,12 @@ export function useMaker() {
     return () => window.clearInterval(timer);
   }, [missing, refreshQuietly]);
 
-  /** Says whether it was sent: when it was not, the words stay where they were typed. */
-  const send = async (message: string, spot: AreaSelection | null, files: Card[]): Promise<boolean> => {
+  /** Says whether it was sent: when it was not, the words stay where they were typed. `into`: the folder for a new design. */
+  const send = async (message: string, spot: AreaSelection | null, files: Card[], into: Where | null = null): Promise<boolean> => {
     const { design, version, talk } = now;
     const body: Message = { message };
     if (design) body.design = design.id;
+    else Object.assign(body, into);
     if (version) body.shown = version.number;
     if (spot) body.spot = { min: spot.min, max: spot.max, facing: spot.facing, ...(spot.what ? { what: spot.what.detail } : {}) };
     const along = files.filter(({ id }) => id);
@@ -303,7 +305,7 @@ export function useMaker() {
       hearing.current.delete(design);
       return start(() => api.open(design));
     },
-    example: (name: string) => start(() => api.example(name)),
+    example: (name: string, into: Where | null = null) => start(() => api.example(name, into)),
     show: (number: number) => now.design && drawn(() => api.show(now.design!.id, number)),
     save,
     program: async (code: string) => (now.design && (await save()) ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),

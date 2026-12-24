@@ -9,6 +9,8 @@ import { Adjust } from "./components/Adjust";
 import { usable } from "./components/PickAI";
 import { Colour } from "./filaments/Colour";
 import { useColours } from "./filaments/useColours";
+import { useFolders } from "./explorer/useFolders";
+import { FIRST, nameOf, same, type Where } from "./explorer/where";
 import { Chat } from "./components/Chat";
 import { Icon, IconButton } from "./components/Icon";
 import { Pop } from "./components/Pop";
@@ -59,7 +61,9 @@ export function App() {
   /** From the first word on it is a design, before anything is drawn or even saved: so nothing jumps when the answer comes. */
   const making = design !== null || talk.length > 0 || now.drawing;
   const shell = useShell(place === "make" && making);
-  const { designs, groups, deleted, wrong, onAll } = useDesigns(design, now.working, health?.designs.there ? health.designs_folder : ""); // read again when its drive is back
+  const { all, designs, deleted, wrong, onAll } = useDesigns(design, now.working, health?.designs.there ? health.designs_folder : ""); // read again when its drive is back
+  const folders = useFolders(all);
+  const [into, setInto] = useState<Where | null>(null); // the folder for the next new design, when it isn't the first one
   const brought = useBrought(health?.takes, design?.id ?? null);
   const files = useRef<HTMLInputElement>(null);
   const colour = useColours(design, designs);
@@ -100,12 +104,13 @@ export function App() {
     setFolded((is) => ({ ...is, chat: false }));
     setSpot(null);
     const cards = brought.take();
-    const sent = await maker.send(message, here, cards);
+    const sent = await maker.send(message, here, cards, into);
     if (!sent) brought.giveBack(cards);
     return sent;
   };
-  const begin = () => {
+  const begin = (where: Where | null = null) => {
     maker.begin();
+    setInto(where && !same(where, FIRST) ? where : null);
     setPart(null); // the app has a menu for this, also while the settings are open
     setPanel(null);
     setPlace("make");
@@ -132,7 +137,7 @@ export function App() {
   useEffect(() => announce(doingOf(now), open3d), [now, open3d]);
   const example = (name: string) => {
     back();
-    void maker.example(name);
+    void maker.example(name, into);
   };
 
   /** A file of what is on the screen. */
@@ -170,7 +175,7 @@ export function App() {
     check: () => check(checking + 1),
     save: (kind) => void save(kind),
     rename: (title) => void maker.rename(title),
-    begin,
+    begin: () => begin(),
     designs: () => setPlace("designs"),
     model: () => settings("ai"),
     plugins: () => setPlace("plugins"),
@@ -234,13 +239,13 @@ export function App() {
       news={relaunches.ready ? "An update is ready" : undefined}
       onUpdates={() => { settings("updates"); void api.look(true).then(() => maker.refresh(), () => undefined); }}
       onRelaunch={relaunches.go}
-      onNew={begin}
+      onNew={() => begin()}
       onDesigns={() => { setPart(null); setPlace("designs"); }}
       onSettings={settings}
       bar={making && place === "make" ? (
         <>
           {design ? <Title key={design.id} title={design.title} field={named} onRename={maker.rename} /> : null}
-          {listed ? <DesignMenu one={listed} groups={groups} does={does} here onRename={() => { named.current?.focus(); named.current?.select(); }} /> : null}
+          {listed ? <DesignMenu one={listed} folders={folders} does={does} here onRename={() => { named.current?.focus(); named.current?.select(); }} /> : null}
           <i className="space" />
           {version && design ? (
             <>
@@ -275,9 +280,9 @@ export function App() {
           ) : null}
         </>
       ) : null}
-      list={<Sidebar shell={shell} place={place} health={health} designs={designs} groups={groups} does={does} open={design?.id ?? null} onNew={begin} onOpen={open} onGo={setPlace} onSettings={settings} relaunches={relaunches} />}
+      list={<Sidebar shell={shell} place={place} health={health} designs={designs} folders={folders} does={does} open={design?.id ?? null} onNew={() => begin()} onOpen={open} onGo={setPlace} onSettings={settings} relaunches={relaunches} />}
     >
-      {place === "designs" && !gone ? <DesignsPage designs={designs} groups={groups} deleted={deleted} does={does} onAll={onAll} onBack={hush} wrong={wrong} folder={health?.designs_folder ?? ""} open={design?.id ?? null} onNew={begin} onFolder={folder} onClose={back} /> : null}
+      {place === "designs" && !gone ? <DesignsPage designs={designs} folders={folders} deleted={deleted} does={does} onAll={onAll} onBack={hush} wrong={wrong} open={design?.id ?? null} onNew={begin} onGone={maker.begin} onClose={back} /> : null}
       {place === "plugins" ? <PluginsPage onChanged={() => void maker.refresh()} onClose={back} /> : null}
       {health && gone ? <FolderGone kept={health.designs} onLook={() => void maker.refresh()} onChanged={folder} /> : null}
       {line}
@@ -303,7 +308,7 @@ export function App() {
           </>
         ) : (
           <>
-            <Start health={health} does={maker.ai} onExample={example} onMore={() => setPlace("community")} onSettings={() => settings()} onSend={send} />
+            <Start health={health} does={maker.ai} onExample={example} onMore={() => setPlace("community")} onSettings={() => settings()} onSend={send} into={into ? nameOf(into, folders.roots) : null} onInto={() => setInto(null)} />
             {now.trouble ? <div className="told" aria-live="polite"><p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p></div> : null}
           </>
         )}

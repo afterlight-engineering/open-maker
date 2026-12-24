@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { FolderPlan, Health, Kept } from "../api/types";
+import { chosenInApp } from "../explorer/choose";
 import { useEscape } from "../lib/keyboard";
 import { said } from "../state";
 import { Page } from "./Page";
@@ -12,10 +13,7 @@ const many = (count: number) => (count === 1 ? "design" : `${count} designs`);
 /** The computer's own window to choose a folder: in the app the app's, else the server asks for it. */
 async function ask(): Promise<FolderPlan | null> {
   if (!APP) return (await api.askFolder()).plan;
-  const folder = await new Promise<string | null>((done) => {
-    window.addEventListener("open-maker-folder", (event) => done((event as CustomEvent<string | null>).detail), { once: true });
-    window.open("open-maker:folder"); // `desktop/src/main.ts` hears it, and opens no page
-  });
+  const folder = await chosenInApp();
   return folder ? (await api.planFolder(folder)).plan : null;
 }
 

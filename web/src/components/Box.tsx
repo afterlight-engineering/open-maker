@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AreaSelection, Health } from "../api/types";
 import { Cards, PlusMenu, useAround, useSlash } from "../bring";
 import { useTyped } from "../lib/typed";
@@ -24,10 +24,12 @@ export interface BoxProps {
   /** Says whether it was sent. */
   onSend: (message: string) => Promise<boolean>;
   onStop: () => void;
+  /** Beside the plus: something quiet about what comes of it. */
+  children?: ReactNode;
 }
 
 /** Where one says what one wants, on the start page and in a design alike: more at the left, at the right whose AI, and send. */
-export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", spot, onSpot, onSettings, onSend, onStop }: BoxProps) {
+export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", spot, onSpot, onSettings, onSend, onStop, children }: BoxProps) {
   const [words, setWords] = useState(given);
   useTyped(`box:${of}`, words, setWords);
   const [needed, setNeeded] = useState(false); // somebody wrote, and there is no AI that could answer
@@ -99,6 +101,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
         />
         <div className="under">
           <PlusMenu below={large} backTo={field} onCommand={slash.choose} />
+          {children}
           <i className="space" />
           <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />
           {ai && usable(ai) ? <PickModel ai={ai} backTo={field} opener={model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}

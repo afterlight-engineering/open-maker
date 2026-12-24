@@ -5,9 +5,10 @@ import { DesignsPage } from "./DesignsPage";
 import { Sidebar } from "./Sidebar";
 import { useActions } from "./useActions";
 import type { Listed } from "./useShell";
+import { FOLDERS, NOTHING } from "../test/folders";
 
-const one = (title: string, more: Partial<Listed> = {}): Listed => ({ id: title.toLowerCase(), title, versions: 2, shown: 2, busy: false, changed_at: "2026-12-23T10:00:00Z", group: null, archived: false, size_mm: [10, 20, 30], news: false, ...more });
-const all = { designs: [], groups: [], deleted_ones: 0 };
+const one = (title: string, more: Partial<Listed> = {}): Listed => ({ id: title.toLowerCase(), title, versions: 2, shown: 2, busy: false, changed_at: "2026-12-23T10:00:00Z", root: "first", path: "", archived: false, size_mm: [10, 20, 30], news: false, ...more });
+const all = NOTHING;
 const around = { onAll: vi.fn(), onOpen: vi.fn(), onGone: vi.fn(), onRename: vi.fn().mockResolvedValue(undefined), onSave: vi.fn() };
 
 function server(answers: Record<string, object>) {
@@ -22,7 +23,7 @@ function server(answers: Record<string, object>) {
 }
 function Mine({ designs, open = null, deleted = 0 }: { designs: Listed[]; open?: string | null; deleted?: number }) {
   const { does, line, hush } = useActions({ open, ...around });
-  return <><DesignsPage designs={designs} groups={["Gifts"]} deleted={deleted} wrong="" folder="~/Open Maker" open={open} does={does} onAll={around.onAll} onBack={hush} onNew={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />{line}</>;
+  return <><DesignsPage designs={designs} folders={FOLDERS} deleted={deleted} wrong="" open={open} does={does} onAll={around.onAll} onBack={hush} onNew={vi.fn()} onGone={vi.fn()} onClose={vi.fn()} />{line}</>;
 }
 const more = async (title: string, then: string) => {
   await userEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
@@ -130,7 +131,7 @@ describe("deleting", () => {
   });
 
   it("offers no Undo any more when it was brought back by hand", async () => {
-    server({ "/api/designs/delete": { ...all, deleted: ["k1"], stopped: 0 }, "/api/deleted": { deleted: [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", group: null, bytes: 700 }] }, "/api/deleted/back": { ...all, back: ["vase"] } });
+    server({ "/api/designs/delete": { ...all, deleted: ["k1"], stopped: 0 }, "/api/deleted": { deleted: [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", from: "Open Maker", bytes: 700 }] }, "/api/deleted/back": { ...all, back: ["vase"] } });
     render(<Mine designs={[one("Vase")]} deleted={1} />);
     await more("Vase", "Delete");
     expect(await screen.findByRole("button", { name: "Undo" })).toBeVisible();
@@ -142,7 +143,7 @@ describe("deleting", () => {
   });
 
   it("is for good only after a second question", async () => {
-    const gone: Deleted[] = [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", group: "Gifts", bytes: 2_400_000 }, { key: "k2", design: "tray", title: "Tray", at: "2026-12-23T09:00:00Z", group: null, bytes: 700 }];
+    const gone: Deleted[] = [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", from: "Open Maker / Gifts", bytes: 2_400_000 }, { key: "k2", design: "tray", title: "Tray", at: "2026-12-23T09:00:00Z", from: "Open Maker", bytes: 700 }];
     const asked = server({ "/api/deleted": { deleted: gone }, "/api/deleted/remove": { deleted: [gone[1]!] }, "/api/designs": all });
     render(<Mine designs={[]} deleted={2} />);
     fireEvent(screen.getByText("Deleted").closest("details")!, Object.assign(new Event("toggle"), {}));
@@ -166,7 +167,7 @@ describe("archiving", () => {
   it("takes it out of the list and of Recent, and it can be opened where it is", async () => {
     const asked = server({ "/api/designs/archive": all });
     const { unmount } = render(<Mine designs={[one("Vase", { archived: true }), one("Tray")]} />);
-    expect(within(screen.getByRole("region", { name: "In no folder" })).queryByText("Vase")).toBeNull();
+    expect(within(screen.getByRole("list", { name: "Designs" })).queryByText("Vase")).toBeNull();
     const away = screen.getByText("Archived").closest("details")!;
     away.open = true;
     await userEvent.click(within(away).getByRole("button", { name: /^Vase/ }));
@@ -176,7 +177,7 @@ describe("archiving", () => {
     expect(asked).toEqual([["/api/designs/archive", { designs: ["vase"], archived: false }]]);
     unmount();
     const { does } = { does: { open: vi.fn(), rename: vi.fn(), duplicate: vi.fn(), put: vi.fn(), putNew: vi.fn(), show: vi.fn(), save: vi.fn(), archive: vi.fn(), delete: vi.fn() } };
-    render(<Sidebar shell={{ folded: false, over: false, onFold: vi.fn() }} place="make" health={null} designs={[one("Vase", { archived: true }), one("Tray")]} groups={[]} open={null} does={does} onNew={vi.fn()} onOpen={vi.fn()} onGo={vi.fn()} onSettings={vi.fn()} />);
+    render(<Sidebar shell={{ folded: false, over: false, onFold: vi.fn() }} place="make" health={null} designs={[one("Vase", { archived: true }), one("Tray")]} folders={FOLDERS} open={null} does={does} onNew={vi.fn()} onOpen={vi.fn()} onGo={vi.fn()} onSettings={vi.fn()} />);
     expect(within(screen.getByRole("list", { name: "Recent" })).queryByText("Vase")).toBeNull();
     fireEvent.contextMenu(within(screen.getByRole("list", { name: "Recent" })).getByRole("listitem"));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -240,16 +241,18 @@ it("gives a design another name from its menu", async () => {
   expect(asked).toHaveLength(2);
 });
 
-it("searches and sorts when there are many", async () => {
+it("sorts and searches", async () => {
   server({});
   const few = Array.from({ length: 12 }, (_, at) => one(`Tray ${at}`));
-  const { rerender } = render(<Mine designs={few} />);
-  expect(screen.queryByRole("searchbox")).toBeNull();
-  rerender(<Mine designs={[...few, one("Lamp", { size_mm: [300, 1, 1] })]} />);
-  const names = () => screen.getAllByRole("listitem").map((item) => item.querySelector("b")?.textContent);
-  await userEvent.click(screen.getByRole("button", { name: "Largest first" }));
+  render(<Mine designs={[...few, one("Lamp", { size_mm: [300, 1, 1] })]} />);
+  const names = () => within(screen.getByRole("list", { name: "Designs" })).getAllByRole("listitem").map((item) => item.querySelector("b")?.textContent);
+  const order = async (from: string, to: string) => {
+    await userEvent.click(screen.getByRole("button", { name: `Order: ${from}` }));
+    await userEvent.click(screen.getByRole("button", { name: to }));
+  };
+  await order("Last changed", "Largest first");
   expect(names()[0]).toBe("Lamp");
-  await userEvent.click(screen.getByRole("button", { name: "Name" }));
+  await order("Largest first", "Name");
   expect(names().slice(0, 3)).toEqual(["Lamp", "Tray 0", "Tray 1"]);
   expect(names().at(-1)).toBe("Tray 11"); // and not between 1 and 2
   await userEvent.type(screen.getByRole("searchbox"), "tray 1");

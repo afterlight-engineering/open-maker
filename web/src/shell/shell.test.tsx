@@ -12,11 +12,12 @@ import { Sidebar } from "./Sidebar";
 import type { Actions } from "./useActions";
 import { useDesigns, useShell, type Listed } from "./useShell";
 import { Window } from "./Window";
+import { FOLDERS, NOTHING } from "../test/folders";
 
 const update: Update = { possible: true, on: true, version: null, what: [], passed: null, looked: null, looking: false, state: "", says: "" };
 const ai: AboutAI = { id: "claude-code", name: "Your Claude Code", chosen: true, state: "ready", says: "" };
 const health = { facings: {}, version: "0.1.0", draws: true, why_not: null, designs_folder: "~/Open Maker", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [], examples_state: "here", examples_on: true } satisfies Health;
-const designs: Listed[] = Array.from({ length: 7 }, (_, at) => ({ id: `tray-${at}`, title: `Tray ${at}`, versions: at, shown: at, busy: false, changed_at: "2026-12-23T10:00:00Z", group: null, archived: false, size_mm: null, news: false }));
+const designs: Listed[] = Array.from({ length: 7 }, (_, at) => ({ id: `tray-${at}`, title: `Tray ${at}`, versions: at, shown: at, busy: false, changed_at: "2026-12-23T10:00:00Z", root: "first", path: "", archived: false, size_mm: null, news: false }));
 const onClose = vi.fn();
 const does = { open: vi.fn(), rename: vi.fn(), duplicate: vi.fn(), put: vi.fn(), putNew: vi.fn(), show: vi.fn(), save: vi.fn(), archive: vi.fn(), delete: vi.fn() } satisfies Actions;
 
@@ -46,7 +47,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the list at the left", () => {
   const shell = { folded: false, over: false, onFold: vi.fn() };
-  const list = { shell, place: "make" as const, health, designs, groups: [], does, open: "tray-2", onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn(), relaunches: { ready: null, says: null, go: vi.fn() } };
+  const list = { shell, place: "make" as const, health, designs, folders: FOLDERS, does, open: "tray-2", onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn(), relaunches: { ready: null, says: null, go: vi.fn() } };
 
   it("leads everywhere, and says where one is", async () => {
     render(<Sidebar {...list} />);
@@ -134,7 +135,7 @@ describe("the list at the left", () => {
   });
 
   it("reads the designs again when the open one got a version", async () => {
-    const asked = server({ "/api/designs": { designs, groups: [], deleted_ones: 0 } });
+    const asked = server({ "/api/designs": { ...NOTHING, designs } });
     const open: Design = { id: "tray-1", title: "Tray", made_at: "", shown: 1, versions: [{ number: 1, why: "", made_at: "" }] };
     const { result, rerender } = renderHook((one: Design | null) => useDesigns(one, false), { initialProps: open as Design | null });
     await waitFor(() => expect(result.current.designs).toHaveLength(7));
@@ -145,7 +146,7 @@ describe("the list at the left", () => {
   });
 
   it("marks what became new while one was elsewhere, until one opens it", async () => {
-    const list = (versions: number, busy = false) => ({ "/api/designs": { designs: [{ ...designs[1]!, versions, busy }], groups: [], deleted_ones: 0 } });
+    const list = (versions: number, busy = false) => ({ "/api/designs": { designs: [{ ...designs[1]!, versions, busy }], roots: NOTHING.roots, deleted_ones: 0, reading: false } });
     const open: Design = { id: "tray-1", title: "Tray", made_at: "", shown: 1, versions: [{ number: 1, why: "", made_at: "" }] };
     server(list(1));
     const { result, rerender } = renderHook((one: Design | null) => useDesigns(one, false), { initialProps: null as Design | null });
@@ -165,7 +166,7 @@ describe("the list at the left", () => {
 describe("the pages", () => {
   it("show every design, and one that has no picture too", async () => {
     const onOpen = vi.fn();
-    render(<DesignsPage groups={[]} deleted={0} does={{ ...does, open: ({ id }) => onOpen(id) }} onAll={vi.fn()} onFolder={vi.fn()} onClose={onClose} designs={designs} wrong="" folder="~/Open Maker" open={null} onNew={vi.fn()} />);
+    render(<DesignsPage folders={FOLDERS} deleted={0} does={{ ...does, open: ({ id }) => onOpen(id) }} onAll={vi.fn()} onGone={vi.fn()} onClose={onClose} designs={designs} wrong="" open={null} onNew={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: /Tray 0 Nothing drawn yet/ }));
     expect(onOpen).toHaveBeenCalledWith("tray-0");
     await userEvent.keyboard("{Escape}");
@@ -319,7 +320,7 @@ describe("the settings", () => {
 });
 
 describe("the card for a new version", () => {
-  const list = { shell: { folded: false, over: false, onFold: vi.fn() }, place: "make" as const, health, designs: [], groups: [], does, open: null, onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn() };
+  const list = { shell: { folded: false, over: false, onFold: vi.fn() }, place: "make" as const, health, designs: [], folders: FOLDERS, does, open: null, onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn() };
   const Card = ({ health: seen, busy = false, onChanged = vi.fn() }: { health: Health; busy?: boolean; onChanged?: () => void }) => <Sidebar {...list} relaunches={useRelaunch(seen, busy, onChanged)} />;
   const has = (state: Update["state"]): Health => ({ ...health, update: { ...update, version: "0.2.0", what: ["More designs"], state } });
   const card = () => screen.queryByRole("button", { name: /Relaunch to update/ });
