@@ -18,7 +18,7 @@ Yes, as a file or as a finished thing, even if we sell something similar. Your d
 
 ## Is it only for 3D printing?
 
-Right now, mostly. A 3D printer is the easiest way to turn a design into something real. If you know a workshop that mills or cuts, you can give them the STEP file. But 3D printing is only where we're starting. We want Open Maker to handle whole products, however complex, with electronics and motors. We want it to work for laser cutting, sheet metal, milling and moulding, and to have simulations that show whether something holds, moves and can be made. None of that works yet. [This is where we want to take it.](../README.md#where-this-is-going)
+Right now, mostly. A 3D printer is the easiest way to turn a design into something real. If you know a workshop that mills or cuts, you can give them the STEP file. But 3D printing is only where we're starting. We want Open Maker to handle whole products, however complex, with electronics and motors. We want it to work for laser cutting, sheet metal, milling and moulding, and to have simulations that show whether something holds, moves and can be made. None of that works yet.
 
 ## Why does it only work on Macs?
 
