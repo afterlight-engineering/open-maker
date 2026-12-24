@@ -72,7 +72,7 @@ def notes(file: Path) -> list[dict]:
 @draws
 def test_claude_code_designs_and_goes_on_with_the_same_conversation(ask: Ask, claude: Path, maker: Maker) -> None:
     text, listed = heard(ask("/api/say", {"message": "A tray for my desk"}))
-    assert text == "Here it is. 10 tools, image/png, 5 checks."
+    assert text == "Here it is. 11 tools, image/png, 5 checks."
     drawn = only("version", listed)[0]
     assert drawn["design"]["title"] == "Desk tray" and drawn["version"]["size_mm"] == [40, 20, 10]
 
