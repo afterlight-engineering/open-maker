@@ -22,6 +22,11 @@ const AIR = 1.2;
 const BUMPS = 2.5;
 /** Nobody sees it move any more, in mm per second at its outermost corner. */
 const STILL = 4;
+/** What is round trembles for ever on its many small sides, faster than that and without getting anywhere: so far at most, in shares of its size, and for so many seconds. */
+const TREMBLES = 0.05;
+const ON_THE_SPOT = 0.6;
+/** So long after the hand let go everything lies, in seconds. What still moves then does so only in these sums, and to draw it wears the battery. */
+const ENOUGH = 5;
 
 /** `on` is the spot that it holds, on the piece as it stood at first. `to` is where it wants to have it. It only pulls level. */
 export interface Hand {
@@ -55,6 +60,9 @@ export function onTable(body: Body, { friction }: Ground) {
   /** How strongly each corner was held in the last step: up, right and away. From there the next one begins. */
   let held = new Float64Array(corners.length * 3);
   let quiet = stands(body) ? 1 : 0; // seconds without any movement
+  let alone = 0; // seconds without a hand
+  const spot = { at: at.clone(), turn: turn.clone(), for: 0 }; // where it has been for so many seconds
+  const comeHere = () => void (spot.at.copy(at), spot.turn.copy(turn), (spot.for = 0));
 
   function step(hand: Hand | null) {
     const turned = new Matrix3().setFromMatrix4(new Matrix4().makeRotationFromQuaternion(turn));
@@ -104,6 +112,9 @@ export function onTable(body: Body, { friction }: Ground) {
     at.z -= Math.min(0, lowest());
     const moves = Math.max(speed.length(), spin.length() * reach);
     quiet = hand || moves > STILL ? 0 : quiet + STEP;
+    alone = hand ? 0 : alone + STEP;
+    spot.for += STEP;
+    if (hand || at.distanceTo(spot.at) + turn.angleTo(spot.turn) * reach > TREMBLES * reach) comeHere();
   }
 
   /** The corners that can reach the ground within this step. Of many, those that lie furthest out: the others would only say the same. */
@@ -154,7 +165,7 @@ export function onTable(body: Body, { friction }: Ground) {
     },
     /** Nothing moves any more. */
     get rests() {
-      return quiet > 0.2;
+      return quiet > 0.2 || spot.for > ON_THE_SPOT || alone > ENOUGH;
     },
     /** With so many times its weight the hand pulls right now, and which way. */
     get pull(): Flat {
@@ -175,7 +186,8 @@ export function onTable(body: Body, { friction }: Ground) {
       at.z -= Math.min(0, lowest());
       for (const one of [speed, spin, pull]) one.set(0, 0, 0);
       held.fill(0);
-      quiet = stands(body) ? 1 : 0;
+      [quiet, alone] = [stands(body) ? 1 : 0, 0];
+      comeHere();
     },
     here: () => ({ at: at.clone(), turn: turn.clone() }),
   };

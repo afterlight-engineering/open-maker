@@ -4,7 +4,7 @@ import { massOf } from "./mass";
 import { cornersAs, placed, spreadAs, waysToStand } from "./skin";
 import { onTable, type Hand, type Table } from "./table";
 import { answer, bodyOf, DESK, easiest, footOf, outline, type Body, type Ground, type Thing } from "./tip";
-import { along, both, box, cone, cup, cylinder, doughnut, lamp, phoneStand, washer } from "./testing/shapes";
+import { along, ball, both, box, cone, cup, cylinder, doughnut, lamp, phoneStand, roll, washer } from "./testing/shapes";
 import { densityOf, roughly, saysWeight, together, weigh } from "./weight";
 
 const [RIGHT, AWAY, LEFT] = [0, Math.PI / 2, Math.PI];
@@ -245,6 +245,26 @@ describe("the hand on the table", () => {
     }
     expect(onTable(one, DESK).rests).toBe(true);
     expect(settled(onTable(body(lamp(300)), DESK)).moved.leans).toBeGreaterThan(0.3); // this one falls by itself
+  });
+
+  it.each([["a ball", ball(20)], ["a large ball", ball(80, 48)], ["a roll", roll(15, 60)], ["a large roll", roll(60, 200, 90)], ["a cone on its side", cone(30, 80)]])("lets %s come to rest, and only where it stays", (_, mesh) => {
+    const one = body(mesh);
+    const table = push(one, DESK, one.top, RIGHT, one.grams);
+    for (let time = 0; time < 4 && !table.rests; time += 0.02) table.go(0.02, null);
+    expect(table.rests).toBe(true); // or the picture is drawn for ever, and the battery is empty
+    const lay = table.here();
+    table.go(1.5, null);
+    expect(table.here().at.distanceTo(lay.at)).toBeLessThan(0.1 * one.top);
+  });
+
+  it("looks no longer than a few seconds at what still moves by itself", () => {
+    const one = body(box(40, 40, 10));
+    const table = onTable(one, { friction: 0 }); // on ice
+    for (let time = 0; time < 1; time += 0.02) table.go(0.02, { on: new Vector3(20, 20, 5), to: [1e5, 20] });
+    table.go(4, null);
+    expect(table.rests).toBe(false);
+    table.go(1.1, null);
+    expect(table.rests).toBe(true);
   });
 
   it("goes back to exactly how it stood", () => {
