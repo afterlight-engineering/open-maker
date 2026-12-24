@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -776,6 +777,43 @@ def test_the_button_in_the_readme_finds_the_app_of_each_release(tmp_path: Path) 
         assert (tmp_path / always).samefile(tmp_path / name)
 
 
+def test_the_installer_for_windows_is_the_one_that_github_made_of_these_files_and_somebody_tried(ours: Ours, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The archive beside it leaves out the app's own files. So an older one, or one from a stranger's copy, would have passed for ours."""
+
+    ours.release("0.2.0")
+    tree = release.run("git", "rev-parse", "HEAD^{tree}", folder=ours.code)
+    file, name = b"an app", "Open-Maker-0.2.0-windows-x64.exe"
+    good = {"head_repository": {"full_name": release.REPO}, "path": ".github/workflows/ci.yml", "event": "pull_request", "conclusion": "success", "head_sha": "abc"}
+    fetched: list[str] = []
+
+    def fetch(*command: str, **_: Any) -> None:
+        fetched.append(command[3])
+        (Path(command[-1]) / name).write_bytes(file)
+
+    def take(number: str = "7", tried: str = hashlib.sha256(file).hexdigest(), its_tree: str = tree, **other: Any) -> Path:
+        monkeypatch.setattr(release, "ask_github", lambda where: {"tree": {"sha": its_tree}} if where == "git/commits/abc" else {**good, **other})
+        return release.made_by_github(number, tried, "0.2.0", ours.code, tmp_path)
+
+    monkeypatch.setattr(release, "show", fetch)
+    for wrong, says in (
+        ({"number": "latest"}, "the number of a run"), ({"tried": "4524aa74"}, "64 letters"), ({"its_tree": "another"}, "of other files"), ({"conclusion": "failure"}, "not green"), ({"conclusion": None}, "isn't finished"),
+        ({"head_repository": {"full_name": "somebody/open-maker"}}, "somebody else's copy"), ({"head_repository": None}, "somebody else's copy"), ({"event": "push"}, "not the check"), ({"path": ".github/workflows/other.yml"}, "not the check"),
+    ):  # fmt: skip
+        with pytest.raises(SystemExit, match=says):
+            take(**wrong)
+    assert not fetched
+    with pytest.raises(SystemExit, match="not the file that somebody tried"):
+        take(tried="0" * 64)
+    assert take() == tmp_path / name and fetched == ["7", "7"]
+
+
+@pytest.mark.parametrize("said", [[], ["--windows", "7", "--only-mac"]])
+def test_windows_is_never_left_out_by_accident(monkeypatch: pytest.MonkeyPatch, said: list[str]) -> None:
+    monkeypatch.setattr(sys, "argv", ["release.py", "99.0.0", "--what", "New", *said])
+    with pytest.raises(SystemExit, match="or say --only-mac|Or say --only-mac"):
+        release.main()
+
+
 def test_the_installer_for_windows_holds_the_same_code_and_gives_the_version_its_number(ours: Ours, tmp_path: Path) -> None:
     """GitHub made it for the pull request. With another number everybody who installs it would be offered the same version again."""
 
@@ -783,7 +821,7 @@ def test_the_installer_for_windows_holds_the_same_code_and_gives_the_version_its
     made = tmp_path / "windows"
     release.pack(ours.code, "0.2.0", [], None, made, time.gmtime(1_800_000_000))
     installer = made / "Open-Maker-0.2.0-windows-x64.exe"
-    with pytest.raises(SystemExit, match="has to lead to"):
+    with pytest.raises(SystemExit, match="with two files beside it"):
         release.of_the_same_code(installer, "0.2.0", ours.code)
     installer.write_bytes(b"an app")
     assert not (made / "latest.sig").exists()  # there is no key on GitHub
