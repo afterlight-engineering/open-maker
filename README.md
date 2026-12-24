@@ -7,7 +7,9 @@
 
 <h1 align="center">If you can describe it, you can make it</h1>
 
-[Open Maker](https://afterlight.engineering/open-maker) is a free text-to-CAD app for your Mac. Tell it what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
+<p align="center">Free AI text-to-CAD for 3D printing, on your own Mac. An alternative to Claude's 3D Builds.</p>
+
+Tell [Open Maker](https://afterlight.engineering/open-maker) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
 The code is open, and it runs on your own computer with Claude Code, Codex, Cursor or OpenCode.
 
@@ -44,6 +46,8 @@ Claude's 3D Builds is really good. But it only works inside Claude, on their ser
 We wanted one that runs on our own computers, works with the AI you already use, like Claude Code or Codex, and that anyone can open up and change. So we built it.
 
 ## What it does
+
+Your AI writes each design as a parametric CAD model. So every size stays a slider, and you get real files for your 3D printer or your CAD program: STL, 3MF and STEP.
 
 <table>
 <tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="The start page asks: What should we make? A message is typed in, and five designs stand below it"><br><b>Say it</b><br>Use your own words, or start with a photo or a sketch. If your AI needs to know something, like a size, it asks you.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="A stepwell organiser in 3D, with sliders for its sizes at the left and the chat at the right"><br><b>Change it</b><br>Tell your AI what's wrong, point at a spot, or pull a slider.</td></tr>
