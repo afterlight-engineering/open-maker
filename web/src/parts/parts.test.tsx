@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { Box3, Vector3 } from "three";
 import type { BuiltRevision, Mesh } from "../api/types";
 import { featuresOf } from "../viewer/features";
@@ -239,11 +240,13 @@ describe("the list of parts", () => {
 
 it("saves all parts on the bed, each as a file, or only one, and says when one bed is not enough", async () => {
   answers({ ...about, bed: { fits: false, says: "They don't all fit on one bed." } });
-  const onDone = vi.fn();
-  render(<SaveParts revision="tower/3" parts={[box, lid]} onDone={onDone} />);
+  const files = { parts: [box, lid], file: (ending: string, says: ReactNode) => <a key={ending} href={`/api/designs/tower/3${ending}`}>{says}</a> };
+  const { rerender } = render(<SaveParts revision="tower/3" {...files} />);
   const goes = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
   expect([goes(/^3MF/), goes(/^STL/), goes(/^Lid/)]).toEqual(["/api/designs/tower/3.3mf", "/api/designs/tower/3/parts.zip", "/api/designs/tower/3/parts/2.stl"]);
   expect(await screen.findByRole("status")).toHaveTextContent("don't all fit on one bed");
+  rerender(<SaveParts revision={null} {...files} />); // its sizes are others by now, and nobody has laid those on the bed
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 describe("an arm with joints", () => {

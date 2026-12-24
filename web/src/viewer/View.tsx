@@ -247,7 +247,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
   const sides = own ? sizeOf(own.box) : null;
   const reach = sides ? Math.max(sides.length() / 2, 8) : 50;
   const spread = useRef(together());
-  const spot = area && !area.feature && area.revision === built?.revision ? <AreaBox area={area} color={scene.measure} /> : null;
+  const spot = area && !area.feature ? <AreaBox area={area} color={scene.measure} /> : null;
   return (
     <Held>
       <Canvas ref={canvas} className="canvas" frameloop="demand" dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true, preserveDrawingBuffer: true, alpha: true }} camera={{ fov: FIELD, near: 1, far: 6000, position: [150, 150, 240] }} aria-hidden="true">

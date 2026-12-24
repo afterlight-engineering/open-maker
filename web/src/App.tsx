@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { api } from "./api/client";
 import type { AreaSelection, BuiltRevision } from "./api/types";
@@ -22,7 +22,7 @@ import { NO_TRAIL, walk } from "./lib/trail";
 import { size } from "./lib/sizes";
 import { useFollow, useWidths } from "./lib/widths";
 import { ago, ideasIn } from "./lib/words";
-import { useChanges } from "./live/live";
+import { useChanges, useSeen } from "./live/live";
 import { Unsaved } from "./live/Unsaved";
 import { SaveParts } from "./parts";
 import { CommunityPage, DesignsPage, FolderGone, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
@@ -66,7 +66,8 @@ export function App() {
   const ai = health?.ais.find((one) => one.chosen) ?? null;
   const built = useMemo<BuiltRevision | null>(() => (version ? { kind: version.design, revision: `${version.design}/${version.number}`, mesh: version.mesh, of: version } : null), [version]);
   const changes = useChanges(version);
-  const here = spot && built && spot.revision === built.revision && !changes.unsaved ? spot : null; // a spot belongs to the version it was drawn on
+  const seen = useSeen(built);
+  const here = spot && spot.revision === seen?.revision ? spot : null; // a spot belongs to the shape it was drawn on
   const [trail, setTrail] = useState(NO_TRAIL);
   const walked = design && version ? walk(trail, design.id, design.versions.map((one) => one.number), version.number) : trail;
   if (walked !== trail) setTrail(walked);
@@ -134,10 +135,18 @@ export function App() {
     void maker.example(name);
   };
 
+  /** A file of what is on the screen. */
+  const take = async (ending: string) => {
+    const made = await maker.save();
+    if (made) saveFile(`/api/designs/${made.design}/${made.number}${ending}`);
+  };
+  /** A row for a file. While something is unsaved it is no link: that would lead to the old sizes. */
+  const file = (close: () => void) => (ending: string, says: ReactNode) =>
+    changes.unsaved ? <button key={ending} type="button" onClick={() => { close(); void take(ending); }}>{says}</button> : <a key={ending} href={`/api/designs/${version!.design}/${version!.number}${ending}`} onClick={close}>{says}</a>;
   const save = async (kind: "3mf" | "stl" | "step") => {
+    if (kind !== "step") return take(`.${kind}`);
     const version = await maker.save();
     if (!version) return;
-    if (kind !== "step") return saveFile(`/api/designs/${version.design}/${version.number}.${kind}`);
     brought.say("Making the STEP file, a few seconds.");
     await saveStep(version.design, version.number).catch((error: unknown) => maker.tell(said(error)));
     brought.say("");
@@ -149,7 +158,7 @@ export function App() {
     setChecking(open);
   };
   const unsaved = changes.unsaved ? <Unsaved changes={changes} saving={now.settling} onSave={() => void maker.save()} /> : null;
-  /** In a list of files, until they are those of what is on the screen. Then there is nothing to say. */
+  /** In the card for printing, until its file is that of what is on the screen. Then there is nothing to say. */
   const wait = changes.unsaved ? <p role="status">{now.settling ? "Saving what you changed" : "This can’t be saved as it is. Change it, or press Reset."}</p> : null;
   const commands = commandsOf({
     design: design !== null,
@@ -207,7 +216,7 @@ export function App() {
   ) : null;
   const viewing = (
     <div className="view">
-      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} changed={changes.unsaved} onSave={maker.save} unsaved={adjust ? null : unsaved} />
+      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} />
       {open3d ? <Words style={{ left: room.left, right: room.right }} /> : null}
       <div className="told" style={{ left: room.left }} aria-live="polite">
         {now.trouble && panel !== "program" ? <p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p> : null}
@@ -248,16 +257,13 @@ export function App() {
                 </Pop>
               </div>
               <div className="group">
-                <Pop className="text-button" listClass="save-menu" label="Download" title="Get a file for a printer or another program. The design itself is always saved already" onOpen={() => void maker.save()} button={<><Icon name="save" /> Download</>}>
+                <Pop className="text-button" listClass="save-menu" label="Download" title="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
                   {(close) => {
-                    if (wait) return wait;
-                    const step = <SaveStep key={`${version.design}/${version.number}`} version={version} onTrouble={maker.tell} onDone={close} />;
-                    if (version.mesh.parts?.length) return <SaveParts revision={`${version.design}/${version.number}`} parts={version.mesh.parts} onDone={close}>{step}</SaveParts>;
+                    const step = <SaveStep key={version.design} version={version} onSave={maker.save} onTrouble={maker.tell} onDone={close} />;
+                    if (version.mesh.parts?.length) return <SaveParts revision={changes.unsaved ? null : `${version.design}/${version.number}`} parts={version.mesh.parts} file={file(close)}>{step}</SaveParts>;
                     return (
                       <>
-                        {FILES.map(([kind, says]) => (
-                          <a key={kind} href={`/api/designs/${version.design}/${version.number}.${kind}`} onClick={close}><b>{kind.toUpperCase()}</b> <span>{says}</span></a>
-                        ))}
+                        {FILES.map(([kind, says]) => file(close)(`.${kind}`, <><b>{kind.toUpperCase()}</b> <span>{says}</span></>))}
                         {step}
                       </>
                     );

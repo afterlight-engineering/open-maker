@@ -268,15 +268,16 @@ it("makes a STEP file when somebody wants it, shows that it works on it, and say
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((answer) => (done = answer))));
   const onTrouble = vi.fn();
   const onDone = vi.fn();
-  render(<SaveStep version={version} onTrouble={onTrouble} onDone={onDone} />);
+  const onSave = vi.fn().mockResolvedValue({ ...version, number: 4 }); // what was changed was saved first
+  render(<SaveStep version={version} onSave={onSave} onTrouble={onTrouble} onDone={onDone} />);
   const button = screen.getByRole("button", { name: /STEP/ });
   await userEvent.click(button);
   await userEvent.click(button); // once more changes nothing
-  expect(fetch).toHaveBeenCalledOnce();
+  expect([onSave, fetch].map((one) => vi.mocked(one).mock.calls.length)).toEqual([1, 1]);
   expect(button).toHaveTextContent("Making it");
   expect(saved).toEqual([]);
   done(new Response("ISO-10303-21;"));
-  await waitFor(() => expect(saved).toEqual(["/api/designs/tray-1/1.step"]));
+  await waitFor(() => expect(saved).toEqual(["/api/designs/tray-1/4.step"]));
   expect(onDone).toHaveBeenCalledOnce();
   await userEvent.click(button);
   done(new Response(JSON.stringify({ ok: false, error: { message: "The drawing took too long." } }), { status: 422 }));

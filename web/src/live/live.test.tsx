@@ -3,7 +3,7 @@ import type { Mesh, Size, Version } from "../api/types";
 import { Adjust } from "../components/Adjust";
 import { blender, partGeometry, stretched } from "../viewer/geometry";
 import { axesOf, follow, slopesFrom, type Drawn } from "./follow";
-import { bring, forget, onTrouble, toSave, useChanges, useMoving, type Changes } from "./live";
+import { bring, forget, onTrouble, toSave, useChanges, useMoving, useSeen, type Changes } from "./live";
 
 /** A block, with the same corners in the same order whatever its size. */
 const block = (x: number, y: number, z: number): Mesh => ({
@@ -189,6 +189,30 @@ describe("a slider", () => {
     await act(async () => vi.advanceTimersByTime(5000));
     expect(asked).toHaveLength(2); // and that is all
     expect(toSave(at(1, 40))).toEqual({ sizes: { wide: 50 }, bent: {} });
+  });
+
+  it("lets one point at a spot of what is on the screen, as soon as that is drawn finely", async () => {
+    let on: ReturnType<typeof useSeen> = null;
+    const version = at(1, 40);
+    const built = { kind: "tray-1", revision: "tray-1/1", mesh: version.mesh, of: version };
+    const Points = () => {
+      on = useSeen(built);
+      return null;
+    };
+    render(<>{page(version)}<Points /></>);
+    expect(on).toBe(built);
+    await pull(50);
+    expect(on).toBeNull(); // a guess has no spots
+    const drawn = block(50, 20, 10);
+    await act(async () => asked.at(-1)!.answer(drawn));
+    expect(on).toMatchObject({ kind: "tray-1", mesh: drawn });
+    const before = on!.revision;
+    expect(before).not.toBe(built.revision);
+    await pull(60);
+    await act(async () => asked.at(-1)!.answer(block(60, 20, 10)));
+    expect(on!.revision).not.toBe(before); // so a spot on the shape of before is gone
+    await act(async () => changes.reset());
+    expect(on).toBe(built);
   });
 
   it("goes back one pull at a time, and forward again", async () => {

@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useEffect, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { api, Trouble } from "../api/client";
-import type { Change, Version } from "../api/types";
+import type { BuiltRevision, Change, Version } from "../api/types";
 import { follow, same, slopesFrom, type Drawn, type Slopes, type Stand } from "./follow";
 import { AS_SAVED, here, isNothing, NO_STEPS, sameChange, since, step, without, type Steps } from "./steps";
 
@@ -272,6 +272,14 @@ export function useMoving(version: Version | null): Shown | null {
   if (!belongs(version) || same(all(), version.sizes)) return null;
   const stand = follow(moving!.drawn, moving!.from.schema, all(), learned.code === version.code ? learned.slopes : {});
   return { sizes: all(), size_mm: stand.size_mm, stand };
+}
+
+/** The version with the sizes that are on the screen, for whoever points at a spot on it. `null` until it is drawn as finely as a version. */
+export function useSeen(built: BuiltRevision | null): BuiltRevision | null {
+  const shown = useMoving(built?.of ?? null);
+  const others = shown !== null;
+  const real = shown && moving?.drawn.find((one) => !one.rough && same(shown.sizes, one.sizes));
+  return useMemo(() => (!built || !others ? built : real ? { ...built, mesh: real.mesh, revision: `${built.revision} ${JSON.stringify(real.sizes)}` } : null), [built, others, real]);
 }
 
 /** How the joints stand that somebody bent, by the names of their parts. */
