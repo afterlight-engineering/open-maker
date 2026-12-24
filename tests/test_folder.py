@@ -153,6 +153,42 @@ def test_the_window_opens_at_home_or_where_the_last_one_was_chosen(kept: Kept, t
     assert begins() == ["Which one?", str(Path.home())]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="this window is the one of Windows")
+def test_windows_asks_for_the_folder_and_somebody_may_close_the_window(kept: Kept, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    chosen = new(new(tmp_path, "Größe 1 – für Oma"), "Lamps")
+    told, answer = tmp_path / "told", tmp_path / "answer"
+    asks = a_program(tmp_path / "bin" / "asks", f"""import sys
+open({str(told)!r}, "w", encoding="utf-8").write("\\n".join(sys.argv[1:]))
+code, said = open({str(answer)!r}, encoding="utf-8").read().split("|")
+print(said)
+sys.exit(int(code))
+""")
+    monkeypatch.setattr(module, "ON_WINDOWS", (str(asks),))
+
+    def begins() -> list[str]:
+        answer.write_text(f"0|{chosen}", encoding="utf-8")
+        assert kept.folder.ask("Which one?") == str(chosen)
+        return told.read_text(encoding="utf-8").splitlines()
+
+    assert begins() == ["Which one?", str(Path.home())]
+    assert begins() == ["Which one?", str(chosen.parent)]  # where the last one was chosen
+    answer.write_text("1|", encoding="utf-8")
+    assert kept.folder.ask() is None
+    answer.write_text("2|", encoding="utf-8")
+    with pytest.raises(MakerError, match="could not show the window"):
+        kept.folder.ask()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="this window is the one of Windows")
+def test_the_window_of_windows_can_be_made(tmp_path: Path) -> None:
+    """All of it but showing it, so that nothing opens in front of whoever runs the tests."""
+
+    code = "import sys; from open_maker import ask_windows as one; call = one._call; one._call = lambda thing, which, *given: one.CLOSED if which == one.SHOW else call(thing, which, *given); print(one.ask('Which one?', sys.argv[1]))"
+    for begin in (new(tmp_path, "Größe 1"), tmp_path / "nowhere"):
+        done = subprocess.run([sys.executable, "-I", "-c", code, str(begin)], capture_output=True, text=True, timeout=60, check=False)
+        assert (done.stdout.strip(), done.returncode) == ("None", 0), done.stderr
+
+
 # Moving
 
 

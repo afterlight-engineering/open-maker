@@ -46,7 +46,7 @@ The first drawing after a start takes about ten seconds, because Windows looks t
 **What doesn't work on Windows yet:**
 
 - PDFs, and an iPhone's HEIC pictures. On a Mac programs of macOS read them in a locked box, and there is nothing like that here. Other pictures go along as they are, without what the camera wrote into them, up to 2 MB. 3D files work.
-- Adding a whole folder for your AI, and choosing the folder of your designs on the page. You can start `start.cmd --designs` with a folder instead.
+- Adding a whole folder for your AI.
 - When your designs move to another folder, the old ones stay where they were, and Open Maker says so. It doesn't put them into the Recycle Bin.
 - An AI that npm installed is found if a real program stands behind it, as with Claude Code. One that is only a script, such as Gemini CLI, isn't: Windows would read what you type as commands.
 
