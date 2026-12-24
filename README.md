@@ -7,15 +7,23 @@
 
 <h1 align="center">If you can describe it, you can make it</h1>
 
-Tell Open Maker what you want, and your AI designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
+[Open Maker](https://afterlight.engineering/open-maker) is a free text-to-CAD app for your Mac. Tell it what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
-It's free, the code is open, and it runs on your own Mac with the AI you already use.
+The code is open, and it runs on your own computer with Claude Code, Codex, Cursor or OpenCode.
 
 <p align="center">
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>
 </p>
 
 <p align="center"><sub>The first time, your Mac asks if you trust it. <a href="docs/install.md#as-an-app">Here's what to press</a>. Windows is coming soon.</sub></p>
+
+<p align="center">
+  <a href="https://afterlight.engineering/open-maker"><b>See it on our website</b></a> ·
+  <a href="https://github.com/afterlight-engineering/open-maker/discussions">Discussions</a> ·
+  <a href="https://x.com/openmakerapp">X</a> ·
+  <a href="https://www.youtube.com/@openmakerapp">YouTube</a> ·
+  <a href="https://afterlight.engineering">Afterlight Engineering</a>
+</p>
 
 Or paste this into Claude Code, Codex, Cursor or whatever agent you use:
 
@@ -111,7 +119,7 @@ If you want to build with us, [start here](CONTRIBUTING.md). A new example or a 
 
 ## Who we are
 
-We're Afterlight Engineering, four founders in Bengaluru, India. We make personalised products. Our AI designs them and we 3D print them ourselves.
+We're [Afterlight Engineering](https://afterlight.engineering), four founders in Bengaluru, India. We make personalised products. Our AI designs them and we 3D print them ourselves.
 
 We think everyone should be able to say what they want and get it made. Open Maker is our way of giving that to everybody.
 
