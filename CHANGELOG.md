@@ -1,5 +1,9 @@
 # What changed
 
+## Not released yet
+
+- Open Maker runs on Windows, from its source: `start.cmd`. Designs are drawn in a locked box there, too. It was tried on one computer with Windows 11, and [some things only work on a Mac so far](docs/install.md#on-windows-from-the-source).
+
 ## 0.1.0, December 2026
 
 Design real things with your own AI, on your own computer: say what you want, see it in 3D, change it, and get it made. This is an alpha. **Works on Macs today. Windows is next.**

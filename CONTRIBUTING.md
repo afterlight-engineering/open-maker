@@ -16,6 +16,7 @@ For anything larger, open an issue first, so that nobody works in vain.
 | --- | --- | --- |
 | `open_maker/engine` | Draws a program in the locked box, gives back a closed solid | AIs, pages, folders |
 | `open_maker/parts` | A design in several parts: how they come apart, whether they fit, how they lie on the bed. See [docs/parts.md](docs/parts.md) | How anything is drawn |
+| `open_maker/engine/box_windows.py`, `system.py` | What Windows does in its own way: the walls of the box, and locks, processes and paths | Everything else |
 | `open_maker/box` | The one file that runs a design's program. Put nothing beside it | Everything else |
 | `open_maker/box_reading` | The programs that read somebody's PDF or 3D file, in a box of their own (`engine/reading.py`) | Everything else |
 | `open_maker/ai` | One small file for each way to an AI, and one with the facts for each agent in `agents`. All get the same instructions and tools | The page |
@@ -36,7 +37,7 @@ For anything larger, open an issue first, so that nobody works in vain.
 uv sync --group dev                 # once
 uv run pytest                       # the tests; they reach no AI and no internet
 uv run ruff check .
-./start                             # Open Maker itself
+./start                             # Open Maker itself. On Windows: start.cmd
 ```
 
 The page, in a second window while Open Maker runs. This needs [Node](https://nodejs.org) 22 or newer:
@@ -61,6 +62,7 @@ You only wait for what your change can break. `tools/what_changed.sh` decides th
 - **When you change the page:** its tests, and whether the built page matches its source.
 - **When you change a library:** whether the list of licences is complete.
 - **When you change anything that runs:** all tests on a Mac, including the ones that draw and the ones that try to get out of the locked box. Four Macs share them. If one stays "queued" for a long time, GitHub has no Mac free at the moment. That's not your fault.
+- **Nothing runs on Windows there yet.** If you change `engine/box_windows.py` or `system.py`, run the tests on a computer with Windows, `tests/test_box.py` and `tests/test_windows.py` above all.
 - **When you change code:** GitHub's own search for security holes. It reports what it finds, but it doesn't block the merge.
 
 Once a week we run all of it on `main`, because GitHub's computers change even when our code doesn't. Once a week and after every release, `tools/from_zero.sh` also installs the published version on a Mac that has never seen Open Maker, draws something and removes it again.

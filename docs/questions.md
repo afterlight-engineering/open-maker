@@ -4,7 +4,7 @@
 
 For some things, yes. 3D Builds lives inside Claude, comes with the paid plans, and also works on a phone. It can try a design in a simulation, and estimate stress. Open Maker does neither yet. Both make things of several parts. Both save STL, 3MF and STEP files.
 
-Open Maker is free and runs on your own computer, with the AI you choose. It works on Macs today, and Windows is next. Its code is open, your designs are plain files in a folder of yours, and you need no account with us.
+Open Maker is free and runs on your own computer, with the AI you choose. It works on Macs today, and on Windows from its source. Its code is open, your designs are plain files in a folder of yours, and you need no account with us.
 
 Open Maker isn't made or endorsed by Anthropic. Claude and 3D Builds are Anthropic's. What stands here about 3D Builds is from [its help page](https://support.claude.com/en/articles/19151300-get-started-with-claude-3d-builds), read on 23 December 2026.
 
@@ -20,9 +20,9 @@ Yes, as a file or as a finished thing, also if we sell something similar. What y
 
 Today, in practice, yes: a 3D printer is the simplest way to get what it designs. A workshop that mills or cuts can work from the STEP file. It is only where we begin. We're heading for whole products of any complexity, with electronics and motors, for laser cutting, sheet metal, milling and moulding, and with simulations that show whether something holds, moves and can be made. None of that works yet. [Where this is going](../README.md#where-this-is-going)
 
-## Why only the Mac?
+## Which computers does it run on?
 
-Your AI writes a small program for every design, and we don't want to run that on your computer without a locked box around it. So far we have such a box for the Mac, and Windows is next. What it holds back, and what it doesn't, stands in [SECURITY.md](../SECURITY.md).
+Your AI writes a small program for every design, and we don't want to run that on your computer without a locked box around it. We have such a box for the Mac, and a first one for Windows, where you [start Open Maker from its source](install.md#on-windows-from-the-source). There is none for Linux yet. What it holds back, and what it doesn't, stands in [SECURITY.md](../SECURITY.md).
 
 ## What happens to my data?
 

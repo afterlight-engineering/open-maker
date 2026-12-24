@@ -39,7 +39,7 @@ Open Maker is text to CAD, for single objects and for things with several parts.
 
 ## Install
 
-**Open Maker works on Macs today. Windows is next.** There are three ways to get it. You get the same Open Maker each time, with the same designs, and it always runs on your own computer.
+**Open Maker works on Macs today. On Windows it runs from its source, as a first try.** On a Mac there are three ways to get it. You get the same Open Maker each time, with the same designs, and it always runs on your own computer.
 
 **In your browser, without an app.** Paste this into the Terminal. It installs Open Maker, starts it as a small server that only your Mac can reach, and opens it in your browser:
 
@@ -56,6 +56,8 @@ npx open-maker
 **As a Mac app,** in a window of its own. [Download it here](https://github.com/afterlight-engineering/open-maker/releases/latest). You need a Mac with Apple silicon and macOS 13 or newer, and you have to [allow it once in System Settings](docs/install.md#as-an-app), because we don't pay for Apple's signature yet.
 
 You'll need macOS 12 or newer, 2 GB of free space, and an AI on your computer, such as Claude Code. [How to update or remove Open Maker](docs/install.md)
+
+**On Windows 10 or 11** there is no installer yet. With [uv](https://docs.astral.sh/uv) on your computer, get the code and start `start.cmd` in its folder. It was tried on one computer with Windows 11, and some things only work on a Mac so far: [what to expect on Windows](docs/install.md#on-windows-from-the-source)
 
 No AI yet? Open any design on the start page and play with its sliders. That works without one.
 
@@ -156,7 +158,7 @@ We want Open Maker to take you from a first idea to a finished product, however 
 
 Only the first column works today. The rest is what we're aiming for, and you can help us get there with [a plugin](#plugins) or [some code](CONTRIBUTING.md).
 
-We're also planning a Windows version, more designs to start from, and access to Afterlight Studio's AI, paid with credits, for people who don't have an AI of their own.
+We're also planning an installer for Windows, more designs to start from, and access to Afterlight Studio's AI, paid with credits, for people who don't have an AI of their own.
 
 ## How is it different from Claude's 3D Builds?
 
