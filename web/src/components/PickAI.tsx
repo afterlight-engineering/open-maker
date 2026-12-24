@@ -1,14 +1,18 @@
 import { useState, type RefObject } from "react";
 import type { AboutAI } from "../api/types";
-import { Soon } from "../shell/signs";
+import { Sign, Soon } from "../shell/signs";
 import type { Maker } from "../state";
 import { Icon, Sun } from "./Icon";
 import { Pop } from "./Pop";
 
-/** A tick when it has drawn something here, a ring when not. */
-export const Mark = ({ state }: { state: AboutAI["state"] | null }) => (
-  <i className="tick" data-state={state ?? undefined} aria-hidden="true">{state === "ready" ? <Icon name="good" size="small" /> : null}</i>
+/** What kind of AI it is: an agent, a key, a model on this computer. The logo of its makers stands there only when they gave it to us. */
+export const Kind = ({ ai }: { ai: AboutAI | null }) => (
+  <i className="kind" data-state={ai?.state} aria-hidden="true">
+    {ai?.logo ? <img src={ai.logo} alt="" /> : ai?.state === "soon" ? <Sun /> : ai?.id === "local" ? <Sign name="electronics" /> : <Icon name={ai?.id === "api-key" ? "key" : "prompt"} />}
+  </i>
 );
+/** That it works needs no sign. That it doesn't, does. */
+const wrong = (ai: AboutAI | null) => ai?.state === "failed" || ai?.state === "signed_out";
 
 /** Can one write to it? It may still fail, and then it says why. */
 export const usable = (ai: AboutAI | null | undefined) => Boolean(ai && ["ready", "untested", "testing", "failed"].includes(ai.state));
@@ -36,14 +40,14 @@ export function PickAI({ ais, does, onSettings, backTo }: PickAIProps) {
     if (one.state === "untested" || one.state === "failed") await does.test(one.id);
   };
   return (
-    <Pop backTo={backTo} className="pick" listClass="ais" label="Your AI" title={ai?.says} onOpen={() => { setAsked(""); void does.look().catch(() => undefined); }} button={<><Mark state={ai?.state ?? null} /> <span>{ai?.name ?? "Choose your AI"}</span> <Icon name="down" size="small" /></>}>
+    <Pop backTo={backTo} className="pick" listClass="ais" label="Your AI" title={ai?.says} onOpen={() => { setAsked(""); void does.look().catch(() => undefined); }} button={<><Kind ai={ai} /> <span>{ai?.name ?? "Choose your AI"}</span> {wrong(ai) ? <><Icon name="look" size="small" /><span className="unseen">{WORDS[ai!.state]}</span></> : null} <Icon name="down" size="small" /></>}>
       {(close) => (
         <>
           {here.length ? null : <p>There is no AI on this computer yet that Open Maker can use.</p>}
           {here.map((one) => (
             <div key={one.id}>
               <button type="button" aria-pressed={one.chosen} onClick={() => void choose(one, close).catch(() => undefined)}>
-                <Mark state={one.state} /> <b>{one.name}</b> <span>{one.state === "ready" ? <span className="unseen">Ready</span> : WORDS[one.state]}</span>
+                <Kind ai={one} /> <b>{one.name}</b> <span>{wrong(one) ? <Icon name="look" size="small" /> : null} {one.state === "ready" ? null : WORDS[one.state]}</span>
               </button>
               {asked === one.id ? <p>{one.says}</p> : null}
             </div>

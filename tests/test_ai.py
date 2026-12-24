@@ -388,6 +388,14 @@ def test_every_agent_has_a_page_that_says_how_to_get_it() -> None:
         assert not known.signed_in or known.signed_in_when
 
 
+def test_a_logo_is_one_file_beside_the_agents_own_and_one_line_in_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert not any(known.logo for known in agents().values())  # nobody has said yes so far
+    (tmp_path / "shaper.toml").write_text('name = "Shaper"\nprogram = "shaper"\nget = ""\nsign_in = ""\nlogo = "shaper.svg"\n', encoding="utf-8")
+    (tmp_path / "shaper.svg").write_bytes(b"<svg/>")
+    monkeypatch.setattr("open_maker.ai.known.FOLDER", tmp_path)
+    assert agents()["shaper"].logo == "data:image/svg+xml;base64,PHN2Zy8+"
+
+
 # Any other agent
 
 

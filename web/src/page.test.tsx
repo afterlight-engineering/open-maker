@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { readEvents, type Heard } from "./api/client";
 import type { AboutAI, Design, Health, Model, Update, Version } from "./api/types";
 import { Box } from "./components/Box";
+import { PickAI } from "./components/PickAI";
 import { Chat } from "./components/Chat";
 import { Printed } from "./components/Printed";
 import { SaveStep } from "./components/SaveStep";
@@ -82,6 +83,17 @@ it("says at the first start that our designs are coming, and what may hold them 
   rerender(<Start {...start} health={health} />);
   expect(screen.queryByText(/being downloaded/)).toBeNull();
   vi.useRealTimers();
+});
+
+it("says nothing about an AI that works, marks one that doesn't, and shows a logo only where there is one", () => {
+  const pick = { does, onSettings: vi.fn() };
+  const { container, rerender } = render(<PickAI {...pick} ais={[ai]} />);
+  expect(screen.getByRole("button", { name: "Your AI" })).toHaveTextContent(/^Claude Code$/);
+  expect(container.querySelector("img")).toBeNull();
+  rerender(<PickAI {...pick} ais={[{ ...ai, state: "signed_out" }]} />);
+  expect(screen.getByRole("button", { name: "Your AI" })).toHaveTextContent("Not signed in");
+  rerender(<PickAI {...pick} ais={[{ ...ai, logo: "data:image/svg+xml;base64,PHN2Zy8+" }]} />);
+  expect(container.querySelector("img")).toHaveAttribute("src", "data:image/svg+xml;base64,PHN2Zy8+");
 });
 
 describe("the box", () => {

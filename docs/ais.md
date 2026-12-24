@@ -16,7 +16,7 @@ Open Maker works with an AI you already have. You choose it right where you type
 
 **An account for a chat website isn't enough on its own.** Open Maker needs a program on your computer that it can start, or an API key.
 
-**How do I know it works?** An AI gets a tick once it has drawn something on your computer. The first time you choose one, it draws a small cube as a test, which uses a little of your plan or credit. Open Maker never opens a sign-in page to find out whether an AI is ready. You sign in yourself, in the Terminal.
+**How do I know it works?** *Settings*, *Your AI* says when an AI last drew something on your computer. The first time you choose one, it draws a small cube as a test, which uses a little of your plan or credit. Open Maker never opens a sign-in page to find out whether an AI is ready. You sign in yourself, in the Terminal.
 
 **You can also choose the model and how hard it thinks.** We don't keep a list of models. Open Maker asks your AI which ones it has, so a new model shows up as soon as your AI knows about it. More thinking often gives you better shapes, but it takes longer and uses more of your plan.
 

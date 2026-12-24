@@ -178,6 +178,8 @@ export interface AboutAI {
   says: string;
   /** One of us has made designs with it. */
   tried?: boolean;
+  /** Its own, when its makers agreed to that: a picture as an address of its own. */
+  logo?: string;
   /** The page that says how to get it. */
   get?: string;
   /** What to type in the Terminal to sign in. */
