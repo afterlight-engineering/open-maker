@@ -15,6 +15,7 @@
 
 - In Safari the menus with three dots closed before you could choose anything. Now they work.
 - ⌘Z in a text field takes back what you typed, not one letter at a time.
+- Rest on a button, and a short hint says what it does and which key does the same.
 - The window for choosing a folder opens in your home folder, or where you chose one last. Before, it opened deep inside Open Maker's own files.
 
 ## 0.1.1, December 2026
