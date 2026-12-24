@@ -8,7 +8,10 @@ import os
 import signal
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 WINDOWS = sys.platform == "win32"
 
@@ -53,6 +56,27 @@ def lock(file: int, *, alone: bool, wait: bool = False) -> bool:
     except OSError:
         return False
     return True
+
+
+def patiently(change: Callable[[], Any], seconds: float = 2.0) -> Any:
+    """Put a file or a folder in its place, or read one that is just being replaced. Windows refuses both while anybody else has it
+    open, if only for a moment: another part of Open Maker, or a program that looks for viruses. So there it is tried again for a
+    while. A Mac does it at once."""
+
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            return change()
+        except PermissionError:
+            if not WINDOWS or time.monotonic() > until:
+                raise
+        time.sleep(0.01)
+
+
+def words_in(path: Path) -> str:
+    """The text in a file that Open Maker writes anew now and then."""
+
+    return patiently(lambda: path.read_text(encoding="utf-8"))
 
 
 def runs(pid: int) -> None:

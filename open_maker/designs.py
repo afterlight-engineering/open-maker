@@ -54,6 +54,7 @@ from .engine.geometry import size_mm
 from .engine.stl import Triangle, read_stl_bytes
 from .filaments.filament import Filament, sound
 from .parts import named
+from .system import patiently, words_in
 
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _KEY = re.compile(r"[0-9a-f]{12}\Z")
@@ -75,7 +76,7 @@ def write(path: Path, content: bytes | str) -> None:
     beside = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
     try:
         beside.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
-        os.replace(beside, path)
+        patiently(lambda: os.replace(beside, path))
     except OSError as exc:
         beside.unlink(missing_ok=True)
         raise MakerError(507, "not_saved", f"Open Maker could not save into {path.parent}. Is the disk full?") from exc
@@ -87,7 +88,7 @@ def as_json(value: Any) -> str:
 
 def _read(path: Path) -> dict[str, Any]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(words_in(path))
     except (OSError, ValueError) as exc:
         raise MakerError(404, "unknown_design", "This design is not here, or its files are damaged.") from exc
     if not isinstance(value, dict):
@@ -245,7 +246,7 @@ class Designs:
 
     def _mark_says(self) -> str | None:
         try:
-            said = json.loads((self.folder / self.MARK).read_text(encoding="utf-8"))["id"]
+            said = json.loads(words_in(self.folder / self.MARK))["id"]
         except (OSError, ValueError, KeyError, TypeError):
             return None
         return said if isinstance(said, str) and said else None
@@ -411,7 +412,7 @@ class Designs:
                     shutil.copytree(design.folder / str(one["number"]), beside / str(one["number"]), symlinks=True)
                 twin.folder = beside
                 self._save(twin)
-                os.rename(beside, place)
+                patiently(lambda: os.rename(beside, place))
             except (OSError, MakerError) as exc:
                 shutil.rmtree(beside, ignore_errors=True)
                 raise MakerError(507, "not_copied", f"“{design.title}” could not be duplicated. Is the disk full?") from exc
@@ -429,7 +430,7 @@ class Designs:
         with design.lock:
             try:
                 write(box / "deleted.json", as_json({"format": FORMAT, "design": design.id, "title": design.title, "group": self._group_of(design.folder), "at": now()}))
-                os.rename(design.folder, box / design.folder.name)
+                patiently(lambda: os.rename(design.folder, box / design.folder.name))
             except (OSError, MakerError) as exc:
                 shutil.rmtree(box, ignore_errors=True)
                 raise MakerError(507, "not_deleted", f"“{design.title}” could not be deleted. It is still where it was.") from exc
@@ -591,7 +592,7 @@ class Designs:
     @staticmethod
     def _does(change: Callable[[], Any]) -> None:
         try:
-            change()
+            patiently(change)
         except OSError as exc:
             raise MakerError(507, "not_changed", f"This could not be changed in your folder: {exc.strerror or exc}.") from exc
 
@@ -675,7 +676,7 @@ class Designs:
 
     def talk(self, design: Design) -> list[dict[str, Any]]:
         try:
-            said = json.loads((design.folder / "talk.json").read_text(encoding="utf-8"))
+            said = json.loads(words_in(design.folder / "talk.json"))
         except (OSError, ValueError):
             return []
         return [one for one in said if isinstance(one, dict)] if isinstance(said, list) else []

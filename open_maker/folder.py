@@ -29,7 +29,7 @@ from typing import Any
 from .designs import Designs, write
 from .engine.errors import MakerError
 from .settings import Settings
-from .system import WINDOWS, lock
+from .system import WINDOWS, lock, patiently
 
 try:
     import fcntl
@@ -499,4 +499,4 @@ def _put(one: Path, to: Path) -> None:
 
     if to.exists() or to.is_symlink():
         raise MakerError(409, "name_taken", f"{shown(to.parent)} already has a folder called “{to.name}”. Nothing was moved.")
-    os.rename(one, to)
+    patiently(lambda: os.rename(one, to))

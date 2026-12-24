@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import os
 import subprocess
 import sys
+import threading
 import time
+import types
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -14,15 +18,20 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("this is about Windows", allow_module_level=True)
 
+import msvcrt
+from ctypes import wintypes
+
 from conftest import a_program, draws
 
 from open_maker import folder_for_ai, system
 from open_maker.ai import programs
 from open_maker.brought import Brought
+from open_maker.designs import Designs, write
 from open_maker.engine import box, reading
 from open_maker.engine import box_windows as walls
 from open_maker.engine.box import Box, TooMuch
 from open_maker.engine.errors import MakerError
+from open_maker.settings import Settings
 
 ENDLESS = "PARAMS = {}\ndef build(p):\n    while True:\n        pass\n"
 
@@ -219,6 +228,60 @@ def test_a_file_is_held_by_one_alone_or_by_several_together(tmp_path: Path) -> N
     finally:
         os.close(first)
         os.close(second)
+
+
+# Files that somebody else has open for a moment
+
+
+@contextlib.contextmanager
+def held(path: Path, seconds: float) -> Iterator[None]:
+    """As a program that looks for viruses does it: nobody else may open the file as long as it looks."""
+
+    open_it = ctypes.WinDLL("kernel32", use_last_error=True).CreateFileW
+    open_it.restype, open_it.argtypes = wintypes.HANDLE, (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    file = open(msvcrt.open_osfhandle(open_it(str(path), 0x80000000, 0, None, 3, 0, None), os.O_RDONLY), "rb")  # noqa: SIM115
+    with pytest.raises(PermissionError):
+        path.read_bytes()
+    letting_go = threading.Timer(seconds, file.close)
+    letting_go.start()
+    yield
+    letting_go.join()
+
+
+def test_a_talk_is_not_lost_when_its_file_is_held_for_a_moment(tmp_path: Path) -> None:
+    designs = Designs(tmp_path / "designs", b"a key")
+    design = types.SimpleNamespace(folder=tmp_path / "designs" / "cup", lock=threading.RLock())
+    designs.say(design, {"who": "you", "text": "A cup"})
+    with held(design.folder / "talk.json", 0.3):
+        designs.say(design, {"who": "ai", "text": "Here it is"})
+    assert [one["who"] for one in designs.talk(design)] == ["you", "ai"]
+
+
+def test_settings_are_kept_when_their_file_is_held_for_a_moment(tmp_path: Path) -> None:
+    settings = Settings(tmp_path)
+    settings.set(one=1)
+    with held(tmp_path / "settings.json", 0.3):
+        settings.set(two=2)
+    assert Settings(tmp_path).get("one") == 1 and Settings(tmp_path).get("two") == 2
+
+
+def test_the_same_file_can_be_saved_by_several_at_once(tmp_path: Path) -> None:
+    wrong, together = [], threading.Barrier(4)
+
+    def saves() -> None:
+        together.wait()
+        for _ in range(40):
+            try:
+                write(tmp_path / "one.png", b"x" * 2000)
+            except MakerError as exc:
+                wrong.append(exc)
+
+    at_work = [threading.Thread(target=saves) for _ in range(4)]
+    for thread in at_work:
+        thread.start()
+    for thread in at_work:
+        thread.join()
+    assert not wrong and [one.name for one in tmp_path.iterdir()] == ["one.png"]
 
 
 # What is switched off

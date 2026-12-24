@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .designs import as_json
+from .system import patiently, words_in
 
 
 def usual_folder() -> Path:
@@ -36,19 +37,20 @@ class Settings:
         self.damaged = False
         if self._file.is_file():
             try:
-                self.damaged = not isinstance(json.loads(self._file.read_text(encoding="utf-8")), dict)
+                self.damaged = not isinstance(json.loads(words_in(self._file)), dict)
             except ValueError:
                 self.damaged = True
             except OSError:
                 pass
         if self.damaged:  # kept for whoever wants to look, and never written over
             with contextlib.suppress(OSError):
-                os.replace(self._file, self._file.with_name(f"settings.damaged-{secrets.token_hex(3)}.json"))
+                aside = self._file.with_name(f"settings.damaged-{secrets.token_hex(3)}.json")
+                patiently(lambda: os.replace(self._file, aside))
         self._kept = self._read()
 
     def _read(self) -> dict[str, Any]:
         try:
-            kept = json.loads(self._file.read_text(encoding="utf-8"))
+            kept = json.loads(words_in(self._file))
         except (OSError, ValueError):
             return self._kept
         return kept if isinstance(kept, dict) else self._kept
@@ -83,7 +85,7 @@ def private(path: Path, text: str) -> None:
             file.write(text)
             file.flush()
             os.fsync(file.fileno())  # or after a power cut the new name could stand for an empty file
-        os.replace(beside, path)
+        patiently(lambda: os.replace(beside, path))
     except OSError:
         beside.unlink(missing_ok=True)
         raise
