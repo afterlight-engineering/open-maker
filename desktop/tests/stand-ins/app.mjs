@@ -10,6 +10,8 @@ const HERE = join(import.meta.dirname, "..", "..");
 export const PICTURES = join(HERE, "test-pictures");
 export const PACKED = process.env["OPEN_MAKER_APP"];
 mkdirSync(PICTURES, { recursive: true });
+/** A packed app puts Open Maker in place at its first start, and in these tests every start is a first one: 40 seconds, on a busy Mac more. */
+const FIRST = PACKED ? 240_000 : 25_000;
 
 export const until = async (what, look, ms = 20_000) => {
   for (const end = Date.now() + ms; ; await wait(100)) {
@@ -29,7 +31,7 @@ export const folder = () => {
 
 export async function start(trial = folder(), more = {}) {
   const { app, page } = await launch(trial, more);
-  await page.getByRole("navigation", { name: "Open Maker" }).waitFor({ timeout: 25_000 });
+  await page.getByRole("navigation", { name: "Open Maker" }).waitFor({ timeout: FIRST });
   return { app, page, trial };
 }
 export async function launch(trial, more = {}) {
