@@ -8,6 +8,12 @@
 - Add as many folders as you want, from anywhere, even from a USB stick. Nothing is copied, and taking a folder out of the list deletes nothing.
 - A new design is saved in the folder that is open.
 - Move a design to another folder, even on another disk. It's copied and compared there before the old one goes to the Trash.
+- Each part of a design can have its own colour. Your AI chooses them, and you change them in the *Parts* card. The 3MF says which filament each part is.
+
+**Better**
+
+- In Safari the menus with three dots closed before you could choose anything. Now they work.
+- ⌘Z in a text field takes back what you typed, not one letter at a time.
 
 ## 0.1.1, December 2026
 
