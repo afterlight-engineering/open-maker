@@ -12,6 +12,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -439,6 +440,9 @@ def _in_finder(folder: Path) -> None:
         subprocess.run(["/usr/bin/open", str(folder)], check=False)
     elif sys.platform == "win32":
         os.startfile(folder)  # noqa: S606 - a folder of the designs, in the Explorer
+    elif sys.platform.startswith("linux") and (opens := shutil.which("xdg-open", path="/usr/bin:/usr/local/bin:/bin")):
+        with contextlib.suppress(OSError):  # not waited for: some desktops keep it open as long as their window
+            subprocess.Popen([opens, str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], dict[str, float]]:

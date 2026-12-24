@@ -8,7 +8,7 @@ Open Maker itself. What comes out of the box is plain: corners in millimetres, w
 * a photo by ``sips``, which belongs to macOS
 
 The last two are programs of Apple. Their box is narrower: no Python, and nothing of Open Maker but the one script.
-Windows has nothing like them that works in a box. There ``box_reading/pdf.py`` and ``box_reading/photo.py`` do the same with
+Windows and Linux have nothing like them that works in a box. There ``box_reading/pdf.py`` and ``box_reading/photo.py`` do the same with
 libraries of others, in the box that 3D files are read in, too.
 """
 
@@ -21,7 +21,6 @@ import re
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -40,6 +39,7 @@ if not box.WINDOWS:
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "box_reading"
 SIPS, OSASCRIPT = "/usr/bin/sips", "/usr/bin/osascript"
+BY_PYTHON = box.WINDOWS or box.LINUX
 PICTURE_SIDE = 2048  # an AI sees no more of a picture than that
 PICTURE_BYTES = 2_000_000  # as it goes to the AI, so that ten of them fit into one message
 MODEL_SECONDS, PAGE_SECONDS, PICTURE_SECONDS = 60, 20, 30
@@ -75,7 +75,7 @@ class Page(NamedTuple):
 def can_read() -> bool:
     """Photos and PDFs."""
 
-    return sys.platform in ("darwin", "win32") and box.why_not() is None
+    return box.why_not() is None
 
 
 def model(file: Path, kind: str) -> Shape:
@@ -84,10 +84,7 @@ def model(file: Path, kind: str) -> Shape:
     with _job(file, kind, box.why_not() is None) as (root, copy):
         script = shutil.copy(SCRIPTS / "model.py", root / "model.py")
         job = [str(script), str(copy), kind, str(root / "corners"), str(root / "answer")]
-        if box.WINDOWS:
-            _run_on_windows(job, root, MODEL_SECONDS)
-        else:
-            _run([*box._python(), *job], box.profile(root), root, MODEL_SECONDS)
+        _run_in_python(job, root, MODEL_SECONDS)
         try:
             said = json.loads(box.left(root / "answer"))
             low, high = ([float(one) for one in said[name]] for name in ("low", "high"))
@@ -101,10 +98,10 @@ def model(file: Path, kind: str) -> Shape:
 
 def page(file: Path, number: int) -> Page:
     with _job(file, "pdf") as (root, copy):
+        if BY_PYTHON:
+            return _page_by_python(root, copy, number)
         script, words, picture = shutil.copy(SCRIPTS / "pdf.js", root / "pdf.js"), root / "words.txt", root / "page.jpg"
-        if box.WINDOWS:
-            return _page_on_windows(root, copy, number)
-        said = _run([OSASCRIPT, "-l", "JavaScript", str(script), str(copy), str(number), str(words), str(picture)], _apples(OSASCRIPT, root), root, PAGE_SECONDS).strip()
+        said = _run([*_apples(OSASCRIPT, root), "-l", "JavaScript", str(script), str(copy), str(number), str(words), str(picture)], root, PAGE_SECONDS).strip()
         if said == "locked":
             raise Unreadable("This PDF is locked with a password.")
         if not said.isdigit():
@@ -119,13 +116,13 @@ def page(file: Path, number: int) -> Page:
 def photo(file: Path, kind: str) -> tuple[str, bytes]:
     """A new picture of the same, small enough for an AI, without place, time and camera: its type and its bytes."""
 
-    if box.WINDOWS and kind == "heic":  # its own reader doesn't start in the box, and what is inside HEIC is under patents
-        raise Unreadable("An iPhone’s HEIC pictures can’t be read on Windows for now. Save it as a JPEG and add that one.")
+    if BY_PYTHON and kind == "heic":  # Windows' own reader doesn't start in the box, and what is inside HEIC is under patents
+        raise Unreadable(f"An iPhone’s HEIC pictures can’t be read on {'Windows' if box.WINDOWS else 'Linux'} for now. Save it as a JPEG and add that one.")
     with _job(file, kind) as (root, copy):
-        if box.WINDOWS:
-            return _photo_on_windows(root, copy, kind)
-        locked = _apples(SIPS, root) + (f"\n{_HEIC}" if kind == "heic" else "")
-        asked = _run([SIPS, "-g", "pixelWidth", "-g", "pixelHeight", str(copy)], locked, root, PICTURE_SECONDS)
+        if BY_PYTHON:
+            return _photo_by_python(root, copy, kind)
+        sips = _apples(SIPS, root, _HEIC if kind == "heic" else "")
+        asked = _run([*sips, "-g", "pixelWidth", "-g", "pixelHeight", str(copy)], root, PICTURE_SECONDS)
         sides = [int(one) for one in re.findall(r"pixel(?:Width|Height): (\d+)", asked)]
         if len(sides) != 2 or min(sides) < 1:
             raise Unreadable("This picture could not be read. It may be damaged.")
@@ -136,7 +133,7 @@ def photo(file: Path, kind: str) -> tuple[str, bytes]:
             if media_type == "image/png" and kind != "png":  # a drawing keeps its sharp lines, a photo would only grow
                 continue
             made = root / f"made.{how[0]}"
-            _run([SIPS, "-Z", side, "-s", "format", *how, str(copy), "--out", str(made)], locked, root, PICTURE_SECONDS)
+            _run([*sips, "-Z", side, "-s", "format", *how, str(copy), "--out", str(made)], root, PICTURE_SECONDS)
             if kind == "heic" and _is_black(made, root):
                 raise Unreadable("This Mac could not unpack the picture. Save it as a JPEG and add that one.")
             with contextlib.suppress(OSError, NotAPhoto):
@@ -146,9 +143,9 @@ def photo(file: Path, kind: str) -> tuple[str, bytes]:
         raise Unreadable("This picture could not be read. It may be damaged.")
 
 
-def _page_on_windows(root: Path, copy: Path, number: int) -> Page:
+def _page_by_python(root: Path, copy: Path, number: int) -> Page:
     script, words, picture, answer = shutil.copy(SCRIPTS / "pdf.py", root / "pdf.py"), root / "words.txt", root / "page.jpg", root / "answer"
-    _run_on_windows([str(script), str(copy), str(number), str(words), str(picture), str(answer)], root, PAGE_SECONDS)
+    _run_in_python([str(script), str(copy), str(number), str(words), str(picture), str(answer)], root, PAGE_SECONDS)
     said = _left(answer).decode("utf-8", "replace")
     if said == "locked":
         raise Unreadable("This PDF is locked with a password.")
@@ -160,9 +157,9 @@ def _page_on_windows(root: Path, copy: Path, number: int) -> Page:
     return Page(_left(words).decode("utf-8", "replace"), seen, int(said))
 
 
-def _photo_on_windows(root: Path, copy: Path, kind: str) -> tuple[str, bytes]:
+def _photo_by_python(root: Path, copy: Path, kind: str) -> tuple[str, bytes]:
     script = shutil.copy(SCRIPTS / "photo.py", root / "photo.py")
-    _run_on_windows([str(script), str(copy), kind, str(PICTURE_SIDE), str(root)], root, PICTURE_SECONDS)
+    _run_in_python([str(script), str(copy), kind, str(PICTURE_SIDE), str(root)], root, PICTURE_SECONDS)
     for media_type in ("image/png", "image/jpeg"):
         with contextlib.suppress(NotAPhoto):
             picture = only_the_picture(_left(root / f"made.{media_type.removeprefix('image/')}"), media_type)
@@ -184,7 +181,7 @@ def _is_black(picture: Path, root: Path) -> bool:
     """Whether nothing came of it. A new macOS may name its service another way, and nobody would notice otherwise."""
 
     small = root / "small.bmp"
-    _run([SIPS, "-z", "16", "16", "-s", "format", "bmp", str(picture), "--out", str(small)], _apples(SIPS, root), root, PICTURE_SECONDS)
+    _run([*_apples(SIPS, root), "-z", "16", "16", "-s", "format", "bmp", str(picture), "--out", str(small)], root, PICTURE_SECONDS)
     with contextlib.suppress(OSError):
         content = box.left(small)
         return max(content[int.from_bytes(content[10:14], "little") :][: 16 * 16 * 3], default=0) < 8
@@ -196,7 +193,7 @@ def _job(file: Path, ending: str, can: bool | None = None) -> Iterator[tuple[Pat
     """A folder for this one file, deleted afterwards. The box sees the copy in it, and not where the file really lies."""
 
     if not (can_read() if can is None else can):
-        raise Unreadable("Files of this kind can only be read on a Mac or on Windows for now.")
+        raise Unreadable("Files of this kind can only be read on a Mac, on Windows and on Linux for now.")
     with _ONE_BY_ONE, tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=box.WINDOWS) as folder:
         root = Path(folder).resolve()
         copy = root / f"file.{ending}"
@@ -204,8 +201,8 @@ def _job(file: Path, ending: str, can: bool | None = None) -> Iterator[tuple[Pat
         yield root, copy
 
 
-def _apples(program: str, root: Path) -> str:
-    """The box for a program of macOS: it reads the system's libraries and its one folder, writes only there, and has no network."""
+def _apples(program: str, root: Path, more: str = "") -> list[str]:
+    """A program of macOS in its box: it reads the system's libraries and its one folder, writes only there, and has no network."""
 
     readable = sorted({*box._SYSTEM, "/usr/share", "/Library/ColorSync", str(root)})
     above = {"/", "/System/Volumes/Data"}.union(*(box._on_the_way(path) for path in (*readable, program)))  # JavaScript asks for the second one, and only whether it is there
@@ -213,7 +210,7 @@ def _apples(program: str, root: Path) -> str:
     def paths(kind: str, which: set[str] | list[str] | tuple[str, ...]) -> str:
         return " ".join(f"({kind} {box._quoted(path)})" for path in sorted(which))
 
-    return "\n".join(
+    rules = "\n".join(
         (
             "(version 1)",
             "(deny default)",
@@ -226,27 +223,30 @@ def _apples(program: str, root: Path) -> str:
             f"(allow file-read-metadata file-test-existence {paths('literal', above)})",
             f"(allow file-write* (subpath {box._quoted(str(root))}))",
             '(allow file-write-data (literal "/dev/null"))',
+            *([more] if more else []),
         )
     )
+    return [str(box.SANDBOX), "-p", rules, program]
 
 
 def _limits() -> None:
     box._limits()
-    _soft, hard = resource.getrlimit(resource.RLIMIT_NPROC)
-    resource.setrlimit(resource.RLIMIT_NPROC, (0, hard))  # it starts nothing
+    if not box.LINUX:  # there each thread counts, and numpy needs some. The filter of its box refuses to start anything
+        _soft, hard = resource.getrlimit(resource.RLIMIT_NPROC)
+        resource.setrlimit(resource.RLIMIT_NPROC, (0, hard))  # it starts nothing
 
 
-def _run(command: list[str], profile: str, root: Path, seconds: float) -> str:
+def _run(command: list[str], root: Path, seconds: float) -> str:
     """What the program printed. How it ended doesn't matter: whoever asked looks at what it left."""
 
     with (root / "said").open("w+b") as said:
-        process = subprocess.Popen([str(box.SANDBOX), "-p", profile, *command], cwd=root, env=box._environment(root), stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.DEVNULL, preexec_fn=_limits, start_new_session=True)
+        process = subprocess.Popen(command, cwd=root, env=box._environment(root), stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.DEVNULL, preexec_fn=_limits, start_new_session=True)
         until = time.monotonic() + seconds
         try:
             while process.poll() is None:
                 if time.monotonic() > until:
                     raise Unreadable("Reading it took too long.")
-                if _memory(process.pid) > box.MEMORY_BYTES:
+                if box.memory_of(process.pid) > box.MEMORY_BYTES:
                     raise Unreadable("It is too large to read.")
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     process.wait(0.1)
@@ -256,6 +256,13 @@ def _run(command: list[str], profile: str, root: Path, seconds: float) -> str:
             process.wait()
         said.seek(0)
         return said.read(100_000).decode("utf-8", "replace")
+
+
+def _run_in_python(job: list[str], root: Path, seconds: float) -> None:
+    if box.WINDOWS:
+        _run_on_windows(job, root, seconds)
+    else:
+        _run(box.locked(root, job), root, seconds)
 
 
 def _run_on_windows(job: list[str], root: Path, seconds: float) -> None:
@@ -272,10 +279,3 @@ def _run_on_windows(job: list[str], root: Path, seconds: float) -> None:
     finally:
         process.close()
 
-
-def _memory(process: int) -> int:
-    try:
-        shown = subprocess.run(["/bin/ps", "-o", "rss=", "-p", str(process)], capture_output=True, text=True, timeout=1, check=False)
-        return int(shown.stdout.strip() or 0) * 1024
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return 0

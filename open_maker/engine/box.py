@@ -1,16 +1,15 @@
 """The locked box that a design's program runs in.
 
 An AI wrote that program, so it is never trusted. The system itself holds the walls: on a Mac ``sandbox-exec``, and the
-profile below is a list of what the program may do, on Windows an AppContainer (:mod:`box_windows`). Everything that is not
-allowed is refused:
+profile below is a list of what the program may do, on Windows an AppContainer (:mod:`box_windows`), and on Linux Landlock and
+seccomp (:mod:`box_linux`). Everything that is not allowed is refused:
 
 * it reads the drawing library, Python, the system's own libraries and fonts, and the folder of its one job
 * it writes only into the folder of its one job
 * it has no network, starts no other program, and sees no name in your home folder
 * it is stopped after 30 seconds, or when it takes more than 2 GB of memory
 
-What this does not promise is in SECURITY.md. Where there is no such box (Linux, for now), nothing is
-drawn at all, rather than drawn without one.
+What this does not promise is in SECURITY.md. Where there is no such box, nothing is drawn at all, rather than drawn without one.
 """
 
 from __future__ import annotations
@@ -30,9 +29,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from . import box_linux
 from .errors import MakerError
 
-WINDOWS = sys.platform == "win32"
+WINDOWS, LINUX = sys.platform == "win32", sys.platform.startswith("linux")
 if WINDOWS:
     from . import box_windows as walls
 else:
@@ -56,6 +56,16 @@ _SYSTEM = (
 _DEVICES = ("/dev/null", "/dev/random", "/dev/urandom")
 
 
+SYSTEM_NAME = "Linux" if LINUX else "macOS"
+# More to try before the first drawing. Nothing but the filter of `box_linux` refuses the last three.
+_ONLY_ON_LINUX = (
+    "    'read what your other programs were started with': lambda: Path(f'/proc/{os.getppid()}/environ').read_bytes(),\n"
+    "    'signal another program': lambda: os.kill(os.getppid(), 0),\n"
+    "    'change who may read a file': lambda: os.chmod(__file__, 0o600),\n"
+    "    'make a link that leads out': lambda: os.symlink('/etc/passwd', __file__ + '.link'),\n"
+)
+
+
 class OutOfTime(MakerError):
     def __init__(self) -> None:
         super().__init__(422, "too_slow", f"The drawing took longer than {WALL_SECONDS:g} seconds. The computer may only have been busy, so try again as it is. Make the shape simpler if it happens twice.")
@@ -76,8 +86,10 @@ def why_not() -> str | None:
 
     if sys.platform == "win32":
         return _refused_on_windows()
+    if LINUX:
+        return box_linux.why_not() or _refused()
     if sys.platform != "darwin":
-        return "it draws only on a Mac and on Windows for now. It runs programs that an AI wrote, and only does that inside a locked box."
+        return "it draws only on a Mac, on Windows and on Linux for now. It runs programs that an AI wrote, and only does that inside a locked box."
     if not os.access(SANDBOX, os.X_OK):
         return "this Mac has no sandbox-exec, which locks the box that a drawing runs in."
     return _refused()
@@ -100,10 +112,11 @@ def _refused() -> str | None:
         "holes = [name for name, what in {\n"
         "    'read your home folder': lambda: os.listdir(home),\n"
         "    'read the list of users': lambda: Path('/etc/passwd').read_text(),\n"
-        "    'write outside its folder': lambda: Path('/private/tmp/open-maker-hole').write_text(''),\n"
+        "    'write outside its folder': lambda: Path(sys.argv[3]).write_text(''),\n"
         "    'use the network': lambda: socket.create_connection(('127.0.0.1', port), 2).close(),\n"
         "    'start a program': lambda: subprocess.run(['/bin/ls'], capture_output=True, check=False),\n"
-        "}.items() if got_through(what)]\n"
+        + (_ONLY_ON_LINUX if LINUX else "")
+        + "}.items() if got_through(what)]\n"
         "print('shut' if not holes else 'it could ' + ', '.join(holes))\n"
     )
     import socket
@@ -112,17 +125,18 @@ def _refused() -> str | None:
         root = Path(folder).resolve()
         script = root / "probe.py"
         script.write_text(probe, encoding="utf-8")
-        command = [str(SANDBOX), "-p", profile(root), *_python(), str(script), str(Path.home()), str(listening.getsockname()[1])]
+        outside = "/tmp/open-maker-hole" if LINUX else "/private/tmp/open-maker-hole"  # noqa: S108 - it is never made
+        command = locked(root, [str(script), str(Path.home()), str(listening.getsockname()[1]), outside])
         try:
             tried = subprocess.run(command, cwd=root, env=_environment(root), capture_output=True, text=True, timeout=30, check=False)
         except (OSError, subprocess.TimeoutExpired):
-            return "macOS did not start the locked box."
+            return f"{SYSTEM_NAME} did not start the locked box."
     said = tried.stdout.strip()
     if said == "shut":
         return None
     if said.startswith("it could "):
         return f"the locked box has a hole: {said}."
-    return "macOS did not start the locked box. If Open Maker itself runs inside another sandbox, start it from the Terminal."
+    return f"{SYSTEM_NAME} did not start the locked box. If Open Maker itself runs inside another sandbox, start it from the Terminal."
 
 
 @lru_cache(maxsize=1)
@@ -225,6 +239,14 @@ def profile(root: Path) -> str:
     )
 
 
+def locked(root: Path, job: list[str]) -> list[str]:
+    """What is started on a Mac or on Linux, for a job of Python in a box."""
+
+    if LINUX:
+        return box_linux.command(_python(), sorted(str(path) for path in _runtime()), root, job)
+    return [str(SANDBOX), "-p", profile(root), *_python(), *job]
+
+
 def _limits() -> None:
     for limit, wanted in ((resource.RLIMIT_CPU, CPU_SECONDS), (resource.RLIMIT_FSIZE, MAX_STL_BYTES), (resource.RLIMIT_CORE, 0)):
         _soft, hard = resource.getrlimit(limit)
@@ -246,6 +268,18 @@ def left(path: Path) -> bytes:
             return file.read()
     finally:
         os.close(handle)
+
+
+def memory_of(process: int) -> int:
+    """How much it takes, in bytes. 0 when that can't be found out."""
+
+    try:
+        if LINUX:
+            return int(Path(f"/proc/{process}/statm").read_text(encoding="ascii").split()[1]) * resource.getpagesize()
+        shown = subprocess.run(["/bin/ps", "-o", "rss=", "-p", str(process)], capture_output=True, text=True, timeout=1, check=False)
+        return int(shown.stdout.strip() or 0) * 1024
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return 0
 
 
 class Box:
@@ -277,7 +311,7 @@ class Box:
             except walls.NoWalls as exc:
                 raise NoBox(str(exc)) from exc
         return subprocess.Popen(
-            [str(SANDBOX), "-p", profile(self.root), *_python(), *job],
+            locked(self.root, job),
             cwd=self.root,
             env=_environment(self.root),
             stdin=subprocess.PIPE,
@@ -386,15 +420,9 @@ class Box:
             time.sleep(0.02)
 
     def _memory(self) -> int:
-        """macOS takes no limit for this, so it is measured. Windows does, and ends the box by itself."""
+        """macOS takes no limit for this, and Linux only one that counts what is never used. So it is measured. Windows ends the box by itself."""
 
-        if WINDOWS:
-            return 0
-        try:
-            shown = subprocess.run(["/bin/ps", "-o", "rss=", "-p", str(self._process.pid)], capture_output=True, text=True, timeout=1, check=False)
-            return int(shown.stdout.strip() or 0) * 1024
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            return 0
+        return 0 if WINDOWS else memory_of(self._process.pid)
 
     def close(self) -> None:
         if WINDOWS:

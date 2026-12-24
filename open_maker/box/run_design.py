@@ -310,8 +310,9 @@ def wait() -> None:
     A box draws one program only: a line can bring sizes, and never another program.
     """
 
-    if sys.platform == "win32":  # the box doesn't know who you are, and the drawing library asks, to look for your fonts
+    if sys.platform != "darwin":  # the box doesn't know who you are, and the drawing library asks, to look for your fonts
         os.getlogin = lambda: "nobody"
+    if sys.platform == "win32":
         platform.system = lambda: "Windows"  # it would ask a service of Windows, wait for a second, and be refused
     # Finding round shapes in a scan is the one part that needs a machine-learning library. No drawing asks for it.
     scans = types.ModuleType("build123d.brep_from_stl")
