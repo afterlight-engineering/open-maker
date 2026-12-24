@@ -34,7 +34,7 @@ export function useInUse(title: string, version: Version | null, colour: Painted
     if (await ready()) setOn(version?.design ?? null);
   };
   return {
-    button: version ? <button type="button" className="text-button" data-more="See it at work: it moves by itself, on a desk, a window sill or the floor" onClick={() => void press()}>In use</button> : null,
+    button: version ? <button type="button" className="text-button" data-hint="See it at work, on a desk, a window sill or the floor" onClick={() => void press()}>In use</button> : null,
     scene: shows ? <Suspense fallback={null}><Scene title={title} version={version} colour={colour} room={room} scenes={scenes} onClose={() => setOn(null)} /></Suspense> : null,
   };
 }

@@ -3,7 +3,7 @@ import type { Version } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { useEscape } from "../lib/keyboard";
-import { useBent } from "../live/live";
+import { useBent, useMoving as useOtherSizes } from "../live/live";
 import type { Room } from "../viewer/View";
 import { solidsOf, standing, useAsked, useMoving } from "./ask";
 import { canFilm, film, SHAPES, type Shape } from "./film";
@@ -43,6 +43,7 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
   const [wrong, setWrong] = useState(""); // the stage that could not be built
   const moving = useMoving(version, size ?? scene?.moved_by ?? null, scene?.also?.size ?? null, scene !== undefined);
   const ways = moving?.ways ?? null;
+  const others = useOtherSizes(version) !== null; // pulled at a slider, and not saved: the scene shows a version
   const bent = JSON.stringify(useBent(version).bent); // it stands here as it is bent in the window
   const solids = useMemo(() => solidsOf(version.mesh, ways, standing(version.mesh, JSON.parse(bent) as Record<string, number>)), [version.mesh, ways, bent]);
   const known = scene !== undefined && (!version.ours || moving !== null); // before that it would be built twice
@@ -165,7 +166,7 @@ export default function Scene({ title, version, colour, room, scenes, onClose }:
     : moving?.trouble ? moving.trouble
       : moving?.size && !moving.over ? `Finding out how it moves, ${moving.done} of ${moving.of || 13}`
         : stiff.length ? `${[...new Set(stiff)].join(", ")}: changes its shape as it moves, so it stands still here`
-          : "A scene, not a test";
+          : others ? "Press Save to see your change here" : "A scene, not a test";
 
   return (
     <div className="playing" data-light={night ? "night" : "day"}>

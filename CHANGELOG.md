@@ -1,5 +1,21 @@
 # What changed
 
+## 0.1.3, December 2026
+
+**New**
+
+- Press *In use* under a design to see it on a desk, at its true size and by day or at night. It can also stand on a window sill or the floor. If one of its sizes moves it, like a crank, it moves by itself.
+- Ask your AI for a scene: "Make it breathe fire when the jaw opens", "Let it snow", "Put it on the desk beside a mug". It can add fire, smoke, steam, sparks, water, snow and lights.
+- Save the scene as a film: 4:5, upright or wide.
+- *My designs* is now called *My projects*, and it works like a file manager. A folder is a project: put the designs that belong together into one.
+- In *My projects* you'll find the folders at the left, one bar at the top with *Back*, *Forward*, search, order and *New*, and the way to the open folder at the bottom. See your designs as pictures or as a list.
+- Drop a design on *Archived* or *Deleted* at the left to put it there. *Undo* brings it back.
+
+**Better**
+
+- When a drive isn't plugged in, its folder says so. Before, it looked empty.
+- In the app, the three buttons of the window stay in the middle of the bar when you change the window's size, on slow Macs too.
+
 ## 0.1.2, December 2026
 
 **New**

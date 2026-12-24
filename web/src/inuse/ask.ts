@@ -31,6 +31,10 @@ export function useMoving(version: Version, size: string | null, second: string 
     const stop = new AbortController();
     let timer = 0;
     const look = async () => {
+      if (document.hidden) { // one design at a time is found out, and the one that somebody looks at comes first
+        timer = window.setTimeout(() => void look(), AGAIN);
+        return;
+      }
       try {
         const moving = await ask<Moving>("/api/in-use", { design, number, ...(size ? { size } : {}), ...(second ? { second } : {}) }, stop.signal);
         setSaid((is) => (is?.of === key && is.moving.ways?.steps === moving.ways?.steps && is.moving.ways?.second === moving.ways?.second ? { of: key, moving: { ...moving, ways: is.moving.ways } } : { of: key, moving }));

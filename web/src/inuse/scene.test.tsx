@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Version } from "../api/types";
+import { bring, forget } from "../live/live";
 import { film } from "./film";
 import { useInUse } from "./useInUse";
 
@@ -85,6 +86,24 @@ it("doesn't run a program from elsewhere, and says when there is no 3D", async (
   await userEvent.click(screen.getByRole("button", { name: "In use" }));
   expect(await screen.findByText("This browser can’t draw it.")).toBeVisible();
   expect(drawn.asked.map(([path]) => path)).toEqual(["/api/in-use/scene"]);
+});
+
+it("says that a size has to be saved first, and asks nothing while nobody sees the page", async () => {
+  const cup = { ...version, design: "cup-1", code: "cup", sizes: { wide: 60 }, schema: { wide: { label: "Width", min: 40, max: 90, step: 1 } } } as unknown as Version;
+  answers["/api/in-use"] = [{ by: [], size: null, done: 0, of: 0, over: true, trouble: "", ways: null }];
+  answers["/api/moving"] = [{ mesh: null }];
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  const { rerender } = render(<Page of={cup} />);
+  await userEvent.click(screen.getByRole("button", { name: "In use" }));
+  expect(await screen.findByText("A scene, not a test")).toBeVisible();
+  expect(drawn.asked.map(([path]) => path)).toEqual(["/api/in-use/scene"]);
+  hidden.mockReturnValue(false);
+  await waitFor(() => expect(drawn.asked.map(([path]) => path)).toContain("/api/in-use"), { timeout: 3000 });
+  bring(cup, { sizes: { wide: 70 }, bent: {} });
+  rerender(<Page of={{ ...cup }} />);
+  expect(await screen.findByText("Press Save to see your change here")).toBeVisible();
+  act(forget);
+  hidden.mockRestore();
 });
 
 it("saves the scene as a film, and says why when it can't", async () => {
