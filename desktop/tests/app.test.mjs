@@ -29,8 +29,8 @@ test("one window shows Open Maker's own page, and everything opens in it", async
   await menu(app, "Settings…");
   await page.getByRole("dialog", { name: "Settings" }).waitFor();
   await page.keyboard.press("Escape");
-  await menu(app, "My designs");
-  await page.getByRole("region", { name: "My designs" }).waitFor();
+  await menu(app, "My projects");
+  await page.getByRole("region", { name: "My projects" }).waitFor();
   await menu(app, "Show or fold the list");
   await page.getByRole("button", { name: "Show the list" }).waitFor();
   await page.getByRole("button", { name: "Show the list" }).click();
@@ -165,9 +165,9 @@ test("without a window it rests, and comes back with one", { skip: process.platf
   await wait(700);
   assert.ok(left(trial), "it ended with its window");
   await until("its rest", () => !left(trial));
-  await menu(app, "My designs");
+  await menu(app, "My projects");
   const next = await until("the new window", () => app.windows()[0]);
-  await next.getByRole("region", { name: "My designs" }).waitFor({ timeout: 25_000 });
+  await next.getByRole("region", { name: "My projects" }).waitFor({ timeout: 25_000 });
   await app.close();
 });
 

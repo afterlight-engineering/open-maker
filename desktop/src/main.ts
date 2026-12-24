@@ -214,10 +214,10 @@ async function ask(asked: Asked) {
   waiting = asked;
 }
 
-/** The page asks for another folder for the designs (`web/src/shell/FolderChoice.tsx`). It hears the answer as an event, and `null` when nobody chose one. */
+/** The page asks for a folder: another one for the designs (`web/src/shell/FolderChoice.tsx`), or one more in My projects (`DesignsPage.tsx`), so the window can't say what for. It hears the answer as an event, and `null` when nobody chose one. */
 async function chooseFolder() {
   if (!win || !at) return;
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: "Where should Open Maker keep your designs?", buttonLabel: "Choose", properties: ["openDirectory", "createDirectory"] });
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: "Choose a folder", buttonLabel: "Choose", properties: ["openDirectory", "createDirectory"] });
   await win?.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent("open-maker-folder", { detail: ${JSON.stringify(canceled ? null : (filePaths[0] ?? null))} }))`).catch(() => undefined);
 }
 
