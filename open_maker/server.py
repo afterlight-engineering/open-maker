@@ -597,6 +597,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 128  # so many may knock at once. With the usual five, a busy Mac turned some away, and a window came up without its styles
 
     def __init__(self, port: int, maker: Maker, secret: str = "") -> None:
         self.maker = maker  # first: when the port is taken, the line below closes the server again
