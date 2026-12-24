@@ -49,7 +49,7 @@ class Known:
 
     def command(self) -> list[str] | None:
         found = programs.find(self.program)
-        return [found, *self.start] if found else None
+        return [*found, *self.start] if found else None
 
     def is_signed_in(self) -> bool | None:
         """``None`` when it can't be asked, or does not answer."""
@@ -58,7 +58,7 @@ class Known:
         if not self.signed_in or program is None:
             return None
         try:
-            said = subprocess.run([program, *self.signed_in], env=programs.environment(), stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=15, check=False)
+            said = subprocess.run([*program, *self.signed_in], env=programs.environment(), stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=15, check=False)
         except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
             return None
         return re.search(self.signed_in_when, re.sub(r"\x1b\[[0-9;]*m", "", said.stdout + said.stderr), re.MULTILINE) is not None
@@ -72,11 +72,11 @@ class Known:
     def says(self, *asked: str, told: str = "", folder: Path | None = None) -> str:
         """What the program prints when it is asked something that needs no AI. Nothing, when it can't be asked."""
 
-        command = self.command()
-        if command is None:
+        program = programs.find(self.program)
+        if program is None:
             return ""
         try:
-            return subprocess.run([command[0], *asked], env=programs.environment(), input=told, cwd=folder, capture_output=True, encoding="utf-8", errors="replace", timeout=20, check=False).stdout
+            return subprocess.run([*program, *asked], env=programs.environment(), input=told, cwd=folder, capture_output=True, encoding="utf-8", errors="replace", timeout=20, check=False).stdout
         except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
             return ""
 

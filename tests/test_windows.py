@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -210,18 +211,43 @@ def test_a_script_for_the_command_line_is_never_started(tmp_path: Path, monkeypa
     """It would read what somebody wrote to their AI as commands."""
 
     monkeypatch.setenv("PATH", str(tmp_path))
-    (tmp_path / "gemini.cmd").write_text('@node "%~dp0\\gemini.js" %*\n')
-    assert programs.find("gemini") is None
+    for says in ('@call other.cmd %*\n', '@python "%~dp0\\gemini.py" %*\n', '@node "%~dp0\\not-there.js" %*\n', "@echo off\n"):
+        (tmp_path / "gemini.cmd").write_text(says)
+        assert programs.find("gemini") is None, says
     itself = a_program(tmp_path / "behind", "")
     (tmp_path / "claude.cmd").write_text('@ECHO off\nSET dp0=%~dp0\n"%dp0%\\behind.exe"   %*\n')
-    assert programs.find("claude") == str(itself.resolve())
+    assert programs.find("claude") == [str(itself.resolve())]
+
+
+NPM = """@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%" MORE "%dp0%\\lib\\gemini.js" %*\r\n"""
+PNPM = """@SETLOCAL\r\n@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe" MORE "%~dp0\\lib\\gemini.js" %*\r\n) ELSE (\r\n  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n  node MORE "%~dp0\\lib\\gemini.js" %*\r\n)\r\n"""
+
+
+@pytest.mark.parametrize("script", [NPM, PNPM], ids=["npm", "pnpm"])
+@pytest.mark.parametrize("more", ["", "--no-warnings=DEP0040"])
+@pytest.mark.parametrize("beside", [True, False])
+def test_an_ai_in_javascript_is_started_with_node_and_hears_every_word_as_it_was_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: str, more: str, beside: bool) -> None:
+    """The script itself would take ``&`` and ``%PATH%`` in it for commands."""
+
+    here, there = tmp_path / "npm", tmp_path / "nodejs"
+    (here / "lib").mkdir(parents=True)
+    there.mkdir()
+    (here / "lib" / "gemini.js").touch()
+    (here / "gemini.cmd").write_text(script.replace("MORE", more), encoding="utf-8")
+    node = a_program((here if beside else there) / "node", "import json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+    monkeypatch.setenv("PATH", os.pathsep.join(map(str, (here, there))))
+    starts = programs.find("gemini")
+    assert starts is not None and Path(starts[0]) == node and starts[1:] == [*more.split(), str((here / "lib" / "gemini.js").resolve())]
+    evil = ["--say", "a & echo owned > owned.txt", "%PATH%", '"quoted" ^ | <b>', "Größe"]
+    said = subprocess.run([*starts, *evil], cwd=tmp_path, capture_output=True, encoding="utf-8", check=True).stdout
+    assert json.loads(said) == [*starts[1:], *evil] and not (tmp_path / "owned.txt").exists()
 
 
 def test_what_an_ai_says_is_read_as_it_was_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Windows would read it with an old alphabet of its own, in which some letters are missing, and then nothing of it arrives."""
 
     says = a_program(tmp_path / "says", "import sys\nsys.stdout.buffer.write('“Größe” ”\\u0901'.encode())\n")
-    monkeypatch.setattr(programs, "find", lambda _name: str(says))
+    monkeypatch.setattr(programs, "find", lambda _name: [str(says)])
     assert agents()["claude-code"].says() == "“Größe” ”\u0901"
 
 

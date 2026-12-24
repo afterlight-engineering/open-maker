@@ -190,7 +190,7 @@ class OwnAgent(AcpAgent):
         except ValueError:
             return None
         program = programs.find(parts[0]) if parts else None
-        return [program, *parts[1:]] if program else None
+        return [*program, *parts[1:]] if program else None
 
 
 def _choices(option: Any) -> dict[str, str]:
