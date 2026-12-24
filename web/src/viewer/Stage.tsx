@@ -28,13 +28,15 @@ export interface StageProps {
   unsaved?: ReactNode;
   /** What one sets for the colour of one part. */
   colouring?: PartsCardProps["colouring"];
+  /** One more button in the bar: "In use". */
+  more?: ReactNode;
 }
 
 const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["side", "Side"], ["top", "Top"]];
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, seen, unsaved, colouring }: StageProps) {
+export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -96,6 +98,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 <IconButton icon="measure" label="Measure" data-more="Shows how wide, deep and high it is" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
                 <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
+                {more}
               </div>
             )}
               {turned || cut || parts?.apartOrOpen ? <button type="button" className="card bar reset" data-hint="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}

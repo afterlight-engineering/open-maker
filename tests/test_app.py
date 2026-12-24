@@ -89,6 +89,19 @@ def test_when_its_port_is_taken_it_takes_another(maker: Maker, monkeypatch: pyte
             __main__._listen(port, maker, "")
 
 
+def test_a_window_that_asks_for_everything_at_once_is_not_turned_away(maker: Maker) -> None:
+    busy = Server(0, maker)  # it doesn't come to answer any of them yet
+    knocks = [socket.socket() for _ in range(60)]
+    try:
+        for one in knocks:
+            one.settimeout(0.5)
+            one.connect(("127.0.0.1", busy.server_port))
+    finally:
+        for one in knocks:
+            one.close()
+        busy.socket.close()
+
+
 def test_a_browser_that_goes_away_leaves_no_mess(server: Server, capfd: pytest.CaptureFixture[str]) -> None:
     for _ in range(3):
         leaves = socket.create_connection(("127.0.0.1", server.server_port))

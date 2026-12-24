@@ -37,7 +37,7 @@ export function setMenu({ page, reload, folder, log, newApp, zoom }: Acts, mac: 
       label: "File",
       submenu: [
         { label: "New design", accelerator: "CmdOrCtrl+N", click: () => page("new") },
-        { label: "My designs", accelerator: "CmdOrCtrl+Shift+D", click: () => page("designs") },
+        { label: "My projects", accelerator: "CmdOrCtrl+Shift+D", click: () => page("designs") },
         { label: mac ? "Show the folder in Finder" : "Show the folder in Explorer", click: folder },
         line,
         ...(mac ? [{ role: "close" } as const] : [settings, line, { role: "quit" } as const]),

@@ -29,6 +29,10 @@ const NOTHING: Around = {
 export const AroundTheBox = createContext(NOTHING);
 export const useAround = () => useContext(AroundTheBox);
 
-const MAC = /Mac/i.test(navigator.userAgent);
+const onMac = () => /Mac/i.test(navigator.userAgent);
+const MAC = onMac();
 /** A shortcut as one reads it here. */
 export const keys = (letter: string, shift = false) => (MAC ? `${shift ? "⇧" : ""}⌘${letter}` : `Ctrl ${shift ? "Shift " : ""}${letter}`);
+/** Deletes what is chosen: as in Finder, or as elsewhere. One key alone would be pressed too easily on a Mac, where it stands above Enter. */
+export const deletes = ({ key, metaKey, ctrlKey }: { key: string; metaKey: boolean; ctrlKey: boolean }) => (onMac() ? metaKey && ["Backspace", "Delete"].includes(key) : key === "Delete" && !metaKey && !ctrlKey);
+export const DELETES = MAC ? "⌘⌫" : "Delete";

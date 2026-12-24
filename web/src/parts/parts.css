@@ -37,5 +37,5 @@
 
 /* in the menu "Download": one of the parts alone */
 .save-menu .too-much { padding-bottom: var(--x8); color: var(--ink); }
-.only-one { display: grid; max-height: calc(6 * var(--row)); overflow-y: auto; scrollbar-width: thin; }
+.only-one { display: grid; grid-auto-rows: max-content; max-height: calc(6 * var(--row)); overflow-y: auto; scrollbar-width: thin; }
 .save-menu .only-one a { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

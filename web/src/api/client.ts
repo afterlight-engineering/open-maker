@@ -120,6 +120,7 @@ export type Heard =
   | { kind: "version"; design: Design; version: Version }
   | { kind: "checked"; number: number; rows: CheckRow[] }
   | { kind: "filament"; design: Design }
+  | { kind: "scene"; design: Design }
   | { kind: "questions"; questions: Question[] }
   | ({ kind: "permission" } & Permission)
   | { kind: "permission_over"; id: string }

@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { keyOf, type Where } from "./where";
 
-/** What is dragged from My designs says so, and nothing else can be dropped. */
+/** What is dragged from My projects says so, and nothing else can be dropped. */
 const DRAGGED = "application/x-open-maker-design";
 
 export const takeAlong = (event: DragEvent, design: string) => {
