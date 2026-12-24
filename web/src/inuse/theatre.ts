@@ -531,7 +531,9 @@ export class Theatre {
     for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose();
     if (!this.place) this.scene.environment?.dispose();
-    if (!next) this.renderer.dispose();
+    if (next) return;
+    this.renderer.dispose();
+    this.renderer.forceContextLoss(); // as in show.ts: each saved film has a stage of its own
   }
 
   /** The graphics card gets everything ready for it, while something else is still drawn. Without this it would do so with the first picture, and everybody waits. */

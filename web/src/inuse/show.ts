@@ -167,7 +167,10 @@ export class Show {
     this.coming += 1;
     if (this.stage) this.stage.dispose(this.stage);
     this.stage = null;
-    const all = () => this.renderer?.dispose();
+    const all = () => {
+      this.renderer?.dispose();
+      this.renderer?.forceContextLoss(); // a browser has sixteen for a page. Then it takes away the oldest, and that is the one of the design itself
+    };
     void (this.building ?? Promise.resolve()).then(all, all); // not in the middle of getting something ready
   }
 

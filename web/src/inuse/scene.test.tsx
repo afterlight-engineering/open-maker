@@ -11,7 +11,7 @@ vi.mock("./theatre", () => ({
     moved = false;
     moves: boolean;
     by = { round: 0, high: 0, near: 1 };
-    renderer = { dispose() {} };
+    renderer = { dispose() {}, forceContextLoss() { drawn.did.push("given back"); } };
     constructor(_canvas: unknown, played: { solids: unknown[] }, says: { speed: unknown; effects?: unknown[] }) {
       if (drawn.trouble) throw new Error("no 3D");
       this.moves = says.speed !== 0;
@@ -84,6 +84,16 @@ it("opens by itself when the AI has made a scene, and plays that", async () => {
   await waitFor(() => expect(drawn.stages.at(-1)?.says).toMatchObject({ place: "sill", effects: [{ kind: "snow", strength: 1 }] }));
   await userEvent.click(screen.getByRole("button", { name: "At night" }));
   await waitFor(() => expect(drawn.stages.at(-1)?.says.light).toBe("night"));
+});
+
+it("gives back what it had of the graphics card, each time it is closed", async () => {
+  // a browser has sixteen of them for a page. After the fifteenth time the design itself was gone, and the view was white
+  render(<Page />);
+  for (const times of [1, 2, 3]) {
+    await userEvent.click(screen.getByRole("button", { name: "In use" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+    await waitFor(() => expect(drawn.did.filter((one) => one === "given back")).toHaveLength(times));
+  }
 });
 
 it("has no bar for the time, says for three seconds that it is no test, and goes on or back with the arrow keys", async () => {
