@@ -17,6 +17,7 @@ import ctypes
 import errno
 import hashlib
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -40,6 +41,7 @@ except ImportError:  # Windows has none
 
 NAME = "Open Maker"
 STAGING = ".open-maker-moving-"  # beside the designs while they are copied, and never a design itself
+_CUT_OFF = re.compile(re.escape(STAGING) + r"[0-9a-f]{12}")
 UNSEEN = {".DS_Store", ".localized"}
 ROOM_TO_SPARE = 20 * 1024**2
 TRASH = "/usr/bin/trash"  # macOS has it since version 15
@@ -328,11 +330,12 @@ class Folder:
             what = [old / item for item in items] if others or old.is_symlink() else [old]
             self._throw(what)
 
-    def carry(self, old: Path, to: Path) -> bool:
+    def carry(self, old: Path, to: Path, top: Path) -> bool:
         """One design to another disk. The old one goes only when its copy was read again and is the same. Before that, whatever goes
-        wrong, all is as it was. Says whether the old one may go, also where the Trash didn't take it."""
+        wrong, all is as it was. Says whether the old one may go, also where the Trash didn't take it. ``top``: the root that it goes
+        to. There lies the copy until it is whole, so that the next start finds one that was cut off (``sweep``)."""
 
-        beside, placed = to.parent / f"{STAGING}{secrets.token_hex(6)}", False
+        beside, placed = top / f"{STAGING}{secrets.token_hex(6)}", False
         try:
             if shutil.disk_usage(to.parent).free < _size(old) + ROOM_TO_SPARE:
                 raise OSError(errno.ENOSPC, "not enough room")
@@ -358,6 +361,22 @@ class Folder:
             return False
         self._throw([old])
         return True
+
+    def sweep(self) -> None:
+        """Copies that were cut off in the middle, by a power cut or a drive that was pulled out. What they are copies of lies where it was."""
+
+        if not self._alone():
+            return  # another Open Maker may be moving something right now
+        try:
+            for root in self.designs.roots:
+                if not self.designs.gone(root):
+                    for one in root.folder.glob(f"{STAGING}*"):
+                        if _CUT_OFF.fullmatch(one.name) and one.is_dir() and not one.is_symlink():
+                            shutil.rmtree(one, ignore_errors=True)
+        except OSError:
+            pass  # at the next start, then
+        finally:
+            self._together()
 
     def _throw(self, what: list[Path]) -> None:
         """Into the Trash of macOS. Where there is none, or it doesn't take it, it stays."""

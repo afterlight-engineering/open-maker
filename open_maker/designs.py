@@ -183,7 +183,7 @@ class Designs:
         self.moving = False  # they are being moved, and nothing may be written meanwhile
         self.began: Callable[[], None] = lambda: None  # told when the first design is saved here
         self.changed: Callable[[], None] = lambda: None  # told when one of the others changed its place
-        self.carry: Callable[[Path, Path], bool] = _nowhere  # takes one to another disk (folder.py), and says whether the old one may go
+        self.carry: Callable[[Path, Path, Path], bool] = _nowhere  # takes one to another disk (folder.py), and says whether the old one may go
         self._walks: dict[str, Walk] = {}
         self._key = key
         self._open: dict[str, Design] = {}
@@ -694,7 +694,7 @@ class Designs:
                 self._does(lambda: os.rename(old, to))
                 may_go = False
             else:
-                may_go = self.carry(old, to)
+                may_go = self.carry(old, to, self._root(root).folder)
             design.folder = to
             if may_go and is_design(old):  # there is no Trash that takes it
                 with contextlib.suppress(MakerError):
@@ -900,7 +900,7 @@ def _as_people_sort(path: Path) -> list[Any]:
     return [(1, int(one)) if one.isdigit() else (0, one.casefold()) for one in re.split(r"(\d+)", path.name)]
 
 
-def _nowhere(_one: Path, _to: Path) -> bool:
+def _nowhere(_one: Path, _to: Path, _top: Path) -> bool:
     raise MakerError(507, "not_moved", "This design can't be moved to another disk here.")
 
 

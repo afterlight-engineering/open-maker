@@ -91,6 +91,7 @@ class Maker:
         self._lock = threading.Lock()
         self.folder = Folder(self.settings, self.designs, self._stand_still, given=self.given)
         self.roots = Roots(self.settings, self.designs, shown)
+        self.folder.sweep()
 
     def about(self) -> dict[str, Any]:
         reason = self.engine.why_not()

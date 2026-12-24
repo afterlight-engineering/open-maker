@@ -29,6 +29,7 @@ class Shelf(Kept):
     def start(self) -> Shelf:
         super().start()
         self.roots = Roots(self.settings, self.designs, shown)
+        self.folder.sweep()
         return self
 
     def titled(self, title: str) -> Design:
@@ -287,6 +288,28 @@ def test_a_drive_that_is_not_plugged_in_keeps_its_place_and_the_rest_works(shelf
     shutil.rmtree(stick)
     disk("Stick")
     assert everything(stick) == before and shelf.where()["Vase"] == ("Stick", "")
+
+
+def test_a_copy_that_was_cut_off_is_swept_away_at_the_next_start_and_nothing_else(shelf: Shelf, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clients = new(tmp_path, "Clients")
+    root, tray, copies = shelf.roots.add(str(clients))["root"], shelf.titled("Desk tray"), module._copy
+    before = everything(shelf.designs.folder)
+
+    class PowerCut(BaseException):
+        pass
+
+    def cut(one: Path, to: Path) -> None:
+        copies(one, to)
+        raise PowerCut
+
+    monkeypatch.setattr("open_maker.designs._disk", lambda path: "another" if path.is_relative_to(clients) else "this")
+    monkeypatch.setattr(module, "_copy", cut)
+    with pytest.raises(PowerCut):
+        shelf.designs.put(tray, root)
+    assert len(leftovers(clients)) == 1
+    mine = new(clients, f"{module.STAGING}of my own")
+    shelf.start()
+    assert leftovers(clients) == [mine.name] and everything(shelf.designs.folder) == before and everything(clients) == {}
 
 
 @on_a_mac
