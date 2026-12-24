@@ -309,8 +309,8 @@ def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path,
 
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"open-maker-{version}.tar.gz"
-    # The apps have their own files. Whoever installs this doesn't need their code.
-    run("git", "archive", "--format=tar.gz", f"--prefix=open-maker-{version}/", f"--output={archive}", "HEAD", "--", ".", ":(exclude)desktop", folder=root)
+    # The apps have their own files. Whoever installs this doesn't need their code, nor the film and the pictures of the README.
+    run("git", "archive", "--format=tar.gz", f"--prefix=open-maker-{version}/", f"--output={archive}", "HEAD", "--", ".", ":(exclude)desktop", *(f":(exclude)docs/{name}" for name in ("brand", "gallery", "made")), folder=root)
     shutil.copy(root / "install.sh", out / "install.sh")
     sign_list(version, what, key, out, at or time.gmtime(), opened)
 

@@ -798,7 +798,9 @@ def test_the_installer_for_windows_holds_the_same_code_and_gives_the_version_its
 def test_a_release_leaves_the_apps_out(ours: Ours) -> None:
     (ours.code / "desktop").mkdir()
     (ours.code / "desktop" / "main.ts").touch()
+    (ours.code / "docs" / "made").mkdir(parents=True)
+    (ours.code / "docs" / "made" / "film.webp").touch()  # 9 MB, and an update is 3
     out = ours.release("0.1.0", "New")
     listed = subprocess.run(["tar", "-tzf", str(out / "open-maker-0.1.0.tar.gz")], capture_output=True, text=True, check=True).stdout.split()
-    assert "open-maker-0.1.0/install.sh" in listed and not [name for name in listed if "desktop" in name]
+    assert "open-maker-0.1.0/install.sh" in listed and not [name for name in listed if "desktop" in name or "film" in name]
     assert {path.name for path in out.iterdir()} == {"install.sh", "latest", "latest.sig", "open-maker-0.1.0.tar.gz"}
