@@ -61,7 +61,8 @@ export const api = {
   renameFolder: ({ root, path }: Where, name: string) => ask<AllDesigns & { path: string }>("/api/folders/rename", { root, path, name }),
   removeFolder: ({ root, path }: Where) => ask<AllDesigns>("/api/folders/remove", { root, path }),
   showFolder: ({ root, path }: Where) => ask<object>("/api/folders/show", { root, path }),
-  put: (designs: string[], { root, path }: Where) => ask<AllDesigns>("/api/folders/put", { designs, root, path }),
+  /** `moved`: all of them, or those that had gone when one couldn’t. Then `trouble` says why. */
+  put: (designs: string[], { root, path }: Where) => ask<AllDesigns & { moved: string[]; trouble: string }>("/api/folders/put", { designs, root, path }),
   /** Opens the computer's own window. `added` is null when nobody chose one, and says where it is when it was in the list already. */
   askRoot: () => ask<AllDesigns & { added: Where | null }>("/api/roots/ask", {}),
   addRoot: (folder: string) => ask<AllDesigns & { added: Where | null }>("/api/roots/add", { folder }),

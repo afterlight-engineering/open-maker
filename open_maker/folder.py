@@ -356,7 +356,7 @@ class Folder:
             if placed:  # a copy that was made a moment ago
                 shutil.rmtree(to, ignore_errors=True)
             shutil.rmtree(beside, ignore_errors=True)
-            raise self._says(exc, to.parent, old.parent, "Nothing was changed: the design is still in") from exc
+            raise self._says(exc, to.parent, old.parent, "The design is still in") from exc
         shutil.rmtree(beside, ignore_errors=True)
         if not _same(old, signs):  # what somebody changed there in the last second stays
             return False
