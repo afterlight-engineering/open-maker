@@ -57,8 +57,8 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
   const now = useRef({
     hand: null as Hand | null,
     keys: new Set<string>(),
-    /** The strongest push since it was taken, as long as it stood. */
-    push: { much: 0, towards: 0 },
+    /** Where the hand took it, and how far it had turned on the spot by then. Null when it lay there. */
+    took: null as { at: Flat; turned: number } | null,
     rise: null as { from: ReturnType<Table["here"]>; t: number } | null,
     grams: 0,
     lies: null as Lies | null,
@@ -83,7 +83,8 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
 
   const hold = (on: Vector3) => {
     const spot = on.clone().applyMatrix4(table.pose());
-    Object.assign(now.current, { hand: { on, to: [spot.x, spot.y] }, push: { much: 0, towards: 0 }, rise: null, grams: 0 });
+    const { leans, turned } = table.moved;
+    Object.assign(now.current, { hand: { on, to: [spot.x, spot.y] }, took: leans < 0.1 ? { at: [spot.x, spot.y], turned } : null, rise: null, grams: 0 });
     setHolding(true);
     invalidate();
     return spot;
@@ -95,11 +96,13 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
     invalidate();
   };
   const letGo = () => {
-    const { hand, push } = now.current;
+    const { hand, took } = now.current;
     setHolding(false);
     if (!hand) return;
     now.current.hand = null;
-    if (push.much > 0.02) onPushed(hand.on.z / body.top, push.towards);
+    // Which way somebody meant is where the hand went. The pull itself also has in it what the ground holds.
+    const [x, y] = took ? [hand.to[0] - took.at[0], hand.to[1] - took.at[1]] : [0, 0];
+    if (took && Math.hypot(x, y) > 0.02 * reach) onPushed(hand.on.z / body.top, Math.atan2(y, x) - took.turned);
     if (still) for (let steps = 0; steps < 500 && !table.rests; steps++) table.go(0.02, null);
     place();
     invalidate();
@@ -209,10 +212,7 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
     } else return;
     place();
     if (is.hand) {
-      const [x, y] = table.pull;
-      const { leans, turned } = table.moved;
-      if (leans < 0.1 && Math.hypot(x, y) > is.push.much) is.push = { much: Math.hypot(x, y), towards: Math.atan2(y, x) - turned };
-      is.grams += (Math.hypot(x, y) * body.grams - is.grams) * (1 - Math.exp(-12 * seconds));
+      is.grams += (Math.hypot(...table.pull) * body.grams - is.grams) * (1 - Math.exp(-12 * seconds));
       if (scale.current) scale.current.textContent = `${roughly(is.grams)} g`;
     } else tell();
     invalidate();

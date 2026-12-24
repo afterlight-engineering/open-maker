@@ -225,6 +225,17 @@ describe("the hand on the table", () => {
     }
   });
 
+  it("held still while it leans, takes as much as the sums say, also when the hand pulls to a corner", () => {
+    const one = body(box(20, 60, 100));
+    const table = onTable(one, GRIPS);
+    const on = new Vector3(0, 0, 80);
+    for (let time = 0; time < 3; time += 0.02) table.go(0.02, { on, to: [Math.min(16, 20 * time), Math.min(5, 10 * time)] });
+    const [centre, hand] = [new Vector3(...one.centre), on].map((spot) => spot.clone().applyMatrix4(table.pose())) as [Vector3, Vector3];
+    expect(table.moved.leans).toBeGreaterThan(0.05);
+    expect(table.pull[0]).toBeCloseTo((10 - centre.x) / hand.z, 2); // it turns over its edge at 10 mm
+    expect(table.pull[1]).toBeGreaterThan(0.1); // and the ground holds this
+  });
+
   it("turns a long one that is taken at its end, and none that is only taken by its front, and what stands by itself needs no hand", () => {
     const one = body(box(80, 20, 20));
     for (const [on, to, turns] of [[[35, 0, 5], [35, 25], true], [[0, -10, 5], [25, -10], false]] as const) {

@@ -16,7 +16,7 @@ All of it happens in the page, in `web/src/tryit`, without a new package. There 
 - **The weight** (`weight.ts`) is a range. A skin of 0.8 to 1.3 mm counts as full, and the inside as 10 to 20 of 100 filled. The density is that of the chosen filament, for each part its own, and plain PLA where nobody says it.
 - **Things on it** (`things.ts`): a phone, a plant in soil or pens, where the design has a place for them. A phone stands on its stand by itself, the others come with a press. They fall along as if they held on. In life they slip out sooner.
 - **Several parts** (`pieces.ts`) move as one, with their joints as somebody left them. Pulled apart, nobody pushes them.
-- **A hand** pulls level and never lifts. It twists a design only when it takes it well beside its middle, for in the picture one always takes it by the side that one sees.
+- **A hand** pulls level and never lifts. It twists a design only when it takes it well beside its middle, for in the picture one always takes it by the side that one sees. The label shows the whole pull: pulled to a corner, a part of it only presses against the friction of the ground.
 
 No printed piece has been weighed or pushed yet. How full it is printed and how smooth the table is are guesses, and the numbers are as good as those.
 
