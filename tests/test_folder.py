@@ -126,6 +126,24 @@ def test_macos_asks_for_the_folder_and_somebody_may_close_the_window(kept: Kept,
         assert kept.folder.ask() == said
 
 
+def test_the_window_opens_at_home_or_where_the_last_one_was_chosen(kept: Kept, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asks, chosen = tmp_path / "bin" / "osascript", new(tmp_path, 'Größe "1"') / "Lamps"
+    chosen.mkdir()
+    asks.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{tmp_path}/told'\necho '{chosen}/'\n")
+    asks.chmod(0o755)
+    monkeypatch.setattr(module, "OSASCRIPT", str(asks))
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+    def begins() -> list[str]:
+        assert kept.folder.ask("Which one?") == f"{chosen}/"
+        return (tmp_path / "told").read_text(encoding="utf-8").splitlines()[-2:]
+
+    assert begins() == ["Which one?", str(Path.home())]  # and never where this program runs
+    assert begins() == ["Which one?", str(chosen.parent)]
+    chosen.parent.rename(tmp_path / "gone")
+    assert begins() == ["Which one?", str(Path.home())]
+
+
 # Moving
 
 

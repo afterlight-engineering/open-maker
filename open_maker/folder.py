@@ -50,6 +50,7 @@ LOCK = "open.lock"  # in the settings: every Open Maker that runs with them hold
 COPYFILE_XATTR = 1 << 2  # copyfile.h: Finder's tags, and what else belongs to a file besides its content
 ASK_SECONDS = 15 * 60
 WAIT_SECONDS = 8  # one that an agent started in the background goes by itself within five (mcp_server.py)
+ASKS = ("on run {what, begin}", "activate", "POSIX path of (choose folder with prompt what default location (POSIX file begin as alias))", "end run")
 WHERE = "Where should Open Maker keep your designs?"
 WHICH = "Which folder should stand in My designs?"
 
@@ -144,19 +145,24 @@ class Folder:
     # Asking for one
 
     def ask(self, what: str = WHERE) -> str | None:
-        """macOS's own dialog. ``None`` when the person closes it."""
+        """macOS's own dialog. ``None`` when the person closes it. It opens where the last folder was that somebody chose, or in their home folder: left to itself, it opens the folder that this program runs in."""
 
         if sys.platform != "darwin":
             raise MakerError(501, "no_dialog", "Open Maker can only ask for a folder on a Mac so far. Start it with --designs and the folder.")
         if not self._asking.acquire(blocking=False):
             raise MakerError(409, "asking", "The window to choose a folder is open already. It may be behind another one.")
+        last = self.settings.get("asked_in")
+        begin = Path(last) if isinstance(last, str) and last.startswith("/") and Path(last).is_dir() else Path.home()
         try:
-            said = subprocess.run([OSASCRIPT, "-e", "activate", "-e", f'POSIX path of (choose folder with prompt "{what}")'], capture_output=True, text=True, timeout=ASK_SECONDS, check=False)
+            said = subprocess.run([OSASCRIPT, *(word for line in ASKS for word in ("-e", line)), what, str(begin)], capture_output=True, text=True, timeout=ASK_SECONDS, check=False)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise MakerError(500, "no_dialog", "The window to choose a folder did not answer. Try again.") from exc
         finally:
             self._asking.release()
-        return said.stdout.removesuffix("\n") or None if said.returncode == 0 else None
+        chosen = said.stdout.removesuffix("\n") if said.returncode == 0 else ""
+        if chosen:
+            self.settings.set(asked_in=str(Path(chosen).parent))  # so that it stands there among its neighbours
+        return chosen or None
 
     def plan(self, chosen: Any) -> dict[str, Any]:
         """What would happen with this folder. Nothing is changed yet."""
