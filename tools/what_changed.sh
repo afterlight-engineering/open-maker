@@ -1,0 +1,34 @@
+#!/bin/sh
+# Which checks a change needs, for .github/workflows/ci.yml. Prints one line for each: "page=yes" or "page=no".
+#
+#     git diff --name-only origin/main... | sh tools/what_changed.sh -     what your branch would need
+#
+# A file that nobody thought of here counts for the Mac: rather one test too many. Texts, the page and the app need none there,
+# but whoever changes the checks themselves gets all of them.
+set -eu
+
+if [ "${1:-}" = - ]; then
+  files=$(cat)
+elif [ "${EVENT:-pull_request}" = pull_request ]; then
+  files=$(git diff --name-only HEAD^1 HEAD)
+else
+  files=.github/workflows/ci.yml # by hand and once a week: everything
+fi
+
+page=no libraries=no mac=no
+while IFS= read -r file; do
+  case "$file" in
+    .github/workflows/ci.yml | tools/what_changed.sh | tests/conftest.py) page=yes libraries=yes mac=yes ;;
+    uv.lock | pyproject.toml) libraries=yes mac=yes ;;
+    THIRD_PARTY.md | tools/third_party.py | web/public/licences.txt) libraries=yes page=yes ;;
+    web/package.json | web/package-lock.json) libraries=yes page=yes ;;
+    web/* | open_maker/page/*) page=yes ;;
+    '' | *.md | docs/* | .github/* | desktop/* | npm/*) ;;
+    *) mac=yes ;;
+  esac
+done <<EOF
+$files
+EOF
+echo "page=$page"
+echo "libraries=$libraries"
+echo "mac=$mac"

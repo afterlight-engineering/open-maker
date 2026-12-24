@@ -5,11 +5,12 @@
 #     sh tools/protect-main.sh              sets the rules. It needs `gh`, signed in as an owner of the repository
 #
 # 1. Nobody can delete `main` or force a push to it, not even an owner.
-# 2. Whatever comes into `main` comes with a pull request and green checks. Only an owner can still push to it, because
-#    that is how tools/release.py publishes a version. Take `bypass_actors` out if that should end, too.
+# 2. Whatever comes into `main` comes with a pull request and green checks, and nobody pushes to it, not even an owner.
 #
-# "Linux checks" has to be green, and "Mac" doesn't, because sometimes no Mac comes at GitHub's, and then nothing could be
-# merged for hours. So look at "Mac" yourself. No approval is asked for: nobody can approve a pull request of their own, and as
+# "All checks" has to be green, the Mac's tests among them, and the branch has to have the newest `main` in it. So what is merged
+# is exactly what was checked, and nothing has to run again afterwards. If no Mac comes at GitHub's for hours, an owner can merge
+# without: that is what `bypass_actors` is for, and it holds for pull requests only. With many people at work, look at GitHub's
+# merge queue instead of the up-to-date branch. No approval is asked for: nobody can approve a pull request of their own, and as
 # long as there is one owner, nobody else can merge. With a second one, make `required_approving_review_count` 1 and
 # `require_code_owner_review` true.
 #
@@ -63,7 +64,7 @@ rule "main: pull request and green checks" <<'RULE'
   "target": "branch",
   "enforcement": "active",
   "conditions": { "ref_name": { "include": ["refs/heads/main"], "exclude": [] } },
-  "bypass_actors": [{ "actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always" }],
+  "bypass_actors": [{ "actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request" }],
   "rules": [
     {
       "type": "pull_request",
@@ -78,8 +79,8 @@ rule "main: pull request and green checks" <<'RULE'
     {
       "type": "required_status_checks",
       "parameters": {
-        "strict_required_status_checks_policy": false,
-        "required_status_checks": [{ "context": "Linux checks", "integration_id": 15368 }]
+        "strict_required_status_checks_policy": true,
+        "required_status_checks": [{ "context": "All checks", "integration_id": 15368 }]
       }
     }
   ]
