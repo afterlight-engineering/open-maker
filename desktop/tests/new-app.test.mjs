@@ -139,7 +139,8 @@ test("while something new is fetched the menu says so, and whoever asks hears ho
   const at = folder();
   const ours = new Ours(join(at, "ours"));
   const inside = ours.app(ours.release("0.1.0", { is: "long" }));
-  const next = ours.release("0.2.0", { is: "long", window: 2, apps: [image(at, "0.2.0")] });
+  const { window: number } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const next = ours.release("0.2.0", { is: "long", window: number + 1, apps: [image(at, "0.2.0")] });
   let go;
   const whole = new Promise((done) => (go = done));
   const github = http.createServer(async (asked, answer) => {
