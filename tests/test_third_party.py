@@ -28,6 +28,7 @@ def test_the_list_that_people_read_is_the_newest() -> None:
     assert in_the_apps.table() in (ROOT / "THIRD_PARTY.md").read_text(encoding="utf-8")  # uv run python tools/third_party.py
 
 
+@pytest.mark.skipif(sys.platform not in ("darwin", "win32"), reason="there is no app for this system, and its packages hold other libraries")
 def test_nothing_on_this_computer_is_unknown() -> None:
     """A newer library may bring others inside it. Here that shows in the pull request, on the Mac and on Windows, and not only in a finished app."""
 

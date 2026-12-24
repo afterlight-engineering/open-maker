@@ -237,11 +237,15 @@ def left(path: Path) -> bytes:
 
     if WINDOWS:
         return walls.read(path, -1)
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
-        seen = os.fstat(file.fileno())
+    handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        seen = os.fstat(handle)
         if not stat.S_ISREG(seen.st_mode) or seen.st_nlink != 1 or seen.st_size > MAX_STL_BYTES:
             raise PermissionError(f"{path.name} is not a file of its own, or too large")
-        return file.read()
+        with os.fdopen(handle, "rb", closefd=False) as file:
+            return file.read()
+    finally:
+        os.close(handle)
 
 
 class Box:

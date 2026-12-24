@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import queue
 import socket
 import threading
 from collections import OrderedDict
+from collections.abc import Callable, Iterator
 from functools import partial
 from typing import Any
 
@@ -21,6 +24,7 @@ MODEL = "claude-opus-5-6"  # when nobody chose
 THINKING = "medium"  # when nobody chose
 MAX_TOKENS = 64_000  # of one answer, thinking and a whole program included
 MAX_STEPS = 24
+AGAIN_AFTER = (1.0, 5.0)  # seconds, when Anthropic was busy
 MAX_MESSAGES = 80  # then the conversation begins anew with a summary of where the design stands
 
 
@@ -37,7 +41,7 @@ class ApiKey:
     def key(self) -> str | None:
         """The one that was typed in the settings counts before one that the Terminal knows."""
 
-        return self.settings.get("api_key") or os.environ.get("ANTHROPIC_API_KEY")
+        return (self.settings.get("api_key") or os.environ.get("ANTHROPIC_API_KEY") or "").strip() or None
 
     def models(self) -> list[dict[str, Any]]:
         """Which ones this key may use. Anthropic is asked, and it costs nothing."""
@@ -55,17 +59,22 @@ class ApiKey:
         import anthropic
         import httpx2
 
-        client = anthropic.Anthropic(api_key=self.key())
+        key = self.key() or ""
+        if not key.isascii() or not key.isprintable() or " " in key:
+            raise MakerError(409, "key_refused", "There is something in this key that no key has, such as a space or “…”. Copy it once more, and only the key.")
+        client = anthropic.Anthropic(api_key=key, max_retries=0)  # see _heard
         told = instructions(self.plugins, turn.designs.knows())  # one for the whole turn, even if a plugin is installed meanwhile
         try:
             self._loop(client, told, turn, how.model or MODEL, how.thinking or THINKING)
-        except anthropic.APIStatusError as exc:
-            raise _why(exc, self.key() or "") from exc
-        except anthropic.APIConnectionError as exc:
-            raise MakerError(502, "offline", "Anthropic could not be reached. Are you online?") from exc
-        except httpx2.TransportError as exc:  # the library passes these on as they are, once an answer has begun
-            if not turn.stopped:
-                raise MakerError(502, "broke_off", "The connection to Anthropic broke off in the middle of the answer. Send it again.") from exc
+        except (anthropic.APIError, httpx2.TransportError) as exc:
+            if turn.stopped:
+                return  # then it is no fault that nothing comes any more
+            if isinstance(exc, anthropic.APIStatusError):
+                raise _why(exc, key) from exc
+            if isinstance(exc, anthropic.APIConnectionError):
+                raise MakerError(502, "offline", "Anthropic could not be reached. Are you online?") from exc
+            # The library passes the others on as they are, once an answer has begun.
+            raise MakerError(502, "broke_off", "The connection to Anthropic broke off in the middle of the answer. Send it again.") from exc
 
     def _loop(self, client: Any, told: str, turn: Turn, model: str, thinking: str) -> None:
         with self._lock:
@@ -76,7 +85,8 @@ class ApiKey:
         messages.append({"role": "user", "content": _content(turn, whole=not messages)})
         tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS]
         for _step in range(MAX_STEPS):
-            with client.messages.stream(
+            ask = partial(
+                client.messages.stream,
                 model=model,
                 max_tokens=MAX_TOKENS,
                 thinking={"type": "adaptive"},
@@ -85,16 +95,15 @@ class ApiKey:
                 tools=tools,
                 messages=messages,
                 cache_control={"type": "ephemeral"},
-            ) as stream:
-                turn.on_stop(partial(_hang_up, stream))
-                begun = False
-                for piece in stream.text_stream:
+            )
+            answer, begun = None, False
+            for piece in _heard(ask, turn):
+                if isinstance(piece, str):
                     turn.text(piece if begun or not turn.said else "\n\n" + piece)
                     begun = True
-                    if turn.stopped:
-                        return
-                answer = stream.get_final_message()
-            if turn.stopped:
+                else:
+                    answer = piece
+            if turn.stopped or answer is None:
                 return  # half a conversation is not gone on with: the next message tells it everything anew
             if answer.stop_reason == "refusal":
                 raise MakerError(422, "declined", "Claude declined to answer this. Try saying it another way.")
@@ -113,14 +122,64 @@ class ApiKey:
         raise MakerError(502, "too_many_steps", "It took too many steps and was stopped. Send a message to go on.")
 
 
-def _hang_up(stream: Any) -> None:
-    """Whoever reads an answer stands still until the next piece comes, and closing the line from here would leave them so for good.
-    Hanging up ends their wait, and they close it themselves."""
+def _heard(ask: Callable[[], Any], turn: Turn) -> Iterator[Any]:
+    """What Anthropic says to one question, piece by piece, and at the end the whole message. Nothing more once the person has pressed Stop.
+
+    Whoever listens to a line stands still until the next piece comes, and on Windows nobody can wake them. So somebody else listens, and
+    here one can always leave. When Anthropic is busy or can't be reached it is asked again twice, as its own library would do, but that
+    one doesn't hear Stop while it waits.
+    """
+
+    import anthropic
+
+    for pause in (*AGAIN_AFTER, None):
+        if turn.stopped:
+            return
+        came: queue.SimpleQueue[Any] = queue.SimpleQueue()
+
+        def listen(came: queue.SimpleQueue[Any] = came) -> None:
+            try:
+                with ask() as stream:
+                    turn.on_stop(partial(_hang_up, stream))
+                    for piece in stream.text_stream:
+                        if turn.stopped:
+                            return
+                        came.put(piece)
+                    came.put(stream.get_final_message())
+            except Exception as exc:  # noqa: BLE001 - raised again where it belongs
+                came.put(exc)
+
+        turn.on_stop(partial(came.put, None))
+        threading.Thread(target=listen, name="maker-listens", daemon=True).start()
+        while not isinstance(found := came.get(), Exception):
+            if turn.stopped:
+                return
+            yield found
+            if not isinstance(found, str):
+                return
+        if turn.stopped:
+            return
+        away = isinstance(found, anthropic.APIConnectionError) and not isinstance(found, anthropic.APITimeoutError)
+        busy = isinstance(found, anthropic.APIStatusError) and (found.status_code >= 500 or (found.status_code == 429 and _soon(found)))
+        if pause is None or not (away or busy):
+            raise found
+        turn.sleep(pause)
+
+
+def _soon(limit: Any) -> bool:
+    """Whether Anthropic says that a limit is over in a few seconds."""
 
     try:
+        return float(limit.response.headers["retry-after"]) <= AGAIN_AFTER[-1]
+    except (KeyError, ValueError):
+        return False
+
+
+def _hang_up(stream: Any) -> None:
+    """So that Anthropic stops writing, and nobody pays for what nobody reads. On a Mac the one who listens hears it at once, on Windows with the next piece."""
+
+    with contextlib.suppress(KeyError, AttributeError, OSError):  # it is over already
         stream.response.extensions["network_stream"].get_extra_info("socket").shutdown(socket.SHUT_RDWR)
-    except (KeyError, AttributeError, OSError):  # it is over already
-        stream.close()
 
 
 def _why(exc: Any, key: str) -> MakerError:

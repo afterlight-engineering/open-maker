@@ -200,15 +200,25 @@ class OwnAgent(AcpAgent):
             return None
         program = programs.find(parts[0]) if parts else None
         # One that we know has the same order and the same rules here as in the list.
-        known = next((one for one in agents().values() if any(_names(part, one.program) for part in parts)), None)
+        known = _meant(parts)
         self.known = replace(self.known, more=known.more if known else {}, rules=known.rules if known else {})
         return [*program, *parts[1:]] if program else None
 
 
-def _names(part: str, program: str) -> bool:
-    """Whether this word of a command means that program, however it is written: ``OpenCode``, ``/opt/bin/opencode``, or ``npx opencode-ai@latest``."""
+def _meant(parts: list[str]) -> Known | None:
+    """The agent of our list that this command starts: ``OpenCode acp``, ``/opt/bin/opencode acp``, or ``npx opencode-ai@latest acp``.
 
-    return re.search(rf"(?:^|[/\\@]){re.escape(program.lower())}(?:$|[-@./\\])", part.lower()) is not None
+    The first word that names one decides, and its folders count only when no word does. Behind it may stand the name of a model,
+    like ``--model claude-opus-5-6``, and somebody's home folder may be called like an agent.
+    """
+
+    paths = [[name for name in re.split(r"[/\\]", part.lower()) if name] for part in parts if not part.startswith("-")]
+    for names in ([path[-1:] for path in paths], [path[:-1] for path in paths]):
+        for name in (one for path in names for one in path):
+            for known in agents().values():
+                if re.match(rf"{re.escape(known.program)}(?:$|[-@.])", name):
+                    return known
+    return None
 
 
 def _choices(option: Any) -> dict[str, str]:

@@ -14,7 +14,7 @@
 **Safer**
 
 - Whatever a design's program leaves behind in the locked box, Open Maker no longer follows a link in it that leads out. On Windows it was like that already.
-- OpenCode, Cursor and the others that we know keep their rules here, however you write their command.
+- OpenCode, Cursor and the others that we know keep their rules here, also when you type in their command yourself with npx, with capitals or with a whole path.
 
 **What we build on**
 
