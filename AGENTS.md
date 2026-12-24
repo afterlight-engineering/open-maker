@@ -2,9 +2,7 @@
 
 ## Somebody asked you to install or open Open Maker
 
-Open Maker runs on that person's own computer. **On Windows,** give them this link and stop there: https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe. They download it and open it themselves, because Windows asks whether they trust it: *More info*, then *Run anyway*.
-
-**On a Mac,** do these steps in their Terminal, in this order. You need no password, no account, no `sudo`, and no copy of this repository.
+Open Maker runs on that person's own computer. These steps are for a Mac: do them in their Terminal, in this order. You need no password, no account, no `sudo`, and no copy of this repository. **On Windows** there is one step, [below](#on-windows).
 
 **1. Look what is there.**
 
@@ -41,6 +39,18 @@ That shows its address, usually `http://127.0.0.1:8765`.
 ```
 
 It works from your next session on, and `disconnect` takes it back.
+
+### On Windows
+
+It needs Windows on an ordinary (x64) processor and 2 GB of free space. We tried it with Windows 11, and nobody has tried Windows 10 yet. Start the download in the person's own browser:
+
+```powershell
+Start-Process "https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"
+```
+
+Then let the person open the file. Windows says that it protected their PC, because the file has no Microsoft signature yet. Whether they trust it is their decision, so don't open it for them or go around the warning. If they do: *More info*, then *Run anyway*. After that Open Maker stands in the Start menu.
+
+### On both
 
 If something fails, show the person what it said, and don't try to go around it. [More about installing, updating and removing](docs/install.md)
 

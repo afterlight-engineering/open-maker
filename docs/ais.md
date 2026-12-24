@@ -8,7 +8,7 @@ Open Maker works with an AI you already have. You choose it right where you type
 | **Codex** | The same | Yes |
 | **Cursor, OpenCode** | Open Maker starts them through the [Agent Client Protocol](https://agentclientprotocol.com) | Yes |
 | **Copilot CLI, Qwen Code** | The same. They only get Open Maker's tools and none of their own | Not with a real design yet |
-| **Gemini CLI** | The same | Not yet. When we tried, Gemini CLI told us that Google no longer supports it for personal accounts |
+| **Gemini CLI** | It isn't in the list yet | When we tried, it told us that Google no longer supports it for personal accounts |
 | **Any other agent** that speaks the protocol | You give Open Maker the command that starts it | |
 | **A model on your own computer** | Set it up in OpenCode and choose OpenCode here. Small models often can't manage it | Not yet |
 | **Your own Anthropic API key** | Open Maker sends your messages to Claude with it, and Anthropic bills you | Only with a stand-in, not with a real key yet |

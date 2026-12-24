@@ -7,7 +7,7 @@
 
 <h1 align="center">If you can describe it, you can make it</h1>
 
-<p align="center">Free AI text-to-CAD for 3D printing, on your own computer. An alternative to Claude's 3D Builds.</p>
+<p align="center">Free AI text-to-CAD for 3D printing, on your own Mac or PC. An alternative to Claude's 3D Builds.<br><b>Beta</b></p>
 
 Tell [Open Maker](https://afterlight.engineering/open-maker) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
@@ -18,7 +18,7 @@ The code is open, and it runs on your own computer with Claude Code, Codex, Curs
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"><img src="docs/brand/download-for-windows.svg" height="46" alt="Download for Windows"></a>
 </p>
 
-<p align="center"><sub>Open Maker is a beta. The first time, your computer asks if you trust it. Here's what to press <a href="docs/install.md#as-an-app">on a Mac</a> and <a href="docs/install.md#on-windows">on Windows</a>.</sub></p>
+<p align="center"><sub>The first time, your computer asks if you trust it. Here's what to press <a href="docs/install.md#as-an-app">on a Mac</a> and <a href="docs/install.md#on-windows">on Windows</a>.<br>It's a beta, so some things can still go wrong. <a href="https://github.com/afterlight-engineering/open-maker/issues/new/choose">Tell us</a> when they do, and new versions come by themselves.</sub></p>
 
 <p align="center">
   <a href="https://afterlight.engineering/open-maker"><b>See it on our website</b></a> ·
@@ -34,11 +34,11 @@ Or paste this into Claude Code, Codex, Cursor or whatever agent you use:
 Install Open Maker from https://github.com/afterlight-engineering/open-maker and open it for me
 ```
 
-Or with Node: `npx open-maker`
+Or with Node, on a Mac: `npx open-maker`
 
 <sub>Are you the agent? The steps are in [AGENTS.md](AGENTS.md).</sub>
 
-<a href="https://afterlight.engineering/open-maker"><img src="docs/made/film.webp" width="100%" alt="The film: somebody types a sentence into Open Maker, and an old aeroplane engine is drawn. It turns, changes its colours, comes apart, and can be downloaded or printed"></a>
+<a href="https://afterlight.engineering/open-maker"><img src="docs/made/film.webp" width="100%" alt="The film: somebody types 'An old aeroplane engine', and with every key its parts fly together. In Open Maker the engine is drawn, turns, changes its colours and comes apart, and can be downloaded or printed"></a>
 
 ## Why we made it
 
@@ -53,7 +53,7 @@ Your AI writes each design as a parametric CAD model. So every size stays a slid
 <table>
 <tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="A message is typed into the box of Open Maker, and the AI draws an aeroplane engine"><br><b>Say it</b><br>Type what you want, like you'd explain it to a friend. You can add a photo or a sketch too. If your AI needs to know something, like how wide it should be, it just asks you.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="In the chat somebody asks for a white engine with dark moving parts, and it changes part by part"><br><b>Change it</b><br>Don't like something? Just say so. You can also click on the exact spot you mean, or pull a slider to make it bigger or thinner. Every version is kept, so you can always go back.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-apart.webp" alt="Two sliders: one turns the engine, the other pulls it apart"><br><b>Take it apart</b><br>Want to know how it works inside? Pull a slider and all the parts come apart. Turn the crank and watch everything move, before you've printed a single piece.</td><td width="50%" valign="top"><img src="docs/made/see-life.webp" alt="A green mechanical dragon on a desk breathes fire"><br><b>Bring it to life</b><br>See your design standing on a desk, at its real size, and moving. Ask for snow, or let your dragon breathe fire. Then save it as a video and show your friends.</td></tr>
-<tr><td width="50%" valign="top"><img src="docs/made/see-print.webp" alt="The check says: Nothing speaks against it"><br><b>Print it</b><br>Open Maker checks if your design will print, and tells you if something could go wrong. Then download the file for your printer. Don't have one? Press a button, we'll email you a price and print it for you.</td><td width="50%" valign="top"><img src="docs/made/see-projects.webp" alt="Folders and designs as pictures, like in a file manager"><br><b>My projects</b><br>Everything you make stays on your own Mac, in normal folders. Drag things around, sort them into projects, and if you delete something by mistake, just undo it.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-print.webp" alt="The check says: Nothing speaks against it"><br><b>Print it</b><br>Open Maker checks if your design will print, and tells you if something could go wrong. Then download the file for your printer. Don't have one? Press a button, we'll email you a price and print it for you.</td><td width="50%" valign="top"><img src="docs/made/see-projects.webp" alt="Folders and designs as pictures, like in a file manager"><br><b>My projects</b><br>Everything you make stays on your own computer, in normal folders. Drag things around, sort them into projects, and if you delete something by mistake, just undo it.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-plugins.webp" alt="A list of plugins, each with a switch or a button that says Add"><br><b>Plugins</b><br>Plugins teach your AI things it doesn't know yet, like the exact sizes of screws and bearings, or how to make boxes that stack. Pick one from the list and press Add.</td><td width="50%" valign="top"><img src="docs/made/see-community.webp" alt="Our designs on coloured cards: a stepwell organiser, a phone stand, a toothbrush holder"><br><b>Community, coming soon</b><br>Soon you'll be able to share what you made, and take someone else's design and make it your own. Until then, you can start from one of ours.</td></tr>
 </table>
 
@@ -111,7 +111,7 @@ Is something missing? [Tell us](https://github.com/afterlight-engineering/open-m
 
 ## Is it safe?
 
-Every design is a small program that your AI writes. We run that program in a locked box on your computer, so it can't get at your files. [How that works](SECURITY.md)
+Every design is a small program that your AI writes. We run that program in a locked box on your computer, so it can't get at your files. The box for Windows is new. [How that works](SECURITY.md)
 
 Your designs are yours and stay in a folder on your computer.
 

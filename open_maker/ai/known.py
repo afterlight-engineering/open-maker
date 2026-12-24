@@ -2,6 +2,7 @@
 
 Only those stand here that ask before they do something of their own, or whose own tools can be switched off. Goose runs
 commands without a question unless it is told otherwise, and then it asks for Open Maker's tools as well, so it isn't here yet.
+Gemini CLI comes back when somebody has tried it with an order of ours.
 
     name            as its makers write it
     program         what is looked for on this computer
@@ -31,7 +32,7 @@ from pathlib import Path
 from . import programs
 
 FOLDER = Path(__file__).with_name("agents")
-ORDER = ("claude-code", "codex", "cursor", "opencode", "gemini", "copilot", "qwen")  # any other comes after them
+ORDER = ("claude-code", "codex", "cursor", "opencode", "copilot", "qwen")  # any other comes after them
 
 
 @dataclass(frozen=True)
