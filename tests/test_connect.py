@@ -266,7 +266,7 @@ def test_the_table() -> None:
     assert len({agent.id for agent in AGENTS}) == len(AGENTS) == 21
     assert {"trae", "dsh"} == BY_HAND
     assert all(agent.paste for agent in AGENTS if not agent.form)
-    source = Path(connect.__file__).read_text().split("AGENTS = (")[1].splitlines()
+    source = Path(connect.__file__).read_text(encoding="utf-8").split("AGENTS = (")[1].splitlines()
     for number, line in enumerate(source):  # above each one stands where that comes from
         if line.startswith("    Agent("):
             above = next(part for part in reversed(source[:number]) if "https://" in part or part.startswith("    Agent("))

@@ -175,7 +175,7 @@ class Agent:
     """As an agent does it: starts the program and speaks in lines."""
 
     def __init__(self, *more: str) -> None:
-        self.process = subprocess.Popen([sys.executable, "-I", "-m", "open_maker", "mcp", *more], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.process = subprocess.Popen([sys.executable, "-I", "-m", "open_maker", "mcp", *more], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
         self.number = 0
 
     def ask(self, method: str, **params: Any) -> dict[str, Any]:

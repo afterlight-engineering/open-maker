@@ -58,7 +58,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 def a_program(at: Path, does: str) -> Path:
     """Something that can be started under this name. ``does`` is Python. Windows starts no script by its first line, so there
-    it gets a small program in front of it, made by the compiler that Windows brings along."""
+    it gets a small program in front of it, made by the compiler that Windows brings along. It speaks UTF-8, as an AI does."""
 
     if sys.platform != "win32":
         at.write_text(f"#!{sys.executable}\n{does}", encoding="utf-8")
@@ -75,7 +75,7 @@ def _starter() -> Path:
     says = """using System; using System.Diagnostics; using System.Reflection;
 class Starter { static int Main() {
   string all = Environment.CommandLine; int at = all[0] == '"' ? all.IndexOf('"', 1) + 1 : (all + " ").IndexOf(' ');
-  var how = new ProcessStartInfo(@"PYTHON", "\\"" + System.IO.Path.ChangeExtension(Assembly.GetExecutingAssembly().Location, ".py") + "\\"" + all.Substring(at));
+  var how = new ProcessStartInfo(@"PYTHON", "-X utf8 \\"" + System.IO.Path.ChangeExtension(Assembly.GetExecutingAssembly().Location, ".py") + "\\"" + all.Substring(at));
   how.UseShellExecute = false; using (var one = Process.Start(how)) { one.WaitForExit(); return one.ExitCode; } } }"""
     (folder / "starter.cs").write_text(says.replace("PYTHON", sys.executable), encoding="utf-8")
     compiler = Path(os.environ["SYSTEMROOT"], "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe")
