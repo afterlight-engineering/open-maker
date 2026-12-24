@@ -37,15 +37,12 @@ We wanted one that runs on our own computers, works with the AI you already use,
 
 ## What it does
 
-You type something like "an old aeroplane engine as a model for my desk". If your AI needs to know something, like a size, it asks you. Then it designs it.
-
-If you don't like something, tell it. Or point at the spot and say what should change. For sizes there are sliders, so you don't have to ask for every millimetre.
-
-It can make things with many parts that fit together and move. You can turn the crank, pull everything apart to see how it goes together, cut it open, and give each part its own colour from real filaments.
-
-Then you can bring it to life: put it on a desk, let it move, ask for snow or fire, and save it as a video.
-
-When you're happy with it, download the file and print it. Or press "Have it printed", and we'll email you a price and print it for you.
+<table>
+<tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="The start page asks: What should we make? A message is typed in, and five designs stand below it"><br><b>Say it</b><br>Use your own words, or start with a photo or a sketch. If your AI needs to know something, like a size, it asks you.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="A stepwell organiser in 3D, with sliders for its sizes at the left and the chat at the right"><br><b>Change it</b><br>Tell your AI what's wrong, point at a spot, or pull a slider.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-apart.webp" alt="A grey aeroplane engine, pulled apart into cylinders, pistons and rods"><br><b>Take it apart</b><br>Turn the crank, pull everything apart, or cut it open, and see how it works inside.</td><td width="50%" valign="top"><img src="docs/made/see-life.webp" alt="A green mechanical dragon on a desk breathes fire"><br><b>Bring it to life</b><br>Put it on a desk, make it move, let it breathe fire, and save it as a video.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-print.webp" alt="The check says: Nothing speaks against it"><br><b>Print it</b><br>It checks if your design will print. Then download the file, or press "Have it printed": we email you a price, and print it for you.</td><td width="50%" valign="top"><img src="docs/made/see-projects.webp" alt="Folders and designs as pictures, like in a file manager"><br><b>My projects</b><br>All your designs, in folders, on your own Mac.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-plugins.webp" alt="A list of plugins, each with a switch or a button that says Add"><br><b>Plugins</b><br>Teach your AI something new, like Gridfinity bins or real screw sizes.</td><td width="50%" valign="top"><img src="docs/made/see-community.webp" alt="Our designs on coloured cards: a stepwell organiser, a phone stand, a toothbrush holder"><br><b>Community, coming soon</b><br>Share what you made, and start from what others made. Until then, start from one of ours.</td></tr>
+</table>
 
 Some things that came out of it:
 
