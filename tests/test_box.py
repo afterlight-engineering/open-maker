@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 from conftest import TRAY, draws
 
-from open_maker.engine import box
+from open_maker.engine import box, solid
 from open_maker.engine.box import Box, Boxes, OutOfTime, TooMuch
 from open_maker.engine.errors import MakerError
 from open_maker.engine.native import Native, left_in_the_box
@@ -287,6 +287,26 @@ def test_a_shape_gets_the_finest_mesh_that_is_not_too_dense(monkeypatch: pytest.
     monkeypatch.setitem(sys.modules, "OCP.StlAPI", writes)
     assert runner._export(types.SimpleNamespace(wrapped=None), "x.stl")
     assert len(made) == tried and made[-1] == runner.EXPORT_STEPS[kept]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="only an administrator may make such a link there; the test below has those of Windows")
+def test_no_file_that_comes_out_of_the_box_may_be_a_link(tmp_path: Path) -> None:
+    """Neither the shape, nor what the program says about it. Each of them would be a file of yours."""
+
+    yours, theirs = tmp_path / "yours", tmp_path / "theirs"
+    yours.write_text('{"ok": true, "size": "something of yours"}')
+    for leave in (lambda: theirs.symlink_to(yours), lambda: os.link(yours, theirs), lambda: os.mkfifo(theirs), theirs.mkdir):
+        leave()
+        with pytest.raises(OSError):  # noqa: PT011 - whichever of them the system says
+            box.left(theirs)
+        with pytest.raises(MakerError):
+            solid.proven(theirs)
+        half = Box.__new__(Box)
+        half._process, half._result, half.stl = types.SimpleNamespace(returncode=0), theirs, tmp_path / "part.stl"
+        with pytest.raises(MakerError, match="without a result"):
+            half._said()
+        theirs.rmdir() if theirs.is_dir() and not theirs.is_symlink() else theirs.unlink()
+    assert box.left(yours).startswith(b'{"ok"')
 
 
 def test_what_a_program_leaves_can_not_lead_out_of_its_folder(tmp_path: Path) -> None:

@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+from .box import left
 from .closed import is_closed, welded, without_empty_faces
 from .errors import MakerError
 from .geometry import binary_stl
@@ -37,7 +38,7 @@ def _read(stl_path: Path) -> tuple[list[Triangle], bytes]:
     try:
         # The one read of a file that somebody else's code wrote, and the last use of it: from here on there are
         # only its corners, and the file that is checked, kept and printed is our own.
-        stl = _own_stl(read_stl_bytes(stl_path.read_bytes())[1])
+        stl = _own_stl(read_stl_bytes(left(stl_path))[1])
         return read_stl_bytes(stl)[1], stl
     except (OSError, ValueError, struct.error) as exc:
         raise _unreadable(exc) from exc

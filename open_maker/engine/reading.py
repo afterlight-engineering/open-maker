@@ -109,10 +109,10 @@ def page(file: Path, number: int) -> Page:
             raise Unreadable("This PDF is locked with a password.")
         if not said.isdigit():
             raise Unreadable("This PDF could not be read. It may be damaged.")
-        text = words.read_text(encoding="utf-8", errors="replace") if words.is_file() else ""
+        text = _left(words).decode("utf-8", "replace")
         seen = None
         with contextlib.suppress(OSError, NotAPhoto):
-            seen = only_the_picture(picture.read_bytes(), "image/jpeg")
+            seen = only_the_picture(_left(picture), "image/jpeg")
         return Page(text, seen, int(said))
 
 
@@ -140,7 +140,7 @@ def photo(file: Path, kind: str) -> tuple[str, bytes]:
             if kind == "heic" and _is_black(made, root):
                 raise Unreadable("This Mac could not unpack the picture. Save it as a JPEG and add that one.")
             with contextlib.suppress(OSError, NotAPhoto):
-                picture = only_the_picture(made.read_bytes(), media_type)
+                picture = only_the_picture(_left(made), media_type)
                 if len(picture) <= PICTURE_BYTES:
                     return media_type, picture
         raise Unreadable("This picture could not be read. It may be damaged.")
@@ -186,7 +186,7 @@ def _is_black(picture: Path, root: Path) -> bool:
     small = root / "small.bmp"
     _run([SIPS, "-z", "16", "16", "-s", "format", "bmp", str(picture), "--out", str(small)], _apples(SIPS, root), root, PICTURE_SECONDS)
     with contextlib.suppress(OSError):
-        content = small.read_bytes()
+        content = box.left(small)
         return max(content[int.from_bytes(content[10:14], "little") :][: 16 * 16 * 3], default=0) < 8
     return True
 

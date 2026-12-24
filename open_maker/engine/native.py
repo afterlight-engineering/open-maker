@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import os
-import stat
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from ..parts.proven import together
 from . import Drawing, Rough, never
-from .box import MAX_STL_BYTES, WINDOWS, Box, Boxes, left, why_not
+from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
 from .program import params_for, safe_traceback, source, validate_source
@@ -62,16 +60,10 @@ class Native:
 
 
 def left_in_the_box(path: Path, begins: bytes) -> bytes | None:
-    """A file that is handed on as it is. A design's program was at work beside it and could have put a link there, which
-    would lead out of its folder, because it is read here and not in the box. So a link isn't followed, and it has to be
-    what it says."""
+    """A file that is handed on as it is, so it has to be what it says."""
 
     try:
-        if WINDOWS:
-            content = left(path)
-            return content if content.startswith(begins) and len(content) < MAX_STL_BYTES else None
-        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
-            content = file.read(MAX_STL_BYTES) if stat.S_ISREG(os.fstat(file.fileno()).st_mode) else b""
+        content = left(path)
     except OSError:
         return None
     return content if content.startswith(begins) and len(content) < MAX_STL_BYTES else None
