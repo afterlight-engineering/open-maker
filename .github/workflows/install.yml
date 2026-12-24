@@ -1,5 +1,6 @@
-# Does the command from the README still work on a Mac that has never seen Open Maker? Each week, after each release and by
-# hand. It takes what is published, so it can only do that in the public repository, where a Mac costs nothing.
+# Can one still get Open Maker? Every day and after each release: do the three ways in the README bring what we signed? Each week,
+# after each release and by hand: does the line for the Terminal work on a Mac that has never seen Open Maker? When something
+# doesn't, an issue says so. It takes what is published, so it can only do that in the public repository, where a Mac costs nothing.
 name: Installer
 
 on:
@@ -7,6 +8,7 @@ on:
     types: [published]
   schedule:
     - cron: "23 3 * * 1" # Mondays, 8:53 in India
+    - cron: "41 1 * * *" # every day, 7:11 in India: only the three ways
   workflow_dispatch:
 
 permissions:
@@ -17,9 +19,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  three-ways:
+    name: Three ways
+    if: github.repository_visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools # and what lies beside it at the top, such as install.sh
+      - name: The button, the line for the Terminal, npx
+        run: sh tools/three_ways.sh
+
   from-zero:
     name: From zero
-    if: github.repository_visibility == 'public'
+    if: github.repository_visibility == 'public' && github.event.schedule != '41 1 * * *'
     runs-on: macos-15 # the oldest that GitHub has. The checks of each change run on macOS 26
     timeout-minutes: 30
     steps:
@@ -30,3 +45,22 @@ jobs:
           sparse-checkout: tools
       - name: Install, draw, stop, start, remove
         run: sh tools/from_zero.sh
+
+  tell:
+    name: Say so
+    needs: [three-ways, from-zero]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Open Maker can't be installed right now
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open an issue, unless there is one
+        run: |
+          open=$(gh issue list --state open --limit 200 --json title --jq '[.[] | select(.title == env.TITLE)] | length')
+          [ "$open" -gt 0 ] || gh issue create --title "$TITLE" --body "One of the ways in the README didn't work when GitHub tried it. What it said: $RUN"

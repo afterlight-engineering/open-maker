@@ -29,8 +29,8 @@ test("one window shows Open Maker's own page, and everything opens in it", async
   await menu(app, "Settings…");
   await page.getByRole("dialog", { name: "Settings" }).waitFor();
   await page.keyboard.press("Escape");
-  await menu(app, "My designs");
-  await page.getByRole("region", { name: "My designs" }).waitFor();
+  await menu(app, "My projects");
+  await page.getByRole("region", { name: "My projects" }).waitFor();
   await menu(app, "Show or fold the list");
   await page.getByRole("button", { name: "Show the list" }).waitFor();
   await page.getByRole("button", { name: "Show the list" }).click();
@@ -165,27 +165,47 @@ test("without a window it rests, and comes back with one", { skip: process.platf
   await wait(700);
   assert.ok(left(trial), "it ended with its window");
   await until("its rest", () => !left(trial));
-  await menu(app, "My designs");
+  await menu(app, "My projects");
   const next = await until("the new window", () => app.windows()[0]);
-  await next.getByRole("region", { name: "My designs" }).waitFor({ timeout: 25_000 });
+  await next.getByRole("region", { name: "My projects" }).waitFor({ timeout: 25_000 });
   await app.close();
 });
 
 test("the window's buttons stand in the middle of the page's bar, in every window and at every size of the words", { skip: process.platform !== "darwin" }, async () => {
   const { app, page } = await start();
-  const middle = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getWindowButtonPosition().y + 7);
-  const factor = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
-  const fits = async () => Math.abs((await middle()) - ((await page.evaluate(() => document.querySelector(".strip").offsetHeight)) * (await factor())) / 2) < 1;
+  const size = (width, height) => app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setSize(width, height), [width, height]);
+  /** Waits until the page is as wide as its window, which on a slow Mac takes a while, and the buttons stand in the middle of its bar. Says what it saw last if they don't. */
+  const stand = async (what, more = () => true) => {
+    let seen;
+    await until(what, async () => {
+      const window = await app.evaluate(({ BrowserWindow }) => {
+        const [one] = BrowserWindow.getAllWindows();
+        return { wide: one.getContentSize()[0], larger: one.webContents.getZoomFactor(), middle: one.getWindowButtonPosition().y + 7 };
+      });
+      const inside = await page.evaluate(() => ({ wide: window.innerWidth, bar: document.querySelector(".strip").offsetHeight, points: window.devicePixelRatio }));
+      seen = { window, page: inside };
+      return Math.abs(inside.wide * window.larger - window.wide) <= 2 * window.larger && Math.abs(window.middle - (inside.bar * window.larger) / 2) < 1 && more(window);
+    }).catch((error) => { throw new Error(`${error.message}. Last seen: ${JSON.stringify(seen)}`); });
+    return seen.window.middle;
+  };
   for (const [width, height] of [[1000, 640], [1440, 900], [1920, 1080], [2560, 1300]]) {
-    await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setSize(width, height), [width, height]);
-    await until(`the buttons in the middle at ${width}`, fits);
+    await size(width, height);
+    await stand(`the buttons in the middle at ${width}`, ({ wide }) => wide === width);
   }
-  const before = await middle();
+  const before = await stand("the buttons in the middle");
   for (let time = 0; time < 4; time += 1) await menu(app, "Zoom in");
-  await until("a larger page", async () => (await factor()) > 1.4);
-  await until("the buttons in the middle of a larger bar", async () => (await middle()) > before + 5 && (await fits()));
+  await stand("the buttons in the middle of a larger bar", ({ larger, middle }) => larger > 1.4 && middle > before + 5);
   await menu(app, "Actual size");
-  // Not "where they were before": the page may have heard only now how wide its window is, and has another bar for it.
-  await until("the buttons in the middle of the usual bar", async () => (await factor()) === 1 && (await fits()));
+  await stand("the buttons where they were", ({ larger, middle }) => Math.abs(larger - 1) < 0.01 && Math.abs(middle - before) < 1);
+
+  // a page that hears of its new size late, as on a slow Mac: a small window has a lower bar
+  await size(1000, 640);
+  const low = await stand("the buttons in a small window");
+  const slow = await page.context().newCDPSession(page);
+  await slow.send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 640, deviceScaleFactor: 0, mobile: false });
+  await size(1440, 900);
+  await wait(500);
+  await slow.send("Emulation.clearDeviceMetricsOverride");
+  await stand("the buttons in the middle once the page has followed", ({ middle }) => middle > low);
   await app.close();
 });
