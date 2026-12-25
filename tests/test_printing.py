@@ -118,6 +118,17 @@ def test_the_3mf_puts_each_part_on_the_slot_of_its_filament_with_its_settings_an
     assert save.three_mf(parts, "Lamp", filament=PLA, dressed={"Panel": PANEL}, settings=LAMP) == packed  # the same design gives the same file
 
 
+def test_each_slot_is_named_after_its_filament_and_not_after_the_preset_its_values_came_from() -> None:
+    box, lid = box_and_lid()
+    packed = save.three_mf((box, lid), "Box", filament=PLA, dressed={"Lid": PANEL}, settings=LAMP)
+    _, settings = unpacked(packed)
+    assert settings is not None and settings["filament_settings_id"] == ["Numakers PLA+ Simply Silver", "Numakers PLA+ Pure White"]
+    assert settings["filament_vendor"] == ["Numakers", "Numakers"]
+    assert b"@Bambu Lab A1 0.4 nozzle" not in packed  # the preset of whoever wrote the printer file is named nowhere
+    nameless = printing.project(LAMP, [None])
+    assert nameless["filament_settings_id"] == ["PLA"] and nameless["filament_vendor"] == ["Generic"]
+
+
 def test_without_settings_the_parts_still_go_on_their_slots_and_the_slicer_keeps_its_own_printer() -> None:
     box, lid = box_and_lid()
     config, settings = unpacked(save.three_mf((box, lid), "Box", filament=PLA, dressed={"Lid": PANEL}))

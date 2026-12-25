@@ -6,6 +6,7 @@
 
 - A 3MF from Open Maker opens in Bambu Studio and OrcaSlicer with each part on the slot of its filament. Until now every part was on filament 1, whatever colour it had.
 - Each filament gets plates of its own, so a design in two colours prints one after the other on any printer, with no AMS and no change of filament in the middle.
+- Each filament in the slicer is called by the name you chose for it, such as Bambu Lab PLA Basic Jade White, and carries the settings Open Maker made for PLA.
 - It also says how each part is printed. A part that hangs gets supports, and one that is taller than it is wide or stands on little gets a brim. A design may say more, like a lithophane in fine layers and solid, or more walls for a part that carries weight. Until now the slicer printed everything with its own usual settings.
 - This holds for PLA and PLA+. In other filaments the slicer keeps its own settings for now.
 

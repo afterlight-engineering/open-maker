@@ -180,6 +180,10 @@ def project(settings: Mapping[str, Any] | None, filaments: Sequence[Filament | N
         config[key] = [value] * count
     config["filament_colour"] = [((one or {}).get("hexes") or [kept["filament"]["default_filament_colour"] or "#F2F2F2"])[0].upper() for one in filaments] or ["#F2F2F2"]
     config["filament_multi_colour"] = list(config["filament_colour"])
+    # each slot is named after the filament chosen for it, not after the preset that the values came from; the slicer finds
+    # no preset by that name and keeps the values in the file, as Bambu Studio and OrcaSlicer both do
+    config["filament_settings_id"] = [" ".join(part for part in ((one or {}).get(key) for key in ("maker", "line", "name")) if part) or "PLA" for one in filaments] or ["PLA"]
+    config["filament_vendor"] = [(one or {}).get("maker") or "Generic" for one in filaments] or ["Generic"]
     config["filament_self_index"] = [str(at) for at in range(1, count + 1)]
     config["flush_volumes_matrix"] = ["0" if row == column else "280" for row in range(count) for column in range(count)]
     # what differs from the presets that it names: the process, each filament, the printer
