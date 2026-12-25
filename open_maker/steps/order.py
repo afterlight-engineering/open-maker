@@ -9,7 +9,7 @@ import numpy as np
 
 from ..parts import apart, rays
 from ..parts.measure import Measured
-from ..parts.named import WAYS, Part
+from ..parts.named import Part, said_as, toward, towards, vector
 from .said import Step
 
 
@@ -21,11 +21,11 @@ def ways(steps: Sequence[Step], parts: Sequence[Part], measured: Measured) -> li
         if step["do"] == "fasten":
             continue
         for name in step["parts"] if there else ():
-            wanted = next(iter(step["from"] or ()), None)
-            free = apart.best_way(measured.how, measured.corners, at[name], there, wanted)[0]
-            step["from"] = step["from"] or {free: 0.0}
+            wanted, opens = towards(step["from"])[0] if step["from"] else None, apart.wanted(parts[at[name]])
+            free = apart.best_way(measured.how, measured.corners, at[name], there, opens if wanted is None else wanted, opens)[0]
+            step["from"] = step["from"] or toward(free, 0.0)
             if wanted not in (None, free):
-                says.append(f"Step {number}: “{name}” can't come from {wanted}, because a part that is there already is in its way. From {free} there is less in its way.")
+                says.append(f"Step {number}: “{name}” can't come from {said_as(wanted)}, because a part that is there already is in its way. From {said_as(free)} there is less in its way.")
         there += [at[name] for name in step["parts"]]
     return says
 
@@ -39,13 +39,13 @@ def worked_out(parts: Sequence[Part], measured: Measured) -> list[Step]:
         # What carries another one waits until that is off, and so does what holds another one up.
         free = [one for one in loose if not apart.carried(parts, one) & left - {one}] or list(loose)
         free = [one for one in free if _hangs_together(left - {one}, base, measured)] or free
-        ways = {one: apart.best_way(measured.how, measured.corners, one, sorted(left - {one}), (parts[one].opens or {}).get("to")) for one in free}
+        ways = {one: apart.best_way(measured.how, measured.corners, one, sorted(left - {one}), apart.wanted(parts[one])) for one in free}
         # Of those that nothing holds, the highest goes first.
         first = min(free, key=lambda one: (ways[one][1], -measured.corners[one][..., 2].max(), one))
         equal = {one for one in free if ways[one] == ways[first] and _kind(measured, one) == _kind(measured, first)}
         found.append((equal, ways[first][0]))
         left -= equal
-    return [{"do": "put", "parts": [parts[one].name for one in sorted(some)], "from": {way: 0.0} if way else None, "says": "", "careful": "", "needs": []} for some, way in [found[0], *found[:0:-1]]]
+    return [{"do": "put", "parts": [parts[one].name for one in sorted(some)], "from": toward(way, 0.0) if way else None, "says": "", "careful": "", "needs": []} for some, way in [found[0], *found[:0:-1]]]
 
 
 def _hangs_together(left: set[int], base: set[int], measured: Measured) -> bool:
@@ -84,10 +84,10 @@ def placed(steps: Sequence[Step], parts: Sequence[Part], measured: Measured) -> 
         its, begins = [at[name] for name in step["parts"]], None
         if step["do"] != "fasten":
             if there and step["from"]:
-                (way, by), *_ = step["from"].items()
-                to = np.array(WAYS[way], dtype=np.float64)
+                way, by = towards(step["from"])
+                to = np.array(vector(way), dtype=np.float64)
                 far = max(apart.until_clear(boxes[one], boxes[other], np.zeros(3), to) for one in its for other in there)
-                begins = (to * round(max(by, max(far, 0) + air), 1) + 0.0).tolist()
+                begins = (np.round(to * round(max(by, max(far, 0) + air), 1), 3) + 0.0).tolist()
             there += its
         found.append({**step, "parts": its, "from": begins})
     return found

@@ -6,15 +6,14 @@ from collections.abc import Sequence
 from typing import Any
 
 from ..engine.errors import MakerError
-from ..engine.geometry import is_number
-from ..parts.named import FARTHEST_MM, SIDES, WAYS
+from ..parts.named import WAYS, toward, way_of
 
 # What a hand does. With the last one no part moves: something bought holds those that are there already.
 DOES = ("put", "slide", "press", "screw", "glue", "fasten")
 MOST, MOST_NEEDS, MOST_OF_ONE = 40, 8, 500
 SENTENCE, WORDS = 160, 40  # letters
 
-Step = dict[str, Any]  # {"do", "parts": names, "from": {"up": 40.0} or None, "says", "careful", "needs": [{"what", "size", "number", "tool"}]}
+Step = dict[str, Any]  # {"do", "parts": names, "from": {"up": 40.0}, {"along": [x, y, z], "by": 40.0} or None, "says", "careful", "needs": [{"what", "size", "number", "tool"}]}
 
 
 def read(said: Any, names: Sequence[str], bought: Sequence[str] = ()) -> list[Step]:
@@ -58,15 +57,12 @@ def _parts(number: int, said: Any, known: dict[str, str], bought: set[str]) -> l
     return [known[one.casefold()] for one in some]
 
 
-def _from(number: int, said: Any) -> dict[str, float] | None:
+def _from(number: int, said: Any) -> dict[str, Any] | None:
     if said is None:
         return None
-    if isinstance(said, dict) and len(said) == 1:
-        way, by = next(iter(said.items()))
-        way = SIDES.get(way, way)
-        if way in WAYS and is_number(by) and 0 <= by <= FARTHEST_MM:
-            return {way: float(by)}
-    raise _odd(f"Step {number}: from has to be where it comes from, with millimetres, like {{\"up\": 40}}. The directions are {', '.join(WAYS)}.")
+    if found := way_of(said):
+        return toward(*found)
+    raise _odd(f"Step {number}: from has to be where it comes from, with millimetres, like {{\"up\": 40}}, or slanted like {{\"along\": [0.95, 0.31, 0], \"by\": 40}}. The directions are {', '.join(WAYS)}.")
 
 
 def _needs(number: int, said: Any) -> list[dict[str, Any]]:

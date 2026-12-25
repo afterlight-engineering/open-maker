@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from . import apart, fit, rays
-from .named import WAYS, Part
+from .named import Part, vector
 
 IN_MEMORY = 8
 HANGS_MM = 1.0
@@ -30,7 +30,7 @@ def measure(parts: Sequence[Part]) -> Measured:
     how, fits = apart.pairs(corners), {}
     for one, other in how:
         way = apart.best_way(how, corners, other, [one])[0]
-        found = fit.between(corners[one], corners[other], np.array(WAYS[way], dtype=np.float64))
+        found = fit.between(corners[one], corners[other], np.array(vector(way), dtype=np.float64))
         if found.nearest_mm is not None:
             fits[one, other] = found
     opens = [apart.opening(parts, corners, at) if part.opens else None for at, part in enumerate(parts)]

@@ -50,6 +50,13 @@ describe("where the parts are", () => {
     expect(new Vector3(0, 0, 1).transformDirection(pose).z).toBeLessThan(0.99);
   });
 
+  it("brings a part in along the slant it goes in at", () => {
+    const slanted = [step({ says: "Stand the lamp on the table." }), step({ do: "press", parts: [1], from: [30, 10, 0], says: "Press the holder in." })];
+    const sides = [block([0, 0, 0], [40, 40, 10]), block([36, 10, 2], [46, 20, 8])];
+    const at = (seconds: number) => new Vector3().applyMatrix4(standing(slanted, sides, 0, 1 + seconds / lasts(slanted[1]!)).poses[1]!).toArray().map((one) => Math.round(one * 100) / 100 + 0);
+    expect([at(0.1), at(1.25), at(2.4)]).toEqual([[30, 10, 0], [15, 5, 0], [0, 0, 0]]); // halfway it is halfway along the line
+  });
+
   it("lifts the design while something comes from below, and nothing comes up through the table", () => {
     const early = standing(STEPS, boxes, 0, during(4, 0.2));
     expect([early.there[3], corner(during(4, 0.2), 0)[2]! > -4]).toEqual([false, true]);

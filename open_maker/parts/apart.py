@@ -1,8 +1,8 @@
 """How a design comes apart: in which direction each part comes off, in which order, and how far.
 
 A part can go in a direction if nothing is ahead of it there. That is looked up with straight lines, for the six
-directions along x, y and z. First goes what is free, then what was behind it. Where nothing is free, as with a lid that is
-screwed on, the way with the least in it is taken.
+directions along x, y and z, and for a slanted one that its program names. First goes what is free, then what was behind
+it. Where nothing is free, as with a lid that is screwed on, the way with the least in it is taken.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from . import rays
-from .named import WAYS, Part
+from .named import WAYS, Part, Way, towards, vector
 
 TOUCH_MM = 0.05  # two surfaces this close to each other touch, and do not stand in each other's way
 A_LITTLE = 0.01  # of what two parts have in common along a direction. Less than this ahead is a snap or a seam
@@ -35,7 +35,8 @@ class Standing(NamedTuple):
     down: float  # and when it goes the other way
 
 
-Pairs = dict[tuple[int, int], tuple[Standing, ...]]
+# Of each two parts along x, y and z. Along a slant, ``(one, other, way)`` holds the one Standing, found when it is first needed.
+Pairs = dict[tuple[Any, ...], tuple[Standing, ...]]
 
 
 def standing(one: np.ndarray, other: np.ndarray) -> tuple[Standing, ...]:
@@ -57,32 +58,51 @@ def _along(one: np.ndarray, other: np.ndarray, axis: int) -> Standing:
     return Standing(*(float(np.count_nonzero(some)) * lines.cell for some in (both, both & (its_last > first + TOUCH_MM), both & (its_first < last - TOUCH_MM))))
 
 
+def _turned_to(corners: np.ndarray, way: Way) -> np.ndarray:
+    """The corners as seen with the slant as z: it is looked along with the lines along z."""
+
+    along = np.array(vector(way), dtype=np.float64)
+    first = np.cross(along, (1.0, 0.0, 0.0) if abs(along[0]) < 0.9 else (0.0, 1.0, 0.0))
+    first /= np.linalg.norm(first)
+    return corners @ np.array([first, np.cross(along, first), along]).T
+
+
 def pairs(corners: Sequence[np.ndarray]) -> Pairs:
     return {(one, other): standing(corners[one], corners[other]) for one in range(len(corners)) for other in range(one + 1, len(corners))}
 
 
-def _ahead(how: Pairs, one: int, other: int, way: str) -> tuple[float, float]:
+def _ahead(how: Pairs, corners: Sequence[np.ndarray], one: int, other: int, way: Way) -> tuple[float, float]:
     """How much of ``other`` is ahead when ``one`` goes there, and how much of it is left behind."""
 
-    axis = int(np.flatnonzero(WAYS[way])[0])
-    stand = how[min(one, other), max(one, other)][axis]
+    low, high = min(one, other), max(one, other)
+    if isinstance(way, str):
+        axis = int(np.flatnonzero(WAYS[way])[0])
+        stand, forward = how[low, high][axis], WAYS[way][axis] > 0
+    else:
+        if (low, high, way) not in how:
+            how[low, high, way] = (_along(_turned_to(corners[low], way), _turned_to(corners[high], way), 2),)
+        stand, forward = how[low, high, way][0], True
     # What is in the way of the first going up is what is in the way of the second going down.
-    ahead = stand.up if (WAYS[way][axis] > 0) == (one < other) else stand.down
+    ahead = stand.up if forward == (one < other) else stand.down
     return (ahead if ahead > max(A_LITTLE * stand.common, 0.5) else 0.0), stand.common - ahead
 
 
-def best_way(how: Pairs, corners: Sequence[np.ndarray], one: int, others: Sequence[int], wanted: str | None = None) -> tuple[str, float]:
-    """The direction in which ``one`` comes off the ``others``, and how much is in its way there. ``wanted``: what its program says."""
+def best_way(how: Pairs, corners: Sequence[np.ndarray], one: int, others: Sequence[int], wanted: Way | None = None, also: Way | None = None) -> tuple[Way, float]:
+    """The direction in which ``one`` comes off the ``others``, and how much is in its way there. ``wanted``: what its program or a step says,
+    maybe a slant. ``also``: a slant to try as well, as the one it opens along when a step says another way."""
 
     low, high = rays.box_of(corners[one])
     from_them = (low + high) / 2 - np.mean([np.mean(rays.box_of(corners[other]), axis=0) for other in others], axis=0)
     from_them = from_them / max(float(np.linalg.norm(from_them)), 1e-9)
     found = []
-    for way, step in WAYS.items():
-        ahead, behind = np.sum([_ahead(how, one, other, way) for other in others], axis=0)
-        axis = int(np.flatnonzero(step)[0])
-        shadow = float(np.prod(np.delete(high - low, axis))) or 1.0
-        good = min(behind / shadow, 1.0) + 0.3 * float(from_them @ np.array(step)) + (0.1 if way == "up" else 0.0) + (2.0 if way == wanted else 0.0)
+    for way in [*WAYS, *dict.fromkeys(slant for slant in (wanted, also) if slant is not None and not isinstance(slant, str))]:
+        ahead, behind = np.sum([_ahead(how, corners, one, other, way) for other in others], axis=0)
+        if isinstance(way, str):
+            shadow = float(np.prod(np.delete(high - low, int(np.flatnonzero(WAYS[way])[0])))) or 1.0
+        else:  # what it covers, seen along the slant
+            its_low, its_high = rays.box_of(_turned_to(corners[one], way))
+            shadow = float(np.prod((its_high - its_low)[:2])) or 1.0
+        good = min(behind / shadow, 1.0) + 0.3 * float(from_them @ np.array(vector(way))) + (0.1 if way == "up" else 0.0) + (2.0 if way == wanted else 0.0)
         found.append((float(ahead) / shadow, -good, way, float(ahead)))
     # Free is free. Among the free ones, the one that leads straight away from the others.
     _, _, way, ahead = min(found)
@@ -100,46 +120,50 @@ def steps(parts: Sequence[Part], corners: Sequence[np.ndarray], how: Pairs, near
     while held := [one for one in sorted(left - {stays}) if any((min(one, other), max(one, other)) in near for other in left - {one})]:
         # What still carries another one waits until that is off.
         held = [one for one in held if not carried(parts, one) & left - {one}] or held
-        ways |= {one: best_way(how, corners, one, sorted(left - {one}), _wanted(parts[one])) for one in held}
+        ways |= {one: best_way(how, corners, one, sorted(left - {one}), wanted(parts[one])) for one in held}
         # Of those that are free the highest goes first. If none is, the one with the least in its way.
         one = min(held, key=lambda one: (ways[one][1], -boxes[one][1][2], one))
         way = ways[one][0]
         left.remove(one)
         # It has to wait for whatever was in its way, unless that goes ahead of it in the same direction.
-        stage[one] = max((stage[other] + (ways[other][0] != way) for other in gone if _ahead(how, one, other, way)[0]), default=0)
+        stage[one] = max((stage[other] + (ways[other][0] != way) for other in gone if _ahead(how, corners, one, other, way)[0]), default=0)
         gone.append(one)
     air = float(np.clip(0.16 * np.linalg.norm(np.max([high for _, high in boxes], axis=0) - np.min([low for low, _ in boxes], axis=0)), 5, 40))
     moves = {one: np.zeros(3) for one in left}  # each by itself
     there = dict(moves)  # and with those that carry it
     names = {part.name: at for at, part in enumerate(parts)}
     for one in reversed(gone):
-        step = np.array(WAYS[ways[one][0]], dtype=np.float64)
+        step = np.array(vector(ways[one][0]), dtype=np.float64)
         along = there.get(names[parts[one].on], np.zeros(3)) if parts[one].on else np.zeros(3)  # type: ignore[index]
         mine = (boxes[one][0] + along, boxes[one][1] + along)
         far = max((until_clear(mine, boxes[other], there[other], step) for other in there), default=0.0)
         moves[one] = step * round(max(far, 0.0) + air, 1)
         there[one] = along + moves[one]
         for other in gone[: gone.index(one)]:
-            if stage[other] == stage[one] and ways[other][0] != ways[one][0] and _meet(boxes, one, other, moves[one], np.array(WAYS[ways[other][0]])):
+            if stage[other] == stage[one] and ways[other][0] != ways[one][0] and _meet(boxes, one, other, moves[one], np.array(vector(ways[other][0]))):
                 stage[one] = stage[other] + 1
     # A stage may have been pushed back, so they are counted anew.
     count = max(stage.values(), default=0) + 1
     return [Step(tuple(float(side) for side in moves[one]), stage.get(one, 0) / count, (stage.get(one, 0) + 1) / count) for one in range(len(parts))]
 
 
-def _wanted(part: Part) -> str | None:
-    return part.opens.get("to") if part.opens else None
+def wanted(part: Part) -> Way | None:
+    """The way its program says it opens, if it says one and not a turn."""
+
+    return towards(part.opens)[0] if part.opens and "turn" not in part.opens else None
 
 
 def until_clear(box: tuple[np.ndarray, np.ndarray], other: tuple[np.ndarray, np.ndarray], moved: np.ndarray, step: np.ndarray) -> float:
-    """How far a box has to go until the other one lies behind it. 0 when it passes beside it."""
+    """How far a box has to go along ``step``, of length 1, until the other one lies behind it or beside it. 0 when it passes beside it."""
 
-    axis = int(np.flatnonzero(step)[0])
     low, high = other[0] + moved, other[1] + moved
-    beside = np.delete((box[0] >= high - 0.01) | (box[1] <= low + 0.01), axis)
-    if beside.any():
+    beside = (box[0] >= high - 0.01) | (box[1] <= low + 0.01)
+    if (beside & (step == 0)).any():
         return 0.0
-    return float(high[axis] - box[0][axis] if step[axis] > 0 else box[1][axis] - low[axis])
+    # It is clear as soon as it has left the other one's box on one side. Along a slant that may be any of them.
+    going = step != 0
+    needed = np.where(step > 0, high - box[0], box[1] - low)[going] / np.abs(step[going])
+    return float(needed.min())
 
 
 def _meet(boxes: Sequence[tuple[np.ndarray, np.ndarray]], one: int, other: int, move: np.ndarray, way: np.ndarray) -> bool:
@@ -170,7 +194,8 @@ def opened(part: Part, corners: np.ndarray, how_far: float, sense: int = 1) -> n
         return corners
     if "turn" in part.opens:
         return turned(corners, part.opens["round"], sense * part.opens["turn"] * how_far)
-    return corners + np.array(WAYS[part.opens["to"]], dtype=np.float64) * part.opens["by"] * how_far
+    way, by = towards(part.opens)
+    return corners + np.array(vector(way), dtype=np.float64) * by * how_far
 
 
 ON_THE_WAY = (0.12, 0.35, 0.65, 1.0)
@@ -205,7 +230,8 @@ def opening(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int) -> tu
         along = (edge[1] - edge[0]) / np.linalg.norm(edge[1] - edge[0])
         moves: dict[str, Any] = {"turn": sense * part.opens["turn"], "point": edge[0].tolist(), "along": along.tolist()}  # type: ignore[index]
     else:
-        moves = {"move": (np.array(WAYS[part.opens["to"]], dtype=np.float64) * part.opens["by"]).tolist()}  # type: ignore[index]
+        way, by = towards(part.opens)  # type: ignore[arg-type]
+        moves = {"move": (np.array(vector(way), dtype=np.float64) * by).tolist()}
     worst = int(np.argmax(found)) if found else 0
     return moves, parts[others[worst]].name if found and found[worst] > a_little else None
 

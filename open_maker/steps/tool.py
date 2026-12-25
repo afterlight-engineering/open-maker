@@ -31,7 +31,7 @@ TOOL: dict[str, Any] = {
                     "properties": {
                         "do": {"enum": list(DOES), "description": "With screw the part itself turns. With fasten no part moves: something bought, such as a screw, holds parts that are there already."},
                         "parts": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The part, by its name. Several only if they are alike and go in together."},
-                        "from": {"type": "object", "additionalProperties": {"type": "number"}, "description": f"From where it comes, with millimetres: {{\"up\": 40}}. One of {', '.join(WAYS)}, as the design is drawn. Its way has to be free by then. Not for the first step, and not with fasten."},
+                        "from": {"type": "object", "additionalProperties": {"anyOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}]}, "description": f"From where it comes, with millimetres: {{\"up\": 40}}. One of {', '.join(WAYS)}, as the design is drawn. A part that goes in slanted, as its program's opens says: {{\"along\": [x, y, z], \"by\": 40}}. Its way has to be free by then. Not for the first step, and not with fasten."},
                         "says": {"type": "string", "description": "One short sentence in their language, as you would say it beside them: “Slide the shaft into the foot until it stops.”"},
                         "careful": {"type": "string", "description": "Only where something is easily done wrong: one short sentence on how to tell that it is right."},
                         "needs": {

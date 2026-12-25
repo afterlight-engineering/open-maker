@@ -26,13 +26,16 @@ WAYS: dict[str, tuple[int, int, int]] = {"up": (0, 0, 1), "down": (0, 0, -1), "l
 # A fit that is meant otherwise than a lid: pressed in, or slid in without play. The air on every side that each means (parts/fit.py).
 FITS = ("press", "slide")
 SIDES = {"bottom": "down", "top": "up", "left": "left", "right": "right", "front": "front", "back": "back"}
+# A way may also slant, as a peg that goes into the side of a curved lamp: ``{"along": [0.95, 0.31, 0], "by": 40}``. Then it is
+# kept as three numbers of length 1. One that is no slant at all is the word for it, so that x, y and z stay as they were.
+Way = str | tuple[float, float, float]
 
 
 class Part(NamedTuple):
     name: str
     triangles: list[Triangle]  # where it sits when everything is put together
     lies_on: str = "bottom"  # the side of it that lies on the bed: one of SIDES
-    opens: dict[str, Any] | None = None  # {"to": "up", "by": 40.0} or {"turn": 110.0, "round": [[x, y, z], [x, y, z]]}
+    opens: dict[str, Any] | None = None  # {"to": "up", "by": 40.0}, {"along": [x, y, z], "by": 40.0} or {"turn": 110.0, "round": [[x, y, z], [x, y, z]]}
     on: str | None = None  # the part that carries it: when that one moves, this one goes along
     bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn
     printing: dict[str, Any] | None = None  # how it is printed, where that differs from the design's PRINT: {"walls": 8, "infill": 100} (printing.py)
@@ -109,12 +112,59 @@ def _opens(name: str, said: Any) -> dict[str, Any] | None:
         if not is_number(turn) or not 1 <= abs(turn) <= 270:
             raise _odd(f"“{name}”: turn is how far it opens, in degrees from 1 to 270.")
         return {"turn": abs(float(turn)), "round": _edge(name, said["round"])}
+    found = way_of(said)
+    if found and found[1] > 0:
+        return toward(*found, "to")
+    raise _odd(f"“{name}”: opens has to be a direction with millimetres, like {{\"up\": 40}} or {{\"along\": [0.95, 0.31, 0], \"by\": 40}}, or {{\"turn\": 110, \"round\": [(x, y, z), (x, y, z)]}} with two points on the edge that it turns on. The directions are {', '.join(WAYS)}.")
+
+
+def way_of(said: Any) -> tuple[Way, float] | None:
+    """``{"up": 40}`` or ``{"along": [x, y, z], "by": 40}``: a way and how many millimetres, or ``None`` if it is neither."""
+
+    if isinstance(said, dict) and set(said) == {"along", "by"}:
+        along, by = said["along"], said["by"]
+        if isinstance(along, (list, tuple)) and len(along) == 3 and all(is_number(at) and abs(at) <= 1e6 for at in along) and is_number(by) and 0 <= by <= FARTHEST_MM:
+            length = sum(float(at) ** 2 for at in along) ** 0.5
+            if length > 1e-6:
+                unit = tuple(round(float(at) / length, 6) + 0.0 for at in along)
+                plain = next((word for word, step in WAYS.items() if step == unit), None)
+                return plain or unit, float(by)  # type: ignore[return-value]
+        return None
     if isinstance(said, dict) and len(said) == 1:
         way, by = next(iter(said.items()))
-        way = SIDES.get(way, way)
-        if way in WAYS and is_number(by) and 0 < by <= FARTHEST_MM:
-            return {"to": way, "by": float(by)}
-    raise _odd(f"“{name}”: opens has to be a direction with millimetres, like {{\"up\": 40}}, or {{\"turn\": 110, \"round\": [(x, y, z), (x, y, z)]}} with two points on the edge that it turns on. The directions are {', '.join(WAYS)}.")
+        way = SIDES.get(way, way) if isinstance(way, str) else None
+        if way in WAYS and is_number(by) and 0 <= by <= FARTHEST_MM:
+            return way, float(by)
+    return None
+
+
+def toward(way: Way, by: float, word: str | None = None) -> dict[str, Any]:
+    """How a way is written down: ``{"up": 40.0}``, or with ``word`` ``{"to": "up", "by": 40.0}``. A slant is ``{"along": [x, y, z], "by": 40.0}``."""
+
+    if not isinstance(way, str):
+        return {"along": list(way), "by": by}
+    return {"to": way, "by": by} if word else {way: by}
+
+
+def vector(way: Way) -> tuple[float, float, float]:
+    return WAYS[way] if isinstance(way, str) else way  # type: ignore[return-value]
+
+
+def said_as(way: Way) -> str:
+    """A way in words, for a sentence."""
+
+    return way if isinstance(way, str) else "along ({:g}, {:g}, {:g})".format(*way)
+
+
+def towards(said: Mapping[str, Any]) -> tuple[Way, float]:
+    """The way and the millimetres of a ``from`` or an ``opens`` as :func:`toward` wrote it."""
+
+    if "along" in said:
+        return tuple(said["along"]), float(said["by"])  # type: ignore[return-value]
+    if "to" in said:
+        return said["to"], float(said["by"])
+    (way, by), *_ = said.items()
+    return way, float(by)
 
 
 def _edge(name: str, said: Any) -> list[list[float]]:
