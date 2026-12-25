@@ -31,7 +31,15 @@ WHITE = {"name": "White", "hex": "#f3f1ea"}
 PLA: Any = {"id": "numakers/pla-plus/simply-silver", "maker": "Numakers", "line": "PLA+", "name": "Simply Silver", "material": "PLA+", "hexes": ["#8b97a3"], "finish": ""}
 PANEL: Any = {"id": "numakers/pla-plus/pure-white", "maker": "Numakers", "line": "PLA+", "name": "Pure White", "material": "PLA+", "hexes": ["#f1ece1"], "finish": ""}
 PETG: Any = {"id": "bambu/petg/black", "maker": "Bambu Lab", "line": "PETG HF", "name": "Black", "material": "PETG", "hexes": ["#000000"], "finish": ""}
-LITHOPHANE = {"layer_height": 0.12, "walls": 8, "infill": 100, "infill_pattern": "zig-zag", "top_layers": 0, "bottom_layers": 3, "seam": "back", "brim": 5, "min_bead_width": 50, "line_width": 0.42}
+# As the user's Bambu Studio preset "0.12mm Curved Lithophane @BBL A1" gives it, all its inheritance resolved
+LITHOPHANE = {"layer_height": 0.12, "walls": 7, "infill": 15, "infill_pattern": "gyroid", "top_layers": 5, "top_thickness": 0.6, "bottom_layers": 5, "brim": 15, "brim_gap": 0.03, "seam": "back",
+              "wall_generator": "arachne", "line_width": 0.45, "outer_wall_speed": 60, "inner_wall_speed": 150, "infill_speed": 180, "solid_infill_speed": 180, "gap_infill_speed": 230, "top_surface_speed": 150,
+              "overhang_1_4_speed": 60, "overhang_2_4_speed": 30, "overhang_3_4_speed": 10, "overhang_4_4_speed": 10, "bottom_colour_layers": 5, "support_top_gap": 0.12, "support_bottom_gap": 0.12, "support_angle": 20}
+# What that preset gives where it differs from the 0.20 mm Standard process of the project, as Bambu Studio writes it; the accelerations are for the plate
+PRESET = {"bottom_color_penetration_layers": "5", "bottom_shell_layers": "5", "brim_object_gap": "0.03", "brim_width": "15", "gap_infill_speed": "230", "inner_wall_speed": "150", "internal_solid_infill_line_width": "0.45",
+          "internal_solid_infill_speed": "180", "layer_height": "0.12", "line_width": "0.45", "outer_wall_line_width": "0.45", "outer_wall_speed": "60", "overhang_1_4_speed": "60", "overhang_2_4_speed": "30",
+          "overhang_3_4_speed": "10", "sparse_infill_pattern": "gyroid", "sparse_infill_speed": "180", "support_bottom_z_distance": "0.12", "support_line_width": "0.45", "support_threshold_angle": "20",
+          "support_top_z_distance": "0.12", "top_shell_thickness": "0.6", "top_surface_line_width": "0.45", "top_surface_speed": "150", "wall_generator": "arachne", "wall_loops": "7", "seam_position": "back", "brim_type": "outer_only"}
 LAMP = {"seam": "back", "outer_wall_speed": 100, "outer_wall_acceleration": 3000, "walls": 4, "bottom_layers": 7}
 
 
@@ -48,14 +56,33 @@ def of_object(config: ElementTree.Element, name: str) -> dict[str, str]:
 
 
 def test_a_part_and_the_design_say_their_settings_in_known_words_within_their_ranges() -> None:
-    assert printing.read(LITHOPHANE, "x") == {**LITHOPHANE, "layer_height": 0.12, "brim": 5.0, "line_width": 0.42}
-    assert printing.slicer({"walls": 8, "infill": 100, "brim": 5, "min_bead_width": 50, "line_width": 0.42}) == {
-        "wall_loops": "8", "sparse_infill_density": "100%", "brim_width": "5", "brim_type": "outer_only", "min_bead_width": "50%", "outer_wall_line_width": "0.42", "inner_wall_line_width": "0.42",
+    assert printing.read(LITHOPHANE, "x") == LITHOPHANE
+    widths = dict.fromkeys(("line_width", "outer_wall_line_width", "inner_wall_line_width", "sparse_infill_line_width", "internal_solid_infill_line_width", "top_surface_line_width", "support_line_width"), "0.45")
+    assert printing.slicer({"walls": 8, "infill": 100, "brim": 5, "min_bead_width": 50, "line_width": 0.45}) == {
+        "wall_loops": "8", "sparse_infill_density": "100%", "brim_width": "5", "brim_type": "outer_only", "min_bead_width": "50%", **widths,
     }
     assert printing.slicer({"brim": 0})["brim_type"] == "no_brim" and printing.read({}, "x") is None
     for wrong, says in (({"wals": 3}, "knows no 'wals'"), ({"walls": 2.5}, "walls is a whole number from 1 to 20"), ({"infill": 120}, "infill is a whole number from 0 to 100"), ({"seam": "front"}, "seam is one of aligned, back"), ({"walls": True}, "walls is a whole number"), ([3], "is a map of settings")):
         with pytest.raises(MakerError, match=f"“Panel”: print.*{says}"):
             named.read([{"name": "Base", "triangles": 1}, {"name": "Panel", "triangles": 1, "print": wrong}], 2)
+
+
+def test_what_a_slicer_takes_for_the_whole_plate_only_is_said_in_print_and_not_by_a_part() -> None:
+    assert printing.read({"acceleration": 4000, "outer_wall_acceleration": 2000}, "PRINT", plate=True) == {"acceleration": 4000.0, "outer_wall_acceleration": 2000.0}
+    assert printing.slicer({"acceleration": 4000}) == {"default_acceleration": "4000"}
+    with pytest.raises(MakerError, match="“Panel”: print.outer_wall_acceleration is for the whole plate.*Say it in PRINT"):
+        named.read([{"name": "Base", "triangles": 1}, {"name": "Panel", "triangles": 1, "print": {"outer_wall_acceleration": 2000}}], 2)
+
+
+def test_the_lithophane_prints_as_the_users_preset_does_where_that_differs_from_the_project(tmp_path: Path) -> None:
+    box, lid = box_and_lid()
+    packed = save.three_mf((box, lid._replace(name="Panel", printing=printing.read(LITHOPHANE, "x"))), "Lamp", filament=PLA, dressed={"Panel": PANEL}, settings=LAMP)
+    config, settings = unpacked(packed)
+    assert settings is not None
+    plain = lambda value: (value or [""])[0] if isinstance(value, list) else value  # noqa: E731 - per slot or per extruder, the first
+    as_printed = {key: plain(value) for key, value in settings.items()} | of_object(config, "Panel")
+    assert {key: as_printed[key] for key in PRESET} == PRESET
+    assert of_object(config, "Panel")["sparse_infill_density"] == "15%"  # as the preset, which leaves it at 15 %
 
 
 def test_print_of_the_program_is_read_from_its_words_and_a_wrong_one_is_told_while_drawing() -> None:
@@ -166,4 +193,5 @@ def test_the_ai_is_told_how_to_say_how_a_part_is_printed_and_each_example_is_tak
     assert all(word in page for word in ("`PRINT` beside `PARAMS`", '`"print"` in the dict of one part', "switches supports on"))
     examples = [ast.literal_eval(one) for one in re.findall(r"`(\{\"[a-z_]+\": .*?\})`", page.split("# What prints well", 1)[1])]
     assert len(examples) == 3 and all(printing.read(one, "x") for one in examples)
-    assert all(f"`{word}`" in page for word in printing.NUMBERS.keys() - {"outer_wall_speed", "inner_wall_speed", "infill_speed", "outer_wall_acceleration", "line_width", "min_bead_width"})
+    named = re.findall(r"`([a-z_]+)`", page.split("- The words are", 1)[1].split("\n", 1)[0])
+    assert len(named) >= 8 and all(word in printing.NUMBERS or word in printing.WORDS for word in named)  # it names no word that is refused

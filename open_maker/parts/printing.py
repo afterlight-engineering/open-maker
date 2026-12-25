@@ -38,14 +38,32 @@ NUMBERS: dict[str, tuple[tuple[str, ...], float, float, bool]] = {
     "infill": (("sparse_infill_density",), 0, 100, True),  # in percent
     "top_layers": (("top_shell_layers",), 0, 50, True),
     "bottom_layers": (("bottom_shell_layers",), 0, 50, True),
+    "top_thickness": (("top_shell_thickness",), 0, 10, False),  # mm: at least this much on top, whatever top_layers says
     "brim": (("brim_width",), 0, 30, False),  # in mm around the part; 0 is none
+    "brim_gap": (("brim_object_gap",), 0, 5, False),  # mm between the part and its brim
     "outer_wall_speed": (("outer_wall_speed",), 10, 600, False),  # mm/s
     "inner_wall_speed": (("inner_wall_speed",), 10, 600, False),
     "infill_speed": (("sparse_infill_speed",), 10, 600, False),
-    "outer_wall_acceleration": (("outer_wall_acceleration",), 100, 20000, False),  # mm/s²
-    "line_width": (("outer_wall_line_width", "inner_wall_line_width"), 0.1, 1.2, False),  # mm, of the walls
+    "solid_infill_speed": (("internal_solid_infill_speed",), 10, 600, False),
+    "gap_infill_speed": (("gap_infill_speed",), 10, 600, False),
+    "top_surface_speed": (("top_surface_speed",), 10, 600, False),
+    # over an overhang of 10-25 %, 25-50 %, 50-75 % and 75-100 % of the line width; 0 is as fast as the wall
+    "overhang_1_4_speed": (("overhang_1_4_speed",), 0, 600, False),
+    "overhang_2_4_speed": (("overhang_2_4_speed",), 0, 600, False),
+    "overhang_3_4_speed": (("overhang_3_4_speed",), 0, 600, False),
+    "overhang_4_4_speed": (("overhang_4_4_speed",), 0, 600, False),
+    "outer_wall_acceleration": (("outer_wall_acceleration",), 100, 20000, False),  # mm/s², for the whole plate
+    "acceleration": (("default_acceleration",), 100, 20000, False),  # mm/s², for the whole plate
+    # mm, every line but the first layer's
+    "line_width": (("line_width", "outer_wall_line_width", "inner_wall_line_width", "sparse_infill_line_width", "internal_solid_infill_line_width", "top_surface_line_width", "support_line_width"), 0.1, 1.2, False),
     "min_bead_width": (("min_bead_width",), 10, 100, True),  # in percent of the line width, for arachne
+    "bottom_colour_layers": (("bottom_color_penetration_layers",), 0, 50, True),  # how deep the colour of a bottom goes, in layers
+    "support_top_gap": (("support_top_z_distance",), 0, 2, False),  # mm, where supports would be
+    "support_bottom_gap": (("support_bottom_z_distance",), 0, 2, False),
+    "support_angle": (("support_threshold_angle",), 0, 90, True),  # degrees: steeper than this needs no support
 }
+# Bambu Studio and OrcaSlicer take these for the whole plate only, not for one object: only PRINT may say them
+PLATE = {"outer_wall_acceleration", "acceleration"}
 WORDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "infill_pattern": ("sparse_infill_pattern", ("grid", "gyroid", "zig-zag", "line", "cubic", "honeycomb", "triangles", "lightning", "concentric", "adaptivecubic")),
     "seam": ("seam_position", ("aligned", "back", "nearest", "random")),
@@ -59,8 +77,11 @@ _SETTLED = {"PLA", "PLA+", ""}  # the materials that the settings of the filamen
 APPLICATION = "BambuStudio-02.05.00.66"  # Bambu Studio reads the settings of a 3MF only from itself, and OrcaSlicer from it too
 
 
-def read(said: Any, whose: str) -> dict[str, Any] | None:
-    """The settings as the design gave them, checked. ``whose`` begins each complaint, such as “Lithophane”: print, or PRINT."""
+def read(said: Any, whose: str, plate: bool = False) -> dict[str, Any] | None:
+    """The settings as the design gave them, checked. ``whose`` begins each complaint, such as “Lithophane”: print, or PRINT.
+
+    ``plate``: for all of it, as PRINT is. A part may not say what a slicer only takes for the whole plate (:data:`PLATE`).
+    """
 
     if said is None or said == {}:
         return None
@@ -68,6 +89,8 @@ def read(said: Any, whose: str) -> dict[str, Any] | None:
         raise MakerError(422, "bad_parts", f"{whose} is a map of settings, like {{\"walls\": 3, \"infill\": 15}}.")
     found: dict[str, Any] = {}
     for key, value in said.items():
+        if key in PLATE and not plate:
+            raise MakerError(422, "bad_parts", f"{whose}.{key} is for the whole plate in Bambu Studio and OrcaSlicer, not for one part. Say it in PRINT.")
         if key in NUMBERS:
             _, low, high, whole = NUMBERS[key]
             if not is_number(value) or isinstance(value, bool) or (whole and value != int(value)) or not low <= value <= high:
@@ -113,7 +136,7 @@ def of_program(code: str) -> dict[str, Any] | None:
         said = ast.literal_eval(node)
     except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
         raise MakerError(422, "custom_cad_refused", "PRINT must be a literal map of settings, like {\"walls\": 3}.") from None
-    return read(said, "PRINT")
+    return read(said, "PRINT", plate=True)
 
 
 def slicer(settings: Mapping[str, Any]) -> dict[str, str]:
