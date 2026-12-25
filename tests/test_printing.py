@@ -195,3 +195,23 @@ def test_the_ai_is_told_how_to_say_how_a_part_is_printed_and_each_example_is_tak
     assert len(examples) == 3 and all(printing.read(one, "x") for one in examples)
     named = re.findall(r"`([a-z_]+)`", page.split("- The words are", 1)[1].split("\n", 1)[0])
     assert len(named) >= 8 and all(word in printing.NUMBERS or word in printing.WORDS for word in named)  # it names no word that is refused
+
+
+def plates_of(config: ElementTree.Element) -> list[tuple[str, list[str]]]:
+    """Each plate's name, and the names of the objects on it."""
+
+    names = {one.get("id"): one.find("metadata[@key='name']").get("value") for one in config.findall("object")}  # type: ignore[union-attr]
+    return [(plate.find("metadata[@key='plater_name']").get("value"), [names[one.find("metadata[@key='object_id']").get("value")] for one in plate.findall("model_instance")]) for plate in config.findall("plate")]  # type: ignore[union-attr,misc]
+
+
+def test_each_filament_gets_plates_of_its_own_so_nothing_changes_filament_while_it_prints() -> None:
+    box, lid = box_and_lid()
+    parts = (box, lid._replace(name="Panel"), box._replace(name="Base"))
+    config, _ = unpacked(save.three_mf(parts, "Lamp", filament=PLA, dressed={"Panel": PANEL}))
+    assert plates_of(config) == [("Numakers · PLA+ · Simply Silver", ["Box", "Base"]), ("Numakers · PLA+ · Pure White", ["Panel"])]
+    assert {of_object(config, name)["extruder"] for name in ("Box", "Base")} == {"1"} and of_object(config, "Panel")["extruder"] == "2"
+    one, _ = unpacked(save.three_mf((box, lid), "Box", filament=PLA))
+    assert plates_of(one) == [("Numakers · PLA+ · Simply Silver", ["Box", "Lid"])]  # one filament, one plate
+    big = tuple(Part(name, box_of((0, 0, 0), (200, 200, 5))) for name in ("One", "Two"))
+    spilled, _ = unpacked(save.three_mf((*big, lid._replace(name="Panel")), "Big", filament=PLA, dressed={"Panel": PANEL}))
+    assert [names for _, names in plates_of(spilled)] == [["One"], ["Two"], ["Panel"]]  # what doesn't fit goes on the next plate of its filament

@@ -474,14 +474,15 @@ def test_each_part_carries_its_own_filament_and_each_is_named_once(ask: Ask, mak
     for part, name, value in ((None, "Leaf", "#3f8a3a"), ("Lid", "Lemon", "#f2d43a"), ("Second lid", "Lemon", "#f2d43a")):
         ask("/api/filaments/paint", {"design": design.id, "name": name, "hex": value, **({"part": part} if part else {})})
     model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(ask(f"/api/designs/{design.id}/1.3mf")[1])).read("3D/Objects/object_1.model"))
-    assert [one.get("displaycolor") for one in model.findall(".//m:base", SPACES)] == ["#3F8A3A", "#F2D43A"]
-    assert [one.get("pindex") for one in model.findall(".//m:object", SPACES)] == ["0", "1", "1"]
+    # plate by plate, the filament of most parts first: both lids in lemon, then the box in leaf
+    assert [one.get("displaycolor") for one in model.findall(".//m:base", SPACES)] == ["#F2D43A", "#3F8A3A"]
+    assert [one.get("pindex") for one in model.findall(".//m:object", SPACES)] == ["0", "0", "1"]
 
 
 def test_what_does_not_fit_lies_beside_the_bed() -> None:
     parts = tuple(Part(name, box_of((0, 0, 0), (200, 200, 5))) for name in ("One", "Two"))
     model = zipfile.ZipFile(io.BytesIO(save.three_mf(parts, "Two"))).read("3D/3dmodel.model").decode()
-    assert 'transform="1 0 0 0 1 0 0 0 1 128.000 128.000 2.500"' in model and 'transform="1 0 0 0 1 0 0 0 1 424.000 128.000 2.500"' in model
+    assert 'transform="1 0 0 0 1 0 0 0 1 128.000 128.000 2.500"' in model and 'transform="1 0 0 0 1 0 0 0 1 435.200 128.000 2.500"' in model  # on the next plate of Bambu Studio's grid
 
 
 def test_an_stl_for_each_part_together_or_alone(ask: Ask, maker: Maker) -> None:
