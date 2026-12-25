@@ -93,6 +93,7 @@ def test_print_of_the_program_is_read_from_its_words_and_a_wrong_one_is_told_whi
         validate_source(program % '{"walls": 0}')
     with pytest.raises(MakerError, match="PRINT must be a literal map"):
         validate_source(program % "dict(walls=3)")
+    assert printing.of_program((program % json.dumps(LAMP)).replace("PRINT = ", "PRINT: dict = ")) == LAMP  # written with a type, as PARAMS may be
 
 
 def test_the_3mf_puts_each_part_on_the_slot_of_its_filament_with_its_settings_and_the_project_with_the_designs(tmp_path: Path) -> None:
@@ -187,6 +188,28 @@ def test_full_infill_is_printed_in_lines_since_slicers_refuse_a_grid_at_100() ->
     assert printing.read({"infill": 100}, "x") == {"infill": 100, "infill_pattern": "zig-zag"}
     with pytest.raises(MakerError, match="infill_pattern grid doesn't work at 100"):
         printing.read({"infill": 100, "infill_pattern": "grid"}, "x")
+    box, lid = box_and_lid()
+    grid, gyroid = box._replace(printing={"infill_pattern": "grid"}), lid._replace(printing={"infill": 40, "infill_pattern": "gyroid"})
+    config, _ = unpacked(save.three_mf((grid, gyroid), "Solid", filament=PLA, settings={"infill": 100}))
+    assert of_object(config, "Box")["sparse_infill_pattern"] == "zig-zag"  # a part in a grid, where PRINT fills it all
+    assert of_object(config, "Lid")["sparse_infill_pattern"] == "gyroid"  # its own 40 % may be in any pattern
+
+
+def test_a_layer_height_is_one_that_the_printer_takes() -> None:
+    assert printing.read({"layer_height": 0.08}, "x") == {"layer_height": 0.08} and printing.read({"layer_height": 0.4}, "x") == {"layer_height": 0.4}
+    for wrong in (0.05, 0.42):  # Bambu Studio refuses a layer higher than the nozzle of 0.4 mm
+        with pytest.raises(MakerError, match="layer_height is a number from 0.08 to 0.4"):
+            printing.read({"layer_height": wrong}, "x")
+
+
+def test_the_settings_of_a_printer_are_taken_only_from_a_project_with_three_filaments(tmp_path: Path) -> None:
+    import printer_settings
+
+    project = tmp_path / "two.3mf"
+    with zipfile.ZipFile(project, "w") as packed:  # with two, the two speeds of the printer, normal and silent, look like one for each filament
+        packed.writestr("Metadata/project_settings.config", json.dumps({"filament_colour": ["#FFFFFF", "#000000"], "machine_max_speed_x": ["500", "200"]}))
+    with pytest.raises(SystemExit, match="three filaments or more"):
+        printer_settings.main(project, tmp_path)
 
 
 def test_a_design_in_one_piece_that_hangs_downloads_with_supports(ask: Ask, maker: Maker) -> None:

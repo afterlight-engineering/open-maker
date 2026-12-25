@@ -39,10 +39,10 @@ def main(project: Path, profiles: Path) -> None:
     with zipfile.ZipFile(project) as packed:
         config = json.loads(packed.read("Metadata/project_settings.config"))
     filaments = len(config["filament_colour"])
+    if filaments < 3:  # with two, a setting of the printer for normal and silent, such as machine_max_speed_x, would look like one of each filament
+        raise SystemExit("Save the project with three filaments or more, so that the settings of a filament can be told from the others.")
     process = {key: value for key, value in preset(profiles, "process", config["print_settings_id"]).items() if key not in _META and key in config and not key.endswith("_settings_id")}
     each = ({key for key, value in config.items() if isinstance(value, list) and len(value) == filaments and key not in _PLACES} | (_EACH & set(config))) - _COUNTED
-    if filaments < 2:
-        raise SystemExit("Save the project with two filaments or more, so that the settings of a filament can be told from the others.")
     settings = {key: value for key, value in config.items() if key not in each | _COUNTED} | {key: value for key, value in process.items() if key not in each}
     out = {
         "from": f"Bambu Studio {config.get('version', '')}: {config['printer_settings_id']}, {config['print_settings_id']}, {config['filament_settings_id'][0]}",

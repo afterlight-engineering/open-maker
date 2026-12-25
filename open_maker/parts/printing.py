@@ -33,7 +33,7 @@ from ..filaments.filament import Filament
 PRINTER = Path(__file__).resolve().parent / "printer" / "bambu-lab-a1.json"
 # Each word as a design says it: its name in Bambu Studio and OrcaSlicer, the least, the most, and whether it is a whole number
 NUMBERS: dict[str, tuple[tuple[str, ...], float, float, bool]] = {
-    "layer_height": (("layer_height",), 0.04, 0.6, False),
+    "layer_height": (("layer_height",), 0.08, 0.4, False),  # mm. Bambu Studio refuses more than the nozzle, 0.4; from 0.28 on it only warns
     "walls": (("wall_loops",), 1, 20, True),
     "infill": (("sparse_infill_density",), 0, 100, True),  # in percent
     "top_layers": (("top_shell_layers",), 0, 50, True),
@@ -129,7 +129,7 @@ def of_program(code: str) -> dict[str, Any] | None:
         tree = ast.parse(code)
     except SyntaxError:
         return None
-    node = next((one.value for one in tree.body if isinstance(one, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "PRINT" for target in one.targets)), None)
+    node = next((one.value for one in tree.body if isinstance(one, (ast.Assign, ast.AnnAssign)) and any(isinstance(target, ast.Name) and target.id == "PRINT" for target in (one.targets if isinstance(one, ast.Assign) else [one.target]))), None)
     if node is None:
         return None
     try:
@@ -137,6 +137,15 @@ def of_program(code: str) -> dict[str, Any] | None:
     except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
         raise MakerError(422, "custom_cad_refused", "PRINT must be a literal map of settings, like {\"walls\": 3}.") from None
     return read(said, "PRINT", plate=True)
+
+
+def together(design: Mapping[str, Any] | None, own: dict[str, Any]) -> dict[str, Any]:
+    """What one part says, as it prints with the design's PRINT. A part in another pattern, where PRINT fills everything
+    at 100 %, gets zig-zag lines: slicers refuse any other pattern there, and at 100 % the pattern only turns the lines."""
+
+    if (design or {}).get("infill") == 100 and "infill" not in own and own.get("infill_pattern", _FULL[0]) not in _FULL:
+        return own | {"infill_pattern": _FULL[0]}
+    return own
 
 
 def slicer(settings: Mapping[str, Any]) -> dict[str, str]:
