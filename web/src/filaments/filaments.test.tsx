@@ -186,6 +186,8 @@ describe("the colour of a design", () => {
     expect(renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }])).result.current.parts).toBeUndefined();
     const bought = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }, { name: "Light", bought: "A light" }])).result.current.parts;
     expect(bought).toEqual({ Light: BOUGHT }); // grey, whatever filament the design has
+    const white = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }, { name: "Light", bought: "A light", colour: { hex: "#f4f4f2" } }])).result.current.parts;
+    expect(white).toEqual({ Light: { ...BOUGHT, hexes: ["#f4f4f2"] } }); // as its program says it looks, a white puck light
     await waitFor(() => expect(colourOf("tree-1")).toBe("#ffcc33\nBall\t#c0392b\nStar\t#ffcc33"));
     expect([mainOf(colourOf("cat-1")), ...partsOf(colourOf("cat-1"))]).toEqual(["#e98b2d", ["Hat", "#c0392b"]]);
   });

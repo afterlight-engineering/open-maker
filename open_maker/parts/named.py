@@ -69,8 +69,8 @@ def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
         found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "when": _when(name, one.get("when")), "group": _group(name, one.get("group")), "label": _label(name, one.get("label")), "fit": _fit(name, one.get("fit")), "bought": _bought(name, one.get("bought")), "colour": _colour(name, one.get("colour")), "relief": _relief(name, one.get("relief")), "seam": _seam(name, one.get("seam"), count), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print"), "locked": _locked(name, one.get("locked"))})
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
-        if found[-1]["bought"] and (found[-1]["bends"] or found[-1]["fit"] or found[-1]["colour"]):
-            raise _odd(f"“{name}” is bought, so it neither bends, has a fit nor a colour to print. Say those of the printed part that holds it.")
+        if found[-1]["bought"] and (found[-1]["bends"] or found[-1]["fit"]):
+            raise _odd(f"“{name}” is bought, so it neither bends nor has a fit. Say those of the printed part that holds it.")
         if found[-1]["bought"] and found[-1]["opens"] and "turn" in found[-1]["opens"]:
             raise _odd(f"“{name}” is bought, so it goes in along a direction, like {{\"up\": 40}}, and doesn't turn.")
         if found[-1]["bought"] and found[-1]["relief"]:
@@ -79,6 +79,8 @@ def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
             raise _odd(f"“{name}” is bought, so it isn't printed. Say print of the printed parts.")
         if found[-1]["locked"] and not found[-1]["colour"]:
             raise _odd(f"“{name}”: locked keeps the colour that the program gives it, so it needs a colour, too.")
+        if found[-1]["bought"] and found[-1]["locked"]:
+            raise _odd(f"“{name}” is bought, so it has no filament to keep. Its colour only shows what it looks like.")
     _carried(found)
     if sum(one["triangles"] for one in found) != triangles:
         raise _odd("The parts don't add up to the whole design.")

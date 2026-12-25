@@ -39,9 +39,8 @@ def test_a_colour_that_is_neither_is_refused_in_plain_words(colour: Any) -> None
         read(colour)
 
 
-def test_what_is_bought_has_no_colour_to_print() -> None:
-    with pytest.raises(MakerError, match="is bought, so it neither bends, has a fit nor a colour"):
-        read("white", bought="A light")
+def test_what_is_bought_may_say_its_colour_for_the_eye() -> None:
+    assert read("white", bought="A light")["colour"] == WHITE
 
 
 def test_the_colour_is_kept_with_the_version() -> None:

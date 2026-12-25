@@ -141,7 +141,7 @@ def locked(filaments: Filaments, design: Design, parts: Sequence[dict[str, Any]]
 
 
 def by_the_program(parts: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    return {part["name"]: part["colour"] for part in parts if part.get("colour")}
+    return {part["name"]: part["colour"] for part in parts if part.get("colour") and not part.get("bought")}  # a bought part's colour only shows what it looks like
 
 
 def _fitting(filaments: Filaments, now: Filament | None, given: Any, message: str | None, stays: bool) -> tuple[Filament, bool, str] | None:

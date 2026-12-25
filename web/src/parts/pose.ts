@@ -16,6 +16,8 @@ export interface PartOfDesign {
   label?: string;
   /** What one buys instead of printing it, like "Battery LED puck light, 71 mm". Such parts come after the printed ones. */
   bought?: string;
+  /** The colour the program gives it, like {"name": "White", "hex": "#f3f1ea"}. Of a bought part it only shows what it looks like. */
+  colour?: { name: string; hex: string };
   /** It is a lithophane, or a photo may go into it: where its panel stands and how big it is (`open_maker/relief.py`). */
   relief?: Relief;
 }

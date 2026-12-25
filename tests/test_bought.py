@@ -20,6 +20,7 @@ from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
 from open_maker.engine.native import Native
 from open_maker.engine.stl import read_stl_bytes
+from open_maker.filaments.tool import by_the_program
 from open_maker.parts import named
 from open_maker.server import Maker
 from open_maker.steps import tool
@@ -62,8 +63,14 @@ def test_bought_that_says_nothing_one_can_buy_is_refused(bought: Any, says: str)
 
 @pytest.mark.parametrize("more", [{"fit": "press"}, {"bends": {"round": [[0, 0, 0], [1, 0, 0]], "from": -10, "to": 10}}])
 def test_a_bought_part_neither_bends_nor_has_a_fit(more: dict[str, Any]) -> None:
-    with pytest.raises(MakerError, match="is bought, so it neither bends, has a fit nor a colour"):
+    with pytest.raises(MakerError, match="is bought, so it neither bends nor has a fit"):
         named.read(about({"name": "Light", "triangles": 12, "bought": "A light", **more}), 24)
+
+
+def test_a_bought_part_may_say_what_colour_it_is_for_the_eye_but_it_is_never_a_filament() -> None:
+    found = named.read(about({"name": "Light", "triangles": 12, "bought": "A light", "colour": "#f4f4f2"}), 24)
+    assert found[1]["colour"] == {"name": "#f4f4f2", "hex": "#f4f4f2"}
+    assert by_the_program([{**found[0], "colour": {"name": "Red", "hex": "#c0392b"}}, found[1]]) == {"Base": {"name": "Red", "hex": "#c0392b"}}  # so it is no filament
 
 
 def test_a_bought_part_goes_in_along_a_direction_and_does_not_turn() -> None:
