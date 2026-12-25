@@ -254,6 +254,11 @@ def test_a_version_that_leads_elsewhere_says_so_and_the_others_open(ask: Ask, ma
     status, said = ask(f"/api/designs/{design.id}")
     assert status == 200 and said["data"]["version"]["number"] == 1 and said["data"]["design"]["shown"] == 1
 
+    if sys.platform != "win32":  # there only an administrator may make a link to a file
+        third = maker.designs.add(design, drawn, "Third").folder / "part.stl"
+        third.rename(tmp_path / "shape")
+        third.symlink_to(tmp_path / "shape")
+        assert ask(f"/api/designs/{design.id}")[1]["data"]["version"]["number"] == 1
     (design.folder / "1").rename(tmp_path / "first")
     lead(design.folder / "1", tmp_path / "first")
     status, said = ask(f"/api/designs/{design.id}")

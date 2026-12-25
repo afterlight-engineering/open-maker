@@ -871,6 +871,7 @@ class Designs:
         about = _read(design.folder, str(number), "version.json")
         try:
             code = inside(folder, "part.py").read_text(encoding="utf-8")
+            inside(folder, "part.stl")  # so that it is known before somebody sees the design
             return Version(
                 number, code, dict(about["schema"]), {str(name): float(value) for name, value in dict(about["sizes"]).items()}, [float(side) for side in about["size_mm"]],
                 [str(note) for note in about.get("notes", [])], str(about.get("made_at", "")), str(about.get("why", "")),
