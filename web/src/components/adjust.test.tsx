@@ -124,6 +124,16 @@ describe("the panel", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => forget());
 
+  it("shows a choice with nothing but None to offer only once it has more: the sides of a lamp come with the lamp", () => {
+    const pick = (label: string, choices: string[], more: Partial<Size> = {}) => ({ value: 0, min: 0, max: choices.length - 1, step: 1, label, choices, picks: true, ...more }) as Size;
+    const schema = { lamp: pick("Lamp", ["None", "Curved lamp"]), left: pick("Left side", ["None", "Pens"], { only: { "1": { lamp: [1] } } }) };
+    const { rerender } = render(<Whole {...nothing} version={{ ...nothing.version, schema, sizes: { lamp: 0, left: 0 } }} />);
+    expect(screen.getByRole("radiogroup", { name: "Lamp" })).toBeVisible();
+    expect(screen.queryByRole("radiogroup", { name: "Left side" })).toBeNull();
+    rerender(<Whole {...nothing} version={{ ...nothing.version, number: 2, schema, sizes: { lamp: 1, left: 0 } }} />);
+    expect(within(screen.getByRole("radiogroup", { name: "Left side" })).getByRole("radio", { name: "Pens" })).toBeVisible();
+  });
+
   it("has My lithophanes for a photo, and no field of words", async () => {
     vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: [] });
     const photo = { value: "", label: "Photo", text: true, longest: 12, picks: true, lithophane: "Panel" } as unknown as Size;

@@ -56,6 +56,13 @@ export function paintedKey(filament: { hexes: string[] } | undefined, dressed: R
   return hash.toString(36);
 }
 
+/** A choice that has nothing but its first to offer with these sizes, such as the sides of a lamp while there is no lamp: not shown till it has. */
+export function onlyNone(size: Size, sizes: Record<string, unknown>): boolean {
+  if (!size.choices || !size.only) return false;
+  const { offered } = offeredAt(size, sizes);
+  return size.choices.every((_, at) => at === 0 || !offered(at));
+}
+
 /** What one sets by hand. */
 export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold, takes, painted }: AdjustProps) {
   const held = useSizes(version);
@@ -115,7 +122,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
                 />,
               )
             : null}
-          {others.map(([name, size]) => place(name, control(name, size)))}
+          {others.filter(([, size]) => !onlyNone(size, held.sizes)).map(([name, size]) => place(name, control(name, size)))}
         </div>
         {version.ours ? null : <p className="hint">This design’s program was not written in this Open Maker, so it isn’t run here. You can look at the design and save its files.</p>}
         {colour}

@@ -8,7 +8,7 @@ import { useEscape } from "../lib/keyboard";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { boughtIn, roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
-import { lightIt, photoIn, useLightIt } from "./lightIt";
+import { lightIt, useLightIt } from "./lightIt";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
 import { View, type From, type Room } from "./View";
@@ -48,7 +48,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
   const lamp = built?.mesh.parts?.some((part) => part.relief) ?? false; // it has a lithophane
-  const lightOn = useLightIt(built?.kind ?? null, photoIn(built?.of)); // with a photo in it, it is lit until somebody says otherwise
+  const lightOn = useLightIt(built?.kind ?? null); // white plastic, as printed, until somebody lights it, with a lamp or without
   const glows = lamp && built !== null && lightOn;
   const [cut, setCut] = useState<CutThrough | null>(null);
   const [turned, setTurned] = useState(false);

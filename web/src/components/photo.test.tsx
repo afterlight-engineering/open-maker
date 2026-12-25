@@ -135,35 +135,36 @@ describe("a photo for a lithophane", () => {
     vi.useRealTimers();
   });
 
-  it("has Light it beside Make a lithophane: lit while a photo is chosen, off with Plain, and the same as the bar under the design", async () => {
-    const seen = renderHook(() => useLightIt(whose.design, true)); // the bar's button
+  it("has Light it beside Make a lithophane: off until pressed, Plain or not, and the same as the bar under the design", async () => {
+    const seen = renderHook(() => useLightIt(whose.design)); // the bar's button
     const { rerender } = render(<PhotoChoice label="Photo" value="bbbbbbbbbbbb" whose={whose} takes={TAKES} onChoose={() => undefined} />);
     await screen.findByRole("radio", { name: "Grandma" });
-    const light = screen.getByRole("button", { name: /Lit/ });
-    expect(light).toHaveAttribute("aria-pressed", "true");
+    const light = screen.getByRole("button", { name: /Light it/ });
+    expect(light).toHaveAttribute("aria-pressed", "false"); // white plastic, as printed
     expect(screen.getByRole("button", { name: "Make a lithophane" }).compareDocumentPosition(light) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(light);
-    expect(screen.getByRole("button", { name: /Light it/ })).toHaveAttribute("aria-pressed", "false");
-    expect(seen.result.current).toBe(false);
-    forgetLightIt();
+    expect(screen.getByRole("button", { name: /Lit/ })).toHaveAttribute("aria-pressed", "true");
+    expect(seen.result.current).toBe(true);
     rerender(<PhotoChoice label="Photo" value="" whose={whose} takes={TAKES} onChoose={() => undefined} />);
-    expect(screen.getByRole("button", { name: /Light it/ })).toHaveAttribute("aria-pressed", "false"); // Plain: nothing to light up yet
+    expect(screen.getByRole("button", { name: /Lit/ })).toHaveAttribute("aria-pressed", "true"); // the plain panel lights up too, lamp or not
   });
 
-  it("shows what was just generated lit, and what is chosen from My lithophanes, even when the light was off", async () => {
+  it("shows what was just generated, and what is chosen from My lithophanes, as printed: it is lit only when asked", async () => {
     vi.spyOn(bring, "file").mockResolvedValue({ file: { id: "cccccccccccc", name: "new.png", kind: "picture", says: "Picture", trouble: "", picture: true } });
     vi.spyOn(lithophanes, "add").mockResolvedValue({ lithophane: one("dddddddddddd", "new"), lithophanes: [one("dddddddddddd", "new")] });
     vi.spyOn(lithophanes, "look").mockResolvedValue(LOOK);
     vi.spyOn(lithophanes, "change").mockResolvedValue({ lithophane: one("dddddddddddd", "new"), lithophanes: [one("dddddddddddd", "new"), one("bbbbbbbbbbbb", "Grandma")] });
-    const seen = renderHook(() => useLightIt(whose.design, false)); // off, as somebody left it
-    const { container } = render(<PhotoChoice label="Photo" value="" whose={whose} takes={TAKES} onChoose={() => undefined} />);
+    const chosen: string[] = [];
+    const seen = renderHook(() => useLightIt(whose.design));
+    const { container } = render(<PhotoChoice label="Photo" value="" whose={whose} takes={TAKES} onChoose={(id) => chosen.push(id)} />);
     await screen.findByRole("radio", { name: "Grandma" });
     vi.spyOn(container.querySelector<HTMLInputElement>("input[type=file]")!, "click").mockImplementation(() => undefined);
     await userEvent.upload(container.querySelector<HTMLInputElement>("input[type=file]")!, new File(["x"], "new.png", { type: "image/png" }));
     await userEvent.click(await screen.findByRole("button", { name: "Generate" }));
-    await waitFor(() => expect(seen.result.current).toBe(true));
+    await waitFor(() => expect(chosen).toEqual(["dddddddddddd"]));
     await userEvent.click(screen.getByRole("radio", { name: "Grandma" })); // and another chosen from My lithophanes
-    expect(seen.result.current).toBe(true);
+    expect(chosen).toEqual(["dddddddddddd", "bbbbbbbbbbbb"]);
+    expect(seen.result.current).toBe(false);
   });
 
   it("frames a tall photo no higher than a laptop has room for: narrower instead, so the sheet needs no scrolling", async () => {

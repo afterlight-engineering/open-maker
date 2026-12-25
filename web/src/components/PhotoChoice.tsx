@@ -42,7 +42,7 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, size
   const [editing, setEditing] = useState<Editing | null>(null);
   const [library, setLibrary] = useState(false);
   const { design, number, photo } = whose;
-  const lit = useLightIt(design, value !== "");
+  const lit = useLightIt(design);
   useEffect(() => {
     let here = true;
     lithophanes.of({ design, number, photo }).then(
@@ -97,8 +97,7 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, size
     setAll(now);
     setEditing(null);
     setLibrary(false);
-    onChoose(one.id, one.size);
-    lightIt(design, true); // what was just made is seen as it will look: lit
+    onChoose(one.id, one.size); // seen as printed, white: Light it shows it lit
   };
   const remove = async (one: Lithophane) => {
     await forget(one);
@@ -111,7 +110,6 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, size
   const choose = (one: Lithophane) => {
     if (one.id === value) return;
     onChoose(one.id, one.size);
-    lightIt(design, true);
   };
   return (
     <div className="size-photo" role="group" aria-labelledby={named} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }} onDrop={drop}>
