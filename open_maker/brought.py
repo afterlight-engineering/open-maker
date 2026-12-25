@@ -183,10 +183,16 @@ class Brought:
     def get(self, design: str | None, id_: str | None) -> tuple[str, bytes] | dict[str, Any]:
         """The cards of a design, or one picture."""
 
-        belongs = self.of(self.designs.open(design)) if design else list(self._waiting.values())
+        with self._lock:
+            waiting = dict(self._waiting)
+        belongs = self.designs.open(design) if design else None
         if id_ is None:
-            return {"files": [item.card() for item in belongs]}
-        seen = next((item.picture() for item in belongs if item.id == id_), None)
+            return {"files": [item.card() for item in (self.of(belongs) if belongs else waiting.values())]}
+        # The page shows a message at once, while its files are still on their way into the design. They only go this way, so
+        # the waiting ones are looked at first: whatever is gone from there has arrived.
+        seen = waiting[id_].picture() if id_ in waiting else None
+        if seen is None and belongs:
+            seen = next((item.picture() for item in self.of(belongs) if item.id == id_), None)
         if seen is None:
             raise MakerError(404, "no_picture", "There is no picture of this.")
         return seen.media_type, base64.b64decode(seen.data)
@@ -277,9 +283,9 @@ class Brought:
             else:
                 place = design.folder / "files" / item.id
                 place.parent.mkdir(parents=True, exist_ok=True)
+                item.keep()  # before it goes, so that it is whole when it arrives
                 shutil.move(item.place, place)
                 item = replace(item, place=place)
-                item.keep()
             new.append(item)
             with self._lock:
                 self._waiting.pop(item.id, None)
