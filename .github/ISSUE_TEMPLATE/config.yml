@@ -6,3 +6,6 @@ contact_links:
   - name: A question, or you want to show what you made
     url: https://github.com/afterlight-engineering/open-maker/discussions
     about: Discussions are the better place for that.
+  - name: Chat with us on Discord
+    url: https://discord.gg/VsUXsETWeS
+    about: Quick help with installing and printing, and a place to show what you made.

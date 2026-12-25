@@ -16,6 +16,8 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 <p align="center">
   <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
   <a href="https://github.com/afterlight-engineering/open-maker/discussions">Discussions</a> ·
+  <a href="https://discord.gg/VsUXsETWeS">Discord</a> ·
+  <a href="https://t.me/openmakerapp">Telegram</a> ·
   <a href="https://www.reddit.com/r/openmaker/">Reddit</a> ·
   <a href="https://x.com/openmakerapp">X</a> ·
   <a href="https://www.youtube.com/@openmakerapp">YouTube</a> ·
@@ -146,7 +148,7 @@ Your designs are yours and stay in a folder on your computer.
 
 ## Help us build it
 
-If you make something with it, please show us in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions). We'd love to see it. If something breaks, [tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) and we'll fix it.
+If you make something with it, please show us in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions) or on [Discord](https://discord.gg/VsUXsETWeS). We'd love to see it. If something breaks, [tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) and we'll fix it.
 
 If you want to build with us, [start here](CONTRIBUTING.md). A new starter design or a plugin is an afternoon of work.
 
@@ -156,7 +158,7 @@ We're [Afterlight Engineering](https://afterlight.engineering), four founders in
 
 We think everyone should be able to say what they want and get it made. Open Maker is our way of giving that to everybody.
 
-[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Reddit](https://www.reddit.com/r/openmaker/) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
+[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Discord](https://discord.gg/VsUXsETWeS) · [Telegram](https://t.me/openmakerapp) · [Reddit](https://www.reddit.com/r/openmaker/) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
 
 ## Licence
 
