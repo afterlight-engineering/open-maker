@@ -1,6 +1,7 @@
 import type { Mesh } from "../api/types";
 import plate from "../test/plate.json";
 import { partGeometry } from "./geometry";
+import { glowing, through } from "./glow";
 
 /** A patch of a lithophane: a point every 0.2 mm, rising and falling as a photo makes it. */
 function patch(count = 12): { vertices: number[]; indices: number[] } {
@@ -59,5 +60,17 @@ describe("a lithophane in the view", () => {
     expect(seen.size).toBe(1);
     // and the triangles still know their own leaning, for what is pointed at
     expect(flat.slice(plateTriangles * 9, plateTriangles * 9 + 3)).not.toEqual(normals.slice(plateTriangles * 9, plateTriangles * 9 + 3));
+  });
+
+  it("lit, is near white where it is thinnest and near dark where it is thickest, as the lit picture of My lithophanes", () => {
+    const onScreen = (thickness: number) => through(thickness) ** (1 / 2.2);
+    expect(onScreen(0.8)).toBe(1);
+    expect(onScreen(3)).toBeCloseTo(Math.exp(-1.6 * 2.2) ** (1 / 2.2), 6);
+    expect(onScreen(3)).toBeLessThan(0.22);
+    expect(onScreen(1.9)).toBeGreaterThan(0.4); // the grey of a background
+    const curved = glowing({ style: "curved", inner_radius: 76.554, arc: 90, height: 96.25 });
+    expect(curved.defines).toHaveProperty("CURVED");
+    expect(curved.uniforms.uInner!.value).toBe(76.554);
+    expect(curved.toneMapped).toBe(false);
   });
 });

@@ -116,6 +116,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .held > div { position: absolute; top: 0; }
 .canvas { position: absolute !important; inset: 0; cursor: grab; }
 .canvas:active { cursor: grabbing; }
+.stage[data-glows] .canvas { background: radial-gradient(ellipse at 50% 55%, #2b2620 0%, #15130f 60%, #0d0c0a 100%); transition: background 0.4s; } /* "Light it": the room is dark */
 .size-mark { padding: 0 var(--x6); border-radius: var(--in); background: var(--stage); color: var(--blue); font-size: var(--text-small); line-height: 1.5; white-space: nowrap; pointer-events: none; }
 
 /* while something is being drawn our sun glows, and what one sees in the 3D view stands in src/atwork. While a new size becomes a version, a blue line runs along its foot */

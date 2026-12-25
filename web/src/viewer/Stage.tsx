@@ -46,6 +46,9 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
+  const [lightOn, setLightOn] = useState<string | null>(null); // the design that "Light it" is on for
+  const lamp = built?.mesh.parts?.some((part) => part.relief) ?? false; // it has a lithophane
+  const glows = lamp && built !== null && lightOn === built.kind;
   const [cut, setCut] = useState<CutThrough | null>(null);
   const [turned, setTurned] = useState(false);
   const wasTurned = useCallback(() => setTurned(true), []);
@@ -74,8 +77,8 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const { room } = trying;
 
   return (
-    <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
+    <div className="stage" data-glows={glows || undefined}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} glows={glows}>
         {spot.probe}
         {trying.scene}
       </View>
@@ -113,6 +116,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}
                 {trying.button}
                 {more}
+                {lamp ? <button type="button" className="text-button with-sign" aria-pressed={glows} data-hint={glows ? "The light off again" : "See it lit from behind, in a dark room, as the lamp will be"} onClick={() => setLightOn(glows ? null : built.kind)}><Icon name="bulb" /> Light it</button> : null}
               </div>
             )}
               {!trying.open && (turned || cut || parts?.apartOrOpen) ? <button type="button" className="card bar reset" data-hint="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}

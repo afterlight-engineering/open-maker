@@ -40,6 +40,12 @@ It is kept like a text that only picks: the number of one of My lithophanes (twe
 
 A lamp is made around its lithophane, so a photo may name the choice that sets how big its panel is: `"sized_by": "size"`, a choice that draws the design anew. That choice then stands with the photo, at the top of Adjust, and each lithophane keeps the size it was made at (`size` in `about.json`): choosing it sets that size again, as one step.
 
+## In the view
+
+- **Shaded smooth.** Each corner of a part that says its `relief` takes the normal of the triangles at it together, unless its own triangle leans more than 75 degrees from that, so the corners of the panel stay sharp (`viewer/solid.ts: smoothen`). Drawn flat, as machined parts are, each of its 0.2 mm triangles showed as a facet. Each triangle's own normal is kept as well (`flat`), for what one points at.
+- **No lines over its photo.** Lines are drawn where a shape bends sharply, but a photo rises and falls steeply everywhere: a checked shirt as steeply as the corners of the panel. So no line is drawn between two of its triangles. Its shading shows its corners.
+- **Light it**, in the bar under the design when it has a lithophane: the room goes dark, a lamp shines inside, and each lithophane is drawn lit from behind. Each place is as bright as light comes through it, `exp(-1.6 × (thickness - thin))`, encoded for a screen as the lit pictures of My lithophanes are: thin is near white, 3 mm near dark. Its thickness is how far the place stands in front of the smooth back, so the graphics card needs nothing but its corners (`viewer/glow.ts`). It works while the parts are apart and in Put it together, and by night in **In use** the lithophane is lit the same way.
+
 ## My lithophanes
 
 The lithophane comes first in Adjust, above everything else. **Make a lithophane** asks for a photo at once, and it is framed (below). **Choose lithophane** has "Plain" and two rows of My lithophanes, each as it looks lit, the chosen one always among them, and **Open full library** has all of them, to choose, frame again or take away. Then its size, if it says one. A photo is brought the way any picture is, with the same limits (`/api/files`, `brought.py`): made smaller and without place, time and camera. It may be dropped onto it as well. Choosing one draws it at once.
@@ -79,6 +85,9 @@ Its framing is kept with it (`framing` in `about.json`: `x`, `y`, `zoom`, `fill`
 | `open_maker/lithophanes.py` | My lithophanes: kept, listed for a panel, lit, and given to the engine |
 | `web/src/components/PhotoChoice.tsx` | The photo in Adjust |
 | `web/src/components/LithophaneEditor.tsx` | Make a lithophane |
+| `web/src/viewer/solid.ts`, `web/src/viewer/geometry.ts` | Shaded smooth, without lines over its photo |
+| `web/src/viewer/glow.ts` | Lit from behind: Light it, and In use by night |
+| `web/src/viewer/relief.test.ts` | Smooth, no lines, and as bright lit as the lit pictures |
 | `tests/test_framing.py` | Framed, filled, grey and levelled in numbers, seen lit, kept |
 | `tests/test_lithophanes.py`, `web/src/components/photo.test.tsx` | Kept with their panel and size, fit every panel of their kind, listed with those for another kind of lamp, made first, two rows and the library, added like any picture |
 | `tests/test_lithophane_part.py` | The photo in PARAMS, `relief` on a part, the panel in its place without the box, shown, checked and saved |
