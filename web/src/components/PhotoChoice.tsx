@@ -3,7 +3,8 @@ import { bring, type Takes } from "../bring/api";
 import { kindOf, megabytes } from "../bring/useBrought";
 import { litPicture, lithophanes, type Lithophane, type Whose } from "../lithophanes/api";
 import { said } from "../state";
-import { IconButton } from "./Icon";
+import { lightIt, useLightIt } from "../viewer/lightIt";
+import { Icon, IconButton } from "./Icon";
 import { LithophaneEditor } from "./LithophaneEditor";
 import { Panel } from "./Panel";
 
@@ -41,6 +42,7 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, size
   const [editing, setEditing] = useState<Editing | null>(null);
   const [library, setLibrary] = useState(false);
   const { design, number, photo } = whose;
+  const lit = useLightIt(design, value !== "");
   useEffect(() => {
     let here = true;
     lithophanes.of({ design, number, photo }).then(
@@ -96,6 +98,7 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, size
     setEditing(null);
     setLibrary(false);
     onChoose(one.id, one.size);
+    lightIt(design, true); // what was just made is seen as it will look: lit
   };
   const remove = async (one: Lithophane) => {
     await forget(one);
@@ -105,13 +108,22 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, size
   const chosen = usable.find((one) => one.id === value);
   // The chosen one is always in view, even when it is not among the newest
   const shown = chosen && !usable.slice(0, IN_VIEW - 1).includes(chosen) ? [chosen, ...usable.filter((one) => one !== chosen)].slice(0, IN_VIEW - 1) : usable.slice(0, IN_VIEW - 1);
-  const choose = (one: Lithophane) => one.id !== value && onChoose(one.id, one.size);
+  const choose = (one: Lithophane) => {
+    if (one.id === value) return;
+    onChoose(one.id, one.size);
+    lightIt(design, true);
+  };
   return (
     <div className="size-photo" role="group" aria-labelledby={named} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }} onDrop={drop}>
       <span className="name" id={named}>{label}</span>
-      <button type="button" className="quiet-press strong make" disabled={disabled || adding || !takes} onClick={ask}>
-        {adding ? "Adding the photo…" : "Make a lithophane"}
-      </button>
+      <div className="make-row">
+        <button type="button" className="quiet-press strong make" disabled={disabled || adding || !takes} onClick={ask}>
+          {adding ? "Adding the photo…" : "Make a lithophane"}
+        </button>
+        <button type="button" className="quiet-press light-it" aria-pressed={lit} data-hint={lit ? "The light off again, to see the plastic" : "See it lit from behind, in a dark room, as the lamp will be"} onClick={() => lightIt(design, !lit)}>
+          <Icon name="bulb" /> {lit ? "Lit" : "Light it"}
+        </button>
+      </div>
       <span className="name small" id={`${named}-choose`}>Choose lithophane</span>
       <div className="photos" role="radiogroup" aria-labelledby={`${named}-choose`}>
         <button type="button" role="radio" className="photo none" aria-checked={value === ""} disabled={disabled} onClick={() => value && onChoose("")}>

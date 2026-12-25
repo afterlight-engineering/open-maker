@@ -107,7 +107,11 @@
 .size-photo { display: grid; gap: var(--x6); }
 .size-photo > .name:first-child { display: none; } /* the button and "Choose lithophane" say it */
 .size-photo .name.small { color: var(--soft); font-size: var(--text-small); }
-.size-photo .make { width: 100%; }
+.size-photo .make-row { display: flex; gap: var(--x6); }
+.size-photo .make { flex: 1 1 auto; }
+/* Light it beside it: warm while the lamp is on, so one sees at once that it is */
+.size-photo .light-it { flex: none; }
+.size-photo .light-it[aria-pressed="true"], .size-photo .light-it[aria-pressed="true"]:hover:enabled { background: #ffdba8; color: #4a3517; box-shadow: 0 0 0 1px #e9b86c, 0 0 14px rgba(255, 196, 110, 0.55); }
 .size-photo .photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--x4); }
 .size-photo .photo { position: relative; display: grid; place-items: center; aspect-ratio: 1.75; overflow: hidden; border-radius: var(--r-tile); background: var(--tile); font-size: var(--text-small); font-weight: 500; text-align: center; }
 .size-photo .photo:hover:enabled { background: var(--tile-over); }

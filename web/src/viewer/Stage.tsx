@@ -8,6 +8,7 @@ import { useEscape } from "../lib/keyboard";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { boughtIn, roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
+import { lightIt, photoIn, useLightIt } from "./lightIt";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
 import { View, type From, type Room } from "./View";
@@ -46,9 +47,9 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
-  const [lightOn, setLightOn] = useState<string | null>(null); // the design that "Light it" is on for
   const lamp = built?.mesh.parts?.some((part) => part.relief) ?? false; // it has a lithophane
-  const glows = lamp && built !== null && lightOn === built.kind;
+  const lightOn = useLightIt(built?.kind ?? null, photoIn(built?.of)); // with a photo in it, it is lit until somebody says otherwise
+  const glows = lamp && built !== null && lightOn;
   const [cut, setCut] = useState<CutThrough | null>(null);
   const [turned, setTurned] = useState(false);
   const wasTurned = useCallback(() => setTurned(true), []);
@@ -116,7 +117,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}
                 {trying.button}
                 {more}
-                {lamp ? <button type="button" className="text-button with-sign" aria-pressed={glows} data-hint={glows ? "The light off again" : "See it lit from behind, in a dark room, as the lamp will be"} onClick={() => setLightOn(glows ? null : built.kind)}><Icon name="bulb" /> Light it</button> : null}
+                {lamp ? <button type="button" className="text-button with-sign" aria-pressed={glows} data-hint={glows ? "The light off again" : "See it lit from behind, in a dark room, as the lamp will be"} onClick={() => lightIt(built.kind, !glows)}><Icon name="bulb" /> Light it</button> : null}
               </div>
             )}
               {!trying.open && (turned || cut || parts?.apartOrOpen) ? <button type="button" className="card bar reset" data-hint="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}

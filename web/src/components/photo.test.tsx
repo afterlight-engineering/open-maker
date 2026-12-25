@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Takes } from "../bring/api";
 import { bring } from "../bring/api";
 import { FIRST, lithophanes, type Lithophane, type Look } from "../lithophanes/api";
+import { forgetLightIt, useLightIt } from "../viewer/lightIt";
 import { IN_VIEW, PhotoChoice } from "./PhotoChoice";
 
 const one = (id: string, name: string, fits = true): Lithophane => ({ id, name, made_at: "2026-12-25T10:00:00", geometry: {}, framing: FIRST, fits, says: fits ? "" : "Made for another kind of lamp", size: 1 });
@@ -14,7 +15,10 @@ describe("a photo for a lithophane", () => {
   beforeEach(() => {
     vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: [one("aaaaaaaaaaaa", "Sea", false), one("bbbbbbbbbbbb", "Grandma")] });
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    forgetLightIt();
+  });
 
   it("asks to make a lithophane first, then offers two rows of My lithophanes, each lit, with Plain, and its size under them", async () => {
     const chosen: [string, number | undefined][] = [];
@@ -120,6 +124,37 @@ describe("a photo for a lithophane", () => {
     await waitFor(() => expect(chosen).toEqual(["eeeeeeeeeeee"]));
     expect(lithophanes.change).toHaveBeenCalledWith(whose, "bbbbbbbbbbbb", { ...FIRST, grey: false, low: 0.1 }, true, 1);
     vi.useRealTimers();
+  });
+
+  it("has Light it beside Make a lithophane: lit while a photo is chosen, off with Plain, and the same as the bar under the design", async () => {
+    const seen = renderHook(() => useLightIt(whose.design, true)); // the bar's button
+    const { rerender } = render(<PhotoChoice label="Photo" value="bbbbbbbbbbbb" whose={whose} takes={TAKES} onChoose={() => undefined} />);
+    await screen.findByRole("radio", { name: "Grandma" });
+    const light = screen.getByRole("button", { name: /Lit/ });
+    expect(light).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Make a lithophane" }).compareDocumentPosition(light) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(light);
+    expect(screen.getByRole("button", { name: /Light it/ })).toHaveAttribute("aria-pressed", "false");
+    expect(seen.result.current).toBe(false);
+    forgetLightIt();
+    rerender(<PhotoChoice label="Photo" value="" whose={whose} takes={TAKES} onChoose={() => undefined} />);
+    expect(screen.getByRole("button", { name: /Light it/ })).toHaveAttribute("aria-pressed", "false"); // Plain: nothing to light up yet
+  });
+
+  it("shows what was just generated lit, and what is chosen from My lithophanes, even when the light was off", async () => {
+    vi.spyOn(bring, "file").mockResolvedValue({ file: { id: "cccccccccccc", name: "new.png", kind: "picture", says: "Picture", trouble: "", picture: true } });
+    vi.spyOn(lithophanes, "add").mockResolvedValue({ lithophane: one("dddddddddddd", "new"), lithophanes: [one("dddddddddddd", "new")] });
+    vi.spyOn(lithophanes, "look").mockResolvedValue(LOOK);
+    vi.spyOn(lithophanes, "change").mockResolvedValue({ lithophane: one("dddddddddddd", "new"), lithophanes: [one("dddddddddddd", "new"), one("bbbbbbbbbbbb", "Grandma")] });
+    const seen = renderHook(() => useLightIt(whose.design, false)); // off, as somebody left it
+    const { container } = render(<PhotoChoice label="Photo" value="" whose={whose} takes={TAKES} onChoose={() => undefined} />);
+    await screen.findByRole("radio", { name: "Grandma" });
+    vi.spyOn(container.querySelector<HTMLInputElement>("input[type=file]")!, "click").mockImplementation(() => undefined);
+    await userEvent.upload(container.querySelector<HTMLInputElement>("input[type=file]")!, new File(["x"], "new.png", { type: "image/png" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(seen.result.current).toBe(true));
+    await userEvent.click(screen.getByRole("radio", { name: "Grandma" })); // and another chosen from My lithophanes
+    expect(seen.result.current).toBe(true);
   });
 
   it("keeps to the limits of what is brought, and says so", async () => {
