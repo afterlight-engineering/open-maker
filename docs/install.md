@@ -56,7 +56,17 @@ The first drawing after a start takes about ten seconds, because Windows looks t
 
 ## On Linux
 
-This is the first version for Linux. It is made for Ubuntu 22.04 and newer, on an ordinary (x86-64) processor, with 2 GB of free space. You don't have to be the administrator.
+This is the first version for Linux. It is made for Ubuntu 22.04 and newer, on an ordinary (x86-64) processor, with 2 GB of free space.
+
+**The app:** download [Open-Maker.deb](https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.deb) and open it with the program for software, or type this in the folder where it lies. For that Ubuntu asks for your password.
+
+```sh
+sudo apt install ./Open-Maker.deb
+```
+
+New versions of Open Maker come by themselves. To remove the app, type `sudo apt remove open-maker-app`, and then what stands below.
+
+**In the Terminal,** without a password:
 
 ```sh
 wget -qO- https://github.com/afterlight-engineering/open-maker/releases/latest/download/install.sh | sh
