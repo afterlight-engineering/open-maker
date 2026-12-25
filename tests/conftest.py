@@ -92,6 +92,8 @@ def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
         monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "home" / "AppData" / "Local"))
         monkeypatch.setenv("APPDATA", str(tmp_path / "home" / "AppData" / "Roaming"))
+    for elsewhere in ("XDG_CONFIG_HOME", "XDG_DATA_HOME"):  # where a Linux may keep settings and the Trash instead
+        monkeypatch.delenv(elsewhere, raising=False)
     monkeypatch.setenv("PATH", PLAIN_PATH)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr("open_maker.ai.programs.USUAL", ())
