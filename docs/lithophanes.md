@@ -38,9 +38,11 @@ The photo is chosen like a size, with a new kind in `PARAMS`:
 
 It is kept like a text that only picks: the number of one of My lithophanes (twelve letters of 0-9 and a-f), or "" for none. `build(p)` never gets it. Two photos may not go into the same part, and the part has to say its `relief`.
 
+A lamp is made around its lithophane, so a photo may name the choice that sets how big its panel is: `"sized_by": "size"`, a choice that draws the design anew. That choice then stands with the photo, at the top of Adjust, and each lithophane keeps the size it was made at (`size` in `about.json`): choosing it sets that size again, as one step.
+
 ## My lithophanes
 
-The page shows the photo as **My lithophanes** in Adjust: "No photo", each lithophane as it looks lit, and **Add a photo**. A photo is brought the way any picture is, with the same limits (`/api/files`, `brought.py`): made smaller and without place, time and camera. It may be dropped onto the field as well. Choosing one, or adding one, draws it at once.
+The lithophane comes first in Adjust, above everything else. **Make a lithophane** asks for a photo at once, and it is framed (below). **Choose lithophane** has "Plain" and two rows of My lithophanes, each as it looks lit, the chosen one always among them, and **Open full library** has all of them, to choose, frame again or take away. Then its size, if it says one. A photo is brought the way any picture is, with the same limits (`/api/files`, `brought.py`): made smaller and without place, time and camera. It may be dropped onto it as well. Choosing one draws it at once.
 
 They lie beside the settings, so that the next design can take the same one (`open_maker/lithophanes.py`):
 
@@ -51,20 +53,20 @@ They lie beside the settings, so that the next design can take the same one (`op
 <settings>/lithophanes/<id>/lit.png        what it looks like on that panel with the light on
 ```
 
-- **The panel it was made for** is kept as lithophane-geometry.v1 says it: `style`, `inner_radius` and `arc_degrees` or `width`, `height`, `thickness` and `min_thickness`. A design lists all of them, and those whose panel isn't within half a millimetre of its own `relief` (or of another kind) say "Made for another lamp" and can't be chosen. So a flat lamp later gets its own flat ones.
+- **The panel it was made for** is kept as lithophane-geometry.v1 says it: `style`, `inner_radius` and `arc_degrees` or `width`, `height`, `thickness` and `min_thickness`. Its framing is kept as parts of the photo, so it fits every panel of the same kind: in a larger lamp the same photo is framed the same way for the larger window. Those of another kind, flat ones for a curved lamp, say "Made for another kind of lamp" and can't be chosen. So a flat lamp later gets its own flat ones. A panel of sizes that aren't saved yet, like a lamp just made medium, is the one drawn with them (`sizes` beside `photo`, `Maker._panel`).
 - **Lit** is how light comes through: it fades in the plastic, `exp(-1.6 × (thickness - thin))`, so thin is bright, and the picture is encoded for a screen as the maker of our lamps does it. It is tinted the warm white of a lamp.
 - The photo is only read in the box, once. Framing it is done on its grey numbers.
 
 ## Make a lithophane
 
-A photo that is added is framed first, and the chosen one can be framed again with **Make a lithophane**. There are four things to do, and the panel is seen lit as they change (`/api/lithophanes/look`, nothing kept):
+A photo that is added is framed first, over the page, and one in the library can be framed again. There are four things to do, and the panel is seen lit beside the photo as they change (`/api/lithophanes/look`, nothing kept). **Generate** makes it and chooses it, **Choose another photo** takes a photo that was just added away again and asks for another, and so does closing it:
 
 - **The frame**: the panel's window over the photo, moved by dragging it or with the arrow keys, and zoomed. It stays on the photo.
 - **Fill the sides**: the frame takes all of the photo, a portrait too, and beyond the photo its background goes on: each row as its outermost strip is on average, and each column. That is what we did by hand for our lamps, instead of cutting off the top of the head.
 - **Grey background**: what is near white (0.85 or lighter) and reaches the edge of the window becomes an even mid-grey. White is the thinnest a panel gets, and glares. A white collar inside the photo stays white.
 - **Levels**: what is this dark becomes black, and this light white.
 
-Its framing is kept with it (`framing` in `about.json`: `x`, `y`, `zoom`, `fill`, `grey`, `low`, `high`), and its lit picture made anew. A photo that was just added is kept as it is framed. One that a version may have already is kept as another lithophane beside it, so that the version stays as it was.
+Its framing is kept with it (`framing` in `about.json`: `x`, `y`, `zoom`, `fill`, `grey`, `low`, `high`), and its lit picture made anew for the panel it was framed in, with that size. A photo that was just added is kept as it is framed. One that a version may have already is kept as another lithophane beside it, so that the version stays as it was.
 
 | File | What |
 | --- | --- |
@@ -76,7 +78,7 @@ Its framing is kept with it (`framing` in `about.json`: `x`, `y`, `zoom`, `fill`
 | `web/src/components/PhotoChoice.tsx` | The photo in Adjust |
 | `web/src/components/LithophaneEditor.tsx` | Make a lithophane |
 | `tests/test_framing.py` | Framed, filled, grey and levelled in numbers, seen lit, kept |
-| `tests/test_lithophanes.py`, `web/src/components/photo.test.tsx` | Kept with their panel, listed with those for another lamp, added like any picture |
+| `tests/test_lithophanes.py`, `web/src/components/photo.test.tsx` | Kept with their panel and size, fit every panel of their kind, listed with those for another kind of lamp, made first, two rows and the library, added like any picture |
 | `tests/test_lithophane_part.py` | The photo in PARAMS, `relief` on a part, the panel in its place without the box, shown, checked and saved |
 | `tests/test_relief.py`, `tests/test_windows.py` | Closed, thick and thin, upright and not mirrored, in the place of the plain band, as big as on our lamps, the seam's end first, refused in plain words |
 | `tests/test_stl.py` | STL written and read all at once, with the same bytes and numbers as one by one |

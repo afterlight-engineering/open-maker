@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -139,24 +140,26 @@ class Native:
         finished = {at: known[mine[at]] for at in wanted}
         return [(about, part._replace(triangles=finished[at][0]), finished[at][1]) if finished.get(at) else (about, part, notes) for at, (about, part, notes) in enumerate(drawn)]
 
-    def picture_of_choice(self, program: Any, sizes: Any, choice: str, at: int) -> bytes | None:
-        """From the drawing that the pickers keep, so it draws only when that isn't kept any more."""
+    def picture_of_choice(self, program: Any, sizes: Any, choice: str, at: int, colours: dict[str, str] | None = None) -> bytes | None:
+        """From the drawing that the pickers keep, so it draws only when that isn't kept any more. ``colours``: what the person chose, by the name of the part, and for the rest of the design as ""."""
 
         code, schema, values = _asked(program, sizes)
         picks, words = _withheld(code, schema)
         if choice not in picks or "choices" not in schema[choice] or not 0 <= at < len(schema[choice]["choices"]):
             raise MakerError(404, "no_such_choice", "This design has no such choice.")
         key = (code, tuple(sorted(_without(values, picks | words).items())))
+        painted = tuple(sorted((colours or {}).items()))
         with self._picturing:
-            if (key, choice, at) in self._pictures:
-                return self._pictures[(key, choice, at)]
+            if (key, choice, at, painted) in self._pictures:
+                return self._pictures[(key, choice, at, painted)]
             if key not in self._kept:
                 self.draw(program, {**values, **dict.fromkeys(words | set(photos(schema)), "")})  # the picture needs no words and no photo
             drawn, _sharp, _shapes = self._kept[key]
-            brings = [part for about, part, _notes in drawn if at in (about.get("when") or {}).get(choice, ()) and all(int(values[name]) in ones for name, ones in about["when"].items() if name not in picks)]
-            triangles = [triangle for part in brings for triangle in part.triangles]
-            picture = busiest_png(triangles, tile=TILE, views=CORNERS) if triangles else None
-            self._pictures = {**dict(list(self._pictures.items())[1 - PICTURES :]), (key, choice, at): picture}
+            brings = [(about, part) for about, part, _notes in drawn if at in (about.get("when") or {}).get(choice, ()) and all(int(values[name]) in ones for name, ones in about["when"].items() if name not in picks)]
+            triangles = [triangle for _about, part in brings for triangle in part.triangles]
+            tints = [rgb for about, part in brings for rgb in [_rgb(_colour_of(about, part.name, colours or {}))] * len(part.triangles)] if colours is not None else None
+            picture = busiest_png(triangles, tile=TILE, views=CORNERS, tints=tints) if triangles else None
+            self._pictures = {**dict(list(self._pictures.items())[1 - PICTURES :]), (key, choice, at, painted): picture}
             return picture
 
     def step(self, program: Any, sizes: Any, name: str) -> bytes:
@@ -232,3 +235,20 @@ def _checked(said: dict[str, Any]) -> dict[str, Any]:
         where = said.get("traceback") if isinstance(said.get("traceback"), str) else ""
         raise MakerError(422, "not_drawn", "The program could not draw this.", traceback=safe_traceback(what, where))
     return said
+
+
+CLAY = (0.80, 0.47, 0.33)  # a part without a colour, as in every picture
+
+
+def _colour_of(about: dict[str, Any], name: str, chosen: dict[str, str]) -> str | None:
+    """A part's colour as one sees it: chosen for it, the one its program says, or the design's."""
+
+    return chosen.get(name) or (about.get("colour") or {}).get("hex") or chosen.get("")
+
+
+def _rgb(hexed: str | None) -> tuple[float, float, float]:
+    """``"#8b97a3"`` as red, green and blue from 0 to 1. Anything else is clay."""
+
+    if not isinstance(hexed, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", hexed):
+        return CLAY
+    return (int(hexed[1:3], 16) / 255, int(hexed[3:5], 16) / 255, int(hexed[5:7], 16) / 255)

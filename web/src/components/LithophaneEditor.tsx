@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { frameOf, lithophanes, photoOf, type Framing, type Lithophane, type Whose } from "../lithophanes/api";
 import { said } from "../state";
+import { Panel } from "./Panel";
 
 interface EditorProps {
   one: Lithophane;
   whose: Whose;
   /** It was just added, and no version has it yet: then it is kept as it is framed. Otherwise as another one beside it. */
   fresh: boolean;
+  /** The size it is made at now, which it keeps (`Lithophane.size`). */
+  size?: number | undefined;
   onKept: (kept: Lithophane, all: Lithophane[]) => void;
+  /** Another photo instead of this one, which was just added: it goes, and the photos open again. */
+  onAnother?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -16,8 +21,8 @@ const WAIT = 120; // milliseconds after a change, before it is looked at lit
 const along = (value: number, low: number, high: number) => ({ "--at": `${((value - low) / (high - low)) * 100}%` }) as CSSProperties;
 
 /** Make a lithophane: move and zoom the frame of the panel over the photo, fill its sides, make its background grey, and set
- * its levels, seeing it lit. Only the photo's grey numbers are changed, on the server, and only when it is kept. */
-export function LithophaneEditor({ one, whose, fresh, onKept, onClose }: EditorProps) {
+ * its levels, seeing it lit. Generate makes it, and only then is anything kept, on the server. It stands on the page, over it. */
+export function LithophaneEditor({ one, whose, fresh, size, onKept, onAnother, onClose }: EditorProps) {
   const [framing, setFraming] = useState<Framing>(one.framing);
   const [lit, setLit] = useState<string | null>(null);
   const [aspect, setAspect] = useState<number | null>(null);
@@ -25,12 +30,13 @@ export function LithophaneEditor({ one, whose, fresh, onKept, onClose }: EditorP
   const [note, setNote] = useState("");
   const [keeping, setKeeping] = useState(false);
   const room = useRef<HTMLDivElement>(null);
-  const { design, number, photo } = whose;
+  const { design, number, photo, sizes } = whose;
+  const held = JSON.stringify(sizes ?? {});
 
   useEffect(() => {
     let here = true;
     const soon = window.setTimeout(() => {
-      lithophanes.look({ design, number, photo }, one.id, framing).then(
+      lithophanes.look(held === "{}" ? { design, number, photo } : { design, number, photo, sizes: JSON.parse(held) as Whose["sizes"] }, one.id, framing).then(
         (looked) => {
           if (!here) return;
           setLit(looked.lit);
@@ -44,7 +50,7 @@ export function LithophaneEditor({ one, whose, fresh, onKept, onClose }: EditorP
       here = false;
       window.clearTimeout(soon);
     };
-  }, [design, number, photo, one.id, framing]);
+  }, [design, number, photo, held, one.id, framing]);
 
   const change = (more: Partial<Framing>) => setFraming((before) => ({ ...before, ...more }));
   // The photo and the frame, in one room as large as both: with the sides filled the frame stands out beside the photo
@@ -79,7 +85,7 @@ export function LithophaneEditor({ one, whose, fresh, onKept, onClose }: EditorP
   const keep = async () => {
     setKeeping(true);
     try {
-      const kept = await lithophanes.change({ design, number, photo }, one.id, framing, !fresh);
+      const kept = await lithophanes.change(whose, one.id, framing, !fresh, size);
       onKept(kept.lithophane, kept.lithophanes);
     } catch (error) {
       setNote(said(error));
@@ -88,8 +94,9 @@ export function LithophaneEditor({ one, whose, fresh, onKept, onClose }: EditorP
   };
 
   return (
-    <section className="litho-editor" aria-label="Make a lithophane">
-      <b>Make a lithophane</b>
+    <Panel title="Make a lithophane" wide onClose={onClose}>
+    <section className="litho-editor">
+      <div className="framing">
       <div className="on-photo" ref={room} style={all ? { aspectRatio: `${all.right - all.left} / ${all.bottom - all.top}` } : undefined}>
         <img src={photoOf(one)} alt="The photo" draggable={false} style={pixels ? box(0, 0, pixels[0], pixels[1]) : undefined} onLoad={(event) => setPixels([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])} />
         {placed ? <i className="litho-frame" role="button" tabIndex={0} aria-label="The panel: drag it, or move it with the arrow keys" style={box(placed.left, placed.top, placed.width, placed.height)} onPointerDown={drag} onKeyDown={press} /> : null}
@@ -117,12 +124,18 @@ export function LithophaneEditor({ one, whose, fresh, onKept, onClose }: EditorP
           <input type="range" min={0.55} max={1} step={0.01} value={framing.high} style={along(framing.high, 0.55, 1)} onChange={(event) => change({ high: Number(event.target.value) })} />
         </label>
       </fieldset>
-      <div className="lit">{lit ? <img src={lit} alt="As it looks lit" /> : <span className="hint">Lighting it…</span>}</div>
-      {note ? <p className="hint" role="status">{note}</p> : null}
-      <div className="at-foot">
-        <button type="button" className="quiet-press" disabled={keeping} onClick={() => void keep()}>Keep</button>
-        <button type="button" className="quiet-press" disabled={keeping} onClick={onClose}>Cancel</button>
+      </div>
+      <div className="as-lit">
+        <p className="hint">As it looks with the light on</p>
+        <div className="lit">{lit ? <img src={lit} alt="As it looks lit" /> : <span className="hint">Lighting it…</span>}</div>
+        {note ? <p className="hint" role="status">{note}</p> : null}
+        <div className="at-foot">
+          <button type="button" className="quiet-press strong" disabled={keeping} onClick={() => void keep()}>{keeping ? "Generating…" : "Generate"}</button>
+          {onAnother ? <button type="button" className="quiet-press" disabled={keeping} onClick={onAnother}>Choose another photo</button> : null}
+          <button type="button" className="quiet-press" disabled={keeping} onClick={onClose}>Cancel</button>
+        </div>
       </div>
     </section>
+    </Panel>
   );
 }

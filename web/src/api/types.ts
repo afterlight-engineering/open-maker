@@ -32,6 +32,11 @@ export interface Size {
   longest?: number;
   /** A photo, one of My lithophanes, for the part of this name. The value is its number, or "" for none. */
   lithophane?: string;
+  /** Of a photo: the choice that sets how big its panel is. It stands with the photo, and a lithophane brings the size it was made at. */
+  sized_by?: string;
+  /** Of a choice: those offered only while other sizes are so, by their number, `{"5": {"size": [0]}}`. One that isn't offered moves
+   * to the nearest one before it (`offered` in program.py, `offeredAt` here). */
+  only?: Record<string, Record<string, number[]>>;
 }
 
 export interface Version {

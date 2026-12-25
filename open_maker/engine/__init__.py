@@ -64,8 +64,9 @@ class Engine(Protocol):
         ``newer``: whether other sizes are wanted by now. Then it may give up, and says so with ``None``.
         """
 
-    def picture_of_choice(self, program: Any, sizes: Any, choice: str, at: int) -> bytes | None:
-        """A small PNG of the parts that choice ``at`` of the picker ``choice`` brings, from the drawing of all parts. ``None`` when it brings none."""
+    def picture_of_choice(self, program: Any, sizes: Any, choice: str, at: int, colours: dict[str, str] | None = None) -> bytes | None:
+        """A small PNG of the parts that choice ``at`` of the picker ``choice`` brings, from the drawing of all parts, each part in
+        its colour: chosen in ``colours`` (by name, as "#8b97a3", and "" for the rest of the design), or as its program says. Without ``colours`` all is clay. ``None`` when it brings none."""
 
     def soon(self) -> None:
         """Somebody is about to draw. A chance to get ready; it may do nothing."""

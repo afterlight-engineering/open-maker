@@ -35,15 +35,14 @@ def test_a_lithophane_keeps_its_panel_as_lithophane_geometry_says_it() -> None:
     ("made_for", "shape", "fit"),
     [
         (SMALL, SMALL, True),
-        (SMALL, relief.lithophane({"style": "curved", "inner_radius": 76.9, "arc": 90.3, "height": 96.0}), True),  # where it stands and half a millimetre don't matter
-        (SMALL, MEDIUM, False),
-        (SMALL, relief.lithophane({"style": "curved", "inner_radius": 76.554, "arc": 90, "height": 96.25, "thick": 2.0}), False),
-        (FLAT, SMALL, False),
-        (FLAT, FLAT, True),
-        (FLAT, relief.lithophane({**PANEL, "width": 41}), False),
+        (SMALL, MEDIUM, True),  # the same photo, framed the same way, in a larger window
+        (SMALL, relief.lithophane({"style": "curved", "inner_radius": 76.554, "arc": 90, "height": 96.25, "thick": 2.0}), True),
+        (FLAT, SMALL, False),  # another kind of lamp
+        (SMALL, FLAT, False),
+        (FLAT, relief.lithophane({**PANEL, "width": 41}), True),
     ],
 )
-def test_only_a_lithophane_made_for_this_panel_fits_it(made_for: relief.Lithophane, shape: relief.Lithophane, fit: bool) -> None:
+def test_a_lithophane_fits_every_panel_of_its_kind(made_for: relief.Lithophane, shape: relief.Lithophane, fit: bool) -> None:
     assert fits(geometry_of(made_for), shape) is fit
 
 
@@ -79,18 +78,31 @@ def test_a_photo_is_kept_with_its_panel_and_its_lit_picture_and_given_to_a_panel
     grey = library.grey(card["id"], SMALL)
     assert grey is not None and grey.shape == (rows, columns) and grey[:, 0].max() < 0.2 and grey[:, -1].min() > 0.8
     assert library.grey("bbbbbbbbbbbb", SMALL) is None and library.grey("../../etc", SMALL) is None
-    with pytest.raises(MakerError, match="made for another lamp"):
-        library.grey(card["id"], MEDIUM)
+    columns, rows, _ = MEDIUM.window()
+    larger = library.grey(card["id"], MEDIUM)  # the medium lamp frames the same photo for its own window
+    assert larger is not None and larger.shape == (rows, columns) and larger[:, 0].max() < 0.2 and larger[:, -1].min() > 0.8
+    with pytest.raises(MakerError, match="made for another kind of lamp"):
+        library.grey(card["id"], FLAT)
 
 
-def test_a_design_lists_all_of_them_and_says_which_were_made_for_another_lamp(library: Lithophanes) -> None:
+def test_a_lithophane_keeps_the_size_it_was_made_at_and_is_framed_anew_for_the_panel_it_is_framed_in(library: Lithophanes) -> None:
+    card = library.add("aaaaaaaaaaaa", SMALL, 0)
+    assert card["size"] == 0 and library.cards()[0]["size"] == 0
+    framed = library.change(card["id"], {"zoom": 2}, MEDIUM, anew=False, size=1)
+    assert framed["id"] == card["id"] and framed["size"] == 1 and framed["geometry"] == geometry_of(MEDIUM) and framed["framing"]["zoom"] == 2
+    assert library.cards()[0]["size"] == 1 and library.cards()[0]["geometry"] == geometry_of(MEDIUM)
+    unsized = library.change(card["id"], {}, SMALL, anew=True)
+    assert "size" not in unsized and "size" not in next(one for one in library.cards() if one["id"] == unsized["id"])
+
+
+def test_a_design_lists_all_of_them_and_says_which_were_made_for_another_kind_of_lamp(library: Lithophanes) -> None:
     library._brought.waiting["cccccccccccc"] = library._brought.waiting["aaaaaaaaaaaa"]  # type: ignore[attr-defined]
-    small, medium = library.add("aaaaaaaaaaaa", SMALL), library.add("cccccccccccc", MEDIUM)
-    listed = {card["id"]: (card["fits"], card["says"]) for card in library.cards(MEDIUM)}
-    assert listed == {small["id"]: (False, "Made for another lamp"), medium["id"]: (True, "")}
+    flat, medium = library.add("aaaaaaaaaaaa", FLAT), library.add("cccccccccccc", MEDIUM)
+    listed = {card["id"]: (card["fits"], card["says"]) for card in library.cards(SMALL)}
+    assert listed == {flat["id"]: (False, "Made for another kind of lamp"), medium["id"]: (True, "")}
     assert all(card["fits"] for card in library.cards())
-    library.remove(small["id"])
-    assert [card["id"] for card in library.cards(MEDIUM)] == [medium["id"]]
+    library.remove(flat["id"])
+    assert [card["id"] for card in library.cards(SMALL)] == [medium["id"]]
 
 
 def test_what_is_no_photo_or_a_damaged_folder_is_not_taken(library: Lithophanes) -> None:

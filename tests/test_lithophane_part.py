@@ -63,6 +63,14 @@ def test_a_photo_in_params_is_a_choice_that_build_never_gets() -> None:
     assert params_for(schema, None)["photo"] == "" and params_for(schema, {"wide": 50, "photo": PHOTO})["photo"] == PHOTO
 
 
+def test_a_photo_may_name_the_choice_that_sets_how_big_its_panel_is() -> None:
+    sized = LAMP.replace('"photo": {"label": "Photo", "lithophane": "Panel"}', '"size": {"label": "Size", "choices": ["Small", "Medium"], "value": 0}, "photo": {"label": "Photo", "lithophane": "Panel", "sized_by": "size"}')
+    assert validate_source(sized)["photo"]["sized_by"] == "size" and "sized_by" not in validate_source(LAMP)["photo"]
+    picked = sized.replace('"value": 0}, "photo"', '"value": 0, "picks": True}, "photo"')
+    with pytest.raises(MakerError, match="which is no choice in PARAMS that draws the design anew"):
+        validate_source(picked)
+
+
 @pytest.mark.parametrize("photo", ["../../etc", "0123456789AB", "photo", "0123456789abc"])
 def test_a_photo_is_one_of_my_lithophanes_and_nothing_else(photo: str) -> None:
     with pytest.raises(MakerError) as found:
@@ -77,6 +85,9 @@ def test_a_photo_is_one_of_my_lithophanes_and_nothing_else(photo: str) -> None:
         ('{"label": "Photo", "lithophane": ""}', "the name of the part"),
         ('{"label": "", "lithophane": "Panel"}', "label must be 1 to 80"),
         ('{"label": "Photo", "lithophane": "Panel"}, "other": {"label": "Other", "lithophane": "panel"}', "go into the same part"),
+        ('{"label": "Photo", "lithophane": "Panel", "sized_by": "tall"}', "which is no choice"),
+        ('{"label": "Photo", "lithophane": "Panel", "sized_by": "wide"}', "which is no choice"),  # a slider
+        ('{"label": "Photo", "lithophane": "Panel", "sized_by": 3}', "the name of the choice"),
     ],
 )
 def test_a_photo_that_says_too_little_or_too_much_is_refused(photo: str, says: str) -> None:

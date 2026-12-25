@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import type { CheckRow, Size, Version } from "../api/types";
-import { lithophanes } from "../lithophanes/api";
+import { FIRST, lithophanes } from "../lithophanes/api";
 import { forget, saved, useChanges } from "../live/live";
 import { Unsaved } from "../live/Unsaved";
 import { Adjust } from "./Adjust";
@@ -129,8 +129,32 @@ describe("the panel", () => {
     const photo = { value: "", label: "Photo", text: true, longest: 12, picks: true, lithophane: "Panel" } as unknown as Size;
     render(<Whole {...nothing} version={{ ...nothing.version, schema: { ...nothing.version.schema, photo } }} />);
     expect(screen.queryByRole("textbox", { name: "Photo" })).toBeNull();
-    expect(await screen.findByRole("radiogroup", { name: "Photo" })).toBeVisible();
+    expect(await screen.findByRole("radiogroup", { name: "Choose lithophane" })).toBeVisible();
     expect(lithophanes.of).toHaveBeenCalledWith({ design: "tray-1", number: 1, photo: "photo" });
+    vi.restoreAllMocks();
+  });
+
+  it("puts the lithophane first, with the choice of its size, and choosing one made at another size sets that size too", async () => {
+    const fetched = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal("fetch", fetched);
+    vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: [{ id: "aaaaaaaaaaaa", name: "Grandma", made_at: "", geometry: {}, framing: FIRST, fits: true, says: "", size: 1 }] });
+    const lamp: Version = {
+      ...nothing.version,
+      sizes: { wide: 40, size: 0, photo: "" },
+      schema: {
+        wide: size(),
+        size: { value: 0, min: 0, max: 1, step: 1, label: "Size", choices: ["Small", "Medium"] },
+        photo: { value: "", min: 0, max: 0, step: 0, label: "Photo", text: true, longest: 12, picks: true, lithophane: "Lithophane", sized_by: "size" },
+      },
+    };
+    render(<Whole {...nothing} version={lamp} />);
+    const section = await screen.findByRole("group", { name: "Photo" });
+    expect(within(section).getByRole("button", { name: "Medium" })).toBeVisible(); // its size stands with it
+    expect(section.compareDocumentPosition(screen.getByRole("textbox", { name: "Width" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // and comes first
+    await userEvent.click(within(section).getByRole("radio", { name: "Grandma" }));
+    const unsaved = fetched.mock.calls.find(([path]) => path === "/api/unsaved");
+    expect(JSON.parse(String(unsaved?.[1]?.body)).sizes).toMatchObject({ size: 1, photo: "aaaaaaaaaaaa" });
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

@@ -266,7 +266,14 @@ class Maker:
         design = self.designs.open(given.get("design"))
         version = self.designs.version(design, given.get("number") or design.shown)
         into = version.schema.get(str(given.get("photo")), {}).get("lithophane")
-        said = next((part.get("relief") for part in version.parts if into and part["name"].casefold() == into.casefold()), None)
+        held = given.get("sizes")  # changed on the page and not saved yet, as a larger lamp: its panel is that of their drawing
+        if isinstance(held, dict) and any(version.sizes.get(name) != value for name, value in held.items()):
+            sizes, _bent = _by_hand(may_run(version), {"sizes": held})
+            drawing = self.moving.drawn(version.code, {**version.sizes, **sizes})
+            reliefs = [part.relief for part in drawing.parts if into and part.name.casefold() == into.casefold()]
+        else:
+            reliefs = [part.get("relief") for part in version.parts if into and part["name"].casefold() == into.casefold()]
+        said = next(iter(reliefs), None)
         if not said:
             raise MakerError(422, "no_panel", "This design has no panel for a photo.")
         return relief.lithophane(said)
@@ -286,12 +293,12 @@ class Maker:
             return {"lithophanes": self.lithophanes.cards(self._panel(given))}
         if path == "/api/lithophanes/add":
             shape = self._panel(given)
-            return {"lithophane": self.lithophanes.add(str(given.get("file")), shape), "lithophanes": self.lithophanes.cards(shape)}
+            return {"lithophane": self.lithophanes.add(str(given.get("file")), shape, _size_of(given)), "lithophanes": self.lithophanes.cards(shape)}
         if path == "/api/lithophanes/look":
             return self.lithophanes.look(given.get("id"), given.get("framing"), self._panel(given))
         if path == "/api/lithophanes/change":
             shape = self._panel(given)
-            return {"lithophane": self.lithophanes.change(given.get("id"), given.get("framing"), shape, anew=given.get("anew") is True), "lithophanes": self.lithophanes.cards(shape)}
+            return {"lithophane": self.lithophanes.change(given.get("id"), given.get("framing"), shape, anew=given.get("anew") is True, size=_size_of(given)), "lithophanes": self.lithophanes.cards(shape)}
         if path == "/api/lithophanes/remove":
             self.lithophanes.remove(given.get("id"))
             return {"lithophanes": self.lithophanes.cards(self._panel(given))}
@@ -477,11 +484,31 @@ def _in_finder(folder: Path) -> None:
         os.startfile(folder)  # noqa: S606 - a folder of the designs, in the Explorer
 
 
+COLOURS_SEEN = "-colours"  # what the page saw of the colours, so that a picture's address changes with them. Nothing reads it
+
+
+def _colours(design: Design) -> dict[str, str]:
+    """What the person chose to print parts in: the filament of each part that has one of its own, by name, and the design's as "".
+    A part without either is in the colour its program says (``Native.picture_of_choice``)."""
+
+    found = {name: one["hexes"][0] for name, one in design.dressed.items() if one.get("hexes")}
+    return {**found, **({"": design.filament["hexes"][0]} if design.filament and design.filament.get("hexes") else {})}
+
+
+def _size_of(given: dict[str, Any]) -> float | None:
+    """The size a lithophane is made at, as the page says it: what the choice that sets its panel stands at (``sized_by``)."""
+
+    size = given.get("size")
+    return float(size) if is_number(size) else None
+
+
 def _held(version: Version, query: str) -> dict[str, float | str]:
     """The sizes that the page holds and hasn't saved yet, as its address carries them: words for a text, numbers for the rest."""
 
     held: dict[str, float | str] = {}
     for name, said in parse_qsl(query, keep_blank_values=True):
+        if name == COLOURS_SEEN:
+            continue
         spec = version.schema.get(name)
         if spec is None or "picks" in spec:
             raise MakerError(422, "validation_error", f"This design has no size called {name[:64]} that changes its parts.")
@@ -582,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
             design = maker.designs.open(found[1])
             version = may_run(maker.designs.version(design, int(found[2])))
             held = _held(version, urlsplit(self.path).query)
-            picture = maker.engine.picture_of_choice(version.code, {**version.sizes, **held}, found[3], int(found[4]))
+            picture = maker.engine.picture_of_choice(version.code, {**version.sizes, **held}, found[3], int(found[4]), _colours(design))
             self._send(200, "image/png", picture, Cache_Control="private, max-age=3600") if picture else self._send(204, "image/png", b"")  # its address names the version and the sizes that are not saved yet, so it stays what it is
         elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])

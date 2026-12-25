@@ -5,7 +5,7 @@ import type { AreaSelection, BuiltRevision } from "./api/types";
 import { announce, doingOf } from "./atwork/doing";
 import { Words } from "./atwork/Words";
 import { AroundTheBox, Bring, commandsOf, Help, useBrought } from "./bring";
-import { Adjust } from "./components/Adjust";
+import { Adjust, paintedKey } from "./components/Adjust";
 import { usable } from "./components/PickAI";
 import { Colour, Locked } from "./filaments/Colour";
 import { useColours } from "./filaments/useColours";
@@ -86,9 +86,9 @@ export function App() {
   const columns = width >= COLUMNS;
   const adjust = version !== null && !(folded.adjust ?? width < ROOMY);
   const chat = !(folded.chat ?? width < HARDLY);
-  const { widths, onLayoutChanged } = useWidths("open-maker.columns", { adjust: size("--side"), chat: size("--chat") });
+  const { widths, onLayoutChanged } = useWidths("open-maker.columns", { adjust: size("--adjust"), chat: size("--chat") });
   const [adjustPanel, chatPanel] = [useRef<PanelImperativeHandle>(null), useRef<PanelImperativeHandle>(null)];
-  const adjustWidth = Math.max(columns ? widths.adjust : size("--side"), size("--adjust-least")); // also when it was drawn narrower by an older Open Maker
+  const adjustWidth = Math.max(columns ? widths.adjust : size("--adjust"), size("--adjust-least")); // also when it was drawn narrower by an older Open Maker
   useFollow(adjustPanel, adjustWidth);
   useFollow(chatPanel, widths.chat);
   // The 3D view fills the whole window, and everything else floats on it. The design is moved to where it can be seen.
@@ -215,6 +215,7 @@ export function App() {
       onProgram={() => { maker.clear(); setPanel("program"); }}
       onFold={() => setFolded({ ...folded, adjust: true })}
       takes={health?.takes}
+      painted={paintedKey(design.filament, design.dressed)}
     />
   ) : null;
   const chatting = chat ? (

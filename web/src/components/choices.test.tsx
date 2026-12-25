@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Version } from "../api/types";
-import { picturesOf } from "./Adjust";
-import { Choices, linesOf } from "./Choices";
+import { paintedKey, picturesOf } from "./Adjust";
+import { Choices, linesOf, offeredAt } from "./Choices";
 
 const SIDES = ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"];
 const GROUPS = { Holders: [1, 2], "Phone stands": [3, 4, 5] };
@@ -88,5 +88,34 @@ describe("a choice", () => {
     } as unknown as Version;
     expect(picturesOf(version, version.sizes)("side")(1)).toBe("/api/designs/lamp-1/3/choices/side/1.png");
     expect(picturesOf(version, { size: 1, side: 0, words: "Hi there" })("side")(0)).toBe("/api/designs/lamp-1/3/choices/side/0.png?size=1&words=Hi+there");
+    expect(picturesOf(version, version.sizes, "k3x")("side")(1)).toBe("/api/designs/lamp-1/3/choices/side/1.png?-colours=k3x"); // drawn again in other colours
+  });
+
+  it("with pictures stands three in a row in its order, without headings: the pictures say what they would", () => {
+    render(<Choices label="Left side" choices={SIDES} groups={GROUPS} value={4} pictureOf={(at) => `/pictures/${at}.png`} onChoose={() => undefined} />);
+    const all = screen.getByRole("radiogroup", { name: "Left side" });
+    expect(within(all).getAllByRole("radio").map((one) => one.textContent)).toEqual(SIDES);
+    expect(within(all).queryByRole("group", { name: "Holders" })).toBeNull();
+    expect(all.querySelectorAll(".tiles.pictured")).toHaveLength(1);
+  });
+
+  it("hides a choice that isn't offered with the other sizes, and where one that isn't goes", () => {
+    const side = { only: { "5": { size: [0] } } };
+    expect([0, 1, 2, 3, 4, 5].filter(offeredAt(side, { size: 1 }).offered)).toEqual([0, 1, 2, 3, 4]);
+    expect(offeredAt(side, { size: 1 }).moved(5)).toBe(4);
+    expect(offeredAt(side, { size: 0 }).moved(5)).toBe(5);
+    expect(offeredAt({}, { size: 1 }).moved(5)).toBe(5);
+    const { offered, moved } = offeredAt(side, { size: 1 });
+    render(<Choices label="Left side" choices={SIDES} value={moved(5)} pictureOf={(at) => `/pictures/${at}.png`} offered={offered} onChoose={() => undefined} />);
+    expect(screen.getAllByRole("radio").map((one) => one.textContent)).toEqual(SIDES.slice(0, 5));
+    expect(screen.getByRole("radio", { name: "MagSafe" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("knows what the parts are printed in by a few letters, which change with any colour", () => {
+    const silver = { hexes: ["#8b97a3"] }, white = { hexes: ["#ffffff"] };
+    const one = paintedKey(silver, { Lithophane: white });
+    expect(paintedKey(silver, { Lithophane: white })).toBe(one);
+    expect(new Set([one, paintedKey(white, { Lithophane: white }), paintedKey(silver, { Lithophane: silver }), paintedKey(silver, undefined), paintedKey(undefined, undefined)]).size).toBe(5);
+    expect(one).toMatch(/^[0-9a-z]{1,8}$/);
   });
 });

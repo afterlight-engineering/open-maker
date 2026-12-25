@@ -6,8 +6,10 @@
     <settings>/lithophanes/<id>/lit.png        what it looks like on that panel with the light on
 
 A photo is only ever read in the box. Everything after that, the framing too, is done here on its grey numbers. Each one keeps
-the panel it was made for (``geometry``, the sizes of lithophane-geometry.v1), so that a design only offers those that fit its
-``relief``, and says of the others that they were made for another lamp.
+the panel it was made for (``geometry``, the sizes of lithophane-geometry.v1). Its framing is kept as parts of the photo, so it
+fits any panel of the same kind: a larger one shows the same photo, framed the same way. One of another kind, flat for a curved
+lamp, says that it was made for another kind of lamp. It keeps the size it was made at, too (``size``: what the design's
+``sized_by`` choice was), so that choosing it sets the lamp to that size again.
 """
 
 from __future__ import annotations
@@ -38,11 +40,11 @@ if TYPE_CHECKING:
 
 MOST = 500  # in the library
 LONGEST_NAME = 60
-NEAR_MM = 0.5  # and degrees: a panel this close to the one it was made for fits as well
 GLOWS = 1.6  # per mm: how much light white PLA lets through, as the maker of our lamps shows it
 LIGHT = (1.0, 0.86, 0.66)  # the warm white of a lamp
 KEPT = 4  # photos held in memory, read from their folder
 _ID = re.compile(r"[0-9a-f]{12}\Z")
+ANOTHER = "This lithophane was made for another kind of lamp. Choose one made for this kind, or add the photo again here."
 
 
 def geometry_of(shape: relief.Lithophane) -> dict[str, Any]:
@@ -53,13 +55,9 @@ def geometry_of(shape: relief.Lithophane) -> dict[str, Any]:
 
 
 def fits(geometry: dict[str, Any], shape: relief.Lithophane) -> bool:
-    """Whether a lithophane made for ``geometry`` fits this panel: the same kind, and sizes within half a millimetre."""
+    """Whether a lithophane made for ``geometry`` fits this panel: one of the same kind does, framed anew for its window."""
 
-    wanted = geometry_of(shape)
-    if geometry.get("style") != wanted["style"]:
-        return False
-    sizes = [name for name in wanted if name not in ("schema", "units", "style", "min_thickness")]
-    return all(isinstance(geometry.get(name), int | float) and abs(geometry[name] - wanted[name]) <= NEAR_MM for name in sizes)
+    return geometry.get("style") == shape.style
 
 
 def _shape_of(geometry: dict[str, Any]) -> relief.Lithophane:
@@ -212,7 +210,7 @@ class Lithophanes:
         found = [card for place in self._places() if (card := self._card(place, shape))]
         return sorted(found, key=lambda card: card["made_at"], reverse=True)
 
-    def add(self, file: str, shape: relief.Lithophane) -> dict[str, Any]:
+    def add(self, file: str, shape: relief.Lithophane, size: float | None = None) -> dict[str, Any]:
         """A photo that was brought, as a lithophane for this panel."""
 
         if len(self._places()) >= MOST:
@@ -232,7 +230,7 @@ class Lithophanes:
             kept = io.BytesIO()
             np.save(kept, pixels.astype(np.float32), allow_pickle=False)
             write(place / "grey.npy", kept.getvalue())
-            about = {"name": " ".join(Path(name).stem.split())[:LONGEST_NAME] or "Photo", "made_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "geometry": geometry_of(shape), "framing": dict(FRAMING)}
+            about = {"name": " ".join(Path(name).stem.split())[:LONGEST_NAME] or "Photo", "made_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "geometry": geometry_of(shape), "framing": dict(FRAMING), **({"size": size} if size is not None else {})}
             write(place / "lit.png", lit_png(framed(pixels, *shape.window()), shape))
             write(place / "about.json", as_json(about))  # last: a folder without it is no lithophane
         except BaseException:
@@ -264,7 +262,7 @@ class Lithophanes:
         if about is None:
             return None
         if not fits(about["geometry"], shape):
-            raise MakerError(422, "another_lamp", "This lithophane was made for another lamp. Choose one made for this one, or add the photo again here.")
+            raise MakerError(422, "another_lamp", ANOTHER)
         pixels = self._pixels(place)
         return None if pixels is None else framed(pixels, *shape.window(), about["framing"])
 
@@ -280,8 +278,9 @@ class Lithophanes:
         left, top, wide, high = frame(width, height, aspect, framing)
         return {"lit": "data:image/png;base64," + base64.b64encode(lit_png(framed(pixels, columns, rows, aspect, framing), shape)).decode("ascii"), "framing": framing, "aspect": aspect, "frame": {"left": left / width, "top": top / height, "width": wide / width, "height": high / height}}
 
-    def change(self, id_: str, framing: Any, shape: relief.Lithophane, *, anew: bool) -> dict[str, Any]:
-        """Framed so from now on. ``anew``: as another lithophane beside it, so that the versions that have this one keep it as it was."""
+    def change(self, id_: str, framing: Any, shape: relief.Lithophane, *, anew: bool, size: float | None = None) -> dict[str, Any]:
+        """Framed so from now on, for this panel. ``anew``: as another lithophane beside it, so that the versions that have this one
+        keep it as it was."""
 
         place, framing = self._fitting(id_, shape), framing_of(framing)
         about = _about(place)
@@ -298,9 +297,8 @@ class Lithophanes:
                 shutil.rmtree(copy, ignore_errors=True)
                 raise MakerError(507, "not_kept", "It could not be kept. Is the disk full?") from exc
             place, about = copy, {**about, "made_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-        about = {**about, "framing": framing}
-        made_for = _shape_of(about["geometry"])
-        write(place / "lit.png", lit_png(framed(pixels, *made_for.window(), framing), made_for))
+        about = {**{key: value for key, value in about.items() if key != "size"}, "geometry": geometry_of(shape), "framing": framing, **({"size": size} if size is not None else {})}
+        write(place / "lit.png", lit_png(framed(pixels, *shape.window(), framing), shape))
         write(place / "about.json", as_json(about))
         return {"id": place.name, **about, "fits": True, "says": ""}
 
@@ -318,7 +316,7 @@ class Lithophanes:
         place = self._place(id_)
         about = _about(place)
         if about is None or not fits(about["geometry"], shape):
-            raise MakerError(422, "another_lamp", "This lithophane was made for another lamp. Choose one made for this one, or add the photo again here.")
+            raise MakerError(422, "another_lamp", ANOTHER)
         return place
 
     def _pixels(self, place: Path) -> np.ndarray | None:
@@ -345,7 +343,7 @@ class Lithophanes:
         if about is None:
             return None
         fit = shape is None or fits(about["geometry"], shape)
-        return {"id": place.name, "name": about["name"], "made_at": about["made_at"], "geometry": about["geometry"], "framing": about["framing"], "fits": fit, "says": "" if fit else "Made for another lamp"}
+        return {"id": place.name, "name": about["name"], "made_at": about["made_at"], "geometry": about["geometry"], "framing": about["framing"], **({"size": about["size"]} if "size" in about else {}), "fits": fit, "says": "" if fit else "Made for another kind of lamp"}
 
     def _places(self) -> list[Path]:
         with contextlib.suppress(OSError):
@@ -379,7 +377,8 @@ def _about(place: Path) -> dict[str, Any] | None:
     numbers = {key: value for key, value in geometry.items() if key not in ("schema", "units", "style")}
     if not all(isinstance(value, int | float) and math.isfinite(value) for value in numbers.values()):
         return None
-    return {"name": name[:LONGEST_NAME], "made_at": made_at[:40], "geometry": geometry, "framing": framing}
+    size = about.get("size")
+    return {"name": name[:LONGEST_NAME], "made_at": made_at[:40], "geometry": geometry, "framing": framing, **({"size": float(size)} if isinstance(size, int | float) and not isinstance(size, bool) and math.isfinite(size) else {})}
 
 
 def _refused(message: str) -> MakerError:

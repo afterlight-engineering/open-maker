@@ -139,7 +139,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 
 /* where there is no room for columns, Adjust and the chat lie on the design as cards */
 .over > .adjust, .over > .chat { position: absolute; z-index: 3; top: 0; bottom: var(--gap); }
-.over > .adjust { bottom: auto; left: var(--gap); width: max(var(--side), var(--adjust-least)); max-height: calc(100% - var(--gap)); }
+.over > .adjust { bottom: auto; left: var(--gap); width: max(var(--adjust), var(--adjust-least)); max-height: calc(100% - var(--gap)); }
 .over > .chat { right: var(--gap); width: min(var(--chat), 100% - 2 * var(--gap)); height: auto; }
 .over > .chat[data-quiet] { top: auto; }
 /* folded away: a button where the panel was, its sign under the first one of the bar */

@@ -15,7 +15,7 @@ from conftest import Ask, draws
 from test_designs import box_of
 from test_parts import runner  # noqa: F401 - a fixture
 
-from open_maker.engine import Rough
+from open_maker.engine import Drawing, Rough
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
 from open_maker.engine.native import Native
@@ -92,6 +92,36 @@ def test_a_choice_may_put_its_choices_under_headings() -> None:
     schema = validate_source(program('{"left": {"label": "Left", "choices": ["None", "Pens", "Cards", "Phone"], "value": 0, "picks": True, "groups": {" Holders ": [1, 2], "Stands": [3]}}}'))
     assert schema["left"]["groups"] == {"Holders": [1, 2], "Stands": [3]}
     assert "groups" not in validate_source(STAND)["side"]
+
+
+SIDES = '{"size": {"label": "Size", "choices": ["Small", "Medium"], "value": 0}, "left": {"label": "Left", "choices": ["None", "Pens", "MagSafe", "MagSafe big"], "value": 3, "picks": True, "only": {"MagSafe big": {"size": 0}}}}'
+
+
+def test_a_choice_may_be_offered_only_with_other_sizes_and_moves_to_the_one_before_it_otherwise() -> None:
+    schema = validate_source(program(SIDES))
+    assert schema["left"]["only"] == {"3": {"size": [0.0]}}
+    assert params_for(schema, None) == {"size": 0.0, "left": 3.0}
+    assert params_for(schema, {"size": 1, "left": 3}) == {"size": 1.0, "left": 2.0}  # the medium lamp has one MagSafe stand for every phone
+    assert params_for(schema, {"size": 1, "left": 1}) == {"size": 1.0, "left": 1.0}
+    both = validate_source(program(SIDES.replace('{"MagSafe big": {"size": 0}}', '{"MagSafe": {"size": [0, 1]}, "MagSafe big": {"size": 0}}')))
+    assert params_for(both, {"size": 1, "left": 3}) == {"size": 1.0, "left": 2.0}
+
+
+@pytest.mark.parametrize(
+    ("only", "says"),
+    [
+        ('{"None": {"size": 0}}', "The first choice is always offered"),
+        ('{"Huge": {"size": 0}}', "names a choice"),
+        ('{"MagSafe big": {}}', "names a choice"),
+        ('{"MagSafe big": {"size": "small"}}', "names a choice"),
+        ('{"MagSafe big": {"left": 0}}', "names a choice"),
+        ('{"MagSafe big": {"tall": 0}}', "which is no slider or choice"),
+        ('[3]', "names a choice"),
+    ],
+)
+def test_an_only_that_makes_no_sense_is_refused(only: str, says: str) -> None:
+    with pytest.raises(MakerError, match=says):
+        validate_source(program(SIDES.replace('{"MagSafe big": {"size": 0}}', only)))
 
 
 def test_a_choice_takes_only_the_number_of_one_of_its_choices() -> None:
@@ -254,6 +284,21 @@ def test_each_choice_has_a_small_picture_of_what_it_brings_from_the_kept_drawing
         assert caught.value.status == 404
 
 
+def test_a_picture_shows_each_part_in_the_colour_it_is_printed_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    engine = Native()
+    kept_by_hand(engine, monkeypatch, tmp_path)
+    engine.draw(STAND)
+
+    def middle(png_: bytes | None) -> tuple[int, int, int]:
+        assert png_ is not None
+        pixels = picture_pixels(png_)
+        lit = [pixel for row in pixels for pixel in row if pixel != pixels[0][0]]  # all that isn't the paper around it
+        return tuple(sorted(one[channel] for one in lit)[len(lit) // 2] for channel in range(3))  # type: ignore[return-value]
+
+    clay, blue, design = (middle(engine.picture_of_choice(STAND, {}, "side", 1, colours)) for colours in (None, {"Cup": "#2050e0"}, {"": "#2050e0"}))
+    assert clay[0] > clay[2] and blue[2] > blue[0] and design == blue  # what was chosen for the cup, or for the whole design
+
+
 def test_the_page_asks_for_a_picture_with_the_sizes_it_holds(ask: Ask, maker: Maker, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     given = kept_by_hand(maker.engine, monkeypatch, tmp_path)
     design = maker.designs.new("Stand")
@@ -271,3 +316,57 @@ def test_the_page_asks_for_a_picture_with_the_sizes_it_holds(ask: Ask, maker: Ma
     assert status == 422  # as far as the slider goes, and no further
     (version.folder / "part.py").write_text(STAND + "\n# changed outside of Open Maker\n", encoding="utf-8")
     assert ask(f"/api/designs/{design.id}/1/choices/side/1.png")[0] == 403
+
+
+def test_the_page_asks_for_a_picture_in_the_colours_that_were_chosen(ask: Ask, maker: Maker, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    kept_by_hand(maker.engine, monkeypatch, tmp_path)
+    design = maker.designs.new("Stand")
+    maker.designs.add(design, maker.engine.draw(STAND), "First")
+    asked: list[Any] = []
+    drawn = maker.engine.picture_of_choice
+    monkeypatch.setattr(maker.engine, "picture_of_choice", lambda *given: asked.append(given[-1]) or drawn(*given))
+    blue = {"id": "", "maker": "", "line": "", "name": "Blue", "hexes": ["#2050e0"], "finish": "", "material": ""}
+    maker.designs.paint(design, {**blue, "name": "Olive", "hexes": ["#6b7a2a"]}, by_hand=True)
+    maker.designs.dress(design, {"Cup": {**blue, "by_hand": True}})  # type: ignore[dict-item]
+    status, cup = ask(f"/api/designs/{design.id}/1/choices/side/1.png?-colours=k3x")  # what the page saw of them: nothing reads it
+    assert status == 200 and cup.startswith(b"\x89PNG")
+    assert asked == [{"Cup": "#2050e0", "": "#6b7a2a"}]
+
+
+def test_a_lithophane_made_here_is_framed_for_the_panel_of_the_sizes_the_page_holds(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    design = maker.designs.new("Lamp")
+    code = program('{"size": {"label": "Size", "choices": ["Small", "Medium"], "value": 0}, "photo": {"label": "Photo", "lithophane": "Panel", "sized_by": "size"}}')
+    schema = validate_source(code)
+    small = {"style": "flat", "width": 40, "height": 30, "distance": 0, "z": 5}
+    triangles = box_of((0, 0, 0), (40, 20, 5)) + box_of((0, 0, 5), (40, 3, 30))
+
+    def parts(wide: float) -> tuple[named.Part, ...]:
+        return named.divided(named.read([{"name": "Base", "triangles": 12}, {"name": "Panel", "triangles": 12, "relief": {**small, "width": wide}}], 24), triangles)
+
+    drawing = Drawing(code, schema, {"size": 0.0, "photo": ""}, triangles, binary_stl(triangles), (), parts(40))
+    maker.designs.add(design, drawing, "First")
+    larger: list[dict[str, Any]] = []
+    monkeypatch.setattr(maker.moving, "drawn", lambda _code, sizes: larger.append(sizes) or drawing._replace(parts=parts(60)))
+    which = {"design": design.id, "number": 1, "photo": "photo"}
+    assert maker._panel(which).width == 40 and maker._panel({**which, "sizes": {"size": 0}}).width == 40 and larger == []
+    assert maker._panel({**which, "sizes": {"size": 1}}).width == 60 and larger == [{"size": 1, "photo": ""}]
+    with pytest.raises(MakerError):
+        maker._panel({**which, "sizes": {"tall": 1}})
+
+
+def picture_pixels(content: bytes) -> list[list[tuple[int, int, int]]]:
+    """The pixels of a PNG as Open Maker writes it: eight bits of red, green and blue, each row unfiltered."""
+
+    import struct
+    import zlib
+
+    width, height = struct.unpack(">II", content[16:24])
+    at, data = 8, b""
+    while at < len(content):
+        (length,) = struct.unpack(">I", content[at : at + 4])
+        if content[at + 4 : at + 8] == b"IDAT":
+            data += content[at + 8 : at + 8 + length]
+        at += 12 + length
+    raw = zlib.decompress(data)
+    rows = [raw[row * (width * 3 + 1) + 1 : (row + 1) * (width * 3 + 1)] for row in range(height)]
+    return [[(row[x * 3], row[x * 3 + 1], row[x * 3 + 2]) for x in range(width)] for row in rows]

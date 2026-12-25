@@ -8,9 +8,11 @@ export interface Lithophane {
   /** The panel it was made for, as lithophane-geometry.v1 says it. */
   geometry: Record<string, string | number>;
   framing: Framing;
-  /** Whether it fits the panel of this design. One made for another lamp is shown, and can't be chosen here. */
+  /** Whether it fits the panel of this design: one of the same kind does. One made for another kind of lamp is shown, and can't be chosen here. */
   fits: boolean;
   says: string;
+  /** The size it was made at: what the design's choice that sets its panel stood at (`sized_by`). Choosing it sets that again. */
+  size?: number;
 }
 
 /** How the photo sits in the panel's window (`FRAMING` in lithophanes.py). */
@@ -60,15 +62,17 @@ export interface Whose {
   design: string;
   number: number;
   photo: string;
+  /** Sizes changed here and not saved yet, like a larger lamp: then the panel is the one drawn with them. */
+  sizes?: Record<string, number | string> | undefined;
 }
 
 export const lithophanes = {
   of: (whose: Whose) => ask<{ lithophanes: Lithophane[] }>("/api/lithophanes", whose),
   /** A picture that was brought (`bring.file`), as a lithophane for this panel. */
-  add: (whose: Whose, file: string) => ask<{ lithophane: Lithophane; lithophanes: Lithophane[] }>("/api/lithophanes/add", { ...whose, file }),
+  add: (whose: Whose, file: string, size?: number) => ask<{ lithophane: Lithophane; lithophanes: Lithophane[] }>("/api/lithophanes/add", { ...whose, file, size }),
   look: (whose: Whose, id: string, framing: Framing) => ask<Look>("/api/lithophanes/look", { ...whose, id, framing }),
   /** Framed so from now on. `anew`: as another lithophane beside this one, which stays as it is for the versions that have it. */
-  change: (whose: Whose, id: string, framing: Framing, anew: boolean) => ask<{ lithophane: Lithophane; lithophanes: Lithophane[] }>("/api/lithophanes/change", { ...whose, id, framing, anew }),
+  change: (whose: Whose, id: string, framing: Framing, anew: boolean, size?: number) => ask<{ lithophane: Lithophane; lithophanes: Lithophane[] }>("/api/lithophanes/change", { ...whose, id, framing, anew, size }),
   remove: (whose: Whose, id: string) => ask<{ lithophanes: Lithophane[] }>("/api/lithophanes/remove", { ...whose, id }),
 };
 

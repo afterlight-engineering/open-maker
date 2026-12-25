@@ -209,7 +209,7 @@ def params_for(schema: dict[str, dict[str, Any]], raw: Any) -> dict[str, float |
     and a text is a line of words."""
 
     if raw is None:
-        return {name: spec["value"] if "text" in spec else float(spec["value"]) for name, spec in schema.items()}
+        return offered(schema, {name: spec["value"] if "text" in spec else float(spec["value"]) for name, spec in schema.items()})
     if not isinstance(raw, dict):
         raise MakerError(422, "validation_error", "Enter the custom design dimensions.", fields={"params": "Enter custom dimensions."})
     fields: dict[str, str] = {}
@@ -237,7 +237,7 @@ def params_for(schema: dict[str, dict[str, Any]], raw: Any) -> dict[str, float |
         fields[name] = "This custom design field is not supported."
     if fields:
         raise MakerError(422, "validation_error", "Check the highlighted dimensions.", fields=fields)
-    return values
+    return offered(schema, values)
 
 
 def _check_import(node: ast.Import | ast.ImportFrom) -> None:
@@ -333,6 +333,13 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
     into = [size["lithophane"].casefold() for size in schema.values() if "lithophane" in size]
     if len(into) != len(set(into)):
         _refuse("Two photos in PARAMS go into the same part. Each part takes one photo.")
+    for name, size in schema.items():
+        for other in {other for when in size.get("only", {}).values() for other in when}:
+            if "text" in schema.get(other, {"text": True}):
+                _refuse(f"PARAMS.{name}.only names {other}, which is no slider or choice in PARAMS.")
+        sized_by = schema.get(size.get("sized_by", ""), {}) if "sized_by" in size else None
+        if sized_by is not None and ("choices" not in sized_by or "picks" in sized_by):
+            _refuse(f"PARAMS.{name}.sized_by names {size['sized_by']}, which is no choice in PARAMS that draws the design anew.")
     return schema
 
 
@@ -360,14 +367,17 @@ def _photo(name: str, item: dict[str, Any]) -> dict[str, Any]:
     number of the photo, or "" for none, like a text that only picks.
     """
 
-    if set(item) != {"label", "lithophane"}:
-        _refuse(f"PARAMS.{name} is a photo: it needs label and lithophane, the name of the part it goes into.")
+    if not {"label", "lithophane"} <= set(item) <= {"label", "lithophane", "sized_by"}:
+        _refuse(f"PARAMS.{name} is a photo: it needs label and lithophane, the name of the part it goes into, and may say sized_by.")
     part, label = item["lithophane"], item["label"]
     if not isinstance(part, str) or not 1 <= len(part.strip()) <= 40:
         _refuse(f"PARAMS.{name}.lithophane is the name of the part the photo goes into, 1 to 40 characters.")
     if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
         _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
-    return {"value": "", "label": label.strip(), "lithophane": " ".join(part.split()), "text": True, "longest": 12, "picks": True}
+    sized_by = item.get("sized_by")
+    if sized_by is not None and not (isinstance(sized_by, str) and _PARAM_NAME.fullmatch(sized_by)):
+        _refuse(f"PARAMS.{name}.sized_by is the name of the choice that sets how big its panel is, like \"size\".")
+    return {"value": "", "label": label.strip(), "lithophane": " ".join(part.split()), "text": True, "longest": 12, "picks": True, **({"sized_by": sized_by} if sized_by else {})}
 
 
 def photos(schema: dict[str, dict[str, Any]]) -> dict[str, str]:
@@ -379,8 +389,8 @@ def photos(schema: dict[str, dict[str, Any]]) -> dict[str, str]:
 def _choice(name: str, item: dict[str, Any]) -> dict[str, Any]:
     """``{"label": "Size", "choices": ["Small", "Medium"], "value": 0}``: buttons instead of a slider. ``build(p)`` gets the number of the one chosen."""
 
-    if not _CHOICE_KEYS <= set(item) <= _CHOICE_KEYS | {"picks", "groups"} or item.get("picks", True) is not True:
-        _refuse(f"PARAMS.{name} is a choice: it needs value, choices and label, and may say \"picks\": True and \"groups\".")
+    if not _CHOICE_KEYS <= set(item) <= _CHOICE_KEYS | {"picks", "groups", "only"} or item.get("picks", True) is not True:
+        _refuse(f"PARAMS.{name} is a choice: it needs value, choices and label, and may say \"picks\": True, \"groups\" and \"only\".")
     choices, value, label = item["choices"], item["value"], item["label"]
     if not isinstance(choices, list) or not 2 <= len(choices) <= MOST_CHOICES or not all(isinstance(one, str) and 1 <= len(one.strip()) <= LONGEST_CHOICE for one in choices):
         _refuse(f"PARAMS.{name}.choices must be a list of 2 to {MOST_CHOICES} words, each 1 to {LONGEST_CHOICE} characters.")
@@ -389,8 +399,52 @@ def _choice(name: str, item: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
         _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
     groups = _groups(name, item.get("groups"), len(choices))
+    only = _only(name, item.get("only"), [one.strip() for one in choices])
     # As a slider it would have these numbers, so everything that only knows sliders works with it, too.
-    return {"value": float(value), "min": 0.0, "max": float(len(choices) - 1), "step": 1.0, "label": label.strip(), "choices": [one.strip() for one in choices], **({"picks": True} if "picks" in item else {}), **({"groups": groups} if groups else {})}
+    return {"value": float(value), "min": 0.0, "max": float(len(choices) - 1), "step": 1.0, "label": label.strip(), "choices": [one.strip() for one in choices], **({"picks": True} if "picks" in item else {}), **({"groups": groups} if groups else {}), **({"only": only} if only else {})}
+
+
+def _only(name: str, said: Any, choices: list[str]) -> dict[str, dict[str, list[float]]] | None:
+    """``{"MagSafe big": {"size": 0}}``: a choice that is offered only while other sizes are so, one number or a list of them.
+
+    Kept by the number of the choice, ``{"5": {"size": [0.0]}}``. The first choice is always offered, so that one that isn't
+    can move to the nearest one before it (:func:`offered`). Whether those sizes are there is looked at in :func:`_param_schema`.
+    """
+
+    if said is None:
+        return None
+    wrong = f"PARAMS.{name}.only names a choice and the sizes it is offered with, like {{\"MagSafe big\": {{\"size\": 0}}}}. The first choice is always offered."
+    if not isinstance(said, dict) or not said:
+        _refuse(wrong)
+    only: dict[str, dict[str, list[float]]] = {}
+    for choice, when in said.items():
+        at = choices.index(choice.strip()) if isinstance(choice, str) and choice.strip() in choices else 0
+        if at == 0 or not isinstance(when, dict) or not when:
+            _refuse(wrong)
+        sizes: dict[str, list[float]] = {}
+        for other, values in when.items():
+            listed = values if isinstance(values, list) else [values]
+            if not isinstance(other, str) or other == name or not 1 <= len(listed) <= MOST_CHOICES or not all(is_number(one) for one in listed):
+                _refuse(wrong)
+            sizes[other] = [float(one) for one in listed]
+        only[str(at)] = sizes
+    return only
+
+
+def offered(schema: dict[str, dict[str, Any]], values: dict[str, Any]) -> dict[str, Any]:
+    """The sizes, where a choice that isn't offered with the others (its ``only``) has moved to the nearest one before it that is:
+    MagSafe big becomes MagSafe on a lamp that has one stand for every phone."""
+
+    moved = dict(values)
+    for name, spec in schema.items():
+        only = spec.get("only")
+        if not only or not is_number(moved.get(name)):
+            continue
+        at = int(moved[name])
+        while at > 0 and not all(is_number(moved.get(other)) and float(moved[other]) in ones for other, ones in only.get(str(at), {}).items()):
+            at -= 1
+        moved[name] = float(at)
+    return moved
 
 
 def _groups(name: str, said: Any, choices: int) -> dict[str, list[int]] | None:

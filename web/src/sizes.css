@@ -41,8 +41,10 @@
   --column: 24px; /* here the signs begin: in the bar, and in the list below */
   --side: 264px; /* the list, and Adjust */
   --side-least: 236px;
-  --adjust-least: 264px; /* narrower, and Adjust would cut off its own rows */
+  --adjust: 344px; /* three pictures of choices in a row, and two rows of lithophanes */
+  --adjust-least: 300px; /* narrower, and Adjust would cut off its own rows */
   --parts: 288px; /* the parts tree: a name and its filament on one line each */
+  --tile-picture: 40px; /* the picture of a choice that picks parts */
   --side-most: 440px;
   --chat: 364px;
   --chat-least: 312px;
@@ -136,8 +138,10 @@
     --column: 28px;
     --side: 304px;
     --side-least: 272px;
-    --adjust-least: 312px;
+    --adjust: 393px;
+    --adjust-least: 343px;
     --parts: 329px;
+    --tile-picture: 46px;
     --side-most: 500px;
     --chat: 424px;
     --chat-least: 356px;
@@ -201,8 +205,10 @@
     --column: 32px;
     --side: 344px;
     --side-least: 304px;
-    --adjust-least: 344px;
+    --adjust: 442px;
+    --adjust-least: 386px;
     --parts: 370px;
+    --tile-picture: 51px;
     --side-most: 560px;
     --chat: 480px;
     --chat-least: 400px;

@@ -333,6 +333,8 @@ export function useSizes(version: Version) {
     move: (name: string, value: number) => version.ours && set(version, { sizes: { [name]: value } }),
     /** A choice was pressed, or words were written: one step, drawn at once. */
     choose: (name: string, value: SizeValue) => version.ours && pick(version, { [name]: value }),
+    /** Several at once, as one step: a lithophane, and the size it was made at. */
+    chooseAll: (sizes: Record<string, SizeValue>) => version.ours && pick(version, sizes),
     done: (name: string, value: number) => {
       if (version.ours) set(version, { sizes: { [name]: value } });
       letGo();
