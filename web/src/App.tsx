@@ -187,12 +187,18 @@ export function App() {
   });
 
   const painting = { rests: now.working || now.drawing, filaments: health?.filaments ?? false };
-  const owned = (version?.mesh.parts ?? []).filter(({ name }) => design?.dressed?.[name] && !design.dressed[name]!.locked).length; // a locked one keeps its colour anyway
-  // The design's own colour is for the parts without one. Adjust has it, and the top of the parts tree.
+  const printed = (version?.mesh.parts ?? []).filter(({ bought }) => !bought);
+  const owned = printed.filter(({ name }) => design?.dressed?.[name]?.by_hand && !design.dressed[name]!.locked).length; // what the person chose for one part. A locked one keeps its colour anyway
+  const fixed = printed.flatMap(({ name, label }) => (design?.dressed?.[name]?.locked ? [{ part: label ?? name, filament: design.dressed[name]!, why: design.dressed[name]!.locked! }] : []));
+  // The design's own colour is for the parts without one chosen by hand. Adjust has it, and the top of the parts tree. When the
+  // program gave all the free parts one colour, that is the colour they are in, and the one that is shown as chosen.
+  const free = printed.filter(({ name }) => !design?.dressed?.[name]?.locked);
+  const theirs = free.length && free.every(({ name }) => design?.dressed?.[name] && !design.dressed[name]!.by_hand) ? [...new Set(free.map(({ name }) => design!.dressed![name]!.hexes[0]))] : [];
+  const showing = theirs.length === 1 ? design!.dressed![free[0]!.name]! : null;
   const colouring = (part: string | null, onPicking: (open: boolean) => void) => {
     if (part === null) {
       const keepIt = design?.filament;
-      return <Colour {...painting} filament={keepIt} hex={colour.hexes[0]!} others={owned} onAll={keepIt ? () => void maker.paint(keepIt) : undefined} onPaint={(one) => void maker.paint(one, undefined, true)} onPicking={onPicking} />;
+      return <Colour {...painting} filament={showing ?? keepIt} hex={showing?.hexes[0] ?? colour.hexes[0]!} others={owned} fixed={fixed} onAll={keepIt ? () => void maker.paint(keepIt) : undefined} onPaint={(one) => void maker.paint(one, undefined, true)} onPicking={onPicking} />;
     }
     const its = colour.parts?.[part] ?? colour;
     const locked = design?.dressed?.[part];

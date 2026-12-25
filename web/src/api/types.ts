@@ -91,6 +91,8 @@ export interface Filament {
   density?: number;
   /** Why the part stays in this filament: its program locks it, like a lithophane that light only comes through in white. */
   locked?: string | undefined;
+  /** Of a part: the person chose it for this part alone. Without it, the part's colour came from its program or from the design's. */
+  by_hand?: boolean | undefined;
 }
 
 export interface Filaments {

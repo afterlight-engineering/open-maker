@@ -89,6 +89,16 @@ function remembered(): string | null {
   }
 }
 
+/**
+ * A design in a colour as the server keeps it (`Designs.paint`). For all of it: what is locked keeps its own, and with ``keep`` so does
+ * what somebody chose for a part. What the program gave its parts was only until somebody chose. For a part: chosen by hand.
+ */
+export function painted(design: Pick<Design, "filament" | "dressed">, filament: Filament, part?: string, keep = false): Pick<Design, "filament" | "dressed"> {
+  if (part !== undefined) return { filament: design.filament, dressed: { ...design.dressed, [part]: { ...filament, by_hand: true } } };
+  const left = Object.fromEntries(Object.entries(design.dressed ?? {}).filter(([, one]) => one.locked || (keep && one.by_hand)));
+  return { filament, dressed: Object.keys(left).length ? left : undefined };
+}
+
 export function useMaker() {
   const [now, setNow] = useState<Now>(NOTHING);
   const change = useCallback((more: Partial<Now>) => setNow((before) => ({ ...before, ...more })), []);
@@ -132,8 +142,7 @@ export function useMaker() {
   /** It is seen at once and kept with the design. When it can't be kept, it goes back to what it was. */
   const paint = useCallback((design: Design, filament: Filament, part?: string, keep = false) => {
     const put = ({ filament, dressed }: Pick<Design, "filament" | "dressed">) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament, dressed } } : before));
-    const locked = Object.fromEntries(Object.entries(design.dressed ?? {}).filter(([, one]) => one.locked)); // these keep theirs, as the server does
-    put(part === undefined ? { filament, dressed: keep ? design.dressed : Object.keys(locked).length ? locked : undefined } : { filament: design.filament, dressed: { ...design.dressed, [part]: filament } });
+    put(painted(design, filament, part, keep));
     painting.current = painting.current.then(() => api.paint(design.id, filament, part, keep)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
   }, [change]);
 

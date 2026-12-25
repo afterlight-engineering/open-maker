@@ -89,7 +89,8 @@ def with_the_drawing(filaments: Filaments, design: Design, given: dict[str | Non
 
     says: list[str] = []
     parts: dict[str, Filament] = {}
-    all_theirs = design.painted and not design.dressed  # they chose one for all of it
+    # They chose one for all of it, and no part has another one but those they chose themselves or that the program locks
+    all_theirs = design.painted and all(one.get("by_hand") or one.get("locked") for one in design.dressed.values())
     for part, colour in given.items():
         now, theirs = (design.filament, design.painted) if part is None else (design.dressed.get(part), all_theirs or design.dressed.get(part, {}).get("by_hand", False))
         fits = _fitting(filaments, now, colour, heard(part), theirs or not (new or design.filament))  # a design from before there were colours stays as it is, too

@@ -42,3 +42,6 @@
 /* A part that its program keeps in one filament: no colours to choose, only which one and why */
 .colours.locked { display: flex; align-items: flex-start; gap: var(--x6); margin: 0; padding: var(--x4) 0 var(--x8); font-size: var(--text-small); color: var(--soft); }
 .colours.locked b { color: var(--ink); font-weight: 500; }
+.colours.locked.one-line { align-items: center; padding: 0; white-space: nowrap; }
+.colours.locked.one-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.colours.locked.one-line .sample { flex: none; width: var(--icon-small); height: var(--icon-small); border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }

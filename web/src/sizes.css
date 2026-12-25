@@ -106,6 +106,10 @@
 @media (max-height: 700px) {
   :root { --row: 36px; --x24: 18px; }
 }
+/* A 13" laptop: the pictures of the choices a little lower, so all of Adjust shows without scrolling */
+@media (max-height: 840px) {
+  :root { --tile-picture: 28px; }
+}
 
 /* A large screen is looked at from further away: everything 8 : 7. Not in the app: there it has the sizes of other apps, and Cmd and + makes it larger. */
 @media (min-width: 1800px) {

@@ -76,3 +76,31 @@ def test_the_plates_of_a_filament_that_a_part_keeps_come_first() -> None:
     assert plates_of(config) == [("Numakers · PLA+ · Pure White", ["Panel"]), ("Numakers · PLA+ · Simply Silver", ["Box", "Base"])]
     unlocked, _ = unpacked(save.three_mf((box, lid._replace(name="Panel"), box._replace(name="Base")), "Lamp", filament=PLA, dressed={"Panel": PANEL}))
     assert [name for name, _ in plates_of(unlocked)] == ["Numakers · PLA+ · Simply Silver", "Numakers · PLA+ · Pure White"]  # else the filament of most parts first
+
+
+SILVER = {"name": "Silver", "hex": "#9aa0a6"}
+
+
+def test_the_colour_of_the_rest_is_on_all_but_the_locked_part_and_what_the_person_chose_and_on_parts_that_come_later(ask: Ask, maker: Maker) -> None:
+    """The lamp's base and sides had the program's grey, so choosing red in Adjust changed nothing, and the 3MF was grey."""
+
+    triangle = ((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+    panel = Part("Panel", [triangle], colour=WHITE, locked="Light comes through white only.")
+    design = maker.designs.new("Lamp")
+    version = maker.designs.add(design, Drawing(TRAY, {}, {}, [triangle] * 4, binary_stl([triangle] * 4), (), (Part("Base", [triangle], colour=SILVER), Part("Left", [triangle], colour=SILVER), Part("Right", [triangle], colour=SILVER), panel)), "x")
+    shelf = Filaments(maker.settings, maker.designs)
+    as_the_program_says(shelf, design, version.parts)
+    assert {"Base", "Left", "Right", "Panel"} <= design.dressed.keys()
+    ask("/api/filaments/paint", {"design": design.id, "part": "Right", "name": "Olive", "hex": "#6b6a3c"})
+    status, said = ask("/api/filaments/paint", {"design": design.id, "name": "Red", "hex": "#c0392b", "keep": True})  # "Colour of the other parts"
+    assert status == 200 and said["data"]["design"]["filament"]["name"] == "Red"
+    assert set(design.dressed) == {"Right", "Panel"} and design.dressed["Right"]["by_hand"] and design.dressed["Panel"]["locked"]  # the base and the left side follow the design now
+
+    # the next drawing brings another part that the program colours: it is in their red, too, and the base stays so
+    version = maker.designs.add(design, Drawing(TRAY, {}, {}, [triangle] * 4, binary_stl([triangle] * 4), (), (Part("Base", [triangle], colour=SILVER), Part("Phone", [triangle], colour=SILVER), Part("Right", [triangle], colour=SILVER), panel)), "y")
+    as_the_program_says(shelf, design, version.parts)
+    assert set(design.dressed) == {"Right", "Panel"}
+    packed = ask(f"/api/designs/{design.id}/2.3mf")[1]
+    assert slots(packed) == {"Base": "1", "Phone": "1", "Right": "2", "Panel": "3"}
+    materials = zipfile.ZipFile(io.BytesIO(packed)).read("3D/Objects/object_1.model").decode().upper()
+    assert all(one["hexes"][0].upper() in materials for one in (design.filament, design.dressed["Right"], design.dressed["Panel"]))

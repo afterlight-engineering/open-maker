@@ -193,8 +193,8 @@ describe("the colour of a design", () => {
   it("of the design is for the parts without their own, and can be given to those too", async () => {
     const onAll = vi.fn();
     const { rerender } = render(<Colour filament={lemon.filament} hex="#ffcc33" others={2} onAll={onAll} filaments {...nothing} />);
-    expect(screen.getByText("of the parts without their own")).toBeVisible();
-    expect(screen.getByText("2 parts have a colour of their own.")).toBeVisible();
+    expect(screen.getByText("where you chose none")).toBeVisible();
+    expect(screen.getByText("You chose other colours for 2 parts.")).toBeVisible();
     await userEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));
     await userEvent.click(screen.getByRole("button", { name: "Give them this one too" }));
@@ -202,5 +202,16 @@ describe("the colour of a design", () => {
     rerender(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} />);
     expect(screen.queryByText(/of their own/)).toBeNull();
     expect(screen.getByText("its shape stays the same")).toBeVisible();
+  });
+
+  it("shows first, on a line each, the parts that are always in one filament, and the colour below is for the other parts", async () => {
+    const white: Filament = { id: "numakers/pla-plus/pure-white", maker: "Numakers", line: "PLA+", name: "Pure White", hexes: ["#f1ece1"], finish: "", material: "PLA+" };
+    render(<Colour filament={lemon.filament} hex="#ffcc33" fixed={[{ part: "Lithophane", filament: white, why: "Light comes through white only." }]} filaments {...nothing} />);
+    const locked = screen.getByLabelText("Lithophane: always Numakers · PLA+ · Pure White. Light comes through white only.");
+    expect(locked).toHaveTextContent("Lithophane always Pure White PLA+");
+    expect(locked.compareDocumentPosition(screen.getByRole("group", { name: /Colour of the other parts/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("its shape stays the same")).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Red" }));
+    expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));
   });
 });

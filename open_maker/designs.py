@@ -501,6 +501,10 @@ class Designs:
             self._save(design)
             if all_of_it and design.dressed:
                 self._dress(design, {part: one for part, one in design.dressed.items() if one.get("locked")})
+            elif by_hand and design.dressed:
+                # What the program gave its parts was only until somebody chose: they are in this colour now. What the person chose
+                # for one part stays, and so does what the program locks.
+                self._dress(design, {part: one for part, one in design.dressed.items() if one.get("by_hand") or one.get("locked")})
 
     @writes
     def dress(self, design: Design, parts: dict[str, Filament]) -> None:
