@@ -38,6 +38,22 @@ from open_maker.parts.proven import together
 from open_maker.server import Maker
 
 SPACES = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+PATH = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"
+
+
+def meshes(packed: bytes) -> list[tuple[str, ElementTree.Element, list[float]]]:
+    """Each object of a 3MF as Bambu Studio writes them: its name, its mesh from the file that its component names, and where its item puts it."""
+
+    archive = zipfile.ZipFile(io.BytesIO(packed))
+    model = ElementTree.fromstring(archive.read("3D/3dmodel.model"))
+    items = {item.get("objectid"): [float(side) for side in item.get("transform").split()] for item in model.findall(".//m:item", SPACES)}
+    found = []
+    for one in model.findall(".//m:object", SPACES):
+        (component,) = one.findall(".//m:component", SPACES)
+        held = ElementTree.fromstring(archive.read(component.get(PATH).lstrip("/")))
+        (mesh,) = [other.find("m:mesh", SPACES) for other in held.findall(".//m:object", SPACES) if other.get("id") == component.get("objectid")]
+        found.append((one.get("name"), mesh, items[one.get("id")]))
+    return found
 BOTH = '''\
 from build123d import *
 
@@ -122,8 +138,8 @@ def test_the_shapes_of_these_tests_are_closed() -> None:
 def test_what_comes_out_of_the_box_is_read_with_care() -> None:
     said = [{"name": " Box\n", "triangles": 2}, {"name": "Lid", "triangles": 1, "lies_on": "up", "opens": {"up": 40}}]
     assert named.read(said, 3) == [
-        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None},
-        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None},
+        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "printing": None},
+        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "printing": None},
     ]
 
 
@@ -433,12 +449,11 @@ def test_the_3mf_has_every_part_as_an_object_with_its_name(ask: Ask, maker: Make
     status, packed = ask(f"/api/designs/{design.id}/1.3mf")
     model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(packed)).read("3D/3dmodel.model"))
     objects = model.findall(".//m:object", SPACES)
-    assert status == 200 and [one.get("name") for one in objects] == ["Box", "Lid & “knob”"]
+    assert status == 200 and [one.get("name") for one in objects] == ["Box", "Lid & “knob”"] == [name for name, _, _ in meshes(packed)]
     assert [item.get("objectid") for item in model.findall(".//m:item", SPACES)] == [one.get("id") for one in objects]
     spans = []
-    for one, item in zip(objects, model.findall(".//m:item", SPACES), strict=True):
-        x, y, z = (float(side) for side in item.get("transform").split()[9:])
-        corners = np.array([[float(corner.get(axis)) for axis in "xyz"] for corner in one.findall(".//m:vertex", SPACES)]) + (x, y, z)
+    for _, mesh, transform in meshes(packed):
+        corners = np.array([[float(corner.get(axis)) for axis in "xyz"] for corner in mesh.findall(".//m:vertex", SPACES)]) + transform[9:]
         assert corners[:, 2].min() == 0 and corners.min() >= 0 and corners.max() <= 256
         spans.append((corners[:, 0].min(), corners[:, 0].max()))
     assert spans[0][1] + bed.APART_MM <= spans[1][0] + 0.001 or spans[1][1] + bed.APART_MM <= spans[0][0] + 0.001
@@ -446,7 +461,7 @@ def test_the_3mf_has_every_part_as_an_object_with_its_name(ask: Ask, maker: Make
 
 def test_every_part_is_made_of_the_filament_that_was_chosen() -> None:
     filament: Any = {"maker": "Bambu Lab", "line": "PLA Matte", "name": "Sakura & Co", "hexes": ["#e8afcf"], "finish": "matte"}
-    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(save.three_mf(box_and_lid(), "Box", filament=filament))).read("3D/3dmodel.model"))
+    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(save.three_mf(box_and_lid(), "Box", filament=filament))).read("3D/Objects/object_1.model"))  # on the meshes, where the 3MF lets a material be
     (material,) = model.findall(".//m:basematerials", SPACES)
     assert (material[0].get("name"), material[0].get("displaycolor")) == ("Bambu Lab PLA Matte Sakura & Co", "#E8AFCF")
     objects = model.findall(".//m:object", SPACES)
@@ -458,7 +473,7 @@ def test_each_part_carries_its_own_filament_and_each_is_named_once(ask: Ask, mak
     design = kept_in(maker, (box, lid, lid._replace(name="Second lid")))
     for part, name, value in ((None, "Leaf", "#3f8a3a"), ("Lid", "Lemon", "#f2d43a"), ("Second lid", "Lemon", "#f2d43a")):
         ask("/api/filaments/paint", {"design": design.id, "name": name, "hex": value, **({"part": part} if part else {})})
-    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(ask(f"/api/designs/{design.id}/1.3mf")[1])).read("3D/3dmodel.model"))
+    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(ask(f"/api/designs/{design.id}/1.3mf")[1])).read("3D/Objects/object_1.model"))
     assert [one.get("displaycolor") for one in model.findall(".//m:base", SPACES)] == ["#3F8A3A", "#F2D43A"]
     assert [one.get("pindex") for one in model.findall(".//m:object", SPACES)] == ["0", "1", "1"]
 
@@ -466,7 +481,7 @@ def test_each_part_carries_its_own_filament_and_each_is_named_once(ask: Ask, mak
 def test_what_does_not_fit_lies_beside_the_bed() -> None:
     parts = tuple(Part(name, box_of((0, 0, 0), (200, 200, 5))) for name in ("One", "Two"))
     model = zipfile.ZipFile(io.BytesIO(save.three_mf(parts, "Two"))).read("3D/3dmodel.model").decode()
-    assert 'transform="1 0 0 0 1 0 0 0 1 128.000 128.000 0"' in model and 'transform="1 0 0 0 1 0 0 0 1 424.000 128.000 0"' in model
+    assert 'transform="1 0 0 0 1 0 0 0 1 128.000 128.000 2.500"' in model and 'transform="1 0 0 0 1 0 0 0 1 424.000 128.000 2.500"' in model
 
 
 def test_an_stl_for_each_part_together_or_alone(ask: Ask, maker: Maker) -> None:

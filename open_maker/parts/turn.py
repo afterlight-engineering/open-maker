@@ -12,7 +12,7 @@ from ..engine import picture
 from ..engine.geometry import binary_stl
 from ..engine.stl import Triangle
 from ..spot import Spot
-from . import apart, look, rays, save
+from . import apart, look, printing, rays, save
 from .measure import measured
 from .named import Part, of
 
@@ -78,5 +78,9 @@ def stands(designs: Designs, design: Design, version: Version) -> bytes:
 
 
 def three_mf(designs: Designs, design: Design, version: Version) -> bytes:
-    parts = _parts(designs, design, version)
-    return save.three_mf(parts, design.title, filament=design.filament, dressed=design.dressed) if parts else files.three_mf(designs.triangles(design, version), design.title, design.filament)
+    """With the settings that the program declares in ``PRINT``, a design in one piece is written as one part, so that they come along."""
+
+    parts, settings = _parts(designs, design, version), printing.of_program(version.code)
+    if not parts and settings:
+        parts = [Part(design.title, designs.triangles(design, version))]
+    return save.three_mf(parts, design.title, filament=design.filament, dressed=design.dressed, settings=settings) if parts else files.three_mf(designs.triangles(design, version), design.title, design.filament)

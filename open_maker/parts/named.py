@@ -8,6 +8,7 @@ from typing import Any, NamedTuple
 from ..engine.errors import MakerError
 from ..engine.geometry import is_number, size_mm, viewer_mesh
 from ..engine.stl import Triangle
+from . import printing
 
 MOST = 12
 LONGEST_NAME = 40
@@ -24,6 +25,7 @@ class Part(NamedTuple):
     opens: dict[str, Any] | None = None  # {"to": "up", "by": 40.0} or {"turn": 110.0, "round": [[x, y, z], [x, y, z]]}
     on: str | None = None  # the part that carries it: when that one moves, this one goes along
     bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn
+    printing: dict[str, Any] | None = None  # how it is printed, where that differs from the design's PRINT: {"walls": 8, "infill": 100} (printing.py)
 
 
 def read(said: Any, triangles: int) -> list[dict[str, Any]]:
@@ -41,7 +43,7 @@ def read(said: Any, triangles: int) -> list[dict[str, Any]]:
             raise _odd(f"Two parts are called “{name}”. Give each its own name.")
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
-        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends"))})
+        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print")})
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
     _carried(found)
@@ -123,7 +125,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 
     parts, at = [], 0
     for one in about:
-        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"]))
+        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing")))
         at += one["triangles"]
     return tuple(parts)
 
@@ -131,7 +133,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 def kept(parts: Iterable[Part]) -> list[dict[str, Any]]:
     """The way ``version.json`` holds them and the page gets them. The triangles themselves are in ``part.stl``."""
 
-    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends} for part in parts]
+    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"printing": part.printing} if part.printing else {})} for part in parts]
 
 
 def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict[str, list[Any]]:

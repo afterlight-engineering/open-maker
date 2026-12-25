@@ -168,6 +168,12 @@ def validate_source(code: str) -> dict[str, dict[str, float | str]]:
         or function.args.kw_defaults
     ):
         _refuse("build must take exactly one parameter map, p.")
+    from ..parts import printing  # noqa: PLC0415 - the parts know the words of the slicers, and nothing of the engine needs them before
+
+    try:
+        printing.of_program(code)  # how it is printed: checked now, so that a wrong word is told while drawing and not at the download
+    except MakerError as exc:
+        _refuse(str(exc))
     return schema
 
 

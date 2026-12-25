@@ -153,7 +153,7 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
 
 
 MOST_PARTS = 12
-SAID = ("lies_on", "opens", "on", "bends")  # about a part, beside its shape
+SAID = ("lies_on", "opens", "on", "bends", "print")  # about a part, beside its shape
 
 
 def _export_parts(given: dict, output: str, rough: bool = False) -> list:
