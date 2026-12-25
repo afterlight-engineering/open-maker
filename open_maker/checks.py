@@ -19,12 +19,16 @@ BED_MM = (256.0, 256.0, 256.0)
 ON_THE_BED_MM = 0.05
 STEEPEST = float(np.cos(np.radians(44)))  # what leans out further than 46 degrees hangs: at 45 a drawn edge may be a little over
 A_LITTLE_MM2 = 15.0  # hanging, which any printer bridges
+LEANS_MM = 3.0  # a face that leans out no further than this over what is below, a step at a time, like a lithophane's photo
 STEADY = 0.06  # of its shadow on the bed, less than this and a part easily comes loose
 
 
-def look(triangles: list[Triangle], bed: tuple[float, float, float] = BED_MM) -> list[dict[str, str]]:
+def look(triangles: list[Triangle], bed: tuple[float, float, float] = BED_MM, leaning: tuple[range, float] | None = None) -> list[dict[str, str]]:
+    """``leaning``: which triangles lean out at most how far, like the face of a lithophane (relief.py). Up to ``LEANS_MM``
+    the printer lays each layer a little further out on the one below, so that doesn't count as hanging in the air."""
+
     size, area, on_the_bed, down = _measured(triangles)
-    return [_solid(triangles), _pieces(triangles), _fits(size, bed), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down)]
+    return [_solid(triangles), _pieces(triangles), _fits(size, bed), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down, leaning)]
 
 
 def on_the_bed(triangles: list[Triangle]) -> tuple[bool, float]:
@@ -110,8 +114,13 @@ def _hanging(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any) -
     return max(hanging - pieces.carried_mm2(triangles, STEEPEST), 0.0) if hanging > A_LITTLE_MM2 else hanging
 
 
-def _hangs(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any) -> dict[str, str]:
-    hanging = _hanging(triangles, area, on_the_bed, down)
+def _hangs(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any, leaning: tuple[range, float] | None = None) -> dict[str, str]:
+    leans, also = np.zeros(len(area), dtype=bool), ""
+    if leaning and leaning[1] <= LEANS_MM and leaning[0].stop <= len(area):
+        leans[leaning[0].start : leaning[0].stop] = True
+        leant = float(area[leans & (down > STEEPEST) & ~on_the_bed].sum())
+        also = f" Its relief leans out {leaning[1]:.1f} mm at most, {leant / 100:.1f} cm² of it, and prints standing without supports." if leant >= 5 else ""
+    hanging = _hanging(triangles, area, on_the_bed, np.where(leans, 0.0, down))
     if hanging <= A_LITTLE_MM2:
-        return _row("hangs", "Prints without supports", True, f"{'0' if hanging < 5 else f'{hanging / 100:.1f}'} cm² hang in the air{', which a printer bridges' if hanging >= 5 else ''}.")
-    return _row("hangs", "Prints without supports", False, f"{hanging / 100:.1f} cm² hang in the air as it is drawn. Turn it over, switch supports on in your slicer, or ask for a shape that needs none.")
+        return _row("hangs", "Prints without supports", True, f"{'0' if hanging < 5 else f'{hanging / 100:.1f}'} cm² hang in the air{', which a printer bridges' if hanging >= 5 else ''}.{also}")
+    return _row("hangs", "Prints without supports", False, f"{hanging / 100:.1f} cm² hang in the air as it is drawn. Turn it over, switch supports on in your slicer, or ask for a shape that needs none.{also}")

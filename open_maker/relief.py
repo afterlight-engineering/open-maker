@@ -88,6 +88,13 @@ class Lithophane:
 
         return len(self.grid()[1])
 
+    def front(self) -> range:
+        """Which of :func:`triangles` are the photo's face: those right after the seam's end. It never stands out more than
+        ``thick - thin`` from where it is thinnest, so where it leans out over what is below, it is by that much at most."""
+
+        along, up = self.grid()
+        return range(self.seam(), self.seam() + 2 * (len(along) - 1) * (len(up) - 1))
+
 
 def lithophane(said: Any) -> Lithophane:
     """What a design says about its lithophane, checked. Plain words when something is wrong."""

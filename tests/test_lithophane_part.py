@@ -16,7 +16,7 @@ from conftest import Ask, draws
 from test_designs import box_of
 from test_parts import meshes
 
-from open_maker import relief
+from open_maker import checks, relief
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
 from open_maker.engine.native import Native
@@ -180,3 +180,16 @@ def test_the_photos_panel_is_what_is_shown_checked_and_saved(ask: Ask, maker: Ma
     assert [one.get("paint_seam") for one in triangles[: shape.seam() + 1]] == ["4"] * shape.seam() + [None]  # the slicer puts the seam into the slot
     rows = {row["id"]: row for row in ask("/api/check", {"design": design.id, "number": 1})[1]["data"]["rows"]}
     assert rows["solid-2"]["says"] == f"None of its {panel * 3 // 2:,} edges is open." and rows["fits-2"]["says"].startswith("40 × 3 × 30 mm")
+
+
+def test_the_relief_of_a_photo_leans_out_a_little_at_a_time_and_is_not_counted_as_hanging() -> None:
+    shape = relief.lithophane({"style": "curved", "inner_radius": 60, "arc": 90, "height": 40})
+    wide, high, _ = shape.window()
+    stripes = np.tile(((np.arange(high) // 4) % 2).astype(float)[:, None], (1, wide))  # black and white bands: a step out at every edge
+    panel = [tuple(map(tuple, one)) for one in relief.triangles(stripes, shape)]
+    hangs = {row["id"]: row for row in checks.look(panel)}["hangs"]
+    assert hangs["status"] == "look"  # every step out on its own looks down steeply
+    leant = {row["id"]: row for row in checks.look(panel, leaning=(shape.front(), shape.thick - shape.thin))}["hangs"]
+    assert leant["status"] == "good" and leant["says"].startswith("0 cm² hang in the air. Its relief leans out 2.2 mm at most")
+    too_far = {row["id"]: row for row in checks.look(panel, leaning=(shape.front(), checks.LEANS_MM + 1))}["hangs"]
+    assert too_far["status"] == "look"  # further than a printer steps out, it hangs after all

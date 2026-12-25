@@ -30,6 +30,8 @@ A design gives the part that the photo goes into, and says so:
 
 `relief` is checked by `relief.lithophane`, where the box's word about the parts is read (`parts/named.py`). When the person has chosen a photo, its panel takes the place of `shape` before anything else sees the part (`Native._with_photos`): in the view, in the print check, in the files and in the steps. The program never sees the photo, and a new photo draws nothing in the box: what the box drew is kept, and the panel of each photo, too. Without a photo the part is its `shape`. The STEP file still has the plain `shape`, because the box draws it.
 
+In the print check the photo's face doesn't count as hanging in the air. Where the photo turns dark it steps out, and some of those steps look down steeply. But the face never stands out more than `thick - thin` from where it is thinnest, and up to `LEANS_MM` (3 mm, `checks.py`) a printer lays each layer a little further out on the one below. The check says how much of it leans out, and still counts every other face (`Lithophane.front`, `parts/look.py`).
+
 The photo is chosen like a size, with a new kind in `PARAMS`:
 
 ```python
