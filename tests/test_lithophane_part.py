@@ -152,6 +152,19 @@ def test_without_a_photo_the_part_is_its_plain_shape_and_with_one_the_photos_pan
     assert engine.draw(LAMP).parts[1].triangles == plain.parts[1].triangles and asked == [1]  # and back again
 
 
+ALONE = LAMP.replace('"photo": {"label"', '"lamp": {"label": "Lamp", "choices": ["None", "A lamp"], "value": 0, "picks": True},\n    "photo": {"label"', 1)
+
+
+def test_a_lamp_that_is_only_its_lithophane_so_far_keeps_it_as_a_part_standing_as_in_the_lamp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    engine, _ = engine_with(monkeypatch, tmp_path, [{**SAID[0], "when": {"lamp": 1}}, SAID[1]], SHAPES)
+    engine.photos = grey
+    for photo in ("", PHOTO):  # the plain panel, and the photo's
+        alone = engine.draw(ALONE, {"photo": photo})
+        assert [(part.name, part.on, part.relief) for part in alone.parts] == [("Panel", None, PANEL)]  # so it lights up, without the base
+        assert alone.triangles == alone.parts[0].triangles  # not laid down to be printed: it stands
+    assert [part.name for part in engine.draw(ALONE, {"lamp": 1}).parts] == ["Base", "Panel"]
+
+
 def test_a_photo_that_is_not_there_any_more_or_no_relief_is_said_in_plain_words(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     engine, _ = engine_with(monkeypatch, tmp_path, SAID, SHAPES)
     engine.photos = lambda _photo, _shape: None

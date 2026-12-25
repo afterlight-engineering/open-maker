@@ -43,7 +43,9 @@ def shown(drawn: Sequence[tuple[dict[str, Any], Part, tuple[str, ...]]], schema:
     parts = tuple(part if part.on in (None, *printed) else part._replace(on=None) for _about, part, _notes in kept if not part.bought)
     bought = tuple(part if part.on in (None, *every) else part._replace(on=None) for _about, part, _notes in kept if part.bought)
     notes = tuple(note for _about, part, some in kept for note in some if not part.bought)
-    if len(parts) == 1:  # then it is a design like any other, and those are drawn the way they are printed. What is bought goes along
+    # One part is then a design like any other, and those are drawn the way they are printed. What is bought goes along. Not so a
+    # lithophane: a lamp that is only its lithophane so far stands as it will in the lamp, white, and lights up when asked
+    if len(parts) == 1 and not parts[0].relief:
         laid = lying(parts[0])
         return Built(laid, binary_stl(laid), notes), (), tuple(part._replace(triangles=lying(parts[0], part.triangles)) for part in bought)
     triangles = [triangle for part in parts for triangle in part.triangles]
