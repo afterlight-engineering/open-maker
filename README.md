@@ -9,12 +9,12 @@
 
 <p align="center">Free AI text-to-CAD for 3D printing, on your own Mac or PC. An alternative to Claude's 3D Builds.<br><b>Beta</b></p>
 
-Tell [Open Maker](https://afterlight.engineering/open-maker) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
+Tell [Open Maker](https://open-maker.app/) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
 It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key.
 
 <p align="center">
-  <a href="https://afterlight.engineering/open-maker"><b>See it on our website</b></a> ·
+  <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
   <a href="https://github.com/afterlight-engineering/open-maker/discussions">Discussions</a> ·
   <a href="https://www.reddit.com/r/openmaker/">Reddit</a> ·
   <a href="https://x.com/openmakerapp">X</a> ·
@@ -64,7 +64,7 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 
 It's a beta, so some things can still go wrong. [Tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) when they do. New versions come by themselves.
 
-<a href="https://afterlight.engineering/open-maker"><img src="docs/made/film.webp" width="100%" alt="The film: somebody types 'An old aeroplane engine', and with every key its parts fly together. In Open Maker the engine is drawn, turns, changes its colours and comes apart, and can be downloaded or printed"></a>
+<a href="https://open-maker.app/"><img src="docs/made/film.webp" width="100%" alt="The film: somebody types 'An old aeroplane engine', and with every key its parts fly together. In Open Maker the engine is drawn, turns, changes its colours and comes apart, and can be downloaded or printed"></a>
 
 ## Why we made it
 
