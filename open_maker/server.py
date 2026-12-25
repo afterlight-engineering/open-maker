@@ -25,7 +25,7 @@ from urllib.parse import quote, unquote
 from . import SOURCE, __version__, brought, files, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
-from .designs import Design, Designs, Version, now
+from .designs import Design, Designs, Version, is_link, now
 from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
@@ -120,7 +120,7 @@ class Maker:
         """The exact shape. It is made when somebody wants it for the first time, and then it lies beside the STL."""
 
         file = version.folder / "part.step"
-        if file.is_file():
+        if file.is_file() and not is_link(file):
             return file.read_bytes()
         name = files.file_name(design.title, version.number, "step").removesuffix(".step")
         step = self.engine.step(may_run(version).code, version.sizes, name)

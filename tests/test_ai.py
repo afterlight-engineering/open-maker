@@ -102,6 +102,16 @@ def test_a_design_hands_claude_code_the_number_of_a_conversation_and_nothing_els
 
 
 @draws
+def test_only_the_number_of_a_conversation_is_read_from_the_file_of_a_design(ask: Ask, claude: Path, maker: Maker) -> None:
+    _, listed = heard(ask("/api/say", {"message": "A tray"}))
+    design = maker.designs.open(only("version", listed)[0]["design"]["id"])
+    file, number = design.folder / "design.json", "1f0e8a52-6c1d-4b7e-9a35-0d2c4e6f8a10"
+    for written, read in ((number, {"claude-code": number}), ("--version", {}), (f"{number}\n", {}), (f"{number} -c", {}), ("A title", {}), ("", {}), (7, {}), (None, {}), ([number], {}), ({"--settings": "{}"}, {})):
+        file.write_text(json.dumps({**json.loads(file.read_text(encoding="utf-8")), "sessions": {"claude-code": written}}), encoding="utf-8")
+        assert maker.designs._load(design.id, design.folder).sessions == read
+
+
+@draws
 def test_claude_code_is_started_the_way_its_makers_allow(ask: Ask, claude: Path, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "their-own")
     heard(ask("/api/say", {"message": "A tray"}))

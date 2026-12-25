@@ -14,8 +14,8 @@ if given == ["auth", "status"]:
     print(json.dumps({"loggedIn": True}))
     sys.exit(0)
 while given:
-    name = given.pop(0)
-    options[name] = given.pop(0) if given and not given[0].startswith("--") else ""
+    name, tied, value = given.pop(0).partition("=")
+    options[name] = value if tied else given.pop(0) if given and not given[0].startswith("--") else ""
 first = json.loads(sys.stdin.readline())
 if first["type"] == "control_request":  # asked for its models, before anything is said
     levels = ["low", "high"]

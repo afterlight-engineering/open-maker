@@ -32,7 +32,7 @@ from typing import IO, Any
 from urllib.parse import unquote
 
 from . import folder_for_ai as folder
-from .designs import Design, Designs, as_json, write
+from .designs import Design, Designs, as_json, is_link, write
 from .engine import picture, reading
 from .engine.errors import MakerError
 from .engine.photo import NotAPhoto, only_the_picture, sides
@@ -114,7 +114,7 @@ class Item:
             item = Item(**{**given, "id": place.name, "place": place, "seen": given.get("seen", "") if given.get("seen") in PICTURES else ""})
         except (OSError, ValueError, TypeError, AttributeError):
             return None
-        links = any(one.is_symlink() for one in (place.parent, place, place / ".picture", place / item.file))
+        links = any(is_link(one) for one in (place.parent, place, place / ".about.json", place / ".picture", place / "part.py", place / item.file))
         whole = _ID.match(item.id) and item.kind in (*WORDS, "other") and item.kind != "folder" and (not item.file or plain(item.file) == item.file)
         return item if whole and not links else None
 
@@ -286,6 +286,8 @@ class Brought:
                     self._folders.setdefault(design.id, {})[item.id] = item
             else:
                 place = design.folder / "files" / item.id
+                if is_link(place.parent):
+                    raise MakerError(409, "a_link", "“files” in the folder of this design is a link that leads somewhere else. Take it away there, and send your message again.")
                 place.parent.mkdir(parents=True, exist_ok=True)
                 item.keep()  # before it goes, so that it is whole when it arrives
                 shutil.move(item.place, place)
