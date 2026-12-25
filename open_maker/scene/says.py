@@ -250,4 +250,4 @@ def use(designs: Designs, design: Design, version: Version, given: dict[str, Any
         says += f" “{version.schema[scene['moved_by']]['label']}” moves it. The first time it takes about a minute until everything moves exactly."
     if left_out:
         says += " Left out: " + "; ".join(left_out) + "."
-    return says + " Tell them in one sentence what they see. It is a scene and no test."
+    return says + " Tell them in one sentence what they see. It is a scene and no test. If they want a film of it, they press “Save as a film” in the bar under it."

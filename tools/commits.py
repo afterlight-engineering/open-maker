@@ -3,14 +3,15 @@
     python3 tools/commits.py origin/main      what your branch adds to it
     python3 tools/commits.py --all            every text there is, for our name alone
 
-GitHub does the first with every pull request. It looks for two things that are hard to take back later: an AI as an author,
-and our name cut short. Keys and passwords are looked for by another program, in `.github/workflows/ci.yml`.
+GitHub does the first with every pull request, and looks at the title and the text of it, too (`PULL_REQUEST`): they become the one
+commit on `main`. It looks for two things that are hard to take back later: an AI as an author, and our name cut short. Keys and passwords are looked for by another program, in `.github/workflows/ci.yml`.
 
 It needs Python and git, and nothing else.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -40,7 +41,7 @@ def main(given: list[str]) -> int:
         found = [line for path in git("ls-tree", "-r", "-z", "--name-only", "HEAD").split("\0") for line in cut_short("HEAD", path)]
     elif len(given) in (1, 2) and not any(one.startswith("-") for one in given):
         before, after = given[0], given[1] if len(given) == 2 else "HEAD"
-        found = [*messages(before, after), *texts(before, after)]
+        found = [*messages(before, after), *written("The pull request", os.environ.get("PULL_REQUEST", "")), *texts(before, after)]
     else:
         print(__doc__)
         return 2
@@ -59,12 +60,16 @@ def messages(before: str, after: str) -> Iterator[str]:
         for who in sorted({author, committer}):
             if AN_AI.search(who):
                 yield f"{about}: made by “{who}”. The author is the person who answers for it."
-        for line in text.splitlines():
-            by, made = AUTHOR_LINE.match(line), MADE_WITH.match(line)
-            if (by and AN_AI.search(by[1])) or (made and (AN_AI.search(made[1]) or A_NAME.search(made[1]))):
-                yield f"{about}: “{line.strip()}”. Leave this line out: the author is the person who answers for it. That an AI helped belongs into the pull request."
-        if ALONE.search(text):
-            yield f"{about}: “Afterlight” stands alone in its message. Write “Afterlight Engineering” or “Afterlight Studio”."
+        yield from written(about, text)
+
+
+def written(about: str, text: str) -> Iterator[str]:
+    for line in text.splitlines():
+        by, made = AUTHOR_LINE.match(line), MADE_WITH.match(line)
+        if (by and AN_AI.search(by[1])) or (made and (AN_AI.search(made[1]) or A_NAME.search(made[1]))):
+            yield f"{about}: “{line.strip()}”. Leave this line out: the author is the person who answers for it. That an AI helped, say in words of your own in the pull request."
+    if ALONE.search(text):
+        yield f"{about}: “Afterlight” stands alone in its message. Write “Afterlight Engineering” or “Afterlight Studio”."
 
 
 def texts(before: str, after: str) -> Iterator[str]:

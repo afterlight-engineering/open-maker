@@ -24,7 +24,6 @@
 .steps > .take { display: flex; flex: none; gap: var(--x8); padding: var(--x8); }
 .take > button { flex: 1; }
 
-.put-together { gap: var(--x6); }
 .step-line { width: min(46em, 100%); }
 .foot-row:has(.step-line) > .tools { width: 100%; display: grid; justify-items: center; }
 .step-line .slide { flex: 1; min-width: 60px; margin: 0 var(--x8); }

@@ -64,6 +64,19 @@ def test_people_and_what_a_change_is_about_are_left_in_peace(commit, message: st
     assert commit(message) == []
 
 
+def test_the_text_of_a_pull_request_becomes_a_commit_so_it_is_looked_at_too(commit, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:  # noqa: ANN001
+    commit("Rounder corners")
+    for text, ends in (("Rounder corners\n\nAn AI helped to write this.", 0), ("Rounder corners\r\n\r\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\r\n", 1), ("Corners like those of Afterlight\n\n", 1), ("", 0)):
+        monkeypatch.setenv("PULL_REQUEST", text)
+        assert commits.main(["HEAD~1"]) == ends
+        assert ("The pull request: " in capsys.readouterr().out) == bool(ends)
+
+
+def test_a_commit_that_github_squashed_is_left_in_peace(commit) -> None:  # noqa: ANN001
+    subprocess.run(["git", "-c", "user.name=GitHub", "-c", "user.email=noreply@github.com", "commit", "--quiet", "--allow-empty", "--author=Asha <1+asha@users.noreply.github.com>", "--message=Rounder corners (#19)\n\nThey don't scratch.\n\nCo-authored-by: Ravi <2+ravi@users.noreply.github.com>"], check=True)
+    assert [*commits.messages("HEAD~1", "HEAD")] == []
+
+
 def test_our_name_does_not_stand_alone(commit) -> None:  # noqa: ANN001
     found = commit("Print", a_md="Print it with Afterlight.\n", b_tsx="<b>Afterlight’s page</b>\n", c_py="# (Afterlight)\n")
     assert [line.split(":")[0] for line in found] == ["a.md, line 1", "b.tsx, line 1", "c.py, line 1"]

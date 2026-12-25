@@ -42,8 +42,8 @@ export function useFolders(all: AllDesigns | null): Folders {
   const [inside, setInside] = useState<Record<string, FolderHere[]>>({});
   const roots = all?.roots ?? NO_ROOTS;
   const here = all && isFolder(open) && !roots.some((one) => one.id === open.root) ? FIRST : open; // it was taken out of the list
-  useEffect(() => keep(HERE, keyOf(open)), [open]);
-  useEffect(() => keep(UNFOLDED, unfolded), [unfolded]);
+  useEffect(() => void keep(HERE, keyOf(open)), [open]);
+  useEffect(() => void keep(UNFOLDED, unfolded), [unfolded]);
 
   const wanted = JSON.stringify([...new Set([keyOf(here), ...unfolded])].filter((key) => roots.some((one) => one.there && one.id === whereOf(key).root)));
   useEffect(() => {

@@ -6,10 +6,10 @@ import { Box } from "../components/Box";
 import type { Listed } from "../shell/useShell";
 import type { Card, Takes } from "./api";
 import { Bring } from "./Bring";
-import { Sent } from "./Cards";
 import { commandsOf, matching, typedOut, type Does } from "./commands";
 import { AroundTheBox, type Around } from "./context";
 import { aboveOrBelow, toTheSide } from "./place";
+import { Sent } from "./Sent";
 import { useBrought } from "./useBrought";
 
 const takes: Takes = { files: 3, bytes: { picture: 100, text: 100, pdf: 100, model: 100, other: 100 }, kinds: { txt: "text", png: "picture" }, folder: true };
@@ -92,7 +92,7 @@ function Whole({ design = null, around = {} }: { design?: string | null; around?
   const [arrived, setArrived] = useState(0);
   return (
     <AroundTheBox value={{ brought, commands: commandsOf(drawn), designs: [own], onFiles: () => files.current?.click(), onPlugins, onSwitched: vi.fn(), ...around }}>
-      <Box health={health} does={{ look: () => Promise.resolve(), change: vi.fn(), test: vi.fn() }} working={false} placeholder="" spot={null} onSpot={vi.fn()} onSettings={vi.fn()} onSend={(message) => { const cards = brought.take(); return onSend(message, cards.map(({ id }) => id)).then((sent: boolean) => { if (!sent) brought.giveBack(cards); return sent; }); }} onStop={vi.fn()} />
+      <Box health={health} does={{ look: () => Promise.resolve(), change: vi.fn(), test: vi.fn() }} working={false} placeholder="" spot={null} onSpot={vi.fn()} onSettings={vi.fn()} onSend={(message) => { const cards = brought.take(); brought.lend(cards); return onSend(message, cards.map(({ id }) => id)).then((sent: boolean) => { if (!sent) brought.giveBack(cards); return sent; }); }} onStop={vi.fn()} />
       <Bring brought={brought} files={files} onArrived={() => setArrived(arrived + 1)} />
       <output>{arrived}</output>
     </AroundTheBox>
@@ -262,7 +262,7 @@ describe("files", () => {
   });
 
   it("stand above the message that they went along with", () => {
-    render(<Sent files={[card({ id: "p1", name: "desk.png", kind: "picture", says: "Picture", picture: true })]} design="tray-1" />);
+    render(<Sent files={[card({ id: "p1", name: "Tray", kind: "design", says: "Version 2", picture: true })]} design="tray-1" />);
     expect(document.querySelector<HTMLElement>(".tile")?.style.backgroundImage).toContain("/api/designs/tray-1/files/p1/picture");
     expect(screen.queryByRole("button")).toBeNull();
   });

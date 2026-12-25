@@ -16,11 +16,14 @@
 
 **Better**
 
+- **Push it shows what it is for.** When you open it, a small hand gives your design one gentle push, with the same sums as yours. Once you have pushed one yourself, it stays away.
 - **With your own Anthropic key, *Stop* stops.** Until now it could happen that nothing moved any more, and the design stayed "still working" until you started Open Maker again.
+- **Write on while your AI works.** What you send then waits under the talk, and goes off by itself as soon as your AI is done: all of it together, so it's one drawing. Until then you can change it or take it away. If your AI asks something, was stopped or went wrong, it waits until you press *Send now*.
+- **Your AI knows what Open Maker can do.** Ask for a film that you can post, and it makes the scene and says where *Save as a film* is. Ask what comes next, and it says what we plan. When something can't be done here, it says so in a sentence and offers what does work.
 - When something goes wrong with your key, Open Maker says what it is and what to do: the account has no credit left, a limit is reached, Anthropic is busy, or the line broke off. A key that you type in the settings now counts before one that your Terminal knows.
 - When the page doesn't come up, or something goes wrong on it, it says so and you can load it again. Until now the window could stay empty, and come up empty again with the same design.
 - When you move several designs to another folder, they go together. If one of them can't, you hear which one before anything moves.
-- A picture that you add shows up small above your message, also right after you send it. Its card often stayed empty until you opened the design again.
+- **A picture that you send stands in the chat as the picture itself.** Press it and it opens large, also when you open the design again later. Until now there was only a small card, and it often stayed empty.
 - An archived design that you drag a little in *Archived* stays archived. Before, it said so once more, and *Undo* brought it out.
 - *Push it*: a ball, a roll or a cone comes to rest, and then your computer does, too. A thin wall no longer loses the corners that it stands on, so it doesn't fall over by itself.
 

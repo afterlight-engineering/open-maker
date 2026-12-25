@@ -11,3 +11,11 @@
 /* with how much one pushes, beside the hand and never under it */
 .push-mark { translate: 0 -34px; font-weight: 500; }
 @media (pointer: coarse) { .push-mark { translate: 0 -64px; } }
+
+/* the hand that shows once how it goes. The tip of its finger lies on the spot that it touches */
+.push-hand { pointer-events: none; }
+.push-hand span { position: absolute; }
+.push-hand svg { position: absolute; top: -9.7px; left: -52px; width: 56px; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; mask-image: linear-gradient(90deg, transparent 2%, #000 38%); }
+.push-hand .skin { fill: var(--paper); }
+:root[data-look="dark"] .push-hand svg { stroke: var(--ground); } /* light by night, too: seen on a light design and on the dark ground */
+:root[data-look="dark"] .push-hand .skin { fill: color-mix(in srgb, var(--ink) 90%, var(--ground)); }

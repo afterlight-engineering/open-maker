@@ -5,7 +5,7 @@
 #     sh tools/protect-main.sh              sets the rules. It needs `gh`, signed in as an owner of the repository
 #
 # 1. Nobody can delete `main` or force a push to it, not even an owner.
-# 2. Whatever comes into `main` comes with a pull request and green checks, and nobody pushes to it, not even an owner.
+# 2. Whatever comes into `main` comes with a pull request and green checks, as one single commit, and nobody pushes to it, not even an owner.
 #
 # "All checks" has to be green, the Mac's tests among them, and the branch has to have the newest `main` in it. So what is merged
 # is exactly what was checked, and nothing has to run again afterwards. If no Mac comes at GitHub's for hours, an owner can merge
@@ -69,6 +69,7 @@ rule "main: pull request and green checks" <<'RULE'
     {
       "type": "pull_request",
       "parameters": {
+        "allowed_merge_methods": ["squash"],
         "required_approving_review_count": 0,
         "require_code_owner_review": false,
         "require_last_push_approval": false,

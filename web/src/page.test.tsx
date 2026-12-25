@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readEvents, type Heard } from "./api/client";
 import type { AboutAI, Design, Health, Model, Update, Version } from "./api/types";
@@ -70,6 +70,7 @@ const codex: AboutAI = { ...ai, id: "codex", name: "Codex", chosen: false, state
 const health = { facings: {}, version: "", source: "", draws: true, why_not: null, designs_folder: "", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai, codex], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [{ name: "pen-cup", title: "Pen cup", colour: "Orange", pictures: { day: "/d", night: "/n", shade: "/s" } }], examples_state: "here", examples_on: true } satisfies Health;
 const model = (id: string, name: string, more: Partial<Model> = {}): Model => ({ id, name, about: "", older: false, thinking: [], ...more });
 const does = { look: vi.fn().mockResolvedValue(undefined), change: vi.fn().mockResolvedValue(undefined), test: vi.fn().mockResolvedValue(undefined) };
+const waits = { ones: [], says: "", going: false, onAway: vi.fn(), onChange: () => "", elsewhere: null };
 beforeEach(() => vi.clearAllMocks());
 
 it("says at the first start that our designs are coming, and what may hold them up when it takes long", () => {
@@ -209,7 +210,7 @@ describe("the box", () => {
 });
 
 describe("the chat", () => {
-  const nothing = { health, does, design, ideas: [], working: false, shown: null, permission: null, spot: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn().mockResolvedValue(true), onStop: vi.fn(), onAnswer: vi.fn(), onShow: vi.fn(), onFold: vi.fn() };
+  const nothing = { health, does, design, ideas: [], working: false, shown: null, permission: null, spot: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn().mockResolvedValue(true), onStop: vi.fn(), onAnswer: vi.fn(), onShow: vi.fn(), onFold: vi.fn(), waits };
 
   it("sends the answers to its questions together, with their units", async () => {
     const questions = [{ question: "How thick is your desk?", unit: "mm", suggestion: "25" }, { question: "Which colour is the cable?" }];
@@ -249,9 +250,33 @@ it("opens a piece from the start page at once, also without an AI", async () => 
   expect(onExample).toHaveBeenCalledExactlyOnceWith("pen-cup");
 });
 
+it("stays at the end of the talk when a picture comes late, but not for somebody who reads further up", async () => {
+  const chat = { health, does, design, working: false, ideas: [], permission: null, spot: null, shown: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn(), onStop: vi.fn(), onAnswer: vi.fn(), onShow: vi.fn(), onFold: vi.fn(), waits };
+  render(<Chat {...chat} talk={[{ who: "you", text: "Like this", files: [{ id: "p1", name: "desk.jpg", kind: "picture", says: "Picture", trouble: "", picture: true }] }]} />);
+  const list = document.querySelector<HTMLElement>(".talk")!;
+  const scrollTo = vi.fn();
+  Object.assign(list, { scrollTo });
+  const isAt = (scrollTop: number, scrollHeight: number) => {
+    Object.defineProperties(list, { scrollHeight: { value: scrollHeight, configurable: true }, clientHeight: { value: 300, configurable: true }, scrollTop: { value: scrollTop, configurable: true } });
+    fireEvent.scroll(list);
+  };
+  const comes = async () => {
+    scrollTo.mockClear();
+    fireEvent.load(screen.getByRole("img", { name: "desk.jpg" }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  };
+  isAt(700, 1000);
+  isAt(700, 1200); // it has grown, and nobody has moved
+  await comes();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 1200 });
+  isAt(400, 1200);
+  await comes();
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
 it("takes a change back right where it was made, and puts it there again", async () => {
   const three = { ...design, versions: [1, 2, 3].map((number) => ({ number, why: `Change ${number}`, made_at: "" })) };
-  const chat = { health, does, design: three, working: false, ideas: [], permission: null, spot: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn(), onStop: vi.fn(), onAnswer: vi.fn(), onShow: vi.fn(), onFold: vi.fn(), talk: [{ who: "you" as const, text: "Taller" }, { who: "ai" as const, text: "It is 12 mm taller.", versions: [2, 3] }] };
+  const chat = { health, does, design: three, working: false, ideas: [], permission: null, spot: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn(), onStop: vi.fn(), onAnswer: vi.fn(), onShow: vi.fn(), onFold: vi.fn(), waits, talk: [{ who: "you" as const, text: "Taller" }, { who: "ai" as const, text: "It is 12 mm taller.", versions: [2, 3] }] };
   const { rerender } = render(<Chat {...chat} shown={3} />);
   expect(screen.getByRole("button", { name: /Version 3/ })).toHaveTextContent("Change 3");
   await userEvent.click(screen.getByRole("button", { name: "Undo" }));

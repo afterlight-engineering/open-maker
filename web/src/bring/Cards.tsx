@@ -16,9 +16,9 @@ export function Cards() {
   );
 }
 
-/** Above the message that they went along with. */
-export function Sent({ files, design }: { files: Card[] | undefined; design: string | null }) {
-  return files?.length ? <span className="brought">{files.map((card) => <One key={card.id || card.name} card={card} design={design} />)}</span> : null;
+/** The same for a message that still waits, or that was sent. */
+export function Along({ files, design = null }: { files: Card[]; design?: string | null }) {
+  return files.length ? <span className="brought">{files.map((card) => <One key={card.id || card.name} card={card} design={design} />)}</span> : null;
 }
 
 function One({ card, design = null, reading = false, onRemove }: { card: Card; design?: string | null; reading?: boolean; onRemove?: () => void }) {

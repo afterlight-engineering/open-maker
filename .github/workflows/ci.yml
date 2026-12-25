@@ -155,6 +155,11 @@ jobs:
           fetch-depth: 0
       - name: No AI as an author, and our whole name
         run: python3 tools/commits.py HEAD^1 HEAD^2
+        env: # they become the commit on `main`. Changed later on, nobody looks at them again
+          PULL_REQUEST: |
+            ${{ github.event.pull_request.title }}
+
+            ${{ github.event.pull_request.body }}
       - name: No keys and no passwords
         if: ${{ !cancelled() }}
         run: |

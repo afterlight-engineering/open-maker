@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import os
+import re
 import shlex
 import struct
 import sys
@@ -28,6 +29,7 @@ from open_maker.engine.native import Native
 from open_maker.server import Maker
 from open_maker.turn import TOOLS, Turn
 
+ROOT = Path(__file__).parent.parent
 STANDINS = Path(__file__).with_name("standins")
 
 
@@ -586,6 +588,31 @@ def test_every_ai_is_told_what_the_person_always_wants(ask: Ask, maker: Maker, c
     assert ask("/api/knows", {"text": "I print in PETG."})[1]["data"] == {"knows": "I print in PETG."}
     heard(ask("/api/say", {"message": "A tray"}))
     assert "I print in PETG." in notes(claude)[-1]["told"]
+
+
+def test_the_buttons_that_an_ai_names_are_on_the_page() -> None:
+    """It says to people what to press. Once a button is called something else, it has to say that, too."""
+
+    page = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "web/src").rglob("*.tsx") if ".test." not in path.name)
+    told = INSTRUCTIONS.read_text(encoding="utf-8").split("# What they can press", 1)[1].split("\n# ", 1)[0]
+    ours = [path.read_text(encoding="utf-8") for path in (ROOT / "open_maker").rglob("*.py") if path.name != "connect.py"]  # that one names the buttons of other programs
+    named = {*re.findall("“([^”]+)”", told), *re.findall("press(?:es|ed)? “([^”{]+)”", "\n".join(ours))}
+    assert {"In use", "Save as a film", "Push it", "Put it together", "Cut through", "Measure", "Download", "Have it printed"} <= named
+    assert not [name for name in named if not re.search(f'label="{re.escape(name)}"|> {re.escape(name)}<', page)]
+    shapes = re.findall(r'^  "(\d+:\d+)": ', (ROOT / "web/src/inuse/film.ts").read_text(encoding="utf-8"), re.M)
+    assert len(shapes) == 3 and re.findall(r"\d+:\d+", told) == shapes
+
+
+def test_an_ai_knows_what_is_planned_from_the_readme() -> None:
+    """The same list in the same order, and explained in no other words."""
+
+    listed = (ROOT / "README.md").read_text(encoding="utf-8").split("## Where we're going", 1)[1].split("\n## ", 1)[0]
+    plans = re.findall(r"^\| \*\*(.+?)\*\* \| (.+?) \|", listed, re.M)
+    told = INSTRUCTIONS.read_text(encoding="utf-8").split("you know no dates. ", 1)[1].split(".\n", 1)[0].split("; ")
+    assert len(plans) > 5 and [one.split(" (")[0] for one in told] == [name for name, _ in plans]
+    assert ("other places are planned" in INSTRUCTIONS.read_text(encoding="utf-8")) == ("Any scene" in dict(plans))  # once they are there, it has to offer them
+    for (name, says), one in zip(plans, told, strict=True):
+        assert {*re.findall(r"\w+", one.lower())} <= {*re.findall(r"\w+", f"{name} {says}".lower())}, name
 
 
 def test_the_example_in_the_instructions_draws() -> None:

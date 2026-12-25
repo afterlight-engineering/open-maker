@@ -7,10 +7,12 @@ export function kept(key: string): unknown {
   }
 }
 
-export function keep(key: string, value: unknown) {
+/** Says whether it could. If not, it is as at the first start next time. */
+export function keep(key: string, value: unknown): boolean {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Then it is as at the first start next time.
+    return false;
   }
 }

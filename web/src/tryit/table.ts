@@ -9,6 +9,8 @@ import { stands, type Body, type Flat, type Ground } from "./tip";
  * Millimetres, seconds, z up, the ground at z = 0. Forces are counted in weights of the piece.
  */
 
+/** Slower than in life, where a fall takes a third of a second and nobody sees how. */
+export const PACE = 0.6;
 const GRAVITY = 9810;
 const STEP = 1 / 500;
 /** So often the corners agree with each other in each step, and so many of them are asked: those that lie furthest out. */
@@ -159,6 +161,10 @@ export function onTable(body: Body, { friction }: Ground) {
 
   let left = 0;
   return {
+    /** From its middle to its outermost corner, in mm. */
+    reach,
+    /** So far ahead is a hand that pulls with so many times the weight. */
+    ahead: (times: number) => times * SOFT * reach,
     /** The next `seconds`. */
     go(seconds: number, hand: Hand | null) {
       for (left += seconds; left >= STEP; left -= STEP) step(hand);
