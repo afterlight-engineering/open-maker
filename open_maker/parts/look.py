@@ -18,7 +18,7 @@ Row = dict[str, str]
 def rows(parts: Sequence[Part], measured: Measured, bed: tuple[float, float, float] = checks.BED_MM) -> list[Row]:
     found = []
     for at, part in enumerate(parts, 1):
-        for row in checks.look(lying(part), bed, _leaning(part)):
+        for row in checks.look(lying(part), bed, leaning(part)):
             found.append({**row, "id": f"{row['id']}-{at}", "label": f"{part.name}: {row['label'].lower()}", "says": _of_a_part(row["says"])})
     on_it = laid([part._replace(triangles=measured_as(part)) for part in parts], bed)  # how large each is, no more
     if not on_it.too_large:  # that was said of the part already. And to print in two goes is nothing to mend
@@ -26,7 +26,7 @@ def rows(parts: Sequence[Part], measured: Measured, bed: tuple[float, float, flo
     return found + together(parts, measured)
 
 
-def _leaning(part: Part) -> tuple[range, float] | None:
+def leaning(part: Part) -> tuple[range, float] | None:
     """The face of a lithophane with its photo in, and how far it leans out at most: the rest of its thickness."""
 
     if not part.relief or not part.seam:

@@ -62,3 +62,23 @@ def test_a_lip_with_nothing_on_its_far_side_still_hangs() -> None:
 def test_the_slicer_is_told_the_same() -> None:
     assert checks.on_the_bed(arch(2.5))[1] == 0.0
     assert checks.on_the_bed(arch(30))[1] > 0.0
+
+
+def test_a_face_that_only_leans_out_doesnt_ask_the_slicer_for_supports() -> None:
+    """The photo face of a lithophane, as the 3MF is written (parts/save.py): it leans out a step at a time, so it isn't hanging."""
+
+    wide = arch(30)
+    assert checks.on_the_bed(wide)[1] > 0
+    assert checks.on_the_bed(wide, (range(len(wide)), 2.2)) == (checks.on_the_bed(wide)[0], 0.0)
+
+
+def test_on_a_large_mesh_fewer_ceilings_are_looked_at(monkeypatch) -> None:  # noqa: ANN001
+    """Each ceiling looked at goes through every triangle, so on a lithophane of a million that would take minutes."""
+
+    looked = []
+    monkeypatch.setattr(checks, "_reach", lambda triangles, *_: looked.append(len(triangles)) or np.inf)
+    monkeypatch.setattr(checks, "MOST_WORK", 2 * len(arch(2.5)))  # two ceilings
+    corners = np.asarray(arch(2.5), dtype=np.float64)
+    _, area, on_it, down = checks._measured(corners)
+    checks._bridged(corners, area, (down > checks.STEEPEST) & ~on_it)
+    assert 0 < len(looked) <= 2 * len(checks.ACROSS) * 2  # each one both ways, in each direction

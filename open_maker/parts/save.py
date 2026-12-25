@@ -17,6 +17,7 @@ from ..filaments.filament import Filament, name_of
 from ..files import MADE_WITH, file_name, materials_of, pack
 from . import printing
 from .bed import laid, lying
+from .look import leaning
 from .named import Part
 
 APART = 1.2  # Bambu Studio lays its plates out on a grid, each a bed and a fifth from the next
@@ -59,7 +60,7 @@ def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] 
         placed += [(at, triangles, place, first + place.bed) for at, (_, triangles, place) in zip(own, its.parts, strict=True)]
     columns = math.ceil(math.sqrt(len(plates)) - 1e-9)
     # what the shape needs and the design doesn't say, then what the part says itself (printing.py)
-    chosen = [printing.together(settings, {key: value for key, value in printing.wanted(triangles).items() if key not in (settings or {})} | (parts[at].printing or {})) for at, triangles, _, _ in placed]
+    chosen = [printing.together(settings, {key: value for key, value in printing.wanted(triangles, leaning(parts[at])).items() if key not in (settings or {})} | (parts[at].printing or {})) for at, triangles, _, _ in placed]
     settled = (bool(settings) or any(chosen)) and printing.fits(slots)
     meshes, objects, items, configured = [], [], [], []
     material, painted = materials_of([worn[at] for at, _, _, _ in placed], 2 * len(parts) + 1)

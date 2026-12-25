@@ -108,12 +108,12 @@ def read(said: Any, whose: str, plate: bool = False) -> dict[str, Any] | None:
     return found
 
 
-def wanted(triangles: list[Triangle]) -> dict[str, Any]:
+def wanted(triangles: list[Triangle], leaning: tuple[range, float] | None = None) -> dict[str, Any]:
     """What a part needs beyond the usual settings, lying as it is printed: supports when a good part of it hangs, a brim of 8 mm
     when it is taller than it is wide and of 5 mm when it stands on little. A few small overhangs, like the relief of a photo on
     a lithophane, get no supports: they would cover the whole face."""
 
-    steady, hanging = checks.on_the_bed(triangles)
+    steady, hanging = checks.on_the_bed(triangles, leaning)  # leaning: the photo face of a lithophane (look.leaning)
     corners = np.asarray(triangles, dtype=np.float64).reshape(-1, 3)
     x, y, z = (float(side) for side in corners.max(axis=0) - corners.min(axis=0))
     found: dict[str, Any] = {"supports": "tree"} if hanging >= SUPPORTED else {}

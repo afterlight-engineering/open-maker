@@ -24,6 +24,7 @@ BRIDGE_MM = 10.0  # a flat ceiling no wider than this between two walls: a print
 UNDER_MM = 0.3  # how far under a ceiling the walls are looked for
 ACROSS = np.array([(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.7071, 0.7071, 0.0), (0.7071, -0.7071, 0.0)])
 MOST_CEILINGS = 3000  # beyond this many, a share of them is looked at, and the rest counted alike
+MOST_WORK = 60_000_000  # ceilings looked at times triangles: fewer ceilings on a large mesh, so the check takes seconds, not minutes
 STEADY = 0.06  # of its shadow on the bed, less than this and a part easily comes loose
 
 
@@ -35,12 +36,12 @@ def look(triangles: list[Triangle], bed: tuple[float, float, float] = BED_MM, le
     return [_solid(triangles), _pieces(triangles), _fits(size, bed), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down, leaning)]
 
 
-def on_the_bed(triangles: list[Triangle]) -> tuple[bool, float]:
+def on_the_bed(triangles: list[Triangle], leaning: tuple[range, float] | None = None) -> tuple[bool, float]:
     """Whether a part, lying as it is printed, stands steady, and how much of its surface hangs in the air as the check below
-    counts it: none when that is little enough to bridge. Its slicer is told so (parts/printing.py)."""
+    counts it: none when that is little enough to bridge. Its slicer is told so (parts/printing.py). ``leaning`` as in ``look``."""
 
     _, area, on_it, down = _measured(triangles)
-    hanging = _hanging(triangles, area, on_it, down)
+    hanging = _hanging(triangles, area, on_it, np.where(_leans(leaning, len(area)), 0.0, down))
     return _stands(area, on_it, down)["status"] == "good", (hanging if hanging > A_LITTLE_MM2 else 0.0) / max(float(area.sum()), 1e-12)
 
 
@@ -135,7 +136,8 @@ def _bridged(corners: Any, area: Any, ceilings: Any) -> tuple[float, float]:
     which = np.flatnonzero(ceilings)
     if not len(which):
         return 0.0, 0.0
-    step = max(1, len(which) // MOST_CEILINGS)
+    looks = max(1, min(MOST_CEILINGS, MOST_WORK // len(corners)))  # each look goes through every triangle once
+    step = -(-len(which) // looks)
     looked = which[::step]
     w = corners
     low, high = w.min(axis=1), w.max(axis=1)
@@ -170,10 +172,18 @@ def _reach(triangles: Any, start: Any, way: Any) -> float:
     return float(t[hit].min()) if hit.any() else np.inf
 
 
-def _hangs(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any, leaning: tuple[range, float] | None = None) -> dict[str, str]:
-    leans, also = np.zeros(len(area), dtype=bool), ""
-    if leaning and leaning[1] <= LEANS_MM and leaning[0].stop <= len(area):
+def _leans(leaning: tuple[range, float] | None, count: int) -> Any:
+    """Which triangles are a face that leans out no further than ``LEANS_MM``, like a lithophane's photo face."""
+
+    leans = np.zeros(count, dtype=bool)
+    if leaning and leaning[1] <= LEANS_MM and leaning[0].stop <= count:
         leans[leaning[0].start : leaning[0].stop] = True
+    return leans
+
+
+def _hangs(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any, leaning: tuple[range, float] | None = None) -> dict[str, str]:
+    leans, also = _leans(leaning, len(area)), ""
+    if leans.any():
         leant = float(area[leans & (down > STEEPEST) & ~on_the_bed].sum())
         also = f" Its relief leans out {leaning[1]:.1f} mm at most, {leant / 100:.1f} cm² of it, and prints standing without supports." if leant >= 5 else ""
     hanging, bridged, widest = _hanging_and_bridged(triangles, area, on_the_bed, np.where(leans, 0.0, down))
