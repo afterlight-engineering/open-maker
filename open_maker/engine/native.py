@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -88,11 +89,12 @@ class Native:
 
     def _panel(self, said: dict[str, Any], photo: str, part: named.Part) -> named.Part:
         shape = relief.lithophane(said)
-        key = (photo, repr(sorted(said.items())))
+        grey = self.photos(photo, shape) if self.photos else None
+        if grey is None:
+            raise MakerError(422, "no_photo", "That photo is not among your lithophanes any more. Choose another, or none.")
+        # By what the photo looks like now, so that a photo framed anew makes its panel anew
+        key = (hashlib.blake2b(np.ascontiguousarray(grey, np.float64).tobytes(), digest_size=16).hexdigest(), repr(sorted(said.items())))
         if key not in self._panels:
-            grey = self.photos(photo, shape) if self.photos else None
-            if grey is None:
-                raise MakerError(422, "no_photo", "That photo is not among your lithophanes any more. Choose another, or none.")
             self._panels = {**dict(list(self._panels.items())[1 - KEPT :]), key: triangles_of(relief.triangles(grey, shape))}
         return part._replace(triangles=self._panels[key], seam=shape.seam())
 

@@ -212,6 +212,7 @@ export function App() {
       onFix={onAsk}
       onProgram={() => { maker.clear(); setPanel("program"); }}
       onFold={() => setFolded({ ...folded, adjust: true })}
+      takes={health?.takes}
     />
   ) : null;
   const chatting = chat ? (

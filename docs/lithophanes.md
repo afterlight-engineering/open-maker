@@ -38,9 +38,22 @@ The photo is chosen like a size, with a new kind in `PARAMS`:
 
 It is kept like a text that only picks: the number of one of My lithophanes (twelve letters of 0-9 and a-f), or "" for none. `build(p)` never gets it. Two photos may not go into the same part, and the part has to say its `relief`.
 
-The page shows it as **My lithophanes**: the photos that the person has made lithophanes of, each as a small lit picture, and a button to add one. A photo is cropped to the window of the panel, and the person sees it lit before it is kept. The photos lie in a folder beside the designs, so the next design can take the same one.
+## My lithophanes
 
-Still to do: the page's chooser and *My lithophanes*, and the photo's own filament (a lithophane is always white).
+The page shows the photo as **My lithophanes** in Adjust: "No photo", each lithophane as it looks lit, and **Add a photo**. A photo is brought the way any picture is, with the same limits (`/api/files`, `brought.py`): made smaller and without place, time and camera. It may be dropped onto the field as well. Choosing one, or adding one, draws it at once.
+
+They lie beside the settings, so that the next design can take the same one (`open_maker/lithophanes.py`):
+
+```
+<settings>/lithophanes/<id>/photo.jpg      the photo, as Open Maker keeps what is brought
+<settings>/lithophanes/<id>/grey.npy       how bright it is, read once in the locked box (reading.whole_grey)
+<settings>/lithophanes/<id>/about.json     its name, when it was made, the panel it was made for, and how it is framed
+<settings>/lithophanes/<id>/lit.png        what it looks like on that panel with the light on
+```
+
+- **The panel it was made for** is kept as lithophane-geometry.v1 says it: `style`, `inner_radius` and `arc_degrees` or `width`, `height`, `thickness` and `min_thickness`. A design lists all of them, and those whose panel isn't within half a millimetre of its own `relief` (or of another kind) say "Made for another lamp" and can't be chosen. So a flat lamp later gets its own flat ones.
+- **Lit** is how light comes through: it fades in the plastic, `exp(-1.6 × (thickness - thin))`, so thin is bright, and the picture is encoded for a screen as the maker of our lamps does it. It is tinted the warm white of a lamp.
+- The photo is only read in the box, once. Framing it is done on its grey numbers.
 
 | File | What |
 | --- | --- |
@@ -48,6 +61,9 @@ Still to do: the page's chooser and *My lithophanes*, and the photo's own filame
 | `open_maker/box_reading/photo.py` | The same on Windows, with `bmp` |
 | `open_maker/relief.py` | `lithophane` checks what a design says; `triangles` makes the closed panel |
 | `open_maker/engine/native.py` | `_with_photos`: the photo's panel in place of the part's shape |
+| `open_maker/lithophanes.py` | My lithophanes: kept, listed for a panel, lit, and given to the engine |
+| `web/src/components/PhotoChoice.tsx` | The photo in Adjust |
+| `tests/test_lithophanes.py`, `web/src/components/photo.test.tsx` | Kept with their panel, listed with those for another lamp, added like any picture |
 | `tests/test_lithophane_part.py` | The photo in PARAMS, `relief` on a part, the panel in its place without the box, shown, checked and saved |
 | `tests/test_relief.py`, `tests/test_windows.py` | Closed, thick and thin, upright and not mirrored, in the place of the plain band, as big as on our lamps, the seam's end first, refused in plain words |
 | `tests/test_stl.py` | STL written and read all at once, with the same bytes and numbers as one by one |

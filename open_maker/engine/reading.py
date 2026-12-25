@@ -25,7 +25,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -155,27 +155,39 @@ def grey(file: Path, kind: str, columns: int, rows: int, aspect: float) -> np.nd
 
     if not (0 < columns <= GREY_MOST and 0 < rows <= GREY_MOST and 0.05 < aspect < 20):
         raise Unreadable("A grid of that size can’t be made from a photo.")
+    # Large enough that the middle covers the grid, whichever way the camera turned it. sips turns it after this.
+    pixels = _grey_pixels(file, kind, 2 * max(columns, rows), lambda sides: max(_long_side(width, height, columns, rows, aspect) for width, height in (sides, sides[::-1])))
+    return _middle(pixels, columns, rows, aspect)
+
+
+def whole_grey(file: Path, kind: str, longest: int = PICTURE_SIDE) -> np.ndarray:
+    """How bright all of a photo is, its longer side at most ``longest`` pixels, turned as the camera said: to be framed later
+    without reading the photo again (``lithophanes.py``)."""
+
+    if not 1 < longest <= 4 * GREY_MOST:
+        raise Unreadable("A grid of that size can’t be made from a photo.")
+    return _grey_pixels(file, kind, longest, lambda _sides: longest)
+
+
+def _grey_pixels(file: Path, kind: str, on_windows: int, wanted: Callable[[list[int]], int]) -> np.ndarray:
     if box.WINDOWS and kind == "heic":
         raise Unreadable("An iPhone’s HEIC pictures can’t be read on Windows for now. Save it as a JPEG and add that one.")
     with _job(file, kind) as (root, copy):
         if box.WINDOWS:
-            side = 2 * max(columns, rows)
             script = shutil.copy(SCRIPTS / "photo.py", root / "photo.py")
-            _run_on_windows([str(script), str(copy), kind, str(side), str(root), "bmp"], root, PICTURE_SECONDS)
+            _run_on_windows([str(script), str(copy), kind, str(on_windows), str(root), "bmp"], root, PICTURE_SECONDS)
         else:
             locked = _apples(SIPS, root) + (f"\n{_HEIC}" if kind == "heic" else "")
             asked = _run([SIPS, "-g", "pixelWidth", "-g", "pixelHeight", str(copy)], locked, root, PICTURE_SECONDS)
             sides = [int(one) for one in re.findall(r"pixel(?:Width|Height): (\d+)", asked)]
             if len(sides) != 2 or min(sides) < 1:
                 raise Unreadable("This picture could not be read. It may be damaged.")
-            # Large enough that the middle covers the grid, whichever way the camera turned it. sips turns it after this.
-            wanted = max(_long_side(width, height, columns, rows, aspect) for width, height in (sides, sides[::-1]))
-            side = str(max(1, min(max(sides) - 1, wanted, GREY_MOST * 4)))  # always a change of size: see photo()
+            side = str(max(1, min(max(sides) - 1, wanted(sides), GREY_MOST * 4)))  # always a change of size: see photo()
             _run([SIPS, "-Z", side, "-s", "format", "bmp", str(copy), "--out", str(root / "made.bmp")], locked, root, PICTURE_SECONDS)
         pixels = _bmp(_left(root / "made.bmp"))
     if pixels is None:
         raise Unreadable("This picture could not be read. It may be damaged.")
-    return _middle(pixels, columns, rows, aspect)
+    return pixels
 
 
 GREY_MOST = 2000  # columns or rows: a lithophane of 600 mm at 0.3 mm

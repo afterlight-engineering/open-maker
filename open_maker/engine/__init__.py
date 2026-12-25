@@ -43,6 +43,8 @@ def never() -> bool:
 
 class Engine(Protocol):
     id: str
+    # How bright one of My lithophanes is in a panel's window, set by whoever keeps them (``Native.photos``)
+    photos: Callable[[str, Any], Any] | None
 
     @property
     def at_work(self) -> bool: ...

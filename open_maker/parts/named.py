@@ -40,6 +40,7 @@ class Part(NamedTuple):
     fit: str | None = None  # how it is meant to sit in the part that carries it: one of FITS, or the usual 0.2 to 0.4 mm
     bought: str | None = None  # what one buys, like "Battery LED puck light, 71 mm". It is shown, and never printed
     colour: dict[str, str] | None = None  # {"name": "White", "hex": "#f3f1ea"}: what the program would print it in, when the person hasn't chosen
+    relief: dict[str, Any] | None = None  # where a photo's panel stands, when a photo may go into it (relief.py)
     seam: int = 0  # its first triangles, where a slicer puts its seam: the end of a lithophane that goes into the slot (relief.py)
 
 
@@ -236,7 +237,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 
     parts, at = [], 0
     for one in about:
-        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group"), fit=one.get("fit"), bought=one.get("bought"), colour=one.get("colour"), seam=one.get("seam") or 0))
+        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group"), fit=one.get("fit"), bought=one.get("bought"), colour=one.get("colour"), relief=one.get("relief"), seam=one.get("seam") or 0))
         at += one["triangles"]
     return tuple(parts)
 
@@ -244,7 +245,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 def kept(parts: Iterable[Part]) -> list[dict[str, Any]]:
     """The way ``version.json`` holds them and the page gets them. The triangles themselves are in ``part.stl``."""
 
-    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"group": part.group} if part.group else {}), **({"fit": part.fit} if part.fit else {}), **({"bought": part.bought} if part.bought else {}), **({"colour": part.colour} if part.colour else {}), **({"seam": part.seam} if part.seam else {}), **({"printing": part.printing} if part.printing else {})} for part in parts]
+    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"group": part.group} if part.group else {}), **({"fit": part.fit} if part.fit else {}), **({"bought": part.bought} if part.bought else {}), **({"colour": part.colour} if part.colour else {}), **({"relief": part.relief} if part.relief else {}), **({"seam": part.seam} if part.seam else {}), **({"printing": part.printing} if part.printing else {})} for part in parts]
 
 
 def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict[str, list[Any]]:

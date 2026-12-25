@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from . import SOURCE, __version__, brought, files, spot
+from . import SOURCE, __version__, brought, files, relief, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
 from .designs import Design, Designs, Version, is_link, now
@@ -35,6 +35,7 @@ from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
 from .filaments.tool import as_the_program_says
 from .folder import WHICH, Folder, shown, usual
+from .lithophanes import Lithophanes
 from .moving import Moving
 from .ours import OurDesigns
 from .parts import named
@@ -59,6 +60,7 @@ _SHAPE_FILE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\.(stl|3mf|step|py|sta
 _ONE_VERSION = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\Z")
 _OUR_PICTURE = re.compile(r"/api/ours/([a-z0-9-]+)/([a-z]+)\Z")
 _ONE_DESIGN = re.compile(r"/api/designs/([a-z0-9-]+)\Z")
+_LITHOPHANE = re.compile(r"/api/lithophanes/([0-9a-f]{12})\.png\Z")
 SAFE = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -87,6 +89,8 @@ class Maker:
         self.moving = Moving(self.engine, self.designs)
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
+        self.lithophanes = Lithophanes(self.settings.folder / "lithophanes", self.brought)
+        self.engine.photos = self.lithophanes.grey
         self.plugins = Plugins(self.settings)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
@@ -255,6 +259,17 @@ class Maker:
             raise MakerError(404, "nobody_works", "No AI is working on this design.")
         return turn
 
+    def _panel(self, given: dict[str, Any]) -> relief.Lithophane:
+        """The panel that the photo ``given["photo"]`` of a version goes into."""
+
+        design = self.designs.open(given.get("design"))
+        version = self.designs.version(design, given.get("number") or design.shown)
+        into = version.schema.get(str(given.get("photo")), {}).get("lithophane")
+        said = next((part.get("relief") for part in version.parts if into and part["name"].casefold() == into.casefold()), None)
+        if not said:
+            raise MakerError(422, "no_panel", "This design has no panel for a photo.")
+        return relief.lithophane(said)
+
     # What the page asks for
 
     def post(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
@@ -266,6 +281,14 @@ class Maker:
             return {}
         if path.startswith("/api/files/"):
             return self.brought.post(path, given)
+        if path == "/api/lithophanes":
+            return {"lithophanes": self.lithophanes.cards(self._panel(given))}
+        if path == "/api/lithophanes/add":
+            shape = self._panel(given)
+            return {"lithophane": self.lithophanes.add(str(given.get("file")), shape), "lithophanes": self.lithophanes.cards(shape)}
+        if path == "/api/lithophanes/remove":
+            self.lithophanes.remove(given.get("id"))
+            return {"lithophanes": self.lithophanes.cards(self._panel(given))}
         if path == "/api/examples":
             title, drawn = self.ours.drawn(given.get("name"))
             untouched = self.designs.untouched(drawn.program)
@@ -509,6 +532,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data={"plugins": maker.plugins.all()}))
         elif found := _OUR_PICTURE.match(path):
             self._send(200, "image/webp", maker.ours.picture(found[1], found[2]), Cache_Control="private, max-age=31536000, immutable")  # its address holds what is in it
+        elif found := _LITHOPHANE.match(path):
+            self._send(200, "image/png", maker.lithophanes.picture(found[1]))
         elif found := brought.ADDRESS.match(path):
             got = maker.brought.get(found["design"], found["id"])
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)

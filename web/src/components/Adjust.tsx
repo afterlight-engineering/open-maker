@@ -2,9 +2,11 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import type { CheckRow, Size, Version } from "../api/types";
 import { measures, unitOf } from "../lib/words";
 import { goAway, madeByHand, useSizes } from "../live/live";
+import type { Takes } from "../bring/api";
 import { Checks } from "./Checks";
 import { Choices } from "./Choices";
 import { Icon, IconButton } from "./Icon";
+import { PhotoChoice } from "./PhotoChoice";
 import { digits, SizeSlider } from "./SizeSlider";
 import { TextSize } from "./TextSize";
 
@@ -29,13 +31,15 @@ interface AdjustProps {
   onFix: (message: string) => void;
   onProgram: () => void;
   onFold: () => void;
+  /** What the server takes, for a photo that is added here. */
+  takes?: Takes | undefined;
 }
 
 /** What one sets by hand. */
-export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
+export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold, takes }: AdjustProps) {
   const held = useSizes(version);
   const changed = useChanged(version);
-  const sizes = Object.entries(version.schema).filter(([, size]) => !size.lithophane); // a photo is chosen among My lithophanes, not typed
+  const sizes = Object.entries(version.schema);
   const busy = rests !== null;
   const moving = held.sizes !== version.sizes;
   return (
@@ -51,7 +55,9 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
           {sizes.map(([name, size]) => (
             <div key={`${version.design}-${name}`} className="one-size" {...(busy ? {} : held.near(name))}>
               {changed.names.includes(name) ? <i key={changed.number} className="was-changed" /> : null}
-              {size.text ? (
+              {size.lithophane ? (
+                <PhotoChoice label={size.label} value={String(held.sizes[name] ?? size.value)} whose={{ design: version.design, number: version.number, photo: name }} takes={takes} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />
+              ) : size.text ? (
                 <TextSize label={size.label} value={String(held.sizes[name] ?? size.value)} longest={size.longest ?? 40} disabled={busy || saving || !version.ours} onWrite={(value) => held.choose(name, value)} />
               ) : size.choices ? (
                 <Choices label={size.label} choices={size.choices} groups={size.groups} value={Number(held.sizes[name] ?? size.value)} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />

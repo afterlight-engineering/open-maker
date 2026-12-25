@@ -86,3 +86,14 @@
 .choice-list [role="option"] { padding: var(--x4) var(--x8); border-radius: var(--r-tile); cursor: pointer; }
 .choice-list [role="option"]:is(:hover, :focus-visible) { background: var(--over); outline: none; }
 .choice-list [role="option"][aria-selected="true"] { background: var(--on); }
+
+/* A photo for a lithophane: My lithophanes, each lit */
+.size-photo { display: grid; gap: var(--x6); }
+.size-photo .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--x6); }
+.size-photo .photo { position: relative; display: grid; place-items: center; aspect-ratio: 1.275; overflow: hidden; border-radius: var(--r-tile); background: var(--tile); font-size: var(--text-small); font-weight: 500; text-align: center; }
+.size-photo .photo:hover:enabled { background: var(--tile-over); }
+.size-photo .photo[aria-checked="true"] { box-shadow: 0 0 0 2px var(--cobalt); }
+.size-photo .photo img { width: 100%; height: 100%; object-fit: cover; }
+.size-photo .photo:disabled img { opacity: 0.45; filter: grayscale(1); }
+.size-photo .photo em { position: absolute; right: 0; bottom: 0; left: 0; padding: var(--x2) var(--x4); background: var(--paper); color: var(--soft); font-size: var(--text-small); font-style: normal; font-weight: 400; line-height: 1.2; }
+.size-photo .photo.add { border: 1px dashed var(--rule); background: none; }

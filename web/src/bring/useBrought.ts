@@ -29,8 +29,8 @@ export interface Brought {
   giveBack: (cards: Shown[]) => void;
 }
 
-const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
-const kindOf = (file: File, takes: Takes): Kind => takes.kinds[/\.([^.]+)$/.exec(file.name)?.[1]?.toLowerCase() ?? ""] ?? (/^image\/(png|jpeg|webp|heic|heif)$/.test(file.type) ? "picture" : "other");
+export const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+export const kindOf = (file: File, takes: Takes): Kind => takes.kinds[/\.([^.]+)$/.exec(file.name)?.[1]?.toLowerCase() ?? ""] ?? (/^image\/(png|jpeg|webp|heic|heif)$/.test(file.type) ? "picture" : "other");
 let numbers = 0;
 
 /** What somebody added: files by button, paste or drop, folders, and designs of their own. */

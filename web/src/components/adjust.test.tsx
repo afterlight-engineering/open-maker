@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import type { CheckRow, Size, Version } from "../api/types";
+import { lithophanes } from "../lithophanes/api";
 import { forget, saved, useChanges } from "../live/live";
 import { Unsaved } from "../live/Unsaved";
 import { Adjust } from "./Adjust";
@@ -123,11 +124,14 @@ describe("the panel", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => forget());
 
-  it("has no field of words for a photo", () => {
+  it("has My lithophanes for a photo, and no field of words", async () => {
+    vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: [] });
     const photo = { value: "", label: "Photo", text: true, longest: 12, picks: true, lithophane: "Panel" } as unknown as Size;
     render(<Whole {...nothing} version={{ ...nothing.version, schema: { ...nothing.version.schema, photo } }} />);
     expect(screen.queryByRole("textbox", { name: "Photo" })).toBeNull();
-    expect(screen.getAllByRole("slider")).toHaveLength(2);
+    expect(await screen.findByRole("radiogroup", { name: "Photo" })).toBeVisible();
+    expect(lithophanes.of).toHaveBeenCalledWith({ design: "tray-1", number: 1, photo: "photo" });
+    vi.restoreAllMocks();
   });
 
   it("rests while an AI is at it, says so, and leaves the code to read", async () => {
