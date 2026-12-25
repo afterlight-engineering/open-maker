@@ -7,7 +7,8 @@ design's program could draw in time, and numbers are all this module ever sees.
 It stands where a design draws it: the light at the origin and the picture towards -Y, so that one looks at it from -Y.
 Curved, it goes round the light at ``inner_radius``. Flat, its smooth back stands ``distance`` in front of the light. Its foot
 is at ``z``. A strip at its foot and at each end has the full thickness, for the slot that holds it, and the outermost column
-always has it, so that the ends of the panel are flat.
+always has it, so that the ends of the panel are flat. The strips are as wide as on the lamps made by the maker of the
+lamps (:meth:`Lithophane.strips`), so that a photo prepared for those fits these the same.
 """
 
 from __future__ import annotations
@@ -21,8 +22,9 @@ import numpy as np
 from .engine.errors import MakerError
 from .engine.geometry import is_number
 
-STEP_MM = 0.3  # between two points of the picture. A 0.4 mm nozzle draws no finer, and a medium lamp stays under MOST
-MOST = 450_000  # triangles on the picture's side. Past that, the points lie further apart
+STEP_MM = 0.25  # between two points of the picture: LithophaneMaker's own grid. A medium lamp stays under MOST
+MOST = 700_000  # triangles. Past that, the points lie further apart
+STRIP_STEP_MM = 0.2  # the grid the strips in the slot are measured on, as the maker of the lamps does, so the picture is the same size
 
 
 @dataclass(frozen=True)
@@ -45,22 +47,46 @@ class Lithophane:
 
         return self.inner_radius * math.radians(self.arc) if self.style == "curved" else self.width
 
-    def grid(self) -> tuple[int, int, float, float]:
-        """Columns and rows of the whole panel, and how far apart they are across and up."""
+    def strips(self) -> tuple[float, float]:
+        """How wide the strips in the slot are, at each end and at the foot, in millimetres.
 
-        step = max(STEP_MM, math.sqrt(2 * self.across * self.height / MOST))
-        columns, rows = math.ceil(self.across / step) + 1, math.ceil(self.height / step) + 1
-        return columns, rows, self.across / (columns - 1), self.height / (rows - 1)
+        They are whole steps of a 0.2 mm grid, as the maker of the lamps measures them, so that the picture one sees is
+        exactly as wide and as high as on a lamp made there, whatever the grid of the picture itself.
+        """
+
+        across, up = self.across / math.ceil(self.across / STRIP_STEP_MM), self.height / math.ceil(self.height / STRIP_STEP_MM)
+        return max(1, round(self.hidden_ends / across)) * across, round(self.hidden_bottom / up) * up
 
     def window(self) -> tuple[int, int, float]:
         """What one sees of it: columns, rows, and width by height. Ask the photo for exactly this (``reading.grey``)."""
 
-        columns, rows, across, up = self.grid()
-        ends, foot = self._hidden(across, up)
-        return columns - 2 * ends, rows - foot, (columns - 2 * ends - 1) * across / ((rows - foot - 1) * up)
+        ends, foot = self.strips()
+        wide, high = self.across - 2 * ends, self.height - foot
+        step = max(STEP_MM, math.sqrt(2 * self.across * self.height / MOST))
+        return math.ceil(wide / step) + 1, math.ceil(high / step) + 1, wide / high
 
-    def _hidden(self, across: float, up: float) -> tuple[int, int]:
-        return max(1, round(self.hidden_ends / across)), round(self.hidden_bottom / up)
+    def grid(self) -> tuple[np.ndarray, np.ndarray]:
+        """Where the columns stand along the panel and the rows up it. The picture's are evenly spaced; the strips' points
+        only lie as close as a curve needs, and its foot is one row, for it is flat.
+
+        Between the strip and the picture is one step of the picture, as on a lamp made by its maker.
+        """
+
+        ends, foot = self.strips()
+        columns, rows, _ = self.window()
+        seen = np.linspace(ends, self.across - ends, columns)
+        between = seen[1] - seen[0]
+        side = np.linspace(0, max(0.0, ends - between), max(1, math.ceil((ends - between) / between) + 1))
+        along = np.concatenate((side, seen, self.across - side[::-1]))
+        up = np.linspace(foot, self.height, rows)
+        below = np.array([]) if foot == 0 else np.array([0.0]) if foot <= up[1] - up[0] else np.array([0.0, foot - (up[1] - up[0])])
+        return along, np.concatenate((below, up))
+
+    def seam(self) -> int:
+        """How many of :func:`triangles` are the end at column 0, the viewer's left: the first ones. A slicer puts its
+        seam there, where the panel goes into the slot (``paint_seam`` in a 3MF)."""
+
+        return len(self.grid()[1])
 
 
 def lithophane(said: Any) -> Lithophane:
@@ -87,9 +113,8 @@ def lithophane(said: Any) -> Lithophane:
         raise _refused("A curved lithophane needs a radius and an arc of less than 360 degrees.")
     if style == "flat" and made.distance < 0:
         raise _refused("A flat lithophane stands in front of the light, at a distance of 0 or more.")
-    columns, rows, across, up = made.grid()
-    ends, foot = made._hidden(across, up)
-    if min(made.hidden_bottom, made.hidden_ends) < 0 or columns - 2 * ends < 2 or rows - foot < 2:
+    ends, foot = made.strips()
+    if min(made.hidden_bottom, made.hidden_ends) < 0 or made.across - 2 * ends < 2 * STEP_MM or made.height - foot < 2 * STEP_MM:
         raise _refused("The strips in the slot leave nothing of the picture to see.")
     return made
 
@@ -97,26 +122,28 @@ def lithophane(said: Any) -> Lithophane:
 def triangles(grey: np.ndarray, shape: Lithophane) -> np.ndarray:
     """The closed panel, as triangles (n by 3 corners by x, y, z). ``grey`` is :meth:`Lithophane.window` of the photo."""
 
-    columns, rows, across, up = shape.grid()
-    ends, foot = shape._hidden(across, up)
+    along, up = shape.grid()
+    columns, rows = len(along), len(up)
     seen = np.asarray(grey, dtype=np.float64)
-    if seen.shape != (rows - foot, columns - 2 * ends) or not np.isfinite(seen).all():
+    wide, high, _ = shape.window()
+    if seen.shape != (high, wide) or not np.isfinite(seen).all():
         raise _refused("The photo's grid doesn't fit this lithophane.")
+    ends, foot = (columns - wide) // 2, rows - high
     thickness = np.full((rows, columns), shape.thick)
     # Dark is thick, like LithophaneMaker makes them. The photo's top row is the panel's top.
-    thickness[foot:, ends : columns - ends] = shape.thick - np.clip(seen[::-1], 0, 1) * (shape.thick - shape.thin)
-    front = _surface(shape, np.arange(columns) * across, np.arange(rows) * up, thickness)
-    back = _surface(shape, np.arange(columns) * across, np.array([0.0, shape.height]), np.zeros((2, columns)))
+    thickness[foot:, ends : ends + wide] = shape.thick - np.clip(seen[::-1], 0, 1) * (shape.thick - shape.thin)
+    front = _surface(shape, along, up, thickness)
+    back = _surface(shape, along, np.array([0.0, shape.height]), np.zeros((2, columns)))
     count = rows * columns
     points = np.concatenate((front.reshape(-1, 3), back.reshape(-1, 3)))
     face, rear = np.arange(count).reshape(rows, columns), count + np.arange(2 * columns).reshape(2, columns)
     corners = np.concatenate(
         (
+            _fan(rear[0, 0], rear[1, 0], face[:, 0])[:, ::-1],  # the seam's end first (:meth:`Lithophane.seam`)
             _quads(face),
             _quads(rear)[:, ::-1],
             _strip(rear[0], face[0]),
             _strip(face[-1], rear[-1]),
-            _fan(rear[0, 0], rear[1, 0], face[:, 0])[:, ::-1],
             _fan(rear[0, -1], rear[1, -1], face[:, -1]),
         )
     )

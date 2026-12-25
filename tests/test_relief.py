@@ -124,10 +124,41 @@ def test_a_grid_that_does_not_fit_is_refused() -> None:
         relief.triangles(np.zeros((4, 4)), shape)
 
 
-def test_a_large_lithophane_gets_fewer_points_and_stays_under_the_limit() -> None:
-    shape = relief.lithophane({"style": "flat", "width": 400, "height": 300})
-    columns, rows, across, up = shape.grid()
-    assert across > relief.STEP_MM and 2 * (columns - 1) * (rows - 1) <= relief.MOST + 2 * (columns + rows)
+def test_a_large_lithophane_gets_fewer_points_and_stays_near_the_limit() -> None:
+    shape, mesh = made({"style": "flat", "width": 400, "height": 300}, 0.5)
+    along, _ = shape.grid()
+    assert along[len(along) // 2 + 1] - along[len(along) // 2] > relief.STEP_MM and len(mesh) <= relief.MOST * 1.03
+
+
+@pytest.mark.parametrize(
+    ("said", "ends", "foot", "wide", "high", "count"),
+    [(SMALL, 2.5968, 5.9907, 115.0572, 90.2593, 355_252), (MEDIUM, 2.5980, 6.0, 151.8836, 119.0, 607_018)],
+)
+def test_the_picture_is_as_big_as_on_a_lamp_made_by_the_maker_of_the_lamps(said: dict, ends: float, foot: float, wide: float, high: float, count: int) -> None:
+    # The maker measures the strips in the slot on a 0.2 mm grid: round(2.5 / step) and round(6 / step) steps of it.
+    # The picture keeps that window in millimetres, and its own points lie 0.25 mm apart at most.
+    shape, mesh = made(said, 0.5)
+    along, up = shape.grid()
+    columns, rows, aspect = shape.window()
+    first = int(np.searchsorted(along, shape.strips()[0] - 1e-9))
+    assert shape.strips() == (pytest.approx(ends, abs=1e-4), pytest.approx(foot, abs=1e-4))
+    assert along[first + columns - 1] - along[first] == pytest.approx(wide, abs=1e-4) and up[-1] - up[-rows] == pytest.approx(high, abs=1e-4)
+    assert aspect == pytest.approx(wide / high) and np.diff(along).max() <= relief.STEP_MM and np.diff(up[-rows:]).max() <= relief.STEP_MM
+    assert len(mesh) == count
+
+
+@pytest.mark.parametrize("said", [SMALL, FLAT])
+def test_the_end_on_the_viewers_left_comes_first_for_the_seam(said: dict) -> None:
+    shape, mesh = made(said, lambda rows, columns: np.random.default_rng(7).random((rows, columns)))
+
+    def on_the_left_end(corners: np.ndarray) -> np.ndarray:
+        if shape.style == "curved":
+            return np.abs(np.arctan2(corners[..., 0], -corners[..., 1]) + math.radians(shape.arc) / 2) < 1e-9
+        return np.abs(corners[..., 0] + shape.width / 2) < 1e-9
+
+    seam, flat = shape.seam(), on_the_left_end(mesh).all(axis=1)
+    assert seam > 100 and flat[:seam].all() and not flat[seam:].any()  # all of that end, and nothing else
+    assert (mesh[:seam, :, 0] < 0).all()
 
 
 def bmp(pixels: list[list[tuple[int, int, int]]], bits: int = 24, top_down: bool = False) -> bytes:
