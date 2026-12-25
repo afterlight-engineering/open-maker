@@ -157,6 +157,20 @@ describe("a photo for a lithophane", () => {
     expect(seen.result.current).toBe(true);
   });
 
+  it("frames a tall photo no higher than a laptop has room for: narrower instead, so the sheet needs no scrolling", async () => {
+    vi.spyOn(lithophanes, "look").mockResolvedValue(LOOK);
+    render(<PhotoChoice label="Photo" value="bbbbbbbbbbbb" whose={whose} takes={TAKES} size={1} onChoose={() => undefined} />);
+    await userEvent.click(await screen.findByRole("button", { name: /Open full library/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Frame Grandma again" }));
+    const photo = within(screen.getByRole("dialog", { name: "Make a lithophane" })).getByRole("img", { name: "The photo" });
+    Object.defineProperties(photo, { naturalWidth: { value: 1000 }, naturalHeight: { value: 2000 } });
+    fireEvent.load(photo);
+    const room = photo.parentElement!;
+    expect(Number(room.style.getPropertyValue("--aspect"))).toBeLessThan(1); // as tall as the photo, and adjust.css keeps it to --most-photo high
+    const sheet = (await import("./adjust.css?raw")).default;
+    expect(sheet).toMatch(/\.litho-editor \.on-photo \{[^}]*width: min\(100%, calc\(var\(--most-photo\) \* var\(--aspect/);
+  });
+
   it("keeps to the limits of what is brought, and says so", async () => {
     const file = vi.spyOn(bring, "file");
     const { container } = render(<PhotoChoice label="Photo" value="" whose={whose} takes={TAKES} onChoose={() => undefined} />);

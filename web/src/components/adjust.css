@@ -136,10 +136,12 @@
 .litho-library .acts { display: flex; }
 
 /* Make a lithophane: over the page, the photo and what one does to it on the left, and it lit on the right */
-.litho-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--x24); padding: 0 var(--x24) var(--x24); }
+/* It fits on a laptop without scrolling: a tall photo is shown no higher than this, narrower instead. Its sheet adds no room of its own. */
+.panel .inside:has(> .litho-editor) { padding: 0; overflow-x: hidden; }
+.litho-editor { --most-photo: min(46vh, 400px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--x24); padding: 0 var(--x24) var(--x24); }
 .litho-editor .framing, .litho-editor .as-lit { display: grid; gap: var(--x8); }
 .litho-editor .at-foot { margin-top: var(--x8); }
-.litho-editor .on-photo { position: relative; width: 100%; overflow: hidden; border-radius: var(--r); background: var(--groove); touch-action: none; }
+.litho-editor .on-photo { position: relative; justify-self: center; width: min(100%, calc(var(--most-photo) * var(--aspect, 1.275))); overflow: hidden; border-radius: var(--r); background: var(--groove); touch-action: none; }
 .litho-editor .on-photo > img { position: absolute; user-select: none; -webkit-user-select: none; }
 .litho-editor .litho-frame { position: absolute; box-shadow: 0 0 0 2px var(--cobalt), 0 0 0 999px rgb(0 0 0 / 45%); cursor: grab; }
 .litho-editor .litho-frame:focus-visible { outline: 3px solid var(--paper); }

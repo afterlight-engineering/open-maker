@@ -97,7 +97,7 @@ export function LithophaneEditor({ one, whose, fresh, size, onKept, onAnother, o
     <Panel title="Make a lithophane" wide onClose={onClose}>
     <section className="litho-editor">
       <div className="framing">
-      <div className="on-photo" ref={room} style={all ? { aspectRatio: `${all.right - all.left} / ${all.bottom - all.top}` } : undefined}>
+      <div className="on-photo" ref={room} style={all ? ({ aspectRatio: `${all.right - all.left} / ${all.bottom - all.top}`, "--aspect": (all.right - all.left) / (all.bottom - all.top) } as CSSProperties) : undefined}>
         <img src={photoOf(one)} alt="The photo" draggable={false} style={pixels ? box(0, 0, pixels[0], pixels[1]) : undefined} onLoad={(event) => setPixels([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])} />
         {placed ? <i className="litho-frame" role="button" tabIndex={0} aria-label="The panel: drag it, or move it with the arrow keys" style={box(placed.left, placed.top, placed.width, placed.height)} onPointerDown={drag} onKeyDown={press} /> : null}
       </div>
