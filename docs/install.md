@@ -58,7 +58,7 @@ It works in PowerShell, too, if your PC allows scripts there. If it says that ru
 1. Download `Open-Maker.exe` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest) and open it.
 2. Windows says that it protected your PC, because the file has no Microsoft signature yet. Press *More info*, then *Run anyway*. You only have to do this once.
 
-Everything it needs is already inside. New versions come by themselves, a few megabytes each, and you start them with *Relaunch to update*. Only now and then a version needs a new download, and then it says so.
+Everything it needs is already inside. New versions come by themselves, a few megabytes each, and you start them with *Relaunch to update*. Only now and then a version needs a new app. Then *Get the new app* stands at the bottom of the list on the left, and leads to the page with the download. Open the new `Open-Maker.exe` like the first one: it installs itself over the one that you have, and your designs and settings stay. Windows may show its warning once more.
 
 The first drawing after a start takes about ten seconds, because Windows looks through the drawing library. After that Open Maker keeps it ready while you work.
 

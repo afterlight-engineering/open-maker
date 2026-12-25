@@ -1,6 +1,7 @@
 [build-system]
 # Pinned, because it runs on every computer that Open Maker is installed on. What it needs itself is pinned at [tool.uv].
-requires = ["hatchling==1.33.0"]
+# "editables" is what hatchling asks for itself, in any version, when it builds on somebody's computer.
+requires = ["hatchling==1.33.0", "editables==0.6"]
 build-backend = "hatchling.build"
 
 [project]

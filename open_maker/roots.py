@@ -42,10 +42,10 @@ class Root:
 
 
 def folders_in(folder: Path) -> list[Path]:
-    """What a person takes for a folder. Not a hidden one, not a link, and nothing that macOS shows as one thing, like an app."""
+    """What a person takes for a folder. Not a hidden one, not a link (Windows has two kinds), and nothing that macOS shows as one thing, like an app."""
 
     try:
-        return sorted(path for path in folder.iterdir() if not path.name.startswith(".") and not path.is_symlink() and path.is_dir() and not _BUNDLE.search(path.name))
+        return sorted(path for path in folder.iterdir() if not path.name.startswith(".") and not path.is_symlink() and not path.is_junction() and path.is_dir() and not _BUNDLE.search(path.name))
     except OSError:
         return []
 

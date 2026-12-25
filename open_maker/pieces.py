@@ -42,6 +42,8 @@ def look(triangles: Sequence[Triangle]) -> Pieces:
     corners = np.asarray(triangles, dtype=np.float64)
     of_face, volumes = bodies(corners)
     whole = [body for body in np.argsort(-volumes) if volumes[body] > SMALLEST_PIECE_MM3]
+    if not len(whole):  # inside out, or hardly there: a shape from somebody else may be anything
+        return Pieces(0, [], [], False, None, None, False)
     each = [corners[of_face == body] for body in whole]
     boxes = [rays.box_of(one) for one in each]
     for hollow in np.flatnonzero(volumes < 0):  # it belongs to the smallest piece that it lies in
@@ -69,7 +71,7 @@ def carried_mm2(triangles: Sequence[Triangle], steepest: float) -> float:
     corners = np.asarray(triangles, dtype=np.float64)
     of_face, volumes = bodies(corners)
     lines = rays.grid(2, *rays.box_of(corners), 160)
-    if lines is None or len(volumes) > CROWD:
+    if lines is None or len(volumes) > CROWD or not (volumes > 0).any():
         return 0.0
     each = [rays.through(corners[of_face == body], lines) for body in range(len(volumes)) if volumes[body] > 0]
     line, begin, end, into = (np.concatenate(some) for some in zip(*[(one.line, one.begin, one.end, one.into) for one in each], strict=True))

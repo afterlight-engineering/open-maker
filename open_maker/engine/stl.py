@@ -24,6 +24,11 @@ def _read_binary_stl(data: bytes) -> list[Triangle] | None:
     expected_size = 84 + triangle_count * 50
     if expected_size != len(data):
         return None
+    import numpy as np  # only here: most of what imports this file reads no shape
+
+    corners = np.frombuffer(data, dtype=[("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("more", "<u2")], count=triangle_count, offset=84)["corners"]
+    if not np.isfinite(corners).all():
+        raise ValueError("A corner in the STL lies nowhere")
 
     triangles: list[Triangle] = []
     offset = 84

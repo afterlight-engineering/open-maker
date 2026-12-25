@@ -44,7 +44,9 @@ wait_until_it_runs() {
     kill -0 "$started" 2>/dev/null || stop "It ended before it had started."
     address=$(sed -n 's/^  Open Maker .* is running at \(http[^ ]*\)$/\1/p' "$said")
   done
-  curl -fsS "$address" | grep -q "<title>" || stop "It shows no page."
+  # The address has a word in it that lets one in. After that a cookie does.
+  curl -fsSL -b "$place/cookies" -c "$place/cookies" "$address" | grep -q "<title>" || stop "It shows no page."
+  address=${address%%\?*}
 }
 
 # `ends_with HUP`: what a closed window of the Terminal sends. Only Open Maker itself is told. What it started has to end with it.
@@ -58,7 +60,8 @@ ends_with() {
   done
 }
 
-ask() { curl -fsS -H "Content-Type: application/json" "$@"; }
+get() { curl -fsS -b "$place/cookies" "$@"; }
+ask() { get -H "Content-Type: application/json" "$@"; }
 field() { plutil -extract "$1" raw -o - -; }
 
 echo "Installing it, with the command from the README"
@@ -69,9 +72,9 @@ wait_until_it_runs 900
 grep "is ready" "$said"
 
 echo "Opening a design of ours, and drawing it with another size"
-curl -fsS "$address" > /dev/null
+get "$address" > /dev/null
 waited=0
-until curl -fsS "${address}api/health" | grep -q '"examples_state":"here"'; do
+until get "${address}api/health" | grep -q '"examples_state":"here"'; do
   sleep 1
   waited=$((waited + 1))
   [ "$waited" -lt 60 ] || stop "Our designs did not come from the server."
@@ -81,7 +84,7 @@ design=$(printf '%s' "$drawn" | field data.design.id)
 # It opens from a finished shape. Only with another size does this Mac draw it.
 ask -d "{\"design\": \"$design\", \"number\": 1, \"sizes\": {\"length\": 80}}" "${address}api/resize" > /dev/null || stop "It was not drawn."
 for kind in stl 3mf step; do
-  curl -fsS "${address}api/designs/$design/2.$kind" -o "$place/drawn.$kind" || stop "There is no $kind of it."
+  get "${address}api/designs/$design/2.$kind" -o "$place/drawn.$kind" || stop "There is no $kind of it."
 done
 [ "$(wc -c < "$place/drawn.stl")" -gt 1000 ] || stop "The STL is empty."
 unzip -tq "$place/drawn.3mf"
@@ -92,7 +95,7 @@ echo "Starting it again, with the command that it named"
 as_somebody_new "$home/.open-maker/open-maker" --no-browser > "$said" 2>&1 &
 started=$!
 wait_until_it_runs 60
-curl -fsS "${address}api/designs/$design" | field data.design.title || stop "The design from before is gone."
+get "${address}api/designs/$design" | field data.design.title || stop "The design from before is gone."
 ends_with TERM
 
 echo "Removing it"

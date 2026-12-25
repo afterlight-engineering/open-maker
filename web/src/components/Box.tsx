@@ -36,7 +36,7 @@ export interface BoxProps {
 /** Where one says what one wants, on the start page and in a design alike: more at the left, at the right whose AI, and send. */
 export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", back = null, spot, onSpot, onSettings, onSend, onWait, onStop, children }: BoxProps) {
   const [words, setWords] = useState(given);
-  useTyped(`box:${of}`, words, setWords);
+  const gone = useTyped(`box:${of}`, words, setWords);
   const [needed, setNeeded] = useState(false); // somebody wrote, and there is no AI that could answer
   const field = useRef<HTMLTextAreaElement>(null);
   const model = useRef<HTMLButtonElement>(null);
@@ -77,6 +77,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     if (!usable(ai)) return setNeeded(true); // the words stay, and can be sent once there is one
     sent.current = Date.now();
     setWords("");
+    gone();
     if (working) return onWait?.(message);
     if (await onSend(message)) return;
     setWords((now) => now || message);

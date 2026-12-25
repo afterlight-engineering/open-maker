@@ -58,6 +58,8 @@ def _pieces(triangles: list[Triangle]) -> dict[str, str]:
     def at(spots: list[tuple[float, float, float]]) -> str:
         return ", ".join(f"({x:g}, {y:g}, {z:g})" for x, y, z in spots[:3])
 
+    if not found.count:
+        return _row("pieces", "Pieces", False, "Nothing solid was found in it. It is turned inside out, or smaller than anything one can print.")
     if found.stuck:
         return _row("pieces", "Pieces", False, f"1 piece, but something in it has only narrow air around it, about {found.air_mm:.2f} mm, like the pin of a hinge. It is joined to the rest somewhere, so it can't move until that is broken off. If it should move by itself, {SO_IT_MOVES}.")
     if found.count == 1:

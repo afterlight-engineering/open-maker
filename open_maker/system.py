@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import contextlib
 import os
+import secrets
+import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -73,6 +76,22 @@ def patiently(change: Callable[[], Any], seconds: float = 2.0) -> Any:
         time.sleep(0.01)
 
 
+def put(path: Path, content: bytes, mode: int = 0o666) -> None:
+    """The one way in which Open Maker keeps something of a person: all of it or nothing. It lies on the disk before it gets its name. Else a
+    power cut could leave the new name on an empty file, and the old content would be gone, too."""
+
+    beside = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
+    try:
+        with open(beside, "xb", opener=lambda name, how: os.open(name, how, mode)) as file:
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+        patiently(lambda: os.replace(beside, path))
+    except OSError:
+        beside.unlink(missing_ok=True)
+        raise
+
+
 def words_in(path: Path) -> str:
     """The text in a file that Open Maker writes anew now and then."""
 
@@ -116,6 +135,20 @@ def parents() -> dict[int, int]:
     return {int(pid): int(parent) for pid, parent in (line.split() for line in listed.splitlines() if len(line.split()) == 2)}
 
 
+def take_away(folder: Path, *, or_leave_it: bool = False) -> None:
+    """All of a folder. On Windows a file that may only be read can't be deleted, and what came from a zip or from another computer often is one."""
+
+    def again(does: Callable[..., Any], path: str, why: BaseException) -> None:
+        if WINDOWS and isinstance(why, PermissionError) and not os.path.islink(path) and not os.path.isjunction(path):
+            with contextlib.suppress(OSError):
+                os.chmod(path, stat.S_IWRITE)
+                return does(path)
+        if not or_leave_it:
+            raise why
+
+    shutil.rmtree(folder, onexc=again)
+
+
 def end(process: subprocess.Popen, seconds: float = 3) -> None:
     """Ask it to end, then make it. Together with what it started itself. On Windows there is no asking."""
 
@@ -135,6 +168,18 @@ def end(process: subprocess.Popen, seconds: float = 3) -> None:
             os.killpg(process.pid, sign)
         with contextlib.suppress(subprocess.TimeoutExpired):
             process.wait(seconds)
+
+
+def end_tree(pid: int, *, strongly: bool, ended: bool) -> None:
+    """The same for a program that something else waits for. ``ended``: it is gone itself, but what it started may still be there. Its group can
+    be ended then, too. Windows only finds what belongs to a program while that one is there."""
+
+    if not WINDOWS:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(pid, signal.SIGKILL if strongly else signal.SIGTERM)
+    elif not ended:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run([of_windows("taskkill.exe"), "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL, capture_output=True, timeout=20, check=False, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
 def of_windows(*names: str) -> str:

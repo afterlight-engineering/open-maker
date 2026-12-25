@@ -88,12 +88,17 @@ def through(corners: np.ndarray, lines: Lines) -> Inside:
     goes_in = area[face] < 0  # the surface looks towards where the line comes from
     order = np.lexsort((goes_in, where, line))  # where two bodies touch, out of the one comes before into the other
     line, where, face, goes_in = line[order], where[order], face[order], goes_in[order]
-    # A line that met a seam exactly may have been counted twice there. Such a line is left out.
+    # How many solids it is in at once: a part may be made of several that overlap, and is still one thing. It begins where the first of them
+    # does, and ends where it has left them all.
     many = np.bincount(line)
     begins = np.cumsum(many) - many
-    odd = (np.arange(len(line)) - begins[line]) % 2 == 0
-    wrong = np.bincount(line, weights=(goes_in != odd), minlength=len(many)) + many % 2 > 0
-    left = ~wrong[line]
+    step = np.where(goes_in, 1, -1)
+    so_far = np.concatenate([[0], np.cumsum(step)])
+    after = so_far[1:] - so_far[begins[line]]
+    before = after - step
+    # A line that met a seam exactly may have been counted twice there, and then it doesn't come out even. Such a line is left out.
+    wrong = (np.bincount(line, weights=step, minlength=len(many)) != 0) | (np.bincount(line, weights=after < 0, minlength=len(many)) > 0)
+    left = ~wrong[line] & ((goes_in & (before == 0)) | (~goes_in & (after == 0)))
     line, where, face = line[left], where[left], face[left]
     normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     normals = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
