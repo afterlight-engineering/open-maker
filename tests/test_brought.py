@@ -272,6 +272,31 @@ def test_a_text_goes_along_and_stays_with_its_design(ask: Ask, send: Send, claud
     assert ask("/api/say", {"message": "x", "files": [card["id"]]})[0] == 404  # it went with the other message
 
 
+def test_a_picture_is_there_at_every_moment_while_it_goes_into_its_design(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The page shows a message at once and asks for its picture only then. Too early, and the card stayed empty."""
+
+    design, looks = maker.designs.new("Rover"), b"\x89PNG a rover"
+    place = maker.brought._room / "0123456789ab"
+    place.mkdir()
+    (place / ".picture").write_bytes(looks)
+    item = maker.brought._waits(brought.Item(place.name, "rover.png", "picture", says="Picture", seen="image/png", place=place))
+
+    def there() -> bool:
+        return maker.brought.get(design.id, item.id) == ("image/png", looks)
+
+    move = brought.shutil.move
+
+    def watched(before: Path, after: Path) -> None:
+        assert there()
+        move(before, after)
+        assert there()
+
+    monkeypatch.setattr(brought.shutil, "move", watched)
+    assert there()
+    maker.brought.along(design, [item])
+    assert there()
+
+
 def test_what_it_can_t_read_stays_on_its_card_with_a_sentence(maker: Maker, send: Send) -> None:
     cards = {name: send(name, content)[1] for name, content in {"plan.docx": b"PK..", "photo.png": b"no picture", "words.txt": b"\0\1\2", "empty.md": b" ", "no-ending": b"?"}.items()}
     assert cards["plan.docx"]["trouble"] == cards["no-ending"]["trouble"] == brought.UNKNOWN and cards["plan.docx"]["kind"] == "other"

@@ -16,6 +16,7 @@
 - When something goes wrong with your key, Open Maker says what it is and what to do: the account has no credit left, a limit is reached, Anthropic is busy, or the line broke off. A key that you type in the settings now counts before one that your Terminal knows.
 - When the page doesn't come up, or something goes wrong on it, it says so and you can load it again. Until now the window could stay empty, and come up empty again with the same design.
 - When you move several designs to another folder, they go together. If one of them can't, you hear which one before anything moves.
+- A picture that you add shows up small above your message, also right after you send it. Its card often stayed empty until you opened the design again.
 - An archived design that you drag a little in *Archived* stays archived. Before, it said so once more, and *Undo* brought it out.
 - *Push it*: a ball, a roll or a cone comes to rest, and then your computer does, too. A thin wall no longer loses the corners that it stands on, so it doesn't fall over by itself.
 
