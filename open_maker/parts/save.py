@@ -43,11 +43,13 @@ def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] 
 
     worn = [(dressed or {}).get(part.name, filament) for part in parts]
     slots = _slots(worn)
-    declared = bool(settings) or any(part.printing for part in parts)
-    settled = declared and printing.fits(slots)
+    lying = laid(parts, bed).parts
+    # what the shape needs and the design doesn't say, then what the part says itself (printing.py)
+    chosen = [{key: value for key, value in printing.wanted(triangles).items() if key not in (settings or {})} | (part.printing or {}) for (_, triangles, _), part in zip(lying, parts, strict=True)]
+    settled = (bool(settings) or any(chosen)) and printing.fits(slots)
     meshes, objects, items, configured, instances = [], [], [], [], []
     material, painted = materials_of(worn, 2 * len(parts) + 1)
-    for at, ((name, triangles, place), part, worn_by) in enumerate(zip(laid(parts, bed).parts, parts, worn, strict=True)):
+    for at, ((name, triangles, place), own_settings, worn_by) in enumerate(zip(lying, chosen, worn, strict=True)):
         mesh_id, object_id = 2 * at + 1, 2 * at + 2
         mesh = viewer_mesh(triangles)
         points, corners = mesh["vertices"], mesh["indices"]
@@ -57,7 +59,7 @@ def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] 
         meshes.append(f'<object id="{mesh_id}" p:UUID="{_uuid(title, mesh_id)}" type="model"{painted[at]}><mesh><vertices>{vertices}</vertices><triangles>{faces}</triangles></mesh></object>')
         objects.append(f'<object id="{object_id}" p:UUID="{_uuid(title, object_id)}" type="model" name="{_quoted(name)}"><components><component p:path="{_MESHES}" objectid="{mesh_id}" p:UUID="{_uuid(title, -mesh_id)}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/></components></object>')
         items.append(f'<item objectid="{object_id}" p:UUID="{_uuid(title, -object_id)}" transform="1 0 0 0 1 0 0 0 1 {place.x + place.bed * (bed[0] + BETWEEN_BEDS_MM):.3f} {place.y:.3f} {half:.3f}"/>')
-        own = "".join(f'<metadata key="{key}" value="{_quoted(value)}"/>' for key, value in printing.slicer(part.printing or {}).items()) if settled else ""
+        own = "".join(f'<metadata key="{key}" value="{_quoted(value)}"/>' for key, value in printing.slicer(own_settings).items()) if settled else ""
         configured.append(
             f'<object id="{object_id}"><metadata key="name" value="{_quoted(name)}"/><metadata key="extruder" value="{slots.index(worn_by) + 1}"/>{own}'
             f'<part id="{mesh_id}" subtype="normal_part"><metadata key="name" value="{_quoted(name)}"/><metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/></part></object>'

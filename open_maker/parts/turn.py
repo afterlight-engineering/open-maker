@@ -78,9 +78,10 @@ def stands(designs: Designs, design: Design, version: Version) -> bytes:
 
 
 def three_mf(designs: Designs, design: Design, version: Version) -> bytes:
-    """With the settings that the program declares in ``PRINT``, a design in one piece is written as one part, so that they come along."""
+    """With the settings that the program declares in ``PRINT``, or that its shape needs, a design in one piece is written as one part, so that they come along."""
 
     parts, settings = _parts(designs, design, version), printing.of_program(version.code)
-    if not parts and settings:
-        parts = [Part(design.title, designs.triangles(design, version))]
-    return save.three_mf(parts, design.title, filament=design.filament, dressed=design.dressed, settings=settings) if parts else files.three_mf(designs.triangles(design, version), design.title, design.filament)
+    whole = [] if parts else designs.triangles(design, version)
+    if whole and (settings or printing.wanted(whole)):
+        parts = [Part(design.title, whole)]
+    return save.three_mf(parts, design.title, filament=design.filament, dressed=design.dressed, settings=settings) if parts else files.three_mf(whole, design.title, design.filament)

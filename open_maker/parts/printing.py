@@ -7,6 +7,10 @@ taken, each within its range. Anything else is refused, so that nothing reaches 
 The project starts from ``printer/bambu-lab-a1.json`` (``tools/printer_settings.py``): Bambu Lab A1, 0.4 mm nozzle, the
 0.20 mm Standard process and a PLA+ filament in every slot, each slot in the colour of a filament of the design. Other
 materials need other temperatures, so then the 3MF carries no settings and the slicer keeps its own.
+
+What a design doesn't say, Open Maker gives where the part needs it (:func:`wanted`): supports when much of it hangs, a brim when
+it stands on little or is taller than it is wide. These are AutoSlicer's rules (Nidavellir, MIT), measured as the print
+check measures. A part that needs nothing gets nothing, and then its slicer keeps its own printer.
 """
 
 from __future__ import annotations
@@ -18,8 +22,12 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
+from .. import checks
 from ..engine.errors import MakerError
 from ..engine.geometry import is_number
+from ..engine.stl import Triangle
 from ..filaments.filament import Filament
 
 PRINTER = Path(__file__).resolve().parent / "printer" / "bambu-lab-a1.json"
@@ -42,8 +50,11 @@ WORDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "infill_pattern": ("sparse_infill_pattern", ("grid", "gyroid", "zig-zag", "line", "cubic", "honeycomb", "triangles", "lightning", "concentric", "adaptivecubic")),
     "seam": ("seam_position", ("aligned", "back", "nearest", "random")),
     "wall_generator": ("wall_generator", ("classic", "arachne")),
+    "supports": ("enable_support", ("none", "tree", "normal")),  # with support_type, see slicer()
 }
 _PERCENT = {"infill", "min_bead_width"}
+SUPPORTED = 0.08  # of a part's surface hanging in the air, from here on it gets supports: AutoSlicer's "medium" overhang
+_FULL = ("zig-zag", "concentric")  # the patterns that slicers print at 100 %. A grid, the usual one, they refuse there
 _SETTLED = {"PLA", "PLA+", ""}  # the materials that the settings of the filament fit. "": a colour that is no filament, printed in plain PLA
 APPLICATION = "BambuStudio-02.05.00.66"  # Bambu Studio reads the settings of a 3MF only from itself, and OrcaSlicer from it too
 
@@ -69,6 +80,22 @@ def read(said: Any, whose: str) -> dict[str, Any] | None:
             found[key] = value
         else:
             raise MakerError(422, "bad_parts", f"{whose} knows no {str(key)[:40]!r}. It knows {', '.join([*NUMBERS, *WORDS])}.")
+    if found.get("infill") == 100 and found.setdefault("infill_pattern", _FULL[0]) not in _FULL:
+        raise MakerError(422, "bad_parts", f"{whose}.infill_pattern {found['infill_pattern']} doesn't work at 100 % infill. Say {' or '.join(_FULL)}, or leave it out.")
+    return found
+
+
+def wanted(triangles: list[Triangle]) -> dict[str, Any]:
+    """What a part needs beyond the usual settings, lying as it is printed: supports when a good part of it hangs, a brim of 8 mm
+    when it is taller than it is wide and of 5 mm when it stands on little. A few small overhangs, like the relief of a photo on
+    a lithophane, get no supports: they would cover the whole face."""
+
+    steady, hanging = checks.on_the_bed(triangles)
+    corners = np.asarray(triangles, dtype=np.float64).reshape(-1, 3)
+    x, y, z = (float(side) for side in corners.max(axis=0) - corners.min(axis=0))
+    found: dict[str, Any] = {"supports": "tree"} if hanging >= SUPPORTED else {}
+    if z > max(x, y) or not steady:
+        found["brim"] = 8.0 if z > max(x, y) else 5.0
     return found
 
 
@@ -94,6 +121,9 @@ def slicer(settings: Mapping[str, Any]) -> dict[str, str]:
 
     found: dict[str, str] = {}
     for key, value in settings.items():
+        if key == "supports":
+            found |= {"enable_support": "0"} if value == "none" else {"enable_support": "1", "support_type": f"{value}(auto)"}
+            continue
         if key in WORDS:
             found[WORDS[key][0]] = value
             continue

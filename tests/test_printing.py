@@ -3,8 +3,10 @@ the slot of its filament, with its own settings."""
 
 from __future__ import annotations
 
+import ast
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,7 @@ from xml.etree import ElementTree
 import lib3mf
 import pytest
 from conftest import Ask
+from test_designs import box_of
 from test_parts import box_and_lid
 
 from open_maker.box_reading.model import three_mf as brought_back
@@ -21,6 +24,7 @@ from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
 from open_maker.engine.program import validate_source
 from open_maker.parts import named, printing, save
+from open_maker.parts.named import Part
 from open_maker.server import Maker
 
 WHITE = {"name": "White", "hex": "#f3f1ea"}
@@ -116,3 +120,50 @@ def test_the_download_has_the_settings_of_the_program_and_of_its_parts(ask: Ask,
     assert maker.designs.version(design, 1).parts[1]["printing"] == {"walls": 8}  # kept with the version, and read again
     config, settings = unpacked(ask(f"/api/designs/{design.id}/1.3mf")[1])
     assert of_object(config, "Lid")["wall_loops"] == "8" and settings is not None and settings["bottom_shell_layers"] == "7"
+
+
+def test_what_a_part_needs_comes_from_how_it_lies_on_the_bed_and_a_plain_one_needs_nothing() -> None:
+    table = [*box_of((15, 15, 0), (25, 25, 20)), *box_of((0, 0, 20), (40, 40, 25))]  # a top that hangs over its leg
+    assert printing.wanted(box_of((0, 0, 0), (40, 40, 20))) == {}
+    assert printing.wanted(table) == {"supports": "tree", "brim": 5.0}  # it stands on a small leg, too
+    assert printing.wanted(box_of((0, 0, 0), (10, 10, 40))) == {"brim": 8.0}  # taller than it is wide
+    bumps = [*box_of((0, 0, 0), (100, 4, 100)), *[face for at in range(0, 100, 10) for face in box_of((at, -1, 50), (at + 5, 0, 50.5))]]
+    assert printing.wanted(bumps) == {}  # a panel with small overhangs on its face, like a lithophane: no supports
+    assert printing.slicer({"supports": "tree"}) == {"enable_support": "1", "support_type": "tree(auto)"}
+    assert printing.slicer({"supports": "none"}) == {"enable_support": "0"}
+
+
+def test_a_part_that_hangs_gets_supports_in_the_3mf_and_what_the_design_says_comes_first() -> None:
+    table = Part("Table", [*box_of((15, 15, 0), (25, 25, 20)), *box_of((0, 0, 20), (40, 40, 25))])
+    tower = Part("Tower", box_of((0, 0, 0), (10, 10, 40)), printing={"brim": 0})
+    still = Part("Still", table.triangles, printing={"supports": "none"})
+    config, settings = unpacked(save.three_mf((table, tower, still), "Three", filament=PLA))
+    assert of_object(config, "Still")["enable_support"] == "0" and "support_type" not in of_object(config, "Still")  # what the part says wins
+    assert of_object(config, "Table")["support_type"] == "tree(auto)" and of_object(config, "Table")["enable_support"] == "1"
+    assert of_object(config, "Tower")["brim_type"] == "no_brim" and settings is not None
+    plain, nothing = unpacked(save.three_mf((Part("Block", box_of((0, 0, 0), (40, 40, 20))),), "Block", filament=PLA))
+    assert nothing is None and of_object(plain, "Block") == {"name": "Block", "extruder": "1"}  # then the slicer keeps its own printer
+
+
+def test_full_infill_is_printed_in_lines_since_slicers_refuse_a_grid_at_100() -> None:
+    assert printing.read({"infill": 100}, "x") == {"infill": 100, "infill_pattern": "zig-zag"}
+    with pytest.raises(MakerError, match="infill_pattern grid doesn't work at 100"):
+        printing.read({"infill": 100, "infill_pattern": "grid"}, "x")
+
+
+def test_a_design_in_one_piece_that_hangs_downloads_with_supports(ask: Ask, maker: Maker) -> None:
+    table = [*box_of((15, 15, 0), (25, 25, 20)), *box_of((0, 0, 20), (40, 40, 25))]
+    design = maker.designs.new("Table")
+    maker.designs.add(design, Drawing("PARAMS = {}\n", {}, {}, table, binary_stl(table), ()), "First")
+    config, _ = unpacked(ask(f"/api/designs/{design.id}/1.3mf")[1])
+    assert of_object(config, "Table")["support_type"] == "tree(auto)"
+
+
+def test_the_ai_is_told_how_to_say_how_a_part_is_printed_and_each_example_is_taken() -> None:
+    from open_maker.ai import INSTRUCTIONS
+
+    page = INSTRUCTIONS.read_text(encoding="utf-8")
+    assert all(word in page for word in ("`PRINT` beside `PARAMS`", '`"print"` in the dict of one part', "switches supports on"))
+    examples = [ast.literal_eval(one) for one in re.findall(r"`(\{\"[a-z_]+\": .*?\})`", page.split("# What prints well", 1)[1])]
+    assert len(examples) == 3 and all(printing.read(one, "x") for one in examples)
+    assert all(f"`{word}`" in page for word in printing.NUMBERS.keys() - {"outer_wall_speed", "inner_wall_speed", "infill_speed", "outer_wall_acceleration", "line_width", "min_bead_width"})

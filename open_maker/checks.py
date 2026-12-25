@@ -23,13 +23,27 @@ STEADY = 0.06  # of its shadow on the bed, less than this and a part easily come
 
 
 def look(triangles: list[Triangle], bed: tuple[float, float, float] = BED_MM) -> list[dict[str, str]]:
+    size, area, on_the_bed, down = _measured(triangles)
+    return [_solid(triangles), _pieces(triangles), _fits(size, bed), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down)]
+
+
+def on_the_bed(triangles: list[Triangle]) -> tuple[bool, float]:
+    """Whether a part, lying as it is printed, stands steady, and how much of its surface hangs in the air as the check below
+    counts it: none when that is little enough to bridge. Its slicer is told so (parts/printing.py)."""
+
+    _, area, on_it, down = _measured(triangles)
+    hanging = _hanging(triangles, area, on_it, down)
+    return _stands(area, on_it, down)["status"] == "good", (hanging if hanging > A_LITTLE_MM2 else 0.0) / max(float(area.sum()), 1e-12)
+
+
+def _measured(triangles: list[Triangle]) -> tuple[Any, Any, Any, Any]:
+    """Its size, the area of each triangle, which of them lie on the bed, and how far each looks down."""
+
     corners = np.asarray(triangles, dtype=np.float64)
     low, high = corners.reshape(-1, 3).min(axis=0), corners.reshape(-1, 3).max(axis=0)
     across = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     twice = np.linalg.norm(across, axis=1)
-    area, down = twice / 2, -across[:, 2] / np.maximum(twice, 1e-12)
-    on_the_bed = (corners[:, :, 2] < low[2] + ON_THE_BED_MM).all(axis=1)
-    return [_solid(triangles), _pieces(triangles), _fits(high - low, bed), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down)]
+    return high - low, twice / 2, (corners[:, :, 2] < low[2] + ON_THE_BED_MM).all(axis=1), -across[:, 2] / np.maximum(twice, 1e-12)
 
 
 def _row(name: str, label: str, good: bool, says: str) -> dict[str, str]:
@@ -91,10 +105,13 @@ def _stands(area: Any, on_the_bed: Any, down: Any) -> dict[str, str]:
     return _row("stands", "Lies flat", False, f"Only {touching / 100:.1f} cm² lie on the bed as it is drawn. Turn it onto a flat side, or give it a flat foot.")
 
 
-def _hangs(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any) -> dict[str, str]:
+def _hanging(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any) -> float:
     hanging = float(area[(down > STEEPEST) & ~on_the_bed].sum())
-    if hanging > A_LITTLE_MM2:
-        hanging = max(hanging - pieces.carried_mm2(triangles, STEEPEST), 0.0)
+    return max(hanging - pieces.carried_mm2(triangles, STEEPEST), 0.0) if hanging > A_LITTLE_MM2 else hanging
+
+
+def _hangs(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any) -> dict[str, str]:
+    hanging = _hanging(triangles, area, on_the_bed, down)
     if hanging <= A_LITTLE_MM2:
         return _row("hangs", "Prints without supports", True, f"{'0' if hanging < 5 else f'{hanging / 100:.1f}'} cm² hang in the air{', which a printer bridges' if hanging >= 5 else ''}.")
     return _row("hangs", "Prints without supports", False, f"{hanging / 100:.1f} cm² hang in the air as it is drawn. Turn it over, switch supports on in your slicer, or ask for a shape that needs none.")

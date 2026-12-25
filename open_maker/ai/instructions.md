@@ -96,3 +96,6 @@ A box with a lid, a lamp with a shade, a stand in two halves: what is printed in
 - Give it a flat foot. A small chamfer at the bottom edge keeps it from spreading there.
 - Letters: 6 mm high or more, raised or sunk by 0.6 mm or more.
 - Round edges that a hand touches, but round them late in the program, and with a radius smaller than half of the thinnest part.
+- In PLA, its 3MF tells Bambu Studio and OrcaSlicer how each part is printed. Where a part hangs, Open Maker switches supports on for it, and where it is taller than it is wide or stands on little, it gives it a brim. Still draw it so that it needs neither: supports cost time and leave marks.
+- When a part has to be printed in a way of its own, say so, and only what differs: `PRINT` beside `PARAMS` for the whole design, `"print"` in the dict of one part. Light that shines through a thin panel: `{"layer_height": 0.12, "walls": 8, "infill": 100}`. A part that carries weight or holds a screw: `{"walls": 4, "infill": 40, "infill_pattern": "gyroid"}`. Something that bends like a clip: `{"walls": 3, "infill": 100}`.
+- The words are `layer_height`, `walls`, `infill` in percent, `infill_pattern`, `top_layers`, `bottom_layers`, `seam`, `brim` in mm, `supports` ("none", "tree" or "normal") and the speeds of walls and infill. Open Maker refuses any other, and says which it knows.

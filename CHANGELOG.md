@@ -1,5 +1,13 @@
 # What changed
 
+## 0.1.6, not out yet
+
+**A 3MF that prints right**
+
+- A 3MF from Open Maker opens in Bambu Studio and OrcaSlicer with each part on the slot of its filament. Until now every part was on filament 1, whatever colour it had.
+- It also says how each part is printed. A part that hangs gets supports, and one that is taller than it is wide or stands on little gets a brim. A design may say more, like a lithophane in fine layers and solid, or more walls for a part that carries weight. Until now the slicer printed everything with its own usual settings.
+- This holds for PLA and PLA+. In other filaments the slicer keeps its own settings for now.
+
 ## 0.1.5, December 2026
 
 **Open Maker is open source now**
