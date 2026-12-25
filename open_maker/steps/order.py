@@ -33,15 +33,17 @@ def ways(steps: Sequence[Step], parts: Sequence[Part], measured: Measured) -> li
 def worked_out(parts: Sequence[Part], measured: Measured) -> list[Step]:
     """It is taken apart in the mind, one part after the other, and put together the other way round. Equal parts that come from the same side go in together."""
 
-    base = {one for one, step in enumerate(measured.steps) if not any(step.move)}
+    # What is bought is never what the rest is built on, also when it touches nothing.
+    base = {one for one, step in enumerate(measured.steps) if not any(step.move) and not parts[one].bought}
     left, found = set(range(len(parts))), [(base, None)]
     while loose := left - base:
         # What carries another one waits until that is off, and so does what holds another one up.
         free = [one for one in loose if not apart.carried(parts, one) & left - {one}] or list(loose)
         free = [one for one in free if _hangs_together(left - {one}, base, measured)] or free
         ways = {one: apart.best_way(measured.how, measured.corners, one, sorted(left - {one}), apart.wanted(parts[one])) for one in free}
-        # Of those that nothing holds, the highest goes first.
-        first = min(free, key=lambda one: (ways[one][1], -measured.corners[one][..., 2].max(), one))
+        # Of those that nothing holds, what is bought goes first, then the highest. So it goes in last: what is printed is put together, and then
+        # the light or the charger goes into it. Unless something closes over it: then that is in its way, and it goes in before.
+        first = min(free, key=lambda one: (ways[one][1], parts[one].bought is None, -measured.corners[one][..., 2].max(), one))
         equal = {one for one in free if ways[one] == ways[first] and _kind(measured, one) == _kind(measured, first)}
         found.append((equal, ways[first][0]))
         left -= equal

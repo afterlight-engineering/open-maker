@@ -9,7 +9,9 @@ A design in two or more parts has a button in the bar under it, *Put it together
 - **The steps lie in `steps.json` beside their version.** An older Open Maker leaves that file alone. A version without one takes the steps of the last version before it that has some, and says so, with one press to bring them up to date. Parts that are gone are left out, and new ones come at the end.
 - **On the page** (`web/src/steps`), `walk.ts` knows where one is and where each part is at that moment. It lives outside of React, so only the line and the 3D view are drawn anew. What is there stands on the table. It is lifted while something comes from below. The eye steps back once, and is calm after that. Whoever has *Reduce motion* on sees each part at its place at once.
 
-What it doesn't do: it shows no screws and other bought things, only the part that they go into. It knows the ways along x, y and z, and a slant only where a part's `opens` names it. It doesn't turn the design over. And it doesn't stop an AI that says something wrong in its sentences.
+- **What is bought goes in too.** A bought part, such as a light, comes in a step of its own, with a cart beside it and what it is: “Bought part: Battery LED puck light, 71 mm”. Where nobody wrote a step for it, it goes in last, after the printed parts, unless something closes over it. An AI may write its step, at most once, but not the first one.
+
+What it doesn't do: it shows no screws, only the part that they go into. Bought parts are drawn simply, as their program has them, and their fit is not checked. It knows the ways along x, y and z, and a slant only where a part's `opens` names it. It doesn't turn the design over. And it doesn't stop an AI that says something wrong in its sentences.
 
 ## What it touches elsewhere
 

@@ -17,17 +17,23 @@ Step = dict[str, Any]  # {"do", "parts": names, "from": {"up": 40.0}, {"along": 
 
 
 def read(said: Any, names: Sequence[str], bought: Sequence[str] = ()) -> list[Step]:
-    """Every part comes in exactly one step. The first step only stands there, so it comes from nowhere. ``bought``: what is bought, and no part of these."""
+    """Every part comes in exactly one step. The first step only stands there, so it comes from nowhere. ``bought``: what is bought. It may come
+    in a step of its own, at most once, and where it doesn't, it goes in where its shape says."""
 
     if not isinstance(said, list) or not 1 <= len(said) <= MOST or not all(isinstance(one, dict) for one in said):
         raise _odd(f"Give 1 to {MOST} steps.")
-    known, there, found = {name.casefold(): name for name in names}, set[str](), []
+    known, there, found = {name.casefold(): name for name in [*names, *bought]}, set[str](), []
+    printed = {name.casefold() for name in names}
     for number, one in enumerate(said, 1):
         does = one.get("do")
         if does not in DOES:
             raise _odd(f"Step {number}: do has to be one of {', '.join(DOES)}.")
-        parts = _parts(number, one.get("parts", one.get("part")), known, {name.casefold() for name in bought})
+        parts = _parts(number, one.get("parts", one.get("part")), known)
+        if not there and not {name.casefold() for name in parts} <= printed:
+            raise _odd(f"Step {number}: the first step is what the rest is built on, so it is something printed, and not what is bought.")
         for name in parts:
+            if does == "fasten" and name.casefold() not in printed:
+                raise _odd(f"Step {number}: “{name}” is bought. To fix parts with it, fasten them and name it in needs.")
             if does == "fasten" and name not in there:
                 raise _odd(f"Step {number} fastens “{name}”, which is not there yet.")
             if does != "fasten" and name in there:
@@ -46,12 +52,10 @@ def read(said: Any, names: Sequence[str], bought: Sequence[str] = ()) -> list[St
     return found
 
 
-def _parts(number: int, said: Any, known: dict[str, str], bought: set[str]) -> list[str]:
+def _parts(number: int, said: Any, known: dict[str, str]) -> list[str]:
     some = [_words(one) for one in ([said] if isinstance(said, str) else said if isinstance(said, list) else [])]
     if not some or len({one.casefold() for one in some}) != len(some):
         raise _odd(f"Step {number}: say in parts which part it is about, each once.")
-    if (wrong := next((one for one in some if one.casefold() in bought), None)) is not None:
-        raise _odd(f"Step {number}: “{wrong}” is bought, so it is no part of these steps. Name it in needs of the step that puts it in.")
     if (wrong := next((one for one in some if one.casefold() not in known), None)) is not None:  # it may be an empty word
         raise _odd(f"Step {number}: there is no part “{wrong}”. The parts are {', '.join(known.values())}.")
     return [known[one.casefold()] for one in some]

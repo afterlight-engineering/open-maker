@@ -14,7 +14,7 @@ from .said import DOES, MOST, MOST_NEEDS, read
 
 TOOL: dict[str, Any] = {
     "name": "steps",
-    "description": "Say how a hand puts the shown version together, when it has several named parts. The person sees each step move in 3D, with your sentence beside it, and a list of all that they need. Give all steps, in the order in which they are done: every part comes in exactly one of them. The first step is what the rest is built on.",
+    "description": "Say how a hand puts the shown version together, when it has several named parts. The person sees each step move in 3D, with your sentence beside it, and a list of all that they need. Give all steps, in the order in which they are done: every printed part comes in exactly one of them. The first step is what the rest is built on. A bought part, like a light, may have a step of its own, so that the person sees it go in; leave it out and it goes in where its shape says.",
     "input_schema": {
         "type": "object",
         "additionalProperties": False,
@@ -59,8 +59,9 @@ def use(designs: Designs, design: Design, version: Version, given: dict[str, Any
     parts = of(version.posed, designs.triangles(design, version)) if version.parts else ()
     if not parts:
         raise MakerError(422, "no_parts", "This design is in one part, so there is nothing to put together. What they need to buy for it belongs into your answer.")
-    steps = read(given.get("steps"), [part.name for part in parts], [part["name"] for part in version.bought])
-    in_the_way = ways(steps, parts, measured(design.id, version.number, parts))
+    bought = version.bought_parts()
+    steps = read(given.get("steps"), [part.name for part in parts], [part.name for part in bought])
+    in_the_way = ways(steps, [*parts, *bought], measured(design.id, version.number, parts, bought))
     keep(designs, design, version.number, steps)
     if in_the_way:
         return f"Kept, but look at this and send all steps once more: {' '.join(in_the_way)}"

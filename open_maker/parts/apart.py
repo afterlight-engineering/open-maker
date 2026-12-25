@@ -114,8 +114,8 @@ def steps(parts: Sequence[Part], corners: Sequence[np.ndarray], how: Pairs, near
 
     boxes = [rays.box_of(one) for one in corners]
     lowest = min(float(low[2]) for low, _ in boxes)
-    # What everything stands on stays where it is.
-    stays = min(range(len(parts)), key=lambda one: (parts[one].opens is not None, boxes[one][0][2] > lowest + 1, -float(np.prod(boxes[one][1] - boxes[one][0]))))
+    # What everything stands on stays where it is. Never something bought: that goes into it.
+    stays = min(range(len(parts)), key=lambda one: (parts[one].bought is not None, parts[one].opens is not None, boxes[one][0][2] > lowest + 1, -float(np.prod(boxes[one][1] - boxes[one][0]))))
     left, gone, ways, stage = set(range(len(parts))), [], {}, {}
     while held := [one for one in sorted(left - {stays}) if any((min(one, other), max(one, other)) in near for other in left - {one})]:
         # What still carries another one waits until that is off.

@@ -60,10 +60,17 @@ def test_bought_that_says_nothing_one_can_buy_is_refused(bought: Any, says: str)
         named.read(about({"name": "Light", "triangles": 12, "bought": bought}), 24)
 
 
-@pytest.mark.parametrize("more", [{"opens": {"up": 10}}, {"fit": "press"}, {"bends": {"round": [[0, 0, 0], [1, 0, 0]], "from": -10, "to": 10}}])
-def test_a_bought_part_neither_opens_bends_nor_has_a_fit(more: dict[str, Any]) -> None:
-    with pytest.raises(MakerError, match="is bought, so it neither opens, bends, has a fit nor a colour"):
+@pytest.mark.parametrize("more", [{"fit": "press"}, {"bends": {"round": [[0, 0, 0], [1, 0, 0]], "from": -10, "to": 10}}])
+def test_a_bought_part_neither_bends_nor_has_a_fit(more: dict[str, Any]) -> None:
+    with pytest.raises(MakerError, match="is bought, so it neither bends, has a fit nor a colour"):
         named.read(about({"name": "Light", "triangles": 12, "bought": "A light", **more}), 24)
+
+
+def test_a_bought_part_goes_in_along_a_direction_and_does_not_turn() -> None:
+    found = named.read(about({"name": "Light", "triangles": 12, "bought": "A light", "on": "Base", "opens": {"along": [0, 0.6, 0.8], "by": 30}}), 24)
+    assert found[1]["opens"] == {"along": [0.0, 0.6, 0.8], "by": 30.0}
+    with pytest.raises(MakerError, match="is bought, so it goes in along a direction"):
+        named.read(about({"name": "Light", "triangles": 12, "bought": "A light", "opens": {"turn": 90, "round": [[0, 0, 0], [1, 0, 0]]}}), 24)
 
 
 def test_what_is_bought_is_kept_and_read_again_beside_the_printed_parts() -> None:
@@ -170,10 +177,22 @@ def test_a_bought_part_is_shown_and_never_printed_checked_or_measured(ask: Ask, 
     several = ask(f"/api/designs/{design.id}/1/parts")[1]["data"]
     assert len(several["parts"]) == 3 and "Light" not in json.dumps(several)  # measured, put on the bed and looked at without it
 
-    with pytest.raises(MakerError, match="“Light” is bought, so it is no part of these steps"):
-        tool.use(maker.designs, design, version, {"steps": [{"do": "put", "parts": ["Base"], "says": "Lay the base down."}, {"do": "put", "parts": ["Light"], "from": {"up": 20}, "says": "Put the light in."}]})
-    said = tool.use(maker.designs, design, version, {"steps": [{"do": "put", "parts": ["Base"], "says": "Lay the base down."}, {"do": "put", "parts": ["Cup", "Cover"], "from": {"up": 30}, "says": "Put on the cup and the cover."}]})
+    # Worked out from the shapes, the light goes in too, under its own number after the printed parts. Here it slides in under the cover
+    worked = ask(f"/api/designs/{design.id}/1/steps")[1]["data"]["steps"]
+    assert [step["parts"] for step in worked] == [[0, 1], [2], [3]] and worked[2]["from"] is not None
+    assert "Light" not in json.dumps(ask(f"/api/designs/{design.id}/1/parts")[1]["data"])  # the checks still never see it
+
+    with pytest.raises(MakerError, match="the first step is what the rest is built on"):
+        tool.use(maker.designs, design, version, {"steps": [{"do": "put", "parts": ["Light"], "says": "Lay the light down."}, {"do": "put", "parts": ["Base", "Cup", "Cover"], "says": "Put the rest on."}]})
+    with pytest.raises(MakerError, match="“Light” is bought. To fix parts with it, fasten them"):
+        tool.use(maker.designs, design, version, {"steps": [{"do": "put", "parts": ["Base"], "says": "Lay the base down."}, {"do": "put", "parts": ["Cup", "Cover"], "from": {"up": 30}, "says": "Put on the rest."}, {"do": "fasten", "parts": ["Light"], "says": "Fix it."}]})
+    said = tool.use(maker.designs, design, version, {"steps": [{"do": "put", "parts": ["Base"], "says": "Lay the base down."}, {"do": "put", "parts": ["Light"], "from": {"up": 20}, "says": "Put the light in."}, {"do": "put", "parts": ["Cup", "Cover"], "from": {"up": 30}, "says": "Put on the cup and the cover."}]})
     assert "steps" in said
+    theirs = ask(f"/api/designs/{design.id}/1/steps")[1]["data"]
+    assert theirs["version"] == 1 and [step["parts"] for step in theirs["steps"]] == [[0], [3], [1, 2]]
+    # Without a step of its own, it goes in where its shape says, after the steps that were written
+    tool.use(maker.designs, design, version, {"steps": [{"do": "put", "parts": ["Base"], "says": "Lay the base down."}, {"do": "put", "parts": ["Cup", "Cover"], "from": {"up": 30}, "says": "Put on the cup and the cover."}]})
+    assert ask(f"/api/designs/{design.id}/1/steps")[1]["data"]["steps"][-1]["parts"] == [3]
 
     status, moved = ask("/api/resize", {"design": design.id, "number": 1, "sizes": {"wide": 50}})
     assert status == 200 and moved["data"]["version"]["mesh"]["parts"][-1]["name"] == "Light"
@@ -190,3 +209,35 @@ def test_a_link_in_place_of_what_is_bought_is_not_followed(maker: Maker, tmp_pat
     (version.folder / "bought.stl").rename(tmp_path / "elsewhere.stl")
     (version.folder / "bought.stl").symlink_to(tmp_path / "elsewhere.stl")
     assert maker.designs.version(design, 1).bought_parts() == ()  # the folder may be from anybody, so a link leads nowhere
+
+
+def cup_with(light_way: dict[str, Any] | None, lid: bool) -> list[named.Part]:
+    """A base with a cup round a light, maybe a lid over it, and a holder beside it."""
+
+    walls = [box_of((-12, -12, 5), (-10, 12, 15)), box_of((10, -12, 5), (12, 12, 15)), box_of((-10, -12, 5), (10, -10, 15)), box_of((-10, 10, 5), (10, 12, 15))]
+    parts = [named.Part("Base", box_of((-30, -12, 0), (30, 12, 5)) + [face for wall in walls for face in wall]),
+             named.Part("Holder", box_of((14, -10, 5), (28, 10, 25)), on="Base", opens={"to": "up", "by": 30.0}),
+             named.Part("Light", box_of((-9, -9, 5), (9, 9, 12)), on="Base", opens=light_way, bought="A light")]
+    return [*parts, named.Part("Lid", box_of((-12, -12, 15), (12, 12, 17)), on="Base")] if lid else parts
+
+
+def test_a_bought_part_goes_in_after_the_printed_ones_unless_something_closes_over_it() -> None:
+    from open_maker.parts.measure import measure
+    from open_maker.steps.order import worked_out
+
+    free = cup_with({"to": "up", "by": 30.0}, lid=False)
+    assert [step["parts"] for step in worked_out(free, measure(free))] == [["Base"], ["Holder"], ["Light"]]
+    assert worked_out(free, measure(free))[-1]["from"] == {"up": 0.0}
+    closed = cup_with({"to": "up", "by": 30.0}, lid=True)
+    order = [step["parts"] for step in worked_out(closed, measure(closed))]
+    assert order[0] == ["Base"] and order.index(["Light"]) < order.index(["Lid"])
+
+
+def test_what_is_bought_is_measured_beside_what_was_known_of_the_printed_parts() -> None:
+    from open_maker.parts.measure import measure
+
+    parts = cup_with({"to": "up", "by": 30.0}, lid=True)
+    printed = [part for part in parts if not part.bought]
+    every = [*printed, *(part for part in parts if part.bought)]
+    whole, more = measure(every), measure(every, measure(printed))
+    assert set(more.fits) == set(whole.fits) and more.steps == whole.steps and more.opens[:3] == whole.opens[:3] and more.opens[3] is None
