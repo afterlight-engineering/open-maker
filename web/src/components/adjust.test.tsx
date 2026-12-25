@@ -123,6 +123,13 @@ describe("the panel", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => forget());
 
+  it("has no field of words for a photo", () => {
+    const photo = { value: "", label: "Photo", text: true, longest: 12, picks: true, lithophane: "Panel" } as unknown as Size;
+    render(<Whole {...nothing} version={{ ...nothing.version, schema: { ...nothing.version.schema, photo } }} />);
+    expect(screen.queryByRole("textbox", { name: "Photo" })).toBeNull();
+    expect(screen.getAllByRole("slider")).toHaveLength(2);
+  });
+
   it("rests while an AI is at it, says so, and leaves the code to read", async () => {
     const { rerender } = render(<Whole {...nothing} rests="Your AI is changing it" />);
     expect(screen.getByText("Your AI is changing it")).toBeVisible();

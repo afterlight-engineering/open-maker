@@ -20,6 +20,7 @@ _PARAM_KEYS = {"value", "min", "max", "step", "label"}
 _CHOICE_KEYS = {"value", "choices", "label"}  # and "picks": True for a choice that only picks which parts are shown, and "groups" for headings
 MOST_CHOICES, LONGEST_CHOICE = 12, 40
 LONGEST_TEXT = 80  # a name on a stand, a line on a sign: never a letter
+PHOTO = re.compile(r"[0-9a-f]{12}\Z")  # one of My lithophanes. No photo is ""
 _PARAM_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 _PATH = re.compile(r'''(?:"(?:~|/)[^"]*"|'(?:~|/)[^']*'|(?:~|/)[^\s:]+)''')
 _ALLOWED_NODES = {
@@ -243,6 +244,8 @@ def text_fault(spec: dict[str, Any], value: Any) -> str | None:
         return f"Use at most {spec['longest']} characters."
     if not value.isprintable():
         return "Use one line, without tabs or other unseen characters."
+    if "lithophane" in spec and value and not PHOTO.match(value):
+        return "Choose one of your lithophanes."
     return None
 
 
@@ -281,6 +284,9 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
         if isinstance(item, dict) and "text" in item:
             schema[name] = _text(name, item)
             continue
+        if isinstance(item, dict) and "lithophane" in item:
+            schema[name] = _photo(name, item)
+            continue
         if not isinstance(item, dict) or set(item) != _PARAM_KEYS:
             _refuse("Each PARAMS value needs value, min, max, step and label.")
         numbers: dict[str, float] = {}
@@ -295,6 +301,9 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
         if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
             _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
         schema[name] = {**numbers, "label": label.strip()}
+    into = [size["lithophane"].casefold() for size in schema.values() if "lithophane" in size]
+    if len(into) != len(set(into)):
+        _refuse("Two photos in PARAMS go into the same part. Each part takes one photo.")
     return schema
 
 
@@ -313,6 +322,29 @@ def _text(name: str, item: dict[str, Any]) -> dict[str, Any]:
     if wrong:
         _refuse(f"PARAMS.{name}.text is the words it starts with. {wrong}")
     return spec
+
+
+def _photo(name: str, item: dict[str, Any]) -> dict[str, Any]:
+    """``{"label": "Photo", "lithophane": "Lithophane"}``: one of My lithophanes, for the part of that name, which says its ``relief``.
+
+    ``build(p)`` never gets it: the photo's panel takes the place of that part's shape, made outside the box. Kept, it is the
+    number of the photo, or "" for none, like a text that only picks.
+    """
+
+    if set(item) != {"label", "lithophane"}:
+        _refuse(f"PARAMS.{name} is a photo: it needs label and lithophane, the name of the part it goes into.")
+    part, label = item["lithophane"], item["label"]
+    if not isinstance(part, str) or not 1 <= len(part.strip()) <= 40:
+        _refuse(f"PARAMS.{name}.lithophane is the name of the part the photo goes into, 1 to 40 characters.")
+    if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
+        _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
+    return {"value": "", "label": label.strip(), "lithophane": " ".join(part.split()), "text": True, "longest": 12, "picks": True}
+
+
+def photos(schema: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """The photos in PARAMS: the name of each, and the part it goes into."""
+
+    return {name: size["lithophane"] for name, size in schema.items() if "lithophane" in size}
 
 
 def _choice(name: str, item: dict[str, Any]) -> dict[str, Any]:

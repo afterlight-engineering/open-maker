@@ -35,7 +35,7 @@ interface AdjustProps {
 export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
   const held = useSizes(version);
   const changed = useChanged(version);
-  const sizes = Object.entries(version.schema);
+  const sizes = Object.entries(version.schema).filter(([, size]) => !size.lithophane); // a photo is chosen among My lithophanes, not typed
   const busy = rests !== null;
   const moving = held.sizes !== version.sizes;
   return (

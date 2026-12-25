@@ -30,6 +30,8 @@ export interface Size {
   /** Words instead of a number: a name on a stand. `longest` is how many characters it takes. */
   text?: true;
   longest?: number;
+  /** A photo, one of My lithophanes, for the part of this name. The value is its number, or "" for none. */
+  lithophane?: string;
 }
 
 export interface Version {

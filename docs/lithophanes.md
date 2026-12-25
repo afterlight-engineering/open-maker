@@ -16,7 +16,7 @@ Compared with the generator behind our printed lamps (0.2 mm, Pillow), the same 
 
 STL files are written and read all at once with numpy, not one triangle at a time: for a medium panel 0.2 s each, instead of 0.4-0.6 s to write and 2-4 s to read.
 
-## How a design will use it (not built yet)
+## How a design uses it
 
 A design gives the part that the photo goes into, and says so:
 
@@ -28,7 +28,7 @@ A design gives the part that the photo goes into, and says so:
 }
 ```
 
-`relief` is checked by `relief.lithophane`. When the person has chosen a photo, its panel takes the place of `shape`: in the view, in the print check, in the files and in the steps. The program never sees the photo, and a new photo draws nothing in the box.
+`relief` is checked by `relief.lithophane`, where the box's word about the parts is read (`parts/named.py`). When the person has chosen a photo, its panel takes the place of `shape` before anything else sees the part (`Native._with_photos`): in the view, in the print check, in the files and in the steps. The program never sees the photo, and a new photo draws nothing in the box: what the box drew is kept, and the panel of each photo, too. Without a photo the part is its `shape`. The STEP file still has the plain `shape`, because the box draws it.
 
 The photo is chosen like a size, with a new kind in `PARAMS`:
 
@@ -36,14 +36,18 @@ The photo is chosen like a size, with a new kind in `PARAMS`:
 "photo": {"label": "Photo", "lithophane": "Lithophane"}  # which part it goes into
 ```
 
+It is kept like a text that only picks: the number of one of My lithophanes (twelve letters of 0-9 and a-f), or "" for none. `build(p)` never gets it. Two photos may not go into the same part, and the part has to say its `relief`.
+
 The page shows it as **My lithophanes**: the photos that the person has made lithophanes of, each as a small lit picture, and a button to add one. A photo is cropped to the window of the panel, and the person sees it lit before it is kept. The photos lie in a folder beside the designs, so the next design can take the same one.
 
-Still to do, in this order: the part key and the `PARAMS` kind (`parts/named.py`, `engine/program.py`), putting the panel in place of `shape` (`designs.py`, where a version is written), the page's chooser and *My lithophanes*, and the photo's own filament (a lithophane is always white).
+Still to do: the page's chooser and *My lithophanes*, and the photo's own filament (a lithophane is always white).
 
 | File | What |
 | --- | --- |
 | `open_maker/engine/reading.py` | `grey`: the photo's brightness, out of the box |
 | `open_maker/box_reading/photo.py` | The same on Windows, with `bmp` |
 | `open_maker/relief.py` | `lithophane` checks what a design says; `triangles` makes the closed panel |
+| `open_maker/engine/native.py` | `_with_photos`: the photo's panel in place of the part's shape |
+| `tests/test_lithophane_part.py` | The photo in PARAMS, `relief` on a part, the panel in its place without the box, shown, checked and saved |
 | `tests/test_relief.py`, `tests/test_windows.py` | Closed, thick and thin, upright and not mirrored, in the place of the plain band, as big as on our lamps, the seam's end first, refused in plain words |
 | `tests/test_stl.py` | STL written and read all at once, with the same bytes and numbers as one by one |

@@ -6,18 +6,24 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
+from .. import relief
 from ..parts import named
 from ..parts.proven import each_part, shown
 from . import Drawing, Rough, never
 from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
-from .program import params_for, pickers, safe_traceback, source, validate_source
+from .program import params_for, photos, pickers, safe_traceback, source, validate_source
 from .solid import proven
+from .stl import Triangle, triangles_of
 
 # Drawings with all their parts, for programs whose choices pick which parts are shown. Another choice is then shown at
-# once, without the box. Two: the one on the screen, and the one before, for whoever goes back.
+# once, without the box. Two: the one on the screen, and the one before, for whoever goes back. And as many panels of photos.
 KEPT = 2
+# The brightness of one of My lithophanes, in the window of this panel (relief.Lithophane.window), or None when there is no such photo.
+Photos = Callable[[str, relief.Lithophane], np.ndarray | None]
 
 
 class Native:
@@ -28,6 +34,8 @@ class Native:
         self._live = Live(self._boxes)
         self.soon = self._boxes.soon
         self._kept: dict[tuple[str, tuple[tuple[str, float], ...]], tuple[list[Any], Any]] = {}
+        self._panels: dict[tuple[str, str], list[Triangle]] = {}
+        self.photos: Photos | None = None  # set by whoever keeps the photos: the engine knows no folders
 
     def close(self) -> None:
         self._live.close()
@@ -60,11 +68,33 @@ class Native:
             if picks:
                 self._kept = {**dict(list(self._kept.items())[1 - KEPT :]), key: (drawn, sharp)}
         if drawn is not None:
-            built, parts, bought = shown(drawn, schema, values)
+            built, parts, bought = shown(self._with_photos(drawn, schema, values), schema, values)
+        elif photos(schema):
+            raise MakerError(422, "bad_parts", "A photo goes into a part, so a design with a photo needs several parts, each with its name.")
         notes = built.notes
         if type(sharp) is int and sharp > 0:
             notes = (*notes, f"Not all roundings fit: {min(sharp, 999)} of the edges are still sharp.")
         return Drawing(code, schema, values, built.triangles, built.stl, notes, parts, bought)
+
+    def _with_photos(self, drawn: list[Any], schema: dict[str, Any], values: dict[str, Any]) -> list[Any]:
+        """Each part that a photo is chosen for, with the photo's panel instead of its shape. What the box drew stays as it was."""
+
+        into = {part.casefold(): (name, values[name]) for name, part in photos(schema).items()}
+        reliefs = {part.name.casefold(): about.get("relief") for about, part, _notes in drawn}
+        for part, (name, _photo) in into.items():
+            if not reliefs.get(part):
+                raise MakerError(422, "bad_parts", f"PARAMS.{name} puts a photo into “{schema[name]['lithophane']}”, but no part of that name says its relief: where the panel stands and how big it is.")
+        return [(about, self._panel(about["relief"], into[part.name.casefold()][1], part), notes) if into.get(part.name.casefold(), ("", ""))[1] else (about, part, notes) for about, part, notes in drawn]
+
+    def _panel(self, said: dict[str, Any], photo: str, part: named.Part) -> named.Part:
+        shape = relief.lithophane(said)
+        key = (photo, repr(sorted(said.items())))
+        if key not in self._panels:
+            grey = self.photos(photo, shape) if self.photos else None
+            if grey is None:
+                raise MakerError(422, "no_photo", "That photo is not among your lithophanes any more. Choose another, or none.")
+            self._panels = {**dict(list(self._panels.items())[1 - KEPT :]), key: triangles_of(relief.triangles(grey, shape))}
+        return part._replace(triangles=self._panels[key], seam=shape.seam())
 
     def step(self, program: Any, sizes: Any, name: str) -> bytes:
         code, schema, values = _asked(program, sizes)
