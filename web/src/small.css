@@ -60,6 +60,7 @@
   input[type="range"] { touch-action: none; } /* on a slider it moves the slider, and never the page */
   :is(input:not([type="range"], [type="checkbox"], [type="radio"]), textarea) { font-size: 16px; }
   .bar input[type="range"] { min-height: 44px; }
+  .bar .text-button { justify-content: center; min-width: 44px; }
   .choice > button, .filaments .choice > button, .files-bar .choice > button { height: var(--tool); min-width: 44px; }
   .colours > div { margin: 0 calc(-1 * var(--x12)); }
   .colours label { flex: 1; width: auto; height: 44px; }
@@ -79,14 +80,18 @@
 
   /* the pages */
   .start { padding: var(--x24) var(--x16); }
+  .start > .quiet { flex: none; }
   .box .pick > .kind + span { display: none; } /* whose AI it is says its sign, and the model needs the room */
   @media (max-width: 699px) { /* the folder and "New" in one row, and how it is shown in the next */
-    .files-bar > .icon-button:disabled { display: none; }
     .files-bar > h2 { flex: 1 1 0; }
     .files-bar > .drops-down:last-child { order: 1; }
+    .files-bar::after { content: ""; order: 1; flex-basis: 100%; }
     .files-bar > :is(.search, .choice, .drops-down:not(:last-child)) { order: 2; }
   }
+  .files-bar > .icon-button:disabled { display: none; }
+  .files-bar > h2 { flex-shrink: 0; max-width: 40%; }
   .tiles .more-of > .icon-button { background: none; }
+  .branch:has(> .more-of) > [role="treeitem"] { padding-right: calc(var(--press-small) + var(--x4)); } /* here the three dots are always there */
 
   /* Held sideways there is no room below: the sheet comes from the right, as high as the window. */
   @media (orientation: landscape) and (max-height: 499px) {
@@ -101,5 +106,10 @@
     .maker[data-sheet] .stage > .parts { max-height: calc(100% - var(--bar) - var(--covered) - var(--x8)); }
     .stage > .steps, .stage > .steps[data-below] { top: calc(var(--bar) + var(--x4)); right: var(--gap) !important; bottom: calc(var(--x8) + var(--foot)); left: auto; width: var(--side); height: auto; border-radius: var(--r-card); }
     .stage:has(> .steps) > .foot { bottom: calc(var(--foot) + var(--x8)); }
+    .start { justify-content: flex-start; padding-top: calc(2.4 * var(--x24)); overflow-y: auto; } /* the print head stands above the line */
+    .start h1 { margin-bottom: var(--x16); font-size: 28px; }
+    .start .box textarea { min-height: 1.45em; }
+    .from-below .colours > div { flex-wrap: wrap; } /* eight colours don't fit side by side */
+    .from-below .colours label { flex: 1 0 25%; }
   }
 }

@@ -115,6 +115,14 @@ describe("the sheet", () => {
     expect(does.onHigh).toHaveBeenCalledExactlyOnceWith(460);
   });
 
+  it("shows that an AI is at work while the chat is away, and not twice", () => {
+    const at = (open: "chat" | null) => <Sheet open={open} adjust working high={360} {...does}>{null}</Sheet>;
+    const { container, rerender } = render(at(null));
+    expect(container.querySelector(".dots")).not.toBeNull();
+    rerender(at("chat"));
+    expect(container.querySelector(".dots")).toBeNull();
+  });
+
   it("has nothing to set before something is drawn", () => {
     sheet(null, false);
     expect(screen.queryByRole("button", { name: "Adjust" })).toBeNull();
