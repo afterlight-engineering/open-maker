@@ -48,7 +48,7 @@ A lamp is made around its lithophane, so a photo may name the choice that sets h
 
 - **Shaded smooth.** Each corner of a part that says its `relief` takes the normal of the triangles at it together, unless its own triangle leans more than 75 degrees from that, so the corners of the panel stay sharp (`viewer/solid.ts: smoothen`). Drawn flat, as machined parts are, each of its 0.2 mm triangles showed as a facet. Each triangle's own normal is kept as well (`flat`), for what one points at.
 - **No lines over its photo.** Lines are drawn where a shape bends sharply, but a photo rises and falls steeply everywhere: a checked shirt as steeply as the corners of the panel. So no line is drawn between two of its triangles. Its shading shows its corners.
-- **Light it**, in the bar under the design when it has a lithophane: the room goes dark, a lamp shines inside, and each lithophane is drawn lit from behind. Each place is as bright as light comes through it, `exp(-1.6 × (thickness - thin))`, encoded for a screen as the lit pictures of My lithophanes are: thin is near white, 3 mm near dark. Its thickness is how far the place stands in front of the smooth back, so the graphics card needs nothing but its corners (`viewer/glow.ts`). It works while the parts are apart and in Put it together, and by night in **In use** the lithophane is lit the same way.
+- **Light it**, in the bar under the design when it has a lithophane: the room goes dark, a lamp shines inside, and each lithophane is drawn lit from behind. Each place is as bright as light comes through it, `exp(-k × (thickness - thin))` with k 1.0, 1.15 and 1.45 per mm for red, green and blue, encoded for a screen as the lit pictures of My lithophanes are: thin is near white, 3 mm about a third as bright and a warm brown, as a photo of our printed lamp shows it. Its thickness is how far the place stands in front of the smooth back, so the graphics card needs nothing but its corners (`viewer/glow.ts`). It works while the parts are apart and in Put it together, and by night in **In use** the lithophane is lit the same way.
 
 ## My lithophanes
 
@@ -64,7 +64,7 @@ They lie beside the settings, so that the next design can take the same one (`op
 ```
 
 - **The panel it was made for** is kept as lithophane-geometry.v1 says it: `style`, `inner_radius` and `arc_degrees` or `width`, `height`, `thickness` and `min_thickness`. Its framing is kept as parts of the photo, so it fits every panel of the same kind: in a larger lamp the same photo is framed the same way for the larger window. Those of another kind, flat ones for a curved lamp, say "Made for another kind of lamp" and can't be chosen. So a flat lamp later gets its own flat ones. A panel of sizes that aren't saved yet, like a lamp just made medium, is the one drawn with them (`sizes` beside `photo`, `Maker._panel`).
-- **Lit** is how light comes through: it fades in the plastic, `exp(-1.6 × (thickness - thin))`, so thin is bright, and the picture is encoded for a screen as the maker of our lamps does it. It is tinted the warm white of a lamp.
+- **Lit** is how light comes through: it fades in the plastic, `exp(-k × (thickness - thin))`, blue first, so thin is bright, and the picture is encoded for a screen as the maker of our lamps does it. It is tinted the warm white of a lamp.
 - The photo is only read in the box, once. Framing it is done on its grey numbers.
 
 ## Make a lithophane

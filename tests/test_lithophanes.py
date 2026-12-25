@@ -48,8 +48,9 @@ def test_a_lithophane_fits_every_panel_of_its_kind(made_for: relief.Lithophane, 
 
 
 def test_lit_thin_is_bright_and_thick_is_dark() -> None:
-    seen = lit(np.array([[0.0, 0.5, 1.0]]), SMALL)[0]
-    assert seen[0] < seen[1] < seen[2] == pytest.approx(1.0) and seen[0] == pytest.approx(np.exp(-1.6 * 2.2) ** (1 / 2.2))
+    red, green, blue = lit(np.array([[0.0, 0.5, 1.0]]), SMALL)[0].T
+    assert red[0] < red[1] < red[2] == pytest.approx(1.0) and red[0] == pytest.approx(np.exp(-1.0 * 2.2) ** (1 / 2.2))
+    assert red[0] > green[0] > blue[0] and blue[2] == pytest.approx(1.0)  # thick is a warm brown, as a photo of our lamp shows it
 
 
 class Brought:

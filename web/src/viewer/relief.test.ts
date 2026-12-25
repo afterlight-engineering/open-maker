@@ -63,11 +63,14 @@ describe("a lithophane in the view", () => {
   });
 
   it("lit, is near white where it is thinnest and near dark where it is thickest, as the lit picture of My lithophanes", () => {
-    const onScreen = (thickness: number) => through(thickness) ** (1 / 2.2);
-    expect(onScreen(0.8)).toBe(1);
-    expect(onScreen(3)).toBeCloseTo(Math.exp(-1.6 * 2.2) ** (1 / 2.2), 6);
-    expect(onScreen(3)).toBeLessThan(0.22);
-    expect(onScreen(1.9)).toBeGreaterThan(0.4); // the grey of a background
+    const onScreen = (thickness: number) => through(thickness).map((one) => one ** (1 / 2.2));
+    expect(onScreen(0.8)).toEqual([1, 1, 1]);
+    expect(onScreen(3)[0]).toBeCloseTo(Math.exp(-1.0 * 2.2) ** (1 / 2.2), 6);
+    expect(onScreen(3)[0]).toBeLessThan(0.4); // a third as bright, as a photo of our lamp shows it
+    const [red, green, blue] = onScreen(3);
+    expect(red).toBeGreaterThan(green!); // and warm: blue fades first in the plastic
+    expect(green).toBeGreaterThan(blue!);
+    expect(onScreen(1.9)[0]).toBeGreaterThan(0.55); // the grey of a background
     const curved = glowing({ style: "curved", inner_radius: 76.554, arc: 90, height: 96.25 });
     expect(curved.defines).toHaveProperty("CURVED");
     expect(curved.uniforms.uInner!.value).toBe(76.554);

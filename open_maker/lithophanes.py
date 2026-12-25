@@ -41,8 +41,8 @@ if TYPE_CHECKING:
 
 MOST = 500  # in the library
 LONGEST_NAME = 60
-GLOWS = 1.6  # per mm: how much light white PLA lets through, as the maker of our lamps shows it
-LIGHT = (1.0, 0.86, 0.66)  # the warm white of a lamp
+GLOWS = np.array([1.0, 1.15, 1.45])  # per mm, red, green and blue: how much light white PLA lets through, measured on a photo of our lamp lit
+LIGHT = (1.0, 0.86, 0.78)  # the warm white of a lamp
 KEPT = 4  # photos held in memory, read from their folder
 _ID = re.compile(r"[0-9a-f]{12}\Z")
 SAMPLE_PHOTO = Path(__file__).parent / "samples" / "lithophane.jpg"  # a photo of ours: two dogs, printed in our lamps
@@ -225,15 +225,16 @@ def _taps(at: np.ndarray, apart: float, size: int) -> tuple[np.ndarray, np.ndarr
 
 
 def lit(grey: np.ndarray, shape: relief.Lithophane) -> np.ndarray:
-    """What the panel looks like with the light behind it, from 0 to 1: thin is bright. Light fades in the plastic as it goes
-    through, and the thinnest place is the brightest there is. Encoded for a screen, as the maker of our lamps does."""
+    """What the panel looks like with the light behind it, red, green and blue from 0 to 1: thin is bright. Light fades in the
+    plastic as it goes through, blue first, and the thinnest place is the brightest there is. Encoded for a screen, as the maker
+    of our lamps does."""
 
     thickness = shape.thick - np.clip(grey, 0, 1) * (shape.thick - shape.thin)
-    return np.exp(-GLOWS * (thickness - shape.thin)) ** (1 / 2.2)
+    return np.exp(-GLOWS * (thickness - shape.thin)[..., None]) ** (1 / 2.2)
 
 
 def lit_png(grey: np.ndarray, shape: relief.Lithophane) -> bytes:
-    return png(lit(grey, shape)[..., None] * np.array(LIGHT))
+    return png(lit(grey, shape) * np.array(LIGHT))
 
 
 class Lithophanes:

@@ -164,7 +164,7 @@ function OnePart({ at, placesRef, posesRef, shape: Shape, lit, onLight, children
 
 /**
  * The lamp inside a lithophane: in the middle of its height, where the light of the panel is (`open_maker/relief.py`). It lights the
- * inside of what holds it. What comes through the panel lights the table in front of it and the lamp round it, and glows around it: a wide soft haze, and a brighter one close round the panel.
+ * inside of what holds it. What comes through the panel lights the table in front of it and the lamp round it, and glows faintly around it: a wide soft haze, and one close round the panel, no more than a photo of our lamp shows.
  */
 function Lamp({ relief }: { relief: Relief }) {
   const { reach, middle, front, glow } = lampOf(relief);
@@ -174,7 +174,7 @@ function Lamp({ relief }: { relief: Relief }) {
       <pointLight position={[0, -front - relief.height * 0.4, middle]} color={LAMP_LIGHT} intensity={GLOWS_OUT} distance={reach * 1.4} decay={0.4} />
       {[glow, glow * 0.45].map((wide, at) => (
         <sprite key={at} position={[0, -front - 1, middle]} scale={[wide, wide, 1]} raycast={nothing} renderOrder={4}>
-          <spriteMaterial map={halo()} color={LAMP_LIGHT} transparent opacity={at ? 0.5 : 0.6} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+          <spriteMaterial map={halo()} color={LAMP_LIGHT} transparent opacity={at ? 0.1 : 0.14} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
         </sprite>
       ))}
     </>
@@ -182,7 +182,7 @@ function Lamp({ relief }: { relief: Relief }) {
 }
 
 /** How bright the light is that comes out through the panel, on what stands in front of it. */
-const GLOWS_OUT = 4.5;
+const GLOWS_OUT = 2;
 
 /** Where the lamp of a lithophane is: how far its light reaches, the middle of its height, its front, and how wide its glow is. */
 export function lampOf(relief: Relief) {
