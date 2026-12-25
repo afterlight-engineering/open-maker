@@ -294,6 +294,20 @@ describe("the list of parts", () => {
     expect(card.getByRole("button", { name: "Show Pens" })).toBeVisible();
   });
 
+  it("calls a part in a group by its shorter label, and still knows it by its name", async () => {
+    answers(about);
+    const base = part("Base", 1), stand = { ...part("Left: MagSafe stand", 1), group: "Left side", label: "MagSafe stand" };
+    const Tree = () => {
+      const parts = useParts(built("labels/1", [base, stand], 2), false);
+      return parts ? <PartsCard parts={parts} left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} /> : null;
+    };
+    render(<Tree />);
+    const card = within(screen.getByRole("region", { name: "Parts" }));
+    expect(card.getAllByRole("treeitem").map((line) => line.querySelector(".its-name b")?.textContent)).toEqual(["The design", "Base", "Left side", "MagSafe stand"]);
+    expect(card.getByRole("treeitem", { name: "Left: MagSafe stand" })).toBeVisible();
+    expect(card.getByRole("button", { name: "Show Left: MagSafe stand" })).toBeVisible();
+  });
+
   it("is a tree to walk with the arrows: each line joined to its folder, folders that fold, and parts that light up", async () => {
     answers(about);
     const base = part("Base", 1), pens = { ...part("Pens", 1), group: "Left side" }, light = { ...part("Light", 1), group: "Left side", bought: "A puck light" }, cards = { ...part("Cards", 1), group: "Right side" };

@@ -138,8 +138,8 @@ def test_the_shapes_of_these_tests_are_closed() -> None:
 def test_what_comes_out_of_the_box_is_read_with_care() -> None:
     said = [{"name": " Box\n", "triangles": 2}, {"name": "Lid", "triangles": 1, "lies_on": "up", "opens": {"up": 40}}]
     assert named.read(said, 3) == [
-        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "when": None, "group": None, "fit": None, "bought": None, "colour": None, "relief": None, "seam": 0, "printing": None, "locked": None},
-        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "when": None, "group": None, "fit": None, "bought": None, "colour": None, "relief": None, "seam": 0, "printing": None, "locked": None},
+        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "when": None, "group": None, "label": None, "fit": None, "bought": None, "colour": None, "relief": None, "seam": 0, "printing": None, "locked": None},
+        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "when": None, "group": None, "label": None, "fit": None, "bought": None, "colour": None, "relief": None, "seam": 0, "printing": None, "locked": None},
     ]
 
 
@@ -151,6 +151,18 @@ def test_a_part_may_stand_in_a_group_of_the_list() -> None:
     assert [part.group for part in parts] == [None, "Left side"]
     assert "group" not in named.kept(parts)[0] and named.kept(parts)[1]["group"] == "Left side"
     assert named.again(named.kept(parts))[1]["group"] == "Left side"
+
+
+def test_a_part_may_have_a_shorter_name_for_the_list_and_keeps_its_own() -> None:
+    said = [{"name": "Box", "triangles": 2}, {"name": "Left: Lid", "triangles": 1, "group": "Left side", "label": " Lid\n"}]
+    found = named.read(said, 3)
+    assert [one["label"] for one in found] == [None, "Lid"]
+    parts = named.divided(found, box_and_lid()[0].triangles + box_and_lid()[1].triangles[:1])
+    assert [(part.name, part.label) for part in parts] == [("Box", None), ("Left: Lid", "Lid")]
+    assert "label" not in named.kept(parts)[0] and named.kept(parts)[1]["label"] == "Lid"
+    assert named.again(named.kept(parts))[1]["label"] == "Lid"
+    with pytest.raises(MakerError, match="a label is a shorter name of 1 to 40 letters"):
+        named.read([{"name": "Box", "triangles": 2}, {"name": "Lid", "triangles": 1, "label": ""}], 3)
 
 
 @pytest.mark.parametrize("group", ["", "x" * 41, 7, ["Left"]])

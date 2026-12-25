@@ -46,6 +46,7 @@ class Part(NamedTuple):
     relief: dict[str, Any] | None = None  # where a photo's panel stands, when a photo may go into it (relief.py)
     seam: int = 0  # its first triangles, where a slicer puts its seam: the end of a lithophane that goes into the slot (relief.py)
     locked: str | None = None  # why its colour is the one the program gives, whatever the person chooses: "Light comes through white only"
+    label: str | None = None  # a shorter name for the list, like "MagSafe stand" in the group "Left side". The name stays the one everything else knows
 
 
 def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
@@ -63,7 +64,7 @@ def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
             raise _odd(f"Two parts are called “{name}”. Give each its own name.")
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
-        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "when": _when(name, one.get("when")), "group": _group(name, one.get("group")), "fit": _fit(name, one.get("fit")), "bought": _bought(name, one.get("bought")), "colour": _colour(name, one.get("colour")), "relief": _relief(name, one.get("relief")), "seam": _seam(name, one.get("seam"), count), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print"), "locked": _locked(name, one.get("locked"))})
+        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "when": _when(name, one.get("when")), "group": _group(name, one.get("group")), "label": _label(name, one.get("label")), "fit": _fit(name, one.get("fit")), "bought": _bought(name, one.get("bought")), "colour": _colour(name, one.get("colour")), "relief": _relief(name, one.get("relief")), "seam": _seam(name, one.get("seam"), count), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print"), "locked": _locked(name, one.get("locked"))})
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
         if found[-1]["bought"] and (found[-1]["bends"] or found[-1]["fit"] or found[-1]["colour"]):
@@ -259,6 +260,17 @@ def _locked(name: str, said: Any) -> str | None:
     return why
 
 
+def _label(name: str, said: Any) -> str | None:
+    """What the list calls it, when its group already says the rest: "MagSafe stand" for "Left: MagSafe stand" in "Left side"."""
+
+    if said is None:
+        return None
+    label = _word(said)
+    if not 1 <= len(label) <= LONGEST_NAME:
+        raise _odd(f"“{name}”: a label is a shorter name of 1 to {LONGEST_NAME} letters for the list, like \"MagSafe stand\".")
+    return label
+
+
 def _group(name: str, said: Any) -> str | None:
     if said is None:
         return None
@@ -305,7 +317,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 
     parts, at = [], 0
     for one in about:
-        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group"), fit=one.get("fit"), bought=one.get("bought"), colour=one.get("colour"), relief=one.get("relief"), seam=one.get("seam") or 0, locked=one.get("locked")))
+        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group"), fit=one.get("fit"), bought=one.get("bought"), colour=one.get("colour"), relief=one.get("relief"), seam=one.get("seam") or 0, locked=one.get("locked"), label=one.get("label")))
         at += one["triangles"]
     return tuple(parts)
 
@@ -313,7 +325,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 def kept(parts: Iterable[Part]) -> list[dict[str, Any]]:
     """The way ``version.json`` holds them and the page gets them. The triangles themselves are in ``part.stl``."""
 
-    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"group": part.group} if part.group else {}), **({"fit": part.fit} if part.fit else {}), **({"bought": part.bought} if part.bought else {}), **({"colour": part.colour} if part.colour else {}), **({"relief": part.relief} if part.relief else {}), **({"seam": part.seam} if part.seam else {}), **({"printing": part.printing} if part.printing else {}), **({"locked": part.locked} if part.locked else {})} for part in parts]
+    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"group": part.group} if part.group else {}), **({"fit": part.fit} if part.fit else {}), **({"bought": part.bought} if part.bought else {}), **({"colour": part.colour} if part.colour else {}), **({"relief": part.relief} if part.relief else {}), **({"seam": part.seam} if part.seam else {}), **({"printing": part.printing} if part.printing else {}), **({"locked": part.locked} if part.locked else {}), **({"label": part.label} if part.label else {})} for part in parts]
 
 
 def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict[str, list[Any]]:

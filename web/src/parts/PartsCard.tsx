@@ -77,8 +77,8 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, title, f
           <Icon name={hidden.has(at) ? "hidden" : "view"} />
         </button>
         {part.bought ? (colouring ? <span className="icon-button" aria-hidden="true" /> : null) : colouring ? <Dot paint={colour.parts?.[part.name] ?? colour} label={`Colour of ${part.name}`} more={lockedOf(part.name) ?? "Choose the filament for this part alone"} open={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)} /> : null}
-        <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
-          <b>{part.name}</b>
+        <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${part.label ? `${part.name}. ` : ""}${part.bought ? `Buy: ${part.bought}. ` : ""}${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
+          <b>{part.label ?? part.name}</b>
           {part.bought ? <span data-bought>Buy: {part.bought}</span> : lockedOf(part.name) ? <span data-locked><Icon name="lock" size="small" /><span>{named(part.name) ?? measures(part.size_mm)}</span></span> : <span>{named(part.name) ?? measures(part.size_mm)}</span>}
         </button>
         <span className="acts" data-on={open.has(at) || alone === at || undefined}>

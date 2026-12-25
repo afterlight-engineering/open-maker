@@ -42,6 +42,7 @@
   --side: 264px; /* the list, and Adjust */
   --side-least: 236px;
   --adjust-least: 264px; /* narrower, and Adjust would cut off its own rows */
+  --parts: 288px; /* the parts tree: a name and its filament on one line each */
   --side-most: 440px;
   --chat: 364px;
   --chat-least: 312px;
@@ -136,6 +137,7 @@
     --side: 304px;
     --side-least: 272px;
     --adjust-least: 312px;
+    --parts: 329px;
     --side-most: 500px;
     --chat: 424px;
     --chat-least: 356px;
@@ -200,6 +202,7 @@
     --side: 344px;
     --side-least: 304px;
     --adjust-least: 344px;
+    --parts: 370px;
     --side-most: 560px;
     --chat: 480px;
     --chat-least: 400px;

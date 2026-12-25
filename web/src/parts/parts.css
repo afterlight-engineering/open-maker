@@ -1,5 +1,5 @@
 /* The parts of a design: a card that floats beside it, like Adjust and the chat. */
-.stage > .parts { position: absolute; z-index: 3; top: var(--bar); display: flex; flex-direction: column; width: var(--side-least); max-height: calc(100% - 3 * var(--bar)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+.stage > .parts { position: absolute; z-index: 3; top: var(--bar); display: flex; flex-direction: column; width: var(--parts); max-height: calc(100% - 3 * var(--bar)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
 .stage > .parts-pill { z-index: 3; top: var(--bar); }
 .stage > :is(.parts, .parts-pill)[data-below] { top: calc(var(--bar) + var(--row) + var(--gap)); } /* there "Adjust" is folded, and stands above */
 .stage > .parts[data-below] { max-height: calc(100% - 3 * var(--bar) - var(--row) - var(--gap)); }
@@ -41,7 +41,8 @@
 .parts .tree > li[data-hidden] :is(.part-sign, .fold .icon) { color: var(--faint); }
 .parts .whole > .its-name:hover { background: none; }
 .parts .group[data-hidden] .its-name b { color: var(--soft); }
-.parts .tree .its-name :is(b, [data-bought]) { overflow-wrap: anywhere; white-space: normal; } /* a name is said whole, on two lines if need be, and so is what one buys. A filament may stop short */
+.parts .tree .its-name b { font-size: var(--text-small); } /* a name on one line, in a tree as wide as a slicer's list. Its hint says all of it */
+.parts .tree .its-name span { font-size: calc(var(--text-small) - 1px); }
 .parts .part > .acts { display: flex; align-items: center; }
 /* With a pointer, Open and Show only this wait for it, over the end of the line, so that the name has all of the line. What is on stays in it. */
 @media (hover: hover) {
