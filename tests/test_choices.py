@@ -284,6 +284,19 @@ def test_each_choice_has_a_small_picture_of_what_it_brings_from_the_kept_drawing
         assert caught.value.status == 404
 
 
+def test_the_picture_of_a_lamp_has_the_lamp_and_not_the_sides_that_go_on_it() -> None:
+    """A side needs the lamp, so it is in the picture of the side and not in the picture of the lamp. The pickers' values don't count."""
+
+    from open_maker.engine.native import _brought
+
+    base, left, right, big = ({"when": when} for when in ({"lamp": [1]}, {"lamp": [1], "left": [1]}, {"lamp": [1], "right": [2]}, {"lamp": [1], "size": [0]}))
+    parts = [(base, "base"), (left, "left"), (right, "right"), (big, "big")]
+    picks, values = {"lamp", "left", "right"}, {"lamp": 0, "left": 1, "right": 2, "size": 1}
+    assert [part for _about, part in _brought(parts, "lamp", picks, values)] == ["base"]
+    assert [part for _about, part in _brought([(left, "left")], "left", picks, values)] == ["left"]
+    assert [part for _about, part in _brought([(big, "big")], "lamp", picks, {**values, "size": 0})] == ["big"]
+
+
 def test_a_picture_shows_each_part_in_the_colour_it_is_printed_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     engine = Native()
     kept_by_hand(engine, monkeypatch, tmp_path)

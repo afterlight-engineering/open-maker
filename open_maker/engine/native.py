@@ -155,7 +155,7 @@ class Native:
             if key not in self._kept:
                 self.draw(program, {**values, **dict.fromkeys(words | set(photos(schema)), "")})  # the picture needs no words and no photo
             drawn, _sharp, _shapes = self._kept[key]
-            brings = [(about, part) for about, part, _notes in drawn if at in (about.get("when") or {}).get(choice, ()) and all(int(values[name]) in ones for name, ones in about["when"].items() if name not in picks)]
+            brings = _brought([(about, part) for about, part, _notes in drawn if at in (about.get("when") or {}).get(choice, ())], choice, picks, values)
             triangles = [triangle for _about, part in brings for triangle in part.triangles]
             tints = [rgb for about, part in brings for rgb in [_rgb(_colour_of(about, part.name, colours or {}))] * len(part.triangles)] if colours is not None else None
             picture = busiest_png(triangles, tile=TILE, views=CORNERS, tints=tints) if triangles else None
@@ -210,6 +210,15 @@ def left_in_the_box(path: Path, begins: bytes) -> bytes | None:
     except OSError:
         return None
     return content if content.startswith(begins) and len(content) < MAX_STL_BYTES else None
+
+
+def _brought(found: list[tuple[dict[str, Any], Any]], choice: str, picks: set[str], values: dict[str, Any]) -> list[tuple[dict[str, Any], Any]]:
+    """Of the parts that a value of ``choice`` shows, those its picture has: not what another picker brings, like the sides of a
+    lamp in the picture of the lamp, unless every one of them needs that picker, like the sides need the lamp. It doesn't
+    depend on what the other pickers stand at, so a picture stays the same while they change."""
+
+    needed = {name for name in picks - {choice} if found and all(name in about["when"] for about, _part in found)}
+    return [(about, part) for about, part in found if all(name in needed or (0 in ones if name in picks else int(values[name]) in ones) for name, ones in about["when"].items() if name != choice)]
 
 
 def _asked(program: Any, sizes: Any) -> tuple[str, dict[str, Any], dict[str, float]]:
