@@ -9,7 +9,7 @@ import { useMaterial, type Paint } from "../filaments/look";
 import { number } from "../lib/words";
 import { SHADE } from "../atwork/arrival";
 import { AtWork } from "../atwork/AtWork";
-import { asItStands, follow, Several, together, type Parts, type ShapeProps, type Spread } from "../parts";
+import { asItStands, follow, Several, together, turned, type Parts, type ShapeProps, type Spread } from "../parts";
 import { useDark } from "../start/look";
 import { useScene } from "../themes/on";
 import type { Moved } from "../tryit";
@@ -157,6 +157,12 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
     const orbit = controls as unknown as OrbitControlsImpl | null;
     const going = flight.current;
     if (orbit && follow(seen, spread.current, [[orbit.target, camera.position], ...(going ? [going.from, going.to] : [])])) orbit.update();
+    // A part comes in from a side that the eye doesn't see, like a charger into the back of a stand: the eye goes round to it, and stays
+    const faces = spread.current.faces;
+    if (orbit && !going && faces && turned(orbit.target, camera.position, faces, delta, still)) {
+      orbit.update();
+      invalidate();
+    }
     if (!orbit || !going) return;
     going.t = Math.min(1, going.t + Math.min(delta, 0.05) / FLY_SECONDS);
     const eased = going.t >= 1 ? 1 : easeOutQuint(going.t);

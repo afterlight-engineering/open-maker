@@ -8,6 +8,7 @@ import type { Said, Step } from "./said";
 import { StepLine } from "./StepLine";
 import { StepsCard } from "./StepsCard";
 import { useSteps } from "./useSteps";
+import { turned } from "../parts";
 import { lasts, standing, Walk } from "./walk";
 
 const step = (more: Partial<Step>): Step => ({ do: "put", parts: [0], from: null, says: "", careful: "", needs: [], ...more });
@@ -113,6 +114,33 @@ describe("going along the steps", () => {
     walk.pull(4);
     expect(walk.holds).toBeNull();
     walk.stop();
+  });
+
+  it("says from which side a part comes while it comes, and not from above or below", () => {
+    const walk = new Walk(STEPS, false);
+    expect(walk.faces).toBeNull(); // the foot stands there
+    walk.pull(1.5);
+    expect(walk.faces).toBeNull(); // the post comes from above
+    walk.pull(2.5);
+    expect(walk.faces?.toArray()).toEqual([20, 0, 0]); // the knob from the right
+    walk.pull(3);
+    expect(walk.faces).toBeNull(); // in its place
+    walk.stop();
+  });
+
+  it("turns the eye round to a side that it doesn't see, softly, and leaves it there", () => {
+    const at = new Vector3(0, 0, 0);
+    const eye = new Vector3(0, 0, 100); // in front
+    const behind = new Vector3(10, 0, -10);
+    expect(turned(at, eye.clone(), new Vector3(30, 0, 10), 0.016)).toBe(false); // a side it sees
+    expect(turned(at, eye.clone(), new Vector3(0, 30, 0), 0.016)).toBe(false); // from above
+    let frames = 0;
+    while (turned(at, eye, behind, 0.016) && frames < 1000) frames += 1;
+    const looks = new Vector3(eye.x, 0, eye.z).normalize();
+    expect([frames > 10, Math.round((Math.acos(looks.dot(behind.clone().normalize())) * 180) / Math.PI), Math.round(eye.length())]).toEqual([true, 35, 100]);
+    expect(turned(at, eye, behind, 0.016)).toBe(false); // there it stays
+    const still = new Vector3(0, 0, 100);
+    expect([turned(at, still, behind, 0.016, true), turned(at, still, behind, 0.016, true)]).toEqual([true, false]); // at once
   });
 
   it("steps back as far as the parts come from, once and softly", () => {

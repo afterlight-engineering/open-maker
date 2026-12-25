@@ -59,10 +59,10 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
     if (!asked.current) return;
     const now = shown.current;
     const boxes = each.map((one) => one.own);
-    const stand = (poses: Matrix4[], { far, shift }: Spread, there?: boolean[]) => {
+    const stand = (poses: Matrix4[], { far, shift, faces }: Spread, there?: boolean[]) => {
       posesRef.current = poses;
       for (const { at, group } of placesRef.current) put(group, poses[at]!, there?.[at]);
-      spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y) };
+      spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y), faces: faces ? new Vector3(faces.x, faces.z, -faces.y) : null };
     };
     if (walk) {
       const { poses, there, ...spread } = walk.stand(boxes, geometry.box);
