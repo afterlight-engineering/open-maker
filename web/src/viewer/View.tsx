@@ -268,7 +268,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark() || glows;
-  const low = glows ? 0.12 : 1; // with the lamp on, the room is dark
+  const low = glows ? 0.08 : 1; // with the lamp on, the room is dark
   const scene = useScene(dark);
   const sides = own ? sizeOf(own.box) : null;
   const reach = sides ? Math.max(sides.length() / 2, 8) : 50;
@@ -296,7 +296,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
             </group>
           </group>
         ) : null}
-        {glows ? <Pool key="lamp" colour={LAMP_POOL} reach={reach * 0.45} /> : dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
+        {glows ? <Pool key="lamp" colour={LAMP_POOL} reach={reach * 0.8} /> : dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
         {/* it grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
         <Grid ref={under} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={10} cellThickness={0.8} cellColor={scene.cell} sectionSize={50} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, reach * 9)} fadeStrength={1.5} infiniteGrid />
         {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}

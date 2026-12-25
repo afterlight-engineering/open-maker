@@ -6,7 +6,7 @@ export const GLOWS = 1.6;
 /** The warm white of a lamp, as the lit pictures of My lithophanes have it. */
 export const LAMP_LIGHT = "#ffdba8";
 /** What the lamp throws on the table round it: the same warm light, far weaker. */
-export const LAMP_POOL = "#6e5638";
+export const LAMP_POOL = "#a07a48";
 
 /** How much of the light comes through where the panel is this thick, from 1 where it is thinnest. Light fades in the plastic. */
 export function through(thickness: number, thin = 0.8): number {
