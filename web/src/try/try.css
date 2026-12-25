@@ -1,0 +1,32 @@
+/* The window on our website. The website has a bar of its own over it. */
+:root { --site-bar: 40px; }
+.window { top: var(--site-bar); height: calc(100vh - var(--site-bar)); height: calc(100dvh - var(--site-bar)); }
+.window[data-design] .view { top: var(--site-bar); height: auto; }
+.window > .room { flex: 1; height: auto; min-height: 0; }
+.strip { padding-left: var(--gap); }
+.strip .brand { margin-left: 0; }
+.strip h1.title { overflow: hidden; margin: 0; font-size: inherit; text-overflow: ellipsis; }
+
+/* all our designs, in one row or in two. In a low window one scrolls to them */
+.start { justify-content: safe center; overflow-y: auto; scrollbar-width: thin; }
+.start > * { flex: none; }
+.start .pieces button:nth-child(n) { display: grid; }
+@container (max-width: 1059px) { .start .pieces { --pieces: 4; } .pieces .stands { width: min(100%, calc(24cqh * 860 / 1040)); } }
+@container (min-width: 1060px) { .start .pieces { --pieces: 8; } }
+@container (max-height: 460px) { .start .pieces { display: grid; } }
+.of-this { margin: var(--x24) 0 0; font-size: var(--text-small); }
+.of-this a { margin: 0 var(--x8); color: var(--soft); }
+
+.own-ideas { position: absolute; z-index: 6; inset: calc(100% + var(--x8)) 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--x8) var(--x12); padding: var(--x16) var(--x24); box-shadow: var(--float); }
+.own-ideas p { flex: 1 0 100%; margin: 0; }
+.own-ideas a { display: inline-flex; align-items: center; min-height: var(--row); padding: 0 var(--x16); border-radius: var(--press); background: var(--deep); color: var(--body); font-weight: 500; text-decoration: none; }
+.own-ideas a.strong { background: var(--ink); color: var(--paper); }
+
+/* on a phone the design is above, and what one sets for it below */
+@media (max-width: 759px) {
+  .window[data-design] .maker:not([data-folded]) .view { bottom: var(--below); }
+  .window[data-design] { --below: 46dvh; }
+  .over > .adjust { top: auto; right: var(--gap); bottom: var(--gap); width: auto; max-height: calc(var(--below) - var(--gap)); }
+  .window[data-design] .brand b, .window[data-design] .slash { display: none; }
+  .strip h1.title { line-height: 1.2; white-space: normal; text-wrap: balance; } /* never cut: “for LED only” stands at its end */
+}
