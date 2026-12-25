@@ -60,7 +60,7 @@ jobs:
           if pgrep -af -- '--no-sandbox'; then echo "::error::The page is in no box of its own."; exit 1; fi
           ~/.open-maker/open-maker --version
           ~/.open-maker/open-maker --try
-          pkill -f '^/opt/Open Maker/open-maker-app'
+          pkill -x open-maker-app
           for second in $(seq 20); do if ! running; then break; fi; sleep 1; done
           if running; then echo "::error::Open Maker goes on when its window is gone."; exit 1; fi
       - name: Remove it

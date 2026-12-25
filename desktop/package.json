@@ -5,6 +5,7 @@
   "window": 2,
   "private": true,
   "description": "Open Maker as an app for the Mac, Windows and Linux.",
+  "homepage": "https://github.com/afterlight-engineering/open-maker",
   "author": "Afterlight Engineering",
   "license": "AGPL-3.0-only",
   "type": "module",
