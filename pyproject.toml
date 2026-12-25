@@ -21,7 +21,7 @@ dependencies = [
   # For the AIs that speak the Agent Client Protocol.
   "agent-client-protocol>=1.1,<2",
   # Only used with an API key of your own.
-  "anthropic>=1.15,<2",
+  "anthropic>=1.15,<3",
   # Read photos and PDFs in the locked box on Windows. On a Mac programs of macOS do that.
   "pillow>=13,<14; sys_platform == 'win32'",
   "pypdfium2>=5.16,<6; sys_platform == 'win32'",
