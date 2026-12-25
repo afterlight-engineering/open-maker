@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Choices, linesOf, placeOf } from "./Choices";
+import { Choices, linesOf } from "./Choices";
 
 const SIDES = ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"];
 const GROUPS = { Holders: [1, 2], "Phone stands": [3, 4, 5] };
@@ -10,55 +10,57 @@ describe("a choice", () => {
     const chosen: number[] = [];
     render(<Choices label="Size" choices={["Small", "Medium"]} value={0} onChoose={(at) => chosen.push(at)} />);
     await userEvent.click(screen.getByRole("button", { name: "Medium" }));
-    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(chosen).toEqual([1]);
   });
 
-  it("of many, or under headings, opens a list from one line: one choice on each line, the headings above theirs", async () => {
+  it("of many, or under headings, shows every choice at once, each heading above its own, with nothing to open", async () => {
     const chosen: number[] = [];
     render(<Choices label="Left side" choices={SIDES} groups={GROUPS} value={4} onChoose={(at) => chosen.push(at)} />);
-    const line = screen.getByRole("button", { name: "Left side MagSafe" });
-    expect(line).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(line);
-    const list = screen.getByRole("listbox", { name: "Left side" });
-    expect(within(list).getAllByRole("option").map((one) => one.textContent)).toEqual(SIDES);
-    expect(within(list).getByRole("group", { name: "Phone stands" })).toContainElement(within(list).getByRole("option", { name: "MagSafe big" }));
-    expect(within(list).getByRole("option", { name: "MagSafe" })).toHaveAttribute("aria-selected", "true");
-    expect(within(list).getByRole("option", { name: "MagSafe" })).toHaveFocus();
-    await userEvent.click(within(list).getByRole("option", { name: "Cards and pens" }));
+    const all = screen.getByRole("radiogroup", { name: "Left side" });
+    expect(within(all).getAllByRole("radio").map((one) => one.textContent)).toEqual(SIDES);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("button", { expanded: false })).toBeNull();
+    expect(within(all).getByRole("group", { name: "Phone stands" })).toContainElement(within(all).getByRole("radio", { name: "MagSafe big" }));
+    expect(within(all).getByRole("group", { name: "Holders" })).toContainElement(within(all).getByRole("radio", { name: "Pens" }));
+    expect(within(all).getByRole("radio", { name: "MagSafe" })).toHaveAttribute("aria-checked", "true");
+    expect(within(all).getByRole("radio", { name: "Pens" })).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(within(all).getByRole("radio", { name: "Cards and pens" }));
     expect(chosen).toEqual([2]);
-    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
-  it("is chosen with the keyboard too, and Escape closes the list without choosing", async () => {
+  it("is one stop for Tab: the arrows go from choice to choice across the headings, and Enter or Space chooses", async () => {
     const chosen: number[] = [];
-    render(<Choices label="Right side" choices={SIDES} groups={GROUPS} value={1} onChoose={(at) => chosen.push(at)} />);
-    await userEvent.click(screen.getByRole("button", { name: "Right side Pens" }));
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
-    expect(screen.getByRole("option", { name: "Phone" })).toHaveFocus();
-    await userEvent.keyboard("{Escape}");
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByRole("button", { name: "Right side Pens" })).toHaveFocus();
-    await userEvent.keyboard("{Enter}{End}{Enter}");
-    expect(chosen).toEqual([5]);
+    render(
+      <>
+        <button type="button">Before</button>
+        <Choices label="Right side" choices={SIDES} groups={GROUPS} value={1} onChoose={(at) => chosen.push(at)} />
+        <button type="button">After</button>
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Before" }));
+    await userEvent.tab();
+    expect(screen.getByRole("radio", { name: "Pens" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}{ArrowDown}");
+    expect(screen.getByRole("radio", { name: "Phone" })).toHaveFocus();
+    expect(chosen).toEqual([]);
+    await userEvent.keyboard("{Enter}");
+    expect(chosen).toEqual([3]);
+    await userEvent.keyboard("{End} ");
+    expect(chosen).toEqual([3, 5]);
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("radio", { name: "None" })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
   });
 
-  it("stays in the card that holds it: under its line where there is room, else above it, and scrolls in the room there is", async () => {
-    expect(placeOf({ top: 100, bottom: 130 }, { top: 0, bottom: 600 }, 240)).toEqual({ up: false, room: 462 });
-    expect(placeOf({ top: 500, bottom: 530 }, { top: 0, bottom: 600 }, 240)).toEqual({ up: true, room: 492 });
-    expect(placeOf({ top: 60, bottom: 90 }, { top: 0, bottom: 200 }, 240)).toEqual({ up: false, room: 102 }); // more room below, though not enough
-
-    const { container } = render(<div style={{ overflowY: "auto" }}><Choices label="Left side" choices={SIDES} groups={GROUPS} value={4} onChoose={() => undefined} /></div>);
-    const body = container.firstElementChild as HTMLElement;
-    body.getBoundingClientRect = () => ({ top: 0, bottom: 400 }) as DOMRect;
-    const line = screen.getByRole("button", { name: "Left side MagSafe" });
-    line.getBoundingClientRect = () => ({ top: 340, bottom: 370 }) as DOMRect;
-    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => 240 });
-    await userEvent.click(line);
-    const list = screen.getByRole("listbox", { name: "Left side" });
-    expect(list).toHaveAttribute("data-up", "true");
-    expect(list.style.getPropertyValue("--room")).toBe("332px");
-    delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+  it("doesn't choose again what is chosen already, and nothing while it waits", async () => {
+    const chosen: number[] = [];
+    const { rerender } = render(<Choices label="Left side" choices={SIDES} groups={GROUPS} value={4} onChoose={(at) => chosen.push(at)} />);
+    await userEvent.click(screen.getByRole("radio", { name: "MagSafe" }));
+    rerender(<Choices label="Left side" choices={SIDES} groups={GROUPS} value={4} disabled onChoose={(at) => chosen.push(at)} />);
+    await userEvent.click(screen.getByRole("radio", { name: "Pens" }));
+    expect(chosen).toEqual([]);
   });
 
   it("puts the choices under no heading first", () => {

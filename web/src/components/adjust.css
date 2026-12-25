@@ -76,16 +76,13 @@
 .size-text { display: grid; gap: var(--x6); }
 .size-text input { width: 100%; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); }
 
-/* Many choices, or some under headings: one line says which is chosen, and the list opens under it, one choice on each line. */
-.choice-list { position: relative; }
-.choice-list .chosen { display: flex; align-items: center; justify-content: space-between; gap: var(--x8); width: 100%; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); text-align: left; }
-.choice-list .chosen:hover { background: var(--over); }
-.choice-list .choices { position: absolute; z-index: 4; top: 100%; right: 0; left: 0; max-height: min(calc(8 * var(--press-small)), var(--room, 100vh)); margin-top: var(--x4); padding: var(--x4); overflow-y: auto; border-radius: var(--r-tile); background: var(--paper); box-shadow: var(--float); }
-.choice-list .choices[data-up] { top: auto; bottom: 100%; margin: 0 0 var(--x4); } /* no room under it in Adjust: it opens upwards, and scrolls in what room there is */
-.choice-list .heading { margin: var(--x6) var(--x8) var(--x2); color: var(--soft); font-size: var(--text-small); }
-.choice-list [role="option"] { padding: var(--x4) var(--x8); border-radius: var(--r-tile); cursor: pointer; }
-.choice-list [role="option"]:is(:hover, :focus-visible) { background: var(--over); outline: none; }
-.choice-list [role="option"][aria-selected="true"] { background: var(--on); }
+/* Many choices, or some under headings: all of them in view, each heading above its own, wrapping from line to line. */
+.choice-tiles [role="radiogroup"] { display: grid; gap: var(--x6); }
+.choice-tiles .heading { margin: 0 0 var(--x2); color: var(--soft); font-size: var(--text-small); }
+.choice-tiles .tiles { display: flex; flex-wrap: wrap; gap: var(--x4); }
+.choice-tiles [role="radio"] { width: auto; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); color: var(--soft); white-space: nowrap; }
+.choice-tiles [role="radio"]:hover:not(:disabled) { background: var(--over); color: var(--ink); }
+.choice-tiles [role="radio"][aria-checked="true"] { border-color: var(--ink); background: var(--on); color: var(--ink); font-weight: 500; } /* the chosen one: more than a colour, so it shows in every theme */
 
 /* A photo for a lithophane: My lithophanes, each lit */
 .size-photo { display: grid; gap: var(--x6); }
