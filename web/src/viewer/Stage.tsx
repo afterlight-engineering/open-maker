@@ -114,7 +114,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 <IconButton icon="measure" label="Measure" data-more="Shows how wide, deep and high it is" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
                 <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
-                {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}
+                {steps && steps.parts.list.length > 1 ? <StepsButton onOpen={() => putTogether(true)} /> : null}
                 {trying.button}
                 {more}
                 {lamp ? <button type="button" className="text-button with-sign" aria-pressed={glows} data-hint={glows ? "The light off again" : "See it lit from behind, in a dark room, as the lamp will be"} onClick={() => lightIt(built.kind, !glows)}><Icon name="bulb" /> Light it</button> : null}

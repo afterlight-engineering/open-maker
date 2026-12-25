@@ -52,11 +52,14 @@ const within = ({ from, to }: Bends, degrees: number) => Math.min(to, Math.max(f
 
 const turned = (some: ReadonlySet<number>, at: number) => new Set(some.has(at) ? [...some].filter((one) => one !== at) : [...some, at]);
 
-/** Several parts of a design, or `null` when it is in one. What was hidden or pulled apart stays so when a size changes. */
+/**
+ * Several parts of a design, or `null` when it is in one. A lithophane alone is a part too, so that it can be lit before there is a
+ * lamp around it. What was hidden or pulled apart stays so when a size changes.
+ */
 export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | null {
   const list = useMemo(() => {
     const parts = built?.mesh.parts ?? [];
-    return parts.length > 1 && parts.reduce((sum, part) => sum + part.triangles, 0) * 3 === built?.mesh.indices.length ? parts : null;
+    return (parts.length > 1 || Boolean(parts[0]?.relief)) && parts.reduce((sum, part) => sum + part.triangles, 0) * 3 === built?.mesh.indices.length ? parts : null;
   }, [built]);
   const same = list ? [built?.kind, ...list.map((part) => part.name)].join("\n") : "";
   const [state, setState] = useState({ same, ...AS_IT_IS });

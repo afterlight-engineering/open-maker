@@ -163,6 +163,9 @@ def test_a_lamp_that_is_only_its_lithophane_so_far_keeps_it_as_a_part_standing_a
         assert [(part.name, part.on, part.relief) for part in alone.parts] == [("Panel", None, PANEL)]  # so it lights up, without the base
         assert alone.triangles == alone.parts[0].triangles  # not laid down to be printed: it stands
     assert [part.name for part in engine.draw(ALONE, {"lamp": 1}).parts] == ["Base", "Panel"]
+    kept = named.kept(alone.parts)
+    assert [one["name"] for one in named.again(json.loads(json.dumps(kept)))] == ["Panel"]  # and so it is read again from its files
+    assert named.again(json.loads(json.dumps([{**kept[0], "relief": None}]))) == []  # one part that is no lithophane is the design itself
 
 
 def test_a_photo_that_is_not_there_any_more_or_no_relief_is_said_in_plain_words(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -150,6 +150,12 @@ describe("what one can do with the parts", () => {
     expect(having(built("one/4", [box, lid], 7)).result.current).toBeNull();
   });
 
+  it("is a lithophane alone, too, so that it can be lit before there is a lamp around it", () => {
+    answers(about);
+    const panel = { ...lid, name: "Lithophane", relief: { style: "curved", inner_radius: 60, arc: 90, height: 40, thick: 3, thin: 0.8, z: 0 } } as PartOfDesign;
+    expect(having(built("lamp/1", [panel], 1)).result.current?.list.map((one) => one.name)).toEqual(["Lithophane"]);
+  });
+
   it("opens a lid or pulls apart, but not both at once, and a lit part is never hidden", async () => {
     answers(about);
     const { result } = having(built("tin/1"));

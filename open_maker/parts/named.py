@@ -361,7 +361,7 @@ def again(about: Any) -> list[dict[str, Any]]:
         sizes = [one["size_mm"] for one in about]
         if not all(len(size) == 3 and all(map(is_number, size)) for size in sizes):
             return []
-        return [{**one, "size_mm": size} for one, size in zip(read(about, sum(counts)), sizes, strict=True)] if len(about) > 1 else []
+        return [{**one, "size_mm": size} for one, size in zip(read(about, sum(counts)), sizes, strict=True)] if len(about) > 1 or (len(about) == 1 and about[0].get("relief")) else []  # a lithophane alone is kept as a part too
     except (MakerError, KeyError, TypeError, ValueError):
         return []
 
