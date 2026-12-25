@@ -17,7 +17,8 @@ const run = (command, options, more = {}) => execFileSync(command, options, { st
 
 const LINUX = process.platform === "linux";
 if (LINUX ? process.arch !== "x64" : process.platform !== "darwin" || process.arch !== "arm64") throw new Error("This is only for Macs with Apple silicon, and not under Rosetta, and for Linux on an ordinary (x64) processor. Windows has bring-windows.mjs.");
-if (!existsSync(join(SIGNED, "latest.sig"))) throw new Error(`There is no signed release in ${SIGNED}. tools/release.py makes one, and OPEN_MAKER_SIGNED names another folder.`);
+// What GitHub makes for Linux isn't signed yet, because our key isn't there: see brings_itself in install.sh.
+if (!existsSync(join(SIGNED, LINUX ? "latest" : "latest.sig"))) throw new Error(`There is no signed release in ${SIGNED}. tools/release.py makes one, and OPEN_MAKER_SIGNED names another folder.`);
 const says = /^version (\S+)$/m.exec(readFileSync(join(SIGNED, "latest"), "utf8"))?.[1];
 if (says !== version) throw new Error(`The release is ${says}, and the app says ${version}. They have one number: tools/release.py sets both.`);
 
@@ -48,7 +49,7 @@ if (!existsSync(shared)) {
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-for (const one of ["install.sh", "latest", "latest.sig", archive]) copyFileSync(join(SIGNED, one), join(OUT, one));
+for (const one of ["install.sh", "latest", "latest.sig", archive]) if (one !== "latest.sig" || existsSync(join(SIGNED, one))) copyFileSync(join(SIGNED, one), join(OUT, one));
 copyFileSync(shared, join(OUT, "shared.tgz"));
 writeFileSync(join(OUT, "uv"), `${uv}\n`);
 for (const one of ["LICENSE", "PERMISSIONS.md", "THIRD_PARTY.md"]) writeFileSync(join(OUT, one), inside(one));

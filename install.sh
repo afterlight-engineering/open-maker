@@ -47,10 +47,7 @@ main() {
   trap 'exit 1' HUP INT TERM
 
   fetch latest "The list of versions"
-  fetch latest.sig "The signature of the list"
-  printf '%s\n' "$signed_by" > "$held/signers"
-  /usr/bin/ssh-keygen -Y verify -f "$held/signers" -I open-maker -n open-maker-release -s "$held/latest.sig" < "$held/latest" >/dev/null 2>&1 ||
-    stop "The list of versions is not signed by us. Nothing was changed."
+  brings_itself || check_signature
   version=$(field version "$held/latest")
   number=$(field number "$held/latest")
   case "$version" in '' | *[!0-9a-z.]* | .*) stop "The list of versions can't be read. Nothing was changed." ;; esac
@@ -108,6 +105,21 @@ main() {
     trap - EXIT
     exec "$home/open-maker"
   fi
+}
+
+check_signature() {
+  fetch latest.sig "The signature of the list"
+  printf '%s\n' "$signed_by" > "$held/signers"
+  /usr/bin/ssh-keygen -Y verify -f "$held/signers" -I open-maker -n open-maker-release -s "$held/latest.sig" < "$held/latest" >/dev/null 2>&1 ||
+    stop "The list of versions is not signed by us. Nothing was changed."
+}
+
+# The app for Linux is made by GitHub, which doesn't have our key, so the list inside it isn't signed. It counts only for the installer that lies
+# beside it: whoever could change that list could change this very file as well. A list with a signature is always looked at.
+brings_itself() {
+  [ "$computer" = computer ] || return 1
+  case "$from" in file:///*) beside=$(printf %s "${from#file://}" | sed 's/%20/ /g') ;; *) return 1 ;; esac
+  [ ! -e "$beside/latest.sig" ] && [ -f "$0" ] && [ "$(cd "$(dirname "$0")" && pwd -P)" = "$(cd "$beside" && pwd -P)" ]
 }
 
 # What an attempt left that ended with the computer. The app has just put its own files there once more, and says so with UV_OFFLINE.

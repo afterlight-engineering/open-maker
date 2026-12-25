@@ -50,6 +50,19 @@ test("the first start needs no internet, and the Terminal has it from then on, t
   await again.app.close();
 });
 
+test("the app for Linux needs no signature inside, and what comes later does", { skip: process.platform !== "linux" }, async () => {
+  const { trial, home, ours } = setup();
+  const inside = ours.app(ours.release("0.1.0"));
+  rmSync(join(inside, "latest.sig")); // GitHub makes the app, and doesn't have our key
+  const later = ours.release("0.2.0");
+  const { app, page } = await open(trial, inside, later);
+  await shows(page, "0.1.0");
+  await post(page, "/api/update");
+  await shows(page, "0.2.0");
+  assert.equal(new Person(home).uses, "0.2.0");
+  await app.close();
+});
+
 test("what the app doesn't bring may come from the internet", { skip }, async () => {
   const { trial, home, ours } = setup();
   const { app, page } = await open(trial, ours.app(ours.release("0.1.0", { is: "missing" })));

@@ -159,6 +159,27 @@ def test_only_what_we_signed_is_installed(ours: Ours, person: Person, tmp_path: 
     assert not unused, "nothing of it was unpacked"
 
 
+def test_a_list_without_a_signature_counts_only_for_the_installer_beside_it_on_linux(ours: Ours, person: Person, tmp_path: Path) -> None:
+    """The app for Linux is made by GitHub, where our key isn't. Everything else that isn't signed is refused, as everywhere."""
+
+    out = ours.release("0.1.0")
+    (out / "latest.sig").unlink()
+    elsewhere = tmp_path / "elsewhere.sh"
+    elsewhere.write_text((out / "install.sh").read_text(encoding="utf-8"), encoding="utf-8")
+    stranger = person._run("/bin/sh", str(elsewhere), "--quiet", out=out)
+    assert stranger.returncode and not (person.folder / "current").exists()
+    piped = subprocess.run(["/bin/sh", "-s", "--", "--quiet"], input=elsewhere.read_text(encoding="utf-8"), env={"HOME": str(person.home), "PATH": "/usr/bin:/bin", "OPEN_MAKER_FROM": out.as_uri()}, capture_output=True, text=True, timeout=60, check=False)
+    assert piped.returncode and not (person.folder / "current").exists()
+    done = person.installs(out, "--quiet")
+    if sys.platform == "darwin":
+        assert done.returncode and not (person.folder / "current").exists()
+    else:
+        assert done.returncode == 0 and person.uses == "0.1.0", done.stderr
+        wrong = ours.release("0.2.0")
+        (wrong / "latest.sig").write_text("nonsense")
+        assert "not signed by us" in person.installs(wrong, "--quiet").stderr and person.uses == "0.1.0"  # one that is there has to be right
+
+
 def test_a_new_version_that_does_not_work_here_is_not_used(ours: Ours, person: Person) -> None:
     person.installs(ours.release("0.1.0"))
     done = person.installs(ours.release("0.2.0", broken=True))
@@ -803,7 +824,7 @@ def test_with_the_app_the_list_is_signed_once_more_and_stays_the_same_version(ou
 def test_the_button_in_the_readme_finds_the_app_of_each_release(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="lead nowhere"):
         release.under_one_name("0.2.0", tmp_path, release.MAC)
-    for name, always in (("Open-Maker-0.2.0-mac-arm64.dmg", "Open-Maker.dmg"), ("Open-Maker-0.2.0-windows-x64.exe", "Open-Maker.exe")):
+    for name, always in (("Open-Maker-0.2.0-mac-arm64.dmg", "Open-Maker.dmg"), ("Open-Maker-0.2.0-windows-x64.exe", "Open-Maker.exe"), ("Open-Maker-0.2.0-linux-amd64.deb", "Open-Maker.deb")):
         (tmp_path / name).write_bytes(name.encode())
         release.under_one_name("0.2.0", tmp_path, always)
         assert (tmp_path / always).samefile(tmp_path / name)
@@ -814,17 +835,18 @@ def test_the_installer_for_windows_is_the_one_that_github_made_of_these_files_an
 
     ours.release("0.2.0")
     tree = release.run("git", "rev-parse", "HEAD^{tree}", folder=ours.code)
-    file, name = b"an app", "Open-Maker-0.2.0-windows-x64.exe"
+    file, name, linux = b"an app", "Open-Maker-0.2.0-windows-x64.exe", "Open-Maker-0.2.0-linux-amd64.deb"
     good = {"head_repository": {"full_name": release.REPO}, "path": ".github/workflows/ci.yml", "event": "pull_request", "conclusion": "success", "head_sha": "abc"}
     fetched: list[str] = []
 
     def fetch(*command: str, **_: Any) -> None:
         fetched.append(command[3])
-        (Path(command[-1]) / name).write_bytes(file)
+        Path(command[-1]).mkdir(exist_ok=True)
+        (Path(command[-1]) / (linux if command[-3] == "linux" else name)).write_bytes(file)
 
-    def take(number: str = "7", tried: str = hashlib.sha256(file).hexdigest(), its_tree: str = tree, **other: Any) -> Path:
+    def take(number: str = "7", tried: str = hashlib.sha256(file).hexdigest(), its_tree: str = tree, which: str = release.WINDOWS, **other: Any) -> Path:
         monkeypatch.setattr(release, "ask_github", lambda where: {"tree": {"sha": its_tree}} if where == "git/commits/abc" else {**good, **other})
-        return release.made_by_github(number, tried, "0.2.0", ours.code, tmp_path)
+        return release.made_by_github(number, tried, "0.2.0", ours.code, tmp_path, which)
 
     monkeypatch.setattr(release, "show", fetch)
     for wrong, says in (
@@ -836,13 +858,21 @@ def test_the_installer_for_windows_is_the_one_that_github_made_of_these_files_an
     assert not fetched
     with pytest.raises(SystemExit, match="not the file that somebody tried"):
         take(tried="0" * 64)
-    assert take() == tmp_path / name and fetched == ["7", "7"]
+    assert take() == tmp_path / "windows" / name and fetched == ["7", "7"]
+    assert take(which=release.LINUX) == tmp_path / "linux" / linux
 
 
 @pytest.mark.parametrize("said", [[], ["--windows", "7", "--only-mac"]])
 def test_windows_is_never_left_out_by_accident(monkeypatch: pytest.MonkeyPatch, said: list[str]) -> None:
     monkeypatch.setattr(sys, "argv", ["release.py", "99.0.0", "--what", "New", *said])
     with pytest.raises(SystemExit, match="or say --only-mac|Or say --only-mac"):
+        release.main()
+
+
+@pytest.mark.parametrize("said", [[], ["--tried-linux", "a" * 64, "--without-linux"]])
+def test_nor_is_linux(monkeypatch: pytest.MonkeyPatch, said: list[str]) -> None:
+    monkeypatch.setattr(sys, "argv", ["release.py", "99.0.0", "--what", "New", "--run", "7", "--tried", "b" * 64, *said])
+    with pytest.raises(SystemExit, match="Or say --without-linux"):
         release.main()
 
 

@@ -1,8 +1,9 @@
 # The app for Ubuntu and Debian: made, installed, tried and removed again, on a computer of GitHub that has never seen Open Maker. Only here
 # is it installed as somebody does it, and only then does Ubuntu let its window put the page into a box of its own.
 #
-# The app carries a signed release, and our key isn't here. So this one is signed with a key that is thrown away (tools/trial_release.py).
-# It can be fetched from the run to be tried by hand, but it takes no updates, and it never goes out to anybody.
+# It holds a release of this commit, with the same number as the installer for Windows, so it finds the next versions by itself. The file of the
+# last commit of a pull request is the one that goes out with the version: `tools/release.py --tried-linux` puts it on our signed list. It can be
+# fetched from the run, for whoever wants to try it before others get it.
 name: Installer for Linux
 
 on:
@@ -30,14 +31,15 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: A release of this commit, only for trying
-        run: uv run --no-project --python "$(cat .python-version)" python tools/trial_release.py made
+      - name: A release of this commit
+        run: uv run --no-project --python "$(cat .python-version)" python tools/release.py --code made
       - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
         working-directory: desktop
       - name: Make the package
         run: npm run linux
         working-directory: desktop
         env:
+          OPEN_MAKER_RELEASE: "1" # it says its number, and not "Preview of" and the day
           OPEN_MAKER_SIGNED: ${{ github.workspace }}/made
       - name: Everything in it stands in our lists, and the texts of the licences lie in it
         run: uv run --no-project --python "$(cat .python-version)" python tools/in_the_apps.py desktop/release.noindex/linux-unpacked
@@ -67,10 +69,12 @@ jobs:
         run: |
           sudo apt-get remove -y -qq "$(dpkg-deb -f desktop/release.noindex/Open-Maker-*-linux-*.deb Package)"
           if [ -e "/opt/Open Maker" ] || command -v open-maker-app; then echo "::error::It does not go when it is removed."; exit 1; fi
+      - name: The file, and the list that is inside it
+        run: mkdir out && cp desktop/release.noindex/Open-Maker-*-linux-*.deb made/latest made/*.tar.gz out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-only-for-trying
-          path: desktop/release.noindex/Open-Maker-*-linux-*.deb
+          name: linux
+          path: out
           if-no-files-found: error
           retention-days: 14
           compression-level: 0 # it is packed already
