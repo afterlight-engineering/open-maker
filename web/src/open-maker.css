@@ -288,8 +288,20 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .have p { padding: 0; margin-top: var(--x4); color: var(--body); font-size: var(--text); line-height: 1.45; text-wrap: pretty; }
 .have p b { overflow-wrap: anywhere; color: var(--ink); }
 .have > div { display: flex; align-items: center; justify-content: flex-end; gap: var(--x16); margin-top: var(--x12); }
-.have > div > .link { margin-right: auto; }
+.have > div > .link:first-child { margin-right: auto; }
 .pop.have .icon-button { position: absolute; top: var(--x8); right: var(--x8); display: grid; width: var(--tool); min-height: 0; padding: 0; }
+.have .phone-qr { display: block; width: 220px; max-width: 100%; aspect-ratio: 1; margin: var(--x12) auto 0; border-radius: var(--r); image-rendering: pixelated; }
+.have .phone-waiting { display: grid; place-items: center; padding: 0; background: var(--tile); }
+.pop.phone :is(.strong, .text-button) { width: auto; min-height: 0; padding: 0 var(--x12); }
+.pop.phone .strong:hover:not(:disabled) { background: var(--olive); } /* the hover of the rows above would win */
+.pop.phone > .link { width: fit-content; min-height: 0; margin: var(--x8) auto 0; padding: 0; }
+.have > .phone-link { justify-content: space-between; gap: var(--x8); padding: var(--x4) var(--x4) var(--x4) var(--x12); border-radius: var(--r); background: var(--tile); }
+.have .phone-link span { min-width: 0; overflow: hidden; color: var(--body); font-size: var(--text-small); text-overflow: ellipsis; white-space: nowrap; }
+.have > .phone-end { justify-content: space-between; gap: var(--x12); }
+.have .phone-end p { margin: 0; color: var(--soft); font-size: var(--text-small); }
+.have details { margin-top: var(--x8); }
+.have summary { width: fit-content; color: var(--soft); font-size: var(--text-small); cursor: pointer; }
+.have details p { font-size: var(--text-small); }
 
 /* a sheet over the page */
 .behind { position: fixed; z-index: 20; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--x24); background: rgb(74 62 38 / 0.34); }

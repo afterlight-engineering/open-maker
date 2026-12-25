@@ -24,6 +24,10 @@
 - **For new versions of Open Maker.** When you open the page, and every six hours while it's open, Open Maker gets our list of versions from GitHub and compares it on your computer. If GitHub doesn't answer, it tries again after about ten minutes. When there's a newer version, it downloads that as well and tries it out in the background. That's about 3 MB, or more if one of the libraries is new. You get it when you click *Relaunch to update* or the next time you start Open Maker. GitHub sees your internet address, but nobody finds out which version you have. You can switch this off under *Settings*, *Updates*. Then nothing is checked or downloaded until you click *Check now*.
 - **For a newer app, if you use the app.** It looks at the same list, a minute after it starts and then every six hours. The same switch turns that off. The app always asks before it downloads a new one, because that's a few hundred megabytes.
 
+## View in AR
+
+*View in AR*, above a design, shows it in your room through the AR of an iPhone or iPad. Open Maker listens to your local network only after you open *View in AR*. Until then it answers this computer alone. Then a phone on the same Wi-Fi, with the code or the link, can open one page and one file: the version that you see, as USDZ. It can't reach your folders or any other design. The address holds a random word, so only someone who has the code finds it. It stops when you press *Stop*, when you open another design or close Open Maker, and after 30 minutes. Open Maker sends nothing over the internet for it. Your iPhone or iPad opens the file in its own viewer, Quick Look. Android isn't there yet: its AR only opens from a secure web address, and Open Maker doesn't have one.
+
 ## Your AI
 
 **Your AI has its own connection.** If you use your own Anthropic API key, Open Maker sends your messages to Anthropic with it. To show you which models you can choose from, Open Maker starts the AI on your computer and asks it. The AI may then check with the company behind it, but nothing you wrote is sent along.

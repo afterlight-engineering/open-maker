@@ -14,6 +14,7 @@ import { FIRST, nameOf, same, type Where } from "./explorer/where";
 import { Chat } from "./components/Chat";
 import { Icon, IconButton } from "./components/Icon";
 import { Pop } from "./components/Pop";
+import { OnPhone } from "./components/OnPhone";
 import { Printed } from "./components/Printed";
 import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
 import { Program } from "./components/Program";
@@ -292,6 +293,7 @@ export function App() {
                   }}
                 </Pop>
               </div>
+              <div className="group"><OnPhone key={version.design} version={version} onSave={maker.save} /></div>
               {health?.print_page ? <div className="group"><Printed key={version.design} version={version} title={design.title} page={health.print_page} onOpen={() => void maker.save()} wait={wait} /></div> : null}
             </>
           ) : null}
