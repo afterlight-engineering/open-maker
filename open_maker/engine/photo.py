@@ -35,6 +35,23 @@ def only_the_picture(data: bytes, media_type: str) -> bytes:
         raise NotAPhoto from exc
 
 
+def sides(data: bytes, media_type: str) -> tuple[int, int] | None:
+    """How wide and how high it is drawn. For what comes out of `only_the_picture`; a WebP doesn't say it in one place."""
+
+    if media_type == "image/png":
+        return struct.unpack_from(">LL", data, 16)
+    turned, at = 1, 2
+    while media_type == "image/jpeg" and at + 9 <= len(data):
+        marker, length = struct.unpack_from(">xBH", data, at)
+        if marker == _EXIF[0]:
+            turned = _orientation(data[at + 4 + len(_EXIF[1]) : at + 2 + length])
+        if marker in _FRAMES:
+            high, wide = struct.unpack_from(">HH", data, at + 5)
+            return (high, wide) if turned > 4 else (wide, high)
+        at += 2 + length
+    return None
+
+
 def _jpeg(data: bytes) -> bytes:
     if data[:2] != bytes((0xFF, _START)):
         raise NotAPhoto

@@ -14,6 +14,8 @@ export interface Card {
   trouble: string;
   /** There is a picture of it. */
   picture: boolean;
+  /** Of a photo: how wide and how high it is. */
+  sides?: [number, number];
 }
 
 /** What it takes. All limits stand on the server. */

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readEvents, type Heard } from "./api/client";
 import type { AboutAI, Design, Health, Model, Update, Version } from "./api/types";
@@ -248,6 +248,30 @@ it("opens a piece from the start page at once, also without an AI", async () => 
   expect(screen.getByText(/draws with an AI of yours/)).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Pen cup" }));
   expect(onExample).toHaveBeenCalledExactlyOnceWith("pen-cup");
+});
+
+it("stays at the end of the talk when a picture comes late, but not for somebody who reads further up", async () => {
+  const chat = { health, does, design, working: false, ideas: [], permission: null, spot: null, shown: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn(), onStop: vi.fn(), onAnswer: vi.fn(), onShow: vi.fn(), onFold: vi.fn(), waits };
+  render(<Chat {...chat} talk={[{ who: "you", text: "Like this", files: [{ id: "p1", name: "desk.jpg", kind: "picture", says: "Picture", trouble: "", picture: true }] }]} />);
+  const list = document.querySelector<HTMLElement>(".talk")!;
+  const scrollTo = vi.fn();
+  Object.assign(list, { scrollTo });
+  const isAt = (scrollTop: number, scrollHeight: number) => {
+    Object.defineProperties(list, { scrollHeight: { value: scrollHeight, configurable: true }, clientHeight: { value: 300, configurable: true }, scrollTop: { value: scrollTop, configurable: true } });
+    fireEvent.scroll(list);
+  };
+  const comes = async () => {
+    scrollTo.mockClear();
+    fireEvent.load(screen.getByRole("img", { name: "desk.jpg" }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  };
+  isAt(700, 1000);
+  isAt(700, 1200); // it has grown, and nobody has moved
+  await comes();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 1200 });
+  isAt(400, 1200);
+  await comes();
+  expect(scrollTo).not.toHaveBeenCalled();
 });
 
 it("takes a change back right where it was made, and puts it there again", async () => {

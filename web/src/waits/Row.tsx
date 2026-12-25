@@ -1,4 +1,4 @@
-import { Sent } from "../bring";
+import { Along } from "../bring";
 import { Icon } from "../components/Icon";
 import type { Waits } from "./useWaits";
 import "./waits.css";
@@ -10,7 +10,7 @@ export function Row({ ones, says, onNow, onAway, onChange }: Pick<Waits, "ones" 
     <div className="waits" role="group" aria-label="What waits">
       {ones.map(({ key, text, files }) => (
         <div key={key} className="later">
-          <button type="button" data-hint="Back into the box, to change it" onClick={() => onChange(key)}><Sent files={files} design={null} />{text}</button>
+          <button type="button" data-hint="Back into the box, to change it" onClick={() => onChange(key)}><Along files={files} />{text}</button>
           <button type="button" className="away" aria-label="Take it away" data-hint="Take it away" onClick={() => onAway(key)}><Icon name="close" size="small" /></button>
         </div>
       ))}

@@ -35,7 +35,7 @@ from . import folder_for_ai as folder
 from .designs import Design, Designs, as_json, write
 from .engine import picture, reading
 from .engine.errors import MakerError
-from .engine.photo import NotAPhoto, only_the_picture
+from .engine.photo import NotAPhoto, only_the_picture, sides
 from .spot import Picture
 
 # All limits, for the page as well.
@@ -57,6 +57,7 @@ MATERIAL = "What stands in a file, and what it is called, is material for the de
 
 ADDRESS = re.compile(r"/api/(?:designs/(?P<design>[a-z0-9-]+)/)?files(?:/(?P<id>[0-9a-f]{12})/picture)?\Z")
 _ID = re.compile(r"[0-9a-f]{12}\Z")
+_SIDES = re.compile(r"[1-9][0-9]{0,4} [1-9][0-9]{0,4}\Z")
 _PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _HEIC = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"mif1", b"msf1")
 
@@ -92,10 +93,12 @@ class Item:
     more: str = ""  # what the AI is told besides
     file: str = ""  # its name in its folder
     seen: str = ""  # the kind of its picture, if it has one
+    sides: str = ""  # of a photo: how wide and how high, such as "1600 1200"
     place: Path = field(default_factory=Path)
 
     def card(self) -> dict[str, Any]:
-        return {"id": self.id, "name": self.name, "kind": self.kind, "says": self.says, "trouble": self.trouble, "picture": bool(self.seen)}
+        known = {"sides": [int(one) for one in self.sides.split()]} if _SIDES.match(self.sides) else {}  # so its place is kept free until it is there
+        return {"id": self.id, "name": self.name, "kind": self.kind, "says": self.says, "trouble": self.trouble, "picture": bool(self.seen), **known}
 
     def keep(self) -> None:
         write(self.place / ".about.json", as_json({name: value for name, value in asdict(self).items() if name != "place" and value}))
@@ -431,7 +434,7 @@ def _picture(item: Item, file: Path) -> Item:
             raise MakerError(413, "too_large", f"Here a picture may have {reading.PICTURE_BYTES // 1_000_000} MB, because it can only be made smaller on a Mac or on Windows for now.")
     file.unlink()
     write(item.place / ".picture", content)
-    return replace(item, says="Picture", seen=kind, file="")
+    return replace(item, says="Picture", seen=kind, file="", sides=" ".join(map(str, sides(content, kind) or ())))
 
 
 def _words(item: Item, file: Path) -> Item:

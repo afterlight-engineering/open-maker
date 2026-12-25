@@ -395,6 +395,8 @@ def test_photos_go_along_without_place_and_camera(ask: Ask, send: Send, claude: 
     subprocess.run(["/usr/bin/sips", "-s", "format", "heic", str(tmp_path / "b.jpg"), "--out", str(tmp_path / "c.heic")], check=True, capture_output=True)
     cards = [send(name, (tmp_path / file).read_bytes())[1] for name, file in {"desk.png": "photo.png", "IMG_1.jpg": "b.jpg", "IMG_2.HEIC": "c.heic", "wrong.txt": "a.jpg"}.items()]
     assert [(card["kind"], card["trouble"]) for card in cards] == [("picture", "")] * 4
+    wide, high = cards[0]["sides"]
+    assert [card["sides"] for card in cards[1:]] == [[high, wide], [high, wide], [wide, high]]  # the second one was held upright
     for card, kind in zip(cards, (b"\x89PNG", b"\xff\xd8", b"\xff\xd8", b"\xff\xd8"), strict=True):
         content = _get(ask, f"/api/files/{card['id']}/picture")
         assert content.startswith(kind) and b"taken at home" not in content and b"Home Camera" not in content
