@@ -248,7 +248,7 @@ export function App() {
       under={part !== null}
       designOpen={place === "make" && making}
       busy={busy}
-      news={relaunches.ready ? "An update is ready" : undefined}
+      news={relaunches.ready ? "An update is ready" : relaunches.needsApp ? "There is a new app" : undefined}
       onUpdates={() => { settings("updates"); void api.look(true).then(() => maker.refresh(), () => undefined); }}
       onRelaunch={relaunches.go}
       onNew={() => begin()}

@@ -3,6 +3,8 @@ import { api } from "../api/client";
 import type { Health, Update } from "../api/types";
 import { ago } from "../lib/words";
 import { said } from "../state";
+import { NEWEST } from "./places";
+import { Sign } from "./signs";
 
 /** Which version this is, whether there is a newer one, and when that was looked up. */
 export function Updates({ health: { version, update, examples_on }, onChanged }: { health: Health; onChanged: () => void }) {
@@ -16,7 +18,7 @@ export function Updates({ health: { version, update, examples_on }, onChanged }:
       <p className="lead">You have version {version}.</p>
       {update.version ? (
         <section className="update" aria-label={`Version ${update.version}`}>
-          <h3>Version {update.version} {update.state === "ready" || update.state === "relaunching" ? "is ready" : update.state === "failed" ? "isn’t ready here yet" : "is out"}</h3>
+          <h3>Version {update.version} {update.state === "ready" || update.state === "relaunching" ? "is ready" : update.state === "new-app" ? "needs a new app" : update.state === "failed" ? "isn’t ready here yet" : "is out"}</h3>
           {update.what.length ? <ul>{update.what.map((one) => <li key={one}>{one}</li>)}</ul> : null}
           {update.state === "relaunching" ? (
             <p role="status">Open Maker starts again as soon as your AI is done, and this page loads by itself. If it doesn’t, start Open Maker in the Terminal.</p>
@@ -24,6 +26,11 @@ export function Updates({ health: { version, update, examples_on }, onChanged }:
             <>
               <p><button type="button" className="strong" onClick={() => ask(api.relaunch)}>Relaunch to update</button></p>
               <p className="hint">It has drawn something on this computer already. Your designs, your settings and what you typed stay as they are.</p>
+            </>
+          ) : update.state === "new-app" ? (
+            <>
+              <p>Download <b>Open-Maker.exe</b> from our page and open it. It installs itself over this one, and your designs and settings stay. Windows may show its blue warning once more, as the first time: press <b>More info</b>, then <b>Run anyway</b>.</p>
+              <p><a className="strong" href={NEWEST} target="_blank" rel="noopener noreferrer">Get the new app <Sign name="out" size="small" /></a></p>
             </>
           ) : update.state === "working" ? (
             <p role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>It’s being downloaded and tried. You can go on designing.</p>
@@ -67,7 +74,7 @@ export function Updates({ health: { version, update, examples_on }, onChanged }:
 }
 
 function looked({ looked, version, passed, on }: Update) {
-  if (!looked) return "It hasn’t checked for updates yet.";
+  if (!looked) return on ? "It hasn’t checked for updates yet." : "It only checks when you press “Check now”.";
   const when = ago(new Date(looked.at * 1000).toISOString());
   if (looked.trouble) return <><b>It couldn’t check for updates</b><small>It tried {when}. {looked.trouble} {on ? "It tries again in about ten minutes." : "Press “Check now” to try again."} The version that you have works as before.</small></>;
   if (version) return <small>Checked {when}</small>;
