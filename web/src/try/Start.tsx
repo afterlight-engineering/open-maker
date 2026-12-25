@@ -8,6 +8,8 @@ import { Title } from "../start/Title";
 import type { Trial } from "./client";
 
 const HOME = "/open-maker";
+/** The keyboard of a phone may leave little room. */
+const inView = (card: HTMLElement | null) => card?.scrollIntoView?.({ block: "nearest" });
 
 /** The start page as in the app, with our designs on the shelf. What somebody types goes nowhere: it stays in the box, and a card says what it needs. */
 export function Start({ trials, trouble, onOpen }: { trials: Trial[]; trouble: string; onOpen: (name: string) => void }) {
@@ -37,7 +39,7 @@ export function Start({ trials, trouble, onOpen }: { trials: Trial[]; trouble: s
           </form>
           <div role="status">
             {asked ? (
-              <div className="card own-ideas">
+              <div className="card own-ideas" ref={inView}>
                 <p>Your own ideas need an AI. Open Maker, the free app, does it with yours today. In the browser it’s still coming.</p>
                 <a className="strong" href={HOME}>Get the free app</a>
                 <a href={`${HOME}#web-version`}>Tell me when it’s in the browser</a>

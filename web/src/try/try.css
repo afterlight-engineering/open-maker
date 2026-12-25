@@ -1,6 +1,6 @@
 /* The window on our website. The website has a bar of its own over it. */
 :root { --site-bar: 40px; }
-.window { top: var(--site-bar); height: calc(100vh - var(--site-bar)); height: calc(100dvh - var(--site-bar)); }
+.window { top: calc(var(--site-bar) + var(--pan, 0px)); bottom: auto; height: calc(100vh - var(--site-bar)); height: calc(100dvh - var(--site-bar) - var(--keys, 0px)); }
 .window[data-design] .view { top: var(--site-bar); height: auto; }
 .window > .room { flex: 1; height: auto; min-height: 0; }
 .strip { padding-left: var(--gap); }
@@ -22,11 +22,10 @@
 .own-ideas a { display: inline-flex; align-items: center; min-height: var(--row); padding: 0 var(--x16); border-radius: var(--press); background: var(--deep); color: var(--body); font-weight: 500; text-decoration: none; }
 .own-ideas a.strong { background: var(--ink); color: var(--paper); }
 
-/* on a phone the design is above, and what one sets for it below */
-@media (max-width: 759px) {
-  .window[data-design] .maker:not([data-folded]) .view { bottom: var(--below); }
-  .window[data-design] { --below: 46dvh; }
-  .over > .adjust { top: auto; right: var(--gap); bottom: var(--gap); width: auto; max-height: calc(var(--below) - var(--gap)); }
-  .window[data-design] .brand b, .window[data-design] .slash { display: none; }
-  .strip h1.title { line-height: 1.2; white-space: normal; text-wrap: balance; } /* never cut: “for LED only” stands at its end */
+/* The sheet of a phone. There is no chat here. */
+.from-below .choice > button:last-child { display: none; }
+.strip h1.title { align-content: center; line-height: 1.2; text-wrap: balance; }
+@media (max-width: 699px), (max-width: 1023px) and (pointer: coarse) {
+  .strip h1.title { white-space: normal; } /* never cut: “for LED only” stands at its end */
+  .start { padding-top: calc(2.4 * var(--x24)); } /* the print head stands above the line */
 }

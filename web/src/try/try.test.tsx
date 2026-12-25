@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Mesh, Size } from "../api/types";
+import { SMALL } from "../lib/small";
+import { forget } from "../live/live";
 import { App } from "./App";
 import { nearest, type Trial } from "./client";
 import { readShape, stl } from "./shape";
@@ -20,6 +22,7 @@ const CASTLE: Trial = {
 const asked: string[] = [];
 let online = true;
 beforeEach(() => {
+  forget();
   asked.length = 0;
   online = true;
   window.location.hash = "";
@@ -53,20 +56,27 @@ describe("a shape in a file", () => {
 });
 
 describe("a slider", () => {
-  it("stops only where a shape was drawn", () => {
-    expect(nearest(CASTLE, { hill: 20, towers: 2 }, "hill", 29)).toBe(20);
-    expect(nearest(CASTLE, { hill: 20, towers: 2 }, "hill", 36)).toBe(40);
-    expect(nearest(CASTLE, { hill: 20, towers: 1 }, "hill", 29)).toBe(30);
+  it("stops only where a shape was drawn, and steps over what is missing", () => {
+    expect(nearest(CASTLE, { hill: 20, towers: 1 }, "hill", 30)).toBe(30);
+    expect(nearest(CASTLE, { hill: 20, towers: 2 }, "hill", 30)).toBe(40);
+    expect(nearest(CASTLE, { hill: 40, towers: 2 }, "hill", 30)).toBe(20);
+    expect(nearest(CASTLE, { hill: 30, towers: 1 }, "towers", 2)).toBe(1);
   });
 
   it("brings the shape of its number, and Reset the first one", async () => {
     await opened();
-    fireEvent.change(hill(), { target: { value: "40" } });
+    fireEvent.change(hill(), { target: { value: "30" } }); // it isn't there with these towers
     await act(async () => void fireEvent.blur(hill()));
     expect(await screen.findByText("50 × 40 × 40 mm")).toBeInTheDocument();
     expect(asked).toContain("/shapes/castle-40-2.bin");
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(screen.getByText("50 × 40 × 20 mm")).toBeInTheDocument();
+    const towers = screen.getByLabelText<HTMLInputElement>("Towers, slider");
+    fireEvent.change(towers, { target: { value: "1" } });
+    await act(async () => void fireEvent.blur(towers));
+    fireEvent.change(hill(), { target: { value: "30" } }); // now it is there
+    await act(async () => void fireEvent.blur(hill()));
+    expect(await screen.findByText("50 × 40 × 30 mm")).toBeInTheDocument();
     expect(asked.filter((one) => !/^\/(designs\.json|shapes\/castle-\d+-\d\.bin)$/.test(one))).toEqual([]);
   });
 
@@ -77,6 +87,18 @@ describe("a slider", () => {
     await act(async () => void fireEvent.blur(hill()));
     expect(await screen.findByText(/This didn’t come/, undefined, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByText("50 × 40 × 20 mm")).toBeInTheDocument();
+  });
+});
+
+describe("on a phone", () => {
+  it("the first button leads back to the shelf, for small.css hides the name of the app", async () => {
+    const wide = window.matchMedia;
+    vi.stubGlobal("matchMedia", (media: string) => ({ ...wide(media), matches: media === SMALL }));
+    await opened();
+    const [first] = within(screen.getByRole("banner")).getAllByRole("button");
+    expect(first).toHaveAccessibleName("Back to our designs");
+    fireEvent.click(first!);
+    expect(await screen.findByRole("button", { name: "Castle, for LED only" })).toBeInTheDocument();
   });
 });
 

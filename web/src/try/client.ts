@@ -60,11 +60,13 @@ export const trial = async (name: string) => {
 
 export const shapeOf = (one: Trial, sizes: Record<string, number>) => one.shapes[Object.keys(one.sizes).map((name) => sizes[name]).join(" ")];
 
-/** Where the slider of this size can stop while the others stay as they are: the nearest one that was drawn. */
+/** Where the slider of this size stops when somebody moves it to `value`, while the others stay as they are. What wasn't drawn is stepped over. */
 export function nearest(one: Trial, sizes: Record<string, number>, name: string, value: number): number {
   const { min, max, step } = one.sizes[name]!;
-  const stops = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, at) => min + at * step).filter((stop) => shapeOf(one, { ...sizes, [name]: stop }));
-  return stops.reduce((best, stop) => (Math.abs(stop - value) < Math.abs(best - value) ? stop : best), sizes[name]!);
+  const now = sizes[name]!;
+  const stops = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, at) => min + at * step)
+    .filter((stop) => Math.sign(stop - now) === Math.sign(value - now) && shapeOf(one, { ...sizes, [name]: stop }));
+  return stops.sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0] ?? now;
 }
 
 const kept = new Map<string, Promise<Mesh>>();

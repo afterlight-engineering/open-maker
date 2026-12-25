@@ -11,6 +11,7 @@ import "../components/adjust.css";
 import "../viewer/tools.css";
 import "../start/start.css";
 import "../themes/themes.css";
+import "../small.css";
 import "./try.css";
 import { watchTheComputer } from "../start/look";
 import { App } from "./App";

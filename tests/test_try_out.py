@@ -37,7 +37,8 @@ class Blocks:
         assert sizes["wall"] == 2, "a size without a slider stays as it is"
         shape = box_of((0, 0, 0), (sizes["width"], 20, sizes["height"]))
         air = [tuple((x, y, z + 60) for x, y, z in one) for one in shape] if sizes["width"] == sizes["height"] == 30 else []
-        return Rough([*shape, *air])
+        (a, b, c), *others = shape
+        return Rough([((a[0], a[1], a[2] + 1e-9), b, c), *others, *air])  # some corners come out a little beside themselves
 
     def close(self) -> None:
         pass
@@ -64,6 +65,8 @@ def test_every_combination_is_there_but_the_unsound_ones(tmp_path: Path, monkeyp
     assert "block 30 30: " in capsys.readouterr().out
     assert only["shapes"]["30 10"]["size_mm"] == [30, 20, 10]
     assert only["sizes"]["height"] == {"value": 20, "min": 10, "max": 30, "step": 10, "label": "height"}
+    other = zlib.decompress((tmp_path / "shapes" / only["shapes"]["30 10"]["file"]).read_bytes())
+    assert np.frombuffer(other, "<u4", 2, 16).tolist() == [8, 12], "corners that belong together are one"
     assert {file.name for file in (tmp_path / "shapes").iterdir()} == {one["file"] for one in only["shapes"].values()}
 
 

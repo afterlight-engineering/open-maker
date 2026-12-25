@@ -7,7 +7,8 @@ belongs to the window (`npm run build:try`). The third one gets the shapes and n
 
 A slider stops only where a shape was drawn, so nobody sees one that doesn't belong to its numbers. The shape that a design opens
 with is as fine as a version. The others are as fine as those that the app shows while a slider moves: nowhere more than 0.06 mm
-beside the real surface. Each is looked at like a version, and left out when it isn't whole, doesn't stand or can't be printed.
+beside the real surface. Each has to pass what a version has to pass, and is left out when it isn't whole, doesn't stand or can't
+be printed.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import hashlib
 import itertools
 import json
 import sys
+import tempfile
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,12 +27,16 @@ from typing import Any
 import numpy as np
 
 from open_maker import checks
+from open_maker.engine import Rough
 from open_maker.engine.errors import MakerError
-from open_maker.engine.geometry import size_mm
+from open_maker.engine.geometry import binary_stl, size_mm
 from open_maker.engine.native import Native
+from open_maker.engine.solid import proven
+from open_maker.engine.stl import Triangle
 from open_maker.ours import KINDS, PICTURES, read_list
 from open_maker.parts import look, named, page
 from open_maker.parts.measure import measured
+from open_maker.parts.proven import together
 from open_maker.steps.order import placed, worked_out
 
 # The sizes that show the most, and where their sliders stop. Every stop is as far from the next one, and one of them is where the design begins.
@@ -38,9 +44,9 @@ SHOWN: dict[str, dict[str, tuple[float, ...]]] = {
     "marble-run": {"tower": (30, 40, 50, 60, 70), "turns": (2, 2.5, 3, 3.5, 4)},
     "cactus": {"height": (90, 100, 110, 120, 130), "pot": (28, 32, 36, 40, 44)},
     "lantern": {"height": (48, 56, 64, 72, 80), "star": (5, 6, 7, 8, 9, 10)},
-    "house": {"width": (50, 57, 64, 71, 78, 85), "height": (40, 44, 48, 52, 56), "rock": (35, 45, 55, 65)},
+    "house": {"width": (50, 57, 64, 71, 78, 85), "rock": (31, 38, 45, 52, 59, 66)},
     "castle": {"castle": (36, 42, 48, 54, 60, 66), "hill": (26, 31, 36, 41, 46)},
-    "clock-tower": {"width": (66, 76, 86, 96, 106), "height": (92, 102, 112, 122, 132, 142)},
+    "clock-tower": {"width": (66, 76, 86, 96, 106), "height": (92, 102, 112, 122, 132)},
     "stepwell": {"width": (114, 120, 126, 132, 138), "height": (98, 104, 110, 116, 122)},
     "wave": {"lean": (55, 60, 65, 70, 75), "height": (65, 75, 85, 95, 105), "width": (55, 65, 75, 85, 95, 105)},
 }
@@ -76,9 +82,8 @@ def _drawn(one: dict[str, Any], source: Path, window: Path, shapes: Path) -> dic
             sizes = dict(zip(stops, values, strict=True))
             begins = sizes == usual
             try:
-                drawn = first if begins else engine.rough(program, {**first.sizes, **sizes})
-                parts = named.divided(drawn.parts, drawn.triangles) if drawn.parts and not begins else drawn.parts
-                rows = look.rows(parts, measured(name, number, parts)) if parts else checks.look(drawn.triangles)
+                triangles, parts = (first.triangles, first.parts) if begins else _proven(engine.rough(program, {**first.sizes, **sizes}))
+                rows = look.rows(parts, measured(name, number, parts)) if parts else checks.look(triangles)
                 wrong = [row["says"] for row in rows if row["status"] != "good"]
             except MakerError as exc:
                 wrong = [str(exc)]
@@ -88,8 +93,8 @@ def _drawn(one: dict[str, Any], source: Path, window: Path, shapes: Path) -> dic
                 if begins:
                     raise SystemExit(left_out[-1])
                 continue
-            mesh = named.mesh(drawn.triangles, named.kept(parts))
-            found[at] = {"file": _kept(shapes, name, "bin", packed(mesh)), "size_mm": size_mm(drawn.triangles)}
+            mesh = named.mesh(triangles, named.kept(parts))
+            found[at] = {"file": _kept(shapes, name, "bin", packed(mesh)), "size_mm": size_mm(triangles)}
             if parts:
                 found[at]["parts"] = mesh["parts"]
             if parts and begins:
@@ -101,6 +106,16 @@ def _drawn(one: dict[str, Any], source: Path, window: Path, shapes: Path) -> dic
     pictures = {kind: _kept(window, name, KINDS[kind], (source / f"{one['files'][kind]}.{KINDS[kind]}").read_bytes()) for kind in PICTURES}
     schema = {size: {**first.schema[size], "min": at[0], "max": at[-1], "step": at[1] - at[0]} for size, at in stops.items()}
     return {"name": name, "title": one["title"], "colour": one["colour"], "pictures": pictures, "sizes": schema, "shapes": found, **about}
+
+
+def _proven(rough: Rough) -> tuple[list[Triangle], tuple[named.Part, ...]]:
+    """The proof that a version needs, too: each solid is closed, and corners that belong together are one."""
+
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder, "shape.stl")
+        file.write_bytes(binary_stl(rough.triangles))
+        built, parts = together(file, rough.parts) if rough.parts else (proven(file), ())
+    return built.triangles, parts
 
 
 def _kept(folder: Path, name: str, kind: str, content: bytes) -> str:
