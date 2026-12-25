@@ -113,12 +113,12 @@ describe("a photo for a lithophane", () => {
     await userEvent.click(within(editor).getByRole("checkbox", { name: "Grey background" }));
     fireEvent.change(within(editor).getByRole("slider", { name: "Dark" }), { target: { value: "0.1" } });
     await vi.advanceTimersByTimeAsync(200);
-    expect(look).toHaveBeenLastCalledWith(whose, "bbbbbbbbbbbb", { ...FIRST, grey: true, low: 0.1 });
+    expect(look).toHaveBeenLastCalledWith(whose, "bbbbbbbbbbbb", { ...FIRST, grey: false, low: 0.1 });
     expect(look.mock.calls.length).toBeLessThanOrEqual(3); // not with each step, once they rest
     expect(await within(editor).findByRole("img", { name: "As it looks lit" })).toHaveAttribute("src", LOOK.lit);
     await userEvent.click(within(editor).getByRole("button", { name: "Generate" }));
     await waitFor(() => expect(chosen).toEqual(["eeeeeeeeeeee"]));
-    expect(lithophanes.change).toHaveBeenCalledWith(whose, "bbbbbbbbbbbb", { ...FIRST, grey: true, low: 0.1 }, true, 1);
+    expect(lithophanes.change).toHaveBeenCalledWith(whose, "bbbbbbbbbbbb", { ...FIRST, grey: false, low: 0.1 }, true, 1);
     vi.useRealTimers();
   });
 

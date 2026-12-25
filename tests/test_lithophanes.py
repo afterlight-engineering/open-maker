@@ -63,8 +63,8 @@ class Brought:
 
 @pytest.fixture
 def library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lithophanes:
-    # A photo with black on its left: only the box reads photos, and here it gives these numbers
-    monkeypatch.setattr(reading, "whole_grey", lambda *_: np.linspace(0, 1, 400)[None, :].repeat(300, axis=0))
+    # A photo with black on its left and light grey on its right: only the box reads photos, and here it gives these numbers
+    monkeypatch.setattr(reading, "whole_grey", lambda *_: np.linspace(0, 0.8, 400)[None, :].repeat(300, axis=0))
     return Lithophanes(tmp_path / "lithophanes", Brought())  # type: ignore[arg-type]
 
 
@@ -76,7 +76,7 @@ def test_a_photo_is_kept_with_its_panel_and_its_lit_picture_and_given_to_a_panel
     assert library.picture(card["id"]).startswith(b"\x89PNG")
     columns, rows, _ = SMALL.window()
     grey = library.grey(card["id"], SMALL)
-    assert grey is not None and grey.shape == (rows, columns) and grey[:, 0].max() < 0.2 and grey[:, -1].min() > 0.8
+    assert grey is not None and grey.shape == (rows, columns) and grey[:, 0].max() < 0.2 and grey[:, -1].min() > 0.7
     assert library.grey("bbbbbbbbbbbb", SMALL) is None and library.grey("../../etc", SMALL) is None
     columns, rows, _ = MEDIUM.window()
     larger = library.grey(card["id"], MEDIUM)  # the medium lamp frames the same photo for its own window

@@ -70,8 +70,8 @@ FRAMING: dict[str, Any] = {
     "x": 0.5,  # the middle of the frame, from the photo's left (0) to its right (1)
     "y": 0.5,  # and from its top to its bottom
     "zoom": 1.0,  # 1: the frame is as large as it can be. 4 at most
-    "fill": False,  # the frame takes all of the photo, and its background is drawn on at the sides
-    "grey": False,  # a near-white background, all round the photo, becomes an even mid-grey: white is the thinnest and glares
+    "fill": True,  # the frame takes all of the photo, and its background is drawn on at the sides. Nothing is cut off at first
+    "grey": True,  # a near-white background, all round the photo, becomes an even mid-grey: white is the thinnest and glares
     "low": 0.0,  # what is this dark or darker becomes black
     "high": 1.0,  # and this light or lighter white
 }
@@ -108,7 +108,7 @@ def frame(width: int, height: int, aspect: float, framing: dict[str, Any]) -> tu
 
 
 def framed(pixels: np.ndarray, columns: int, rows: int, aspect: float, framing: dict[str, Any] | None = None) -> np.ndarray:
-    """The photo in the panel's window, ``rows`` by ``columns``, as it is framed: at first its middle, as wide as the window."""
+    """The photo in the panel's window, ``rows`` by ``columns``, as it is framed. At first all of it, in the middle, the sides filled and a white background grey."""
 
     framing = framing_of(framing or {})
     height, width = pixels.shape
@@ -116,10 +116,11 @@ def framed(pixels: np.ndarray, columns: int, rows: int, aspect: float, framing: 
     # Each point is the middle of its own share of the frame, as a photo made smaller is (the maker of our lamps does so)
     across, down = left + (np.arange(columns) + 0.5) * wide / columns - 0.5, top + (np.arange(rows) + 0.5) * high / rows - 0.5
     seen = _sampled(pixels, across, down, wide / columns, high / rows)
+    beyond = ((across < -0.5) | (across > width - 0.5))[None, :] | ((down < -0.5) | (down > height - 0.5))[:, None]
     if framing["fill"]:
         seen = _filled(pixels, across, down, seen)
     seen = np.clip((seen - framing["low"]) / (framing["high"] - framing["low"]), 0, 1)
-    return _grey_background(seen) if framing["grey"] else seen
+    return _grey_background(seen, beyond if framing["fill"] else None) if framing["grey"] else seen
 
 
 def _filled(pixels: np.ndarray, across: np.ndarray, down: np.ndarray, seen: np.ndarray) -> np.ndarray:
@@ -145,11 +146,17 @@ def _smooth(line: np.ndarray) -> np.ndarray:
     return np.convolve(padded, np.ones(2 * reach + 1) / (2 * reach + 1), mode="valid")
 
 
-def _grey_background(seen: np.ndarray) -> np.ndarray:
-    """What is near white and reaches the edge of the window becomes an even mid-grey. A white collar inside stays white."""
+def _grey_background(seen: np.ndarray, beyond: np.ndarray | None = None) -> np.ndarray:
+    """What is near white and reaches the edge of the window becomes an even mid-grey. A white collar inside stays white.
+
+    ``beyond``: where the window goes past the photo, its sides filled. When the photo has such a background, all of that
+    is background as well, and grey, as when a photo is laid on a grey sheet: a coat at the edge of the photo is not drawn on
+    beyond it. A photo without one keeps its sides as they were filled.
+    """
 
     step = max(1, max(seen.shape) // 160)
-    near = seen[::step, ::step] >= NEAR_WHITE
+    outside = np.zeros(seen.shape, dtype=bool) if beyond is None else np.broadcast_to(beyond, seen.shape)
+    near = (seen >= NEAR_WHITE)[::step, ::step] | outside[::step, ::step]
     reached = np.zeros_like(near)
     reached[[0, -1], :], reached[:, [0, -1]] = near[[0, -1], :], near[:, [0, -1]]
     for _ in range(near.size):
@@ -162,15 +169,17 @@ def _grey_background(seen: np.ndarray) -> np.ndarray:
         if (grown == reached).all():
             break
         reached = grown
-    # One cell further, for the edge that the coarse cells cut through. What is dark there stays as it is (how_white)
+    if not (reached & ~outside[::step, ::step]).any():
+        return seen  # no background in the photo itself
+    # One cell further, for the edge that the coarse cells cut through
     reached[1:] |= reached[:-1].copy()
     reached[:-1] |= reached[1:].copy()
     reached[:, 1:] |= reached[:, :-1].copy()
     reached[:, :-1] |= reached[:, 1:].copy()
     whole = np.repeat(np.repeat(reached, step, axis=0), step, axis=1)[: seen.shape[0], : seen.shape[1]].astype(np.float64)
-    how_white = np.clip((seen - (NEAR_WHITE - 0.1)) / 0.1, 0, 1)  # softly, so that the edge of the background is no line
-    weight = whole * how_white
-    return seen * (1 - weight) + MID_GREY * weight
+    # There nothing stays lighter than the grey: the soft edge between the background and somebody's hair is partly
+    # background, and left light it would shine round them as a bright rim. What is darker stays as it is
+    return np.where(outside, MID_GREY, np.where(whole > 0, np.minimum(seen, MID_GREY), seen))
 
 
 def _sampled(pixels: np.ndarray, across: np.ndarray, down: np.ndarray, wide: float = 1.0, high: float = 1.0) -> np.ndarray:

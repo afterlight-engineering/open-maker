@@ -59,11 +59,13 @@ They lie beside the settings, so that the next design can take the same one (`op
 
 ## Make a lithophane
 
-A photo that is added is framed first, over the page, and one in the library can be framed again. There are four things to do, and the panel is seen lit beside the photo as they change (`/api/lithophanes/look`, nothing kept). **Generate** makes it and chooses it, **Choose another photo** takes a photo that was just added away again and asks for another, and so does closing it:
+A photo that is added is framed first (as below, with both on), over the page, and one in the library can be framed again. There are four things to do, and the panel is seen lit beside the photo as they change (`/api/lithophanes/look`, nothing kept). **Generate** makes it and chooses it, **Choose another photo** takes a photo that was just added away again and asks for another, and so does closing it:
 
 - **The frame**: the panel's window over the photo, moved by dragging it or with the arrow keys, and zoomed. It stays on the photo.
 - **Fill the sides**: the frame takes all of the photo, a portrait too, and beyond the photo its background goes on: each row as its outermost strip is on average, and each column. That is what we did by hand for our lamps, instead of cutting off the top of the head.
-- **Grey background**: what is near white (0.85 or lighter) and reaches the edge of the window becomes an even mid-grey. White is the thinnest a panel gets, and glares. A white collar inside the photo stays white.
+- **Grey background**: what is near white (0.85 or lighter) and reaches the edge of the window becomes an even mid-grey. White is the thinnest a panel gets, and glares. A white collar inside the photo stays white. Next to that background nothing stays lighter than the grey, so the soft edge round somebody's hair leaves no bright rim. With the sides filled, all that lies beyond a photo with such a background is grey as well, as when a photo is laid on a grey sheet: a coat that reaches the edge of the photo is not drawn on past it.
+
+Both are on at first, and the frame is as large as it can be: the whole photo is in the panel and nothing is cut off, as the generator behind our lamps does (it refuses to cut a photo unless told to). That is how we prepared our clients' photos by hand. A photo without a white background keeps its sides as they were filled.
 - **Levels**: what is this dark becomes black, and this light white.
 
 Its framing is kept with it (`framing` in `about.json`: `x`, `y`, `zoom`, `fill`, `grey`, `low`, `high`), and its lit picture made anew for the panel it was framed in, with that size. A photo that was just added is kept as it is framed. One that a version may have already is kept as another lithophane beside it, so that the version stays as it was.

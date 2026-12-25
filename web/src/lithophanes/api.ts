@@ -31,7 +31,7 @@ export interface Framing {
   high: number;
 }
 
-export const FIRST: Framing = { x: 0.5, y: 0.5, zoom: 1, fill: false, grey: false, low: 0, high: 1 };
+export const FIRST: Framing = { x: 0.5, y: 0.5, zoom: 1, fill: true, grey: true, low: 0, high: 1 };
 
 /** What a framing looks like lit, before it is kept. */
 export interface Look {
