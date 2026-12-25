@@ -85,6 +85,18 @@ def test_what_is_bought_is_kept_and_read_again_beside_the_printed_parts() -> Non
     assert named.bought_again([{"name": "Light"}], printed) == [] and named.bought_again(None, printed) == []
 
 
+def test_a_bought_part_may_have_a_label_but_is_never_printed_or_locked() -> None:
+    triangles = box_of((0, 0, 0), (40, 20, 5)) + box_of((0, 0, 5), (10, 10, 8))
+    parts = named.divided(named.read(about({"name": "Left: Charger", "triangles": 12, "bought": "A charger", "on": "Base", "label": "Charger"}), 24), triangles)
+    kept = named.kept(parts)
+    assert kept[1]["label"] == "Charger"
+    assert named.bought_again(json.loads(json.dumps(kept[1:])), named.again(json.loads(json.dumps(kept[:1]))))[0]["label"] == "Charger"
+    with pytest.raises(MakerError, match="is bought"):
+        named.read(about({"name": "Light", "triangles": 12, "bought": "A light", "colour": "white", "locked": "White only"}), 24)
+    with pytest.raises(MakerError, match="locked keeps the colour"):
+        named.read(about({"name": "Light", "triangles": 12, "bought": "A light", "locked": "White only"}), 24)
+
+
 def test_bought_parts_come_last_in_the_mesh_so_that_the_printed_ones_keep_their_numbers() -> None:
     printed = box_of((0, 0, 0), (40, 20, 5))
     light = named.Part("Light", box_of((0, 0, 5), (10, 10, 8)), bought="A light")
