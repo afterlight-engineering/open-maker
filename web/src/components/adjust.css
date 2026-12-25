@@ -120,6 +120,7 @@
 .size-photo .photo:hover:enabled { background: var(--tile-over); }
 .size-photo .photo[aria-checked="true"] { box-shadow: 0 0 0 2px var(--cobalt); }
 .size-photo .photo img { width: 100%; height: 100%; object-fit: cover; }
+.size-photo .photo-tag { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; border-radius: 6px; background: rgb(0 0 0 / 55%); color: #fff; font-size: 10px; line-height: 16px; }
 .size-photo .library-button { justify-self: start; height: auto; padding: 0; color: var(--blue); font-size: var(--text-small); }
 /* Its size on one line: the name, and the buttons beside it */
 .size-photo .size-choice { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--x12); }

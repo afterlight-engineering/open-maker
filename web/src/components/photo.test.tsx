@@ -33,6 +33,15 @@ describe("a photo for a lithophane", () => {
     expect(chosen).toEqual([["bbbbbbbbbbbb", 1]]); // and the size it was made at
   });
 
+  it("marks our sample lithophane, which comes with Open Maker, as the sample", async () => {
+    vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: [one("bbbbbbbbbbbb", "Grandma"), { ...one("5a3b1e000001", "Sample"), sample: true }] });
+    render(<PhotoChoice label="Photo" value="5a3b1e000001" whose={whose} takes={TAKES} onChoose={() => undefined} />);
+    const sample = await screen.findByRole("radio", { name: "Sample" });
+    expect(sample).toHaveAttribute("aria-checked", "true");
+    expect(within(sample).getByText("Sample")).toBeVisible();
+    expect(within(screen.getByRole("radio", { name: "Grandma" })).queryByText("Sample")).toBeNull();
+  });
+
   it("shows two rows at most, and the chosen one among them, and the rest in the whole library", async () => {
     const many = Array.from({ length: 12 }, (_, at) => one(at.toString(16).padStart(12, "0"), `Photo ${at}`));
     vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: many });

@@ -21,6 +21,7 @@ _CHOICE_KEYS = {"value", "choices", "label"}  # and "picks": True for a choice t
 MOST_CHOICES, LONGEST_CHOICE = 12, 40
 LONGEST_TEXT = 80  # a name on a stand, a line on a sign: never a letter
 PHOTO = re.compile(r"[0-9a-f]{12}\Z")  # one of My lithophanes. No photo is ""
+SAMPLE = "5a3b1e000001"  # our sample lithophane, a photo of ours that comes with Open Maker (`open_maker/samples`)
 _PARAM_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 _PATH = re.compile(r'''(?:"(?:~|/)[^"]*"|'(?:~|/)[^']*'|(?:~|/)[^\s:]+)''')
 _ALLOWED_NODES = {
@@ -367,8 +368,10 @@ def _photo(name: str, item: dict[str, Any]) -> dict[str, Any]:
     number of the photo, or "" for none, like a text that only picks.
     """
 
-    if not {"label", "lithophane"} <= set(item) <= {"label", "lithophane", "sized_by"}:
-        _refuse(f"PARAMS.{name} is a photo: it needs label and lithophane, the name of the part it goes into, and may say sized_by.")
+    if not {"label", "lithophane"} <= set(item) <= {"label", "lithophane", "sized_by", "start"}:
+        _refuse(f"PARAMS.{name} is a photo: it needs label and lithophane, the name of the part it goes into, and may say sized_by and start.")
+    if item.get("start", "sample") != "sample":
+        _refuse(f"PARAMS.{name}.start may only be \"sample\": then a new design starts with our sample lithophane in it.")
     part, label = item["lithophane"], item["label"]
     if not isinstance(part, str) or not 1 <= len(part.strip()) <= 40:
         _refuse(f"PARAMS.{name}.lithophane is the name of the part the photo goes into, 1 to 40 characters.")
@@ -377,7 +380,7 @@ def _photo(name: str, item: dict[str, Any]) -> dict[str, Any]:
     sized_by = item.get("sized_by")
     if sized_by is not None and not (isinstance(sized_by, str) and _PARAM_NAME.fullmatch(sized_by)):
         _refuse(f"PARAMS.{name}.sized_by is the name of the choice that sets how big its panel is, like \"size\".")
-    return {"value": "", "label": label.strip(), "lithophane": " ".join(part.split()), "text": True, "longest": 12, "picks": True, **({"sized_by": sized_by} if sized_by else {})}
+    return {"value": SAMPLE if item.get("start") == "sample" else "", "label": label.strip(), "lithophane": " ".join(part.split()), "text": True, "longest": 12, "picks": True, **({"sized_by": sized_by} if sized_by else {})}
 
 
 def photos(schema: dict[str, dict[str, Any]]) -> dict[str, str]:

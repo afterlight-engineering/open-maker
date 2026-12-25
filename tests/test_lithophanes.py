@@ -17,6 +17,7 @@ from test_relief import png
 from open_maker import lithophanes, relief
 from open_maker.engine import reading
 from open_maker.engine.errors import MakerError
+from open_maker.engine.program import SAMPLE, validate_source
 from open_maker.lithophanes import Lithophanes, fits, geometry_of, lit
 from open_maker.server import Maker
 
@@ -98,11 +99,11 @@ def test_a_lithophane_keeps_the_size_it_was_made_at_and_is_framed_anew_for_the_p
 def test_a_design_lists_all_of_them_and_says_which_were_made_for_another_kind_of_lamp(library: Lithophanes) -> None:
     library._brought.waiting["cccccccccccc"] = library._brought.waiting["aaaaaaaaaaaa"]  # type: ignore[attr-defined]
     flat, medium = library.add("aaaaaaaaaaaa", FLAT), library.add("cccccccccccc", MEDIUM)
-    listed = {card["id"]: (card["fits"], card["says"]) for card in library.cards(SMALL)}
+    listed = {card["id"]: (card["fits"], card["says"]) for card in library.cards(SMALL) if card["id"] != SAMPLE}
     assert listed == {flat["id"]: (False, "Made for another kind of lamp"), medium["id"]: (True, "")}
     assert all(card["fits"] for card in library.cards())
     library.remove(flat["id"])
-    assert [card["id"] for card in library.cards(SMALL)] == [medium["id"]]
+    assert [card["id"] for card in library.cards(SMALL)] == [medium["id"], SAMPLE]  # our sample comes last
 
 
 def test_what_is_no_photo_or_a_damaged_folder_is_not_taken(library: Lithophanes) -> None:
@@ -146,7 +147,7 @@ def test_a_photo_is_added_from_the_page_and_its_panel_is_drawn(ask: Ask, maker: 
     which = {"design": design.id, "number": 1, "photo": "photo"}
     added = ask("/api/lithophanes/add", {**which, "file": card["id"]})[1]["data"]
     one = added["lithophane"]
-    assert one["fits"] and [card["id"] for card in added["lithophanes"]] == [one["id"]] and one["geometry"] == geometry_of(FLAT)
+    assert one["fits"] and [card["id"] for card in added["lithophanes"]] == [one["id"], SAMPLE] and one["geometry"] == geometry_of(FLAT)
     assert ask(f"/api/lithophanes/{one['id']}.png")[1].startswith(b"\x89PNG")
     assert ask("/api/lithophanes/add", {**which, "file": card["id"]})[0] == 422  # it was taken, and is not waiting any more
 
@@ -160,5 +161,24 @@ def test_a_photo_is_added_from_the_page_and_its_panel_is_drawn(ask: Ask, maker: 
     assert looked["lit"].startswith("data:image/png;base64,") and looked["framing"]["zoom"] == 2.0
     assert ask(f"/api/lithophanes/{one['id']}/photo")[1][:4] in (b"\x89PNG", b"\xff\xd8\xff\xe0", b"\xff\xd8\xff\xe1", b"\xff\xd8\xff\xdb")
     again = ask("/api/lithophanes/change", {**which, "id": one["id"], "framing": {"grey": True}, "anew": True})[1]["data"]
-    assert again["lithophane"]["id"] != one["id"] and len(again["lithophanes"]) == 2
+    assert again["lithophane"]["id"] != one["id"] and len(again["lithophanes"]) == 3  # with our sample
     assert ask("/api/lithophanes/look", {**which, "id": one["id"], "framing": {"zoom": 9}})[0] == 422
+
+
+def test_our_sample_comes_with_open_maker_goes_into_any_panel_and_stays_away_once_taken_away(library: Lithophanes) -> None:
+    assert lithophanes.SAMPLE_PHOTO.stat().st_size < 400_000  # a photo of ours, small enough to come along
+    assert library.cards() == []  # nothing asked for a panel yet
+    sample = next(card for card in library.cards(SMALL) if card["id"] == SAMPLE)
+    assert sample["sample"] and sample["name"] == "Sample" and sample["fits"] and sample["framing"] == lithophanes.FRAMING
+    assert all(card["fits"] for card in library.cards(FLAT) if card["id"] == SAMPLE)  # any kind of lamp
+    grey = library.grey(SAMPLE, FLAT)
+    assert grey is not None and grey.shape == FLAT.window()[1::-1]
+    library.remove(SAMPLE)
+    assert [card for card in library.cards(SMALL) if card["id"] == SAMPLE] == [] and library.grey(SAMPLE, SMALL) is None
+
+
+def test_a_photo_may_start_with_our_sample() -> None:
+    schema = validate_source('PARAMS = {"photo": {"label": "Photo", "lithophane": "Panel", "start": "sample"}}\ndef build(p):\n    return Box(1, 1, 1)\n')
+    assert schema["photo"]["value"] == SAMPLE
+    with pytest.raises(MakerError, match="start may only be"):
+        validate_source('PARAMS = {"photo": {"label": "Photo", "lithophane": "Panel", "start": "mine"}}\ndef build(p):\n    return Box(1, 1, 1)\n')

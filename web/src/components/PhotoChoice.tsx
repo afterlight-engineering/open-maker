@@ -132,6 +132,7 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, size
         {shown.map((one) => (
           <button key={one.id} type="button" role="radio" className="photo" aria-checked={value === one.id} aria-label={one.name} disabled={disabled} data-hint={one.name} onClick={() => choose(one)}>
             <img src={litPicture(one)} alt="" draggable={false} />
+            {one.sample ? <span className="photo-tag">Sample</span> : null}
           </button>
         ))}
       </div>

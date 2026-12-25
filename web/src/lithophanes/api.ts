@@ -13,6 +13,8 @@ export interface Lithophane {
   says: string;
   /** The size it was made at: what the design's choice that sets its panel stood at (`sized_by`). Choosing it sets that again. */
   size?: number;
+  /** Our sample lithophane, a photo of ours that comes with Open Maker: it goes into any panel. */
+  sample?: boolean;
 }
 
 /** How the photo sits in the panel's window (`FRAMING` in lithophanes.py). */

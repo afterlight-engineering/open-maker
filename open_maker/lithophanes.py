@@ -34,6 +34,7 @@ from .designs import as_json, is_link, write
 from .engine import reading
 from .engine.errors import MakerError
 from .engine.picture import _png as png
+from .engine.program import SAMPLE
 
 if TYPE_CHECKING:
     from .brought import Brought
@@ -44,6 +45,8 @@ GLOWS = 1.6  # per mm: how much light white PLA lets through, as the maker of ou
 LIGHT = (1.0, 0.86, 0.66)  # the warm white of a lamp
 KEPT = 4  # photos held in memory, read from their folder
 _ID = re.compile(r"[0-9a-f]{12}\Z")
+SAMPLE_PHOTO = Path(__file__).parent / "samples" / "lithophane.jpg"  # a photo of ours: two dogs, printed in our lamps
+SAMPLE_GONE = ".sample-taken-away"
 ANOTHER = "This lithophane was made for another kind of lamp. Choose one made for this kind, or add the photo again here."
 
 
@@ -241,10 +244,11 @@ class Lithophanes:
         self._lock = threading.Lock()
 
     def cards(self, shape: relief.Lithophane | None = None) -> list[dict[str, Any]]:
-        """All of them, the newest first. With a panel, each says whether it fits it."""
+        """All of them, the newest first and our sample last. With a panel, each says whether it fits it."""
 
+        self._sample(shape)
         found = [card for place in self._places() if (card := self._card(place, shape))]
-        return sorted(found, key=lambda card: card["made_at"], reverse=True)
+        return sorted(found, key=lambda card: (not card.get("sample"), card["made_at"]), reverse=True)  # the sample after the person's own
 
     def add(self, file: str, shape: relief.Lithophane, size: float | None = None) -> dict[str, Any]:
         """A photo that was brought, as a lithophane for this panel."""
@@ -256,7 +260,11 @@ class Lithophanes:
             raise MakerError(422, "no_photo", "Add a photo: a JPEG, PNG, HEIC or WebP picture.")
         content, kind, name = taken
         id_ = secrets.token_hex(6)
-        place = self.folder / id_
+        return {"id": id_, **self._made(self.folder / id_, content, kind, name, shape, size), "fits": True, "says": ""}
+
+    def _made(self, place: Path, content: bytes, kind: str, name: str, shape: relief.Lithophane, size: float | None) -> dict[str, Any]:
+        """A photo as a lithophane in this folder, for this panel: what it says of itself."""
+
         try:
             write(place / f"photo.{kind}", content)
             try:
@@ -272,10 +280,23 @@ class Lithophanes:
         except BaseException:
             shutil.rmtree(place, ignore_errors=True)
             raise
-        return {"id": id_, **about, "fits": True, "says": ""}
+        return about
+
+    def _sample(self, shape: relief.Lithophane | None) -> None:
+        """Our sample lithophane, a photo of ours that comes with Open Maker, in the library from the first time a panel asks for it.
+        Taken away, it stays away."""
+
+        place = self.folder / SAMPLE
+        if shape is None or _about(place) is not None or (self.folder / SAMPLE_GONE).exists():
+            return
+        with contextlib.suppress(OSError, MakerError):
+            shutil.rmtree(place, ignore_errors=True)
+            self._made(place, SAMPLE_PHOTO.read_bytes(), "jpg", "Sample", shape, None)
 
     def remove(self, id_: str) -> None:
         place = self._place(id_)
+        if id_ == SAMPLE:
+            write(self.folder / SAMPLE_GONE, b"")
         with self._lock:
             self._held.pop(id_, None)
         shutil.rmtree(place, ignore_errors=True)
@@ -293,11 +314,13 @@ class Lithophanes:
 
         if not _ID.match(id_ or ""):
             return None
+        if id_ == SAMPLE:
+            self._sample(shape)
         place = self.folder / id_
         about = _about(place)
         if about is None:
             return None
-        if not fits(about["geometry"], shape):
+        if id_ != SAMPLE and not fits(about["geometry"], shape):
             raise MakerError(422, "another_lamp", ANOTHER)
         pixels = self._pixels(place)
         return None if pixels is None else framed(pixels, *shape.window(), about["framing"])
@@ -351,7 +374,7 @@ class Lithophanes:
     def _fitting(self, id_: Any, shape: relief.Lithophane) -> Path:
         place = self._place(id_)
         about = _about(place)
-        if about is None or not fits(about["geometry"], shape):
+        if about is None or (place.name != SAMPLE and not fits(about["geometry"], shape)):
             raise MakerError(422, "another_lamp", ANOTHER)
         return place
 
@@ -378,8 +401,8 @@ class Lithophanes:
         about = _about(place)
         if about is None:
             return None
-        fit = shape is None or fits(about["geometry"], shape)
-        return {"id": place.name, "name": about["name"], "made_at": about["made_at"], "geometry": about["geometry"], "framing": about["framing"], **({"size": about["size"]} if "size" in about else {}), "fits": fit, "says": "" if fit else "Made for another kind of lamp"}
+        fit = shape is None or place.name == SAMPLE or fits(about["geometry"], shape)  # the sample goes into any panel
+        return {"id": place.name, **({"sample": True} if place.name == SAMPLE else {}), "name": about["name"], "made_at": about["made_at"], "geometry": about["geometry"], "framing": about["framing"], **({"size": about["size"]} if "size" in about else {}), "fits": fit, "says": "" if fit else "Made for another kind of lamp"}
 
     def _places(self) -> list[Path]:
         with contextlib.suppress(OSError):
