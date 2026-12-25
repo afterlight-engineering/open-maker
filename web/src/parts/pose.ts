@@ -10,6 +10,8 @@ export interface PartOfDesign {
   /** The part that carries it: when that one moves, this one goes along. */
   on?: string | null;
   bends?: Bends | null;
+  /** Where it stands in the list of parts, like "Left side". Nothing else knows it. */
+  group?: string;
 }
 
 /** A joint, by which a part turns on the one that carries it. All in degrees from how it is drawn, by the rule of the right hand. */

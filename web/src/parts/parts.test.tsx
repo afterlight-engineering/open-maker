@@ -253,6 +253,32 @@ describe("the list of parts", () => {
     expect(card.getByRole("button", { name: /^Lid/ })).toHaveAttribute("aria-pressed", "true"); // its line is seen again
   });
 
+  it("puts the parts of a group under one line, which hides all of them and folds them in", async () => {
+    answers(about);
+    const base = part("Base", 1), pens = { ...part("Pens", 1), group: "Left side" }, cards = { ...part("Cards", 1), group: "Right side" }, stand = { ...part("Stand", 1), group: "Left side" };
+    const Tree = () => {
+      const parts = useParts(built("groups/1", [base, pens, cards, stand], 4), false);
+      return parts ? <PartsCard parts={parts} left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} /> : null;
+    };
+    render(<Tree />);
+    const card = within(screen.getByRole("region", { name: "Parts" }));
+    const names = card.getAllByRole("listitem").map((line) => line.querySelector(".its-name b")?.textContent);
+    expect(names).toEqual(["The design", "Base", "Left side", "Pens", "Stand", "Right side", "Cards"]); // a group stands where its first part does
+    expect(card.getByText("2 parts")).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show Left side" }));
+    expect(card.getByRole("button", { name: "Show Pens" })).toHaveAttribute("aria-pressed", "false");
+    expect(card.getByRole("button", { name: "Show Stand" })).toHaveAttribute("aria-pressed", "false");
+    expect(card.getByRole("button", { name: "Show Cards" })).toHaveAttribute("aria-pressed", "true");
+    expect(card.getByText("0 of 2 shown")).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show Left side" }));
+    expect(card.getByRole("button", { name: "Show Pens" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(card.getByRole("button", { name: "Fold Left side in" }));
+    expect(card.queryByRole("button", { name: "Show Pens" })).toBeNull();
+    expect(card.getByRole("button", { name: "Show Cards" })).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show the parts of Left side" }));
+    expect(card.getByRole("button", { name: "Show Pens" })).toBeVisible();
+  });
+
   it("says each part's filament by its name, the filaments it needs, and colours all of it from the top", async () => {
     answers(about);
     const white = { id: "numakers/pla-plus/white", maker: "Numakers", line: "PLA+", name: "White", hexes: ["#f4f4f0"], finish: "", material: "PLA" } satisfies Filament;

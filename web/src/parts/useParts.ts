@@ -30,6 +30,8 @@ export interface Parts {
   only: (at: number) => void;
   /** All of them shown, or all hidden. */
   all: (shown: boolean) => void;
+  /** These shown, or these hidden: the parts of a group. */
+  some: (ats: number[], shown: boolean) => void;
   light: (at: number | null) => void;
   pull: (apart: number) => void;
   lift: (at: number) => void;
@@ -87,6 +89,7 @@ export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | 
     hide: (at) => change({ hidden: turned(hidden, at), lit: lit === at ? null : lit }),
     only: (at) => change(hidden.size === list.length - 1 && !hidden.has(at) ? { hidden: NONE } : { hidden: new Set(list.map((_, one) => one).filter((one) => one !== at)), lit: null }),
     all: (shown) => change({ hidden: shown ? NONE : new Set(list.map((_, one) => one)), lit: null }),
+    some: (ats, shown) => change({ hidden: new Set(shown ? [...hidden].filter((one) => !ats.includes(one)) : [...hidden, ...ats]), lit: lit !== null && ats.includes(lit) && !shown ? null : lit }),
     light: (at) => change(at === null || at === lit ? { lit: null } : { lit: at, hidden: hidden.has(at) ? turned(hidden, at) : hidden }),
     pull: (far) => change({ apart: far, open: NONE }),
     lift: (at) => change({ open: turned(open, at), apart: 0 }),

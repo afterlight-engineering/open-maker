@@ -138,9 +138,25 @@ def test_the_shapes_of_these_tests_are_closed() -> None:
 def test_what_comes_out_of_the_box_is_read_with_care() -> None:
     said = [{"name": " Box\n", "triangles": 2}, {"name": "Lid", "triangles": 1, "lies_on": "up", "opens": {"up": 40}}]
     assert named.read(said, 3) == [
-        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "when": None, "printing": None},
-        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "when": None, "printing": None},
+        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "when": None, "group": None, "printing": None},
+        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "when": None, "group": None, "printing": None},
     ]
+
+
+def test_a_part_may_stand_in_a_group_of_the_list() -> None:
+    said = [{"name": "Box", "triangles": 2}, {"name": "Lid", "triangles": 1, "group": "  Left\nside "}]
+    found = named.read(said, 3)
+    assert [one["group"] for one in found] == [None, "Left side"]
+    parts = named.divided(found, box_and_lid()[0].triangles + box_and_lid()[1].triangles[:1])
+    assert [part.group for part in parts] == [None, "Left side"]
+    assert "group" not in named.kept(parts)[0] and named.kept(parts)[1]["group"] == "Left side"
+    assert named.again(named.kept(parts))[1]["group"] == "Left side"
+
+
+@pytest.mark.parametrize("group", ["", "x" * 41, 7, ["Left"]])
+def test_a_group_has_a_short_name(group) -> None:
+    with pytest.raises(MakerError, match="a group has a name of 1 to 40 letters"):
+        named.read([{"name": "Box", "triangles": 2}, {"name": "Lid", "triangles": 1, "group": group}], 3)
 
 
 @pytest.mark.parametrize(
@@ -226,10 +242,11 @@ def test_the_runner_takes_a_dict_of_parts_and_says_what_is_wrong_with_one(runner
     import build123d as b
 
     out = tmp_path / "part.stl"
-    told = runner._export_parts({"Box": b.Box(10, 10, 10), "Lid": {"shape": b.Pos(0, 0, 6) * b.Box(10, 10, 2), "lies_on": "top", "opens": {"turn": 90, "round": (b.Vector(0, 5, 5), (1, 5, 5))}}}, str(out))
+    told = runner._export_parts({"Box": b.Box(10, 10, 10), "Lid": {"shape": b.Pos(0, 0, 6) * b.Box(10, 10, 2), "lies_on": "top", "opens": {"turn": 90, "round": (b.Vector(0, 5, 5), (1, 5, 5))}, "group": "Top"}}, str(out))
     assert [one["triangles"] for one in told] == [12, 12] and len(read_stl_bytes(out.read_bytes())[1]) == 24
     assert told[1]["opens"] == {"turn": 90, "round": [[0, 5, 5], [1, 5, 5]]} and [file.name for file in tmp_path.glob("part*")] == ["part.stl"]
     assert together(out, json.loads(json.dumps(told)))[1][1].opens == {"turn": 90.0, "round": [[0, 5, 5], [1, 5, 5]]}
+    assert told[1]["group"] == "Top" and together(out, json.loads(json.dumps(told)))[1][1].group == "Top"
     for wrong, says in (({}, "1 to 32 parts"), ({"Lid": 7}, 'The part "Lid" must be a solid'), ({"Lid": {"part": b.Box(1, 1, 1)}}, '"shape"'), ({"Lid": {"shape": b.Box(1, 1, 1), "opens": b.Box(1, 1, 1).wrapped}}, "words and numbers")):
         with pytest.raises(ValueError, match=says):
             runner._export_parts(wrong, str(out))

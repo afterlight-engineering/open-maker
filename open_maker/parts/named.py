@@ -29,6 +29,7 @@ class Part(NamedTuple):
     on: str | None = None  # the part that carries it: when that one moves, this one goes along
     bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn
     printing: dict[str, Any] | None = None  # how it is printed, where that differs from the design's PRINT: {"walls": 8, "infill": 100} (printing.py)
+    group: str | None = None  # where it stands in the list of parts, like "Left side". Only the list knows it
 
 
 def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
@@ -46,7 +47,7 @@ def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
             raise _odd(f"Two parts are called “{name}”. Give each its own name.")
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
-        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "when": _when(name, one.get("when")), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print")})
+        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "when": _when(name, one.get("when")), "group": _group(name, one.get("group")), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print")})
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
     _carried(found)
@@ -119,6 +120,15 @@ def _bends(name: str, said: Any) -> dict[str, Any] | None:
     return {"label": label, "round": _edge(name, said["round"]), "from": float(low), "to": float(high), "at": float(at)}
 
 
+def _group(name: str, said: Any) -> str | None:
+    if said is None:
+        return None
+    group = _word(said)
+    if not 1 <= len(group) <= LONGEST_NAME:
+        raise _odd(f"“{name}”: a group has a name of 1 to {LONGEST_NAME} letters, like \"Left side\".")
+    return group
+
+
 def _when(name: str, said: Any) -> dict[str, list[int]] | None:
     """``{"left": 2}`` or ``{"left": [4, 5], "size": 0}``: the choices that show this part. All of them have to hold."""
 
@@ -156,7 +166,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 
     parts, at = [], 0
     for one in about:
-        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing")))
+        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group")))
         at += one["triangles"]
     return tuple(parts)
 
@@ -164,7 +174,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 def kept(parts: Iterable[Part]) -> list[dict[str, Any]]:
     """The way ``version.json`` holds them and the page gets them. The triangles themselves are in ``part.stl``."""
 
-    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"printing": part.printing} if part.printing else {})} for part in parts]
+    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"group": part.group} if part.group else {}), **({"printing": part.printing} if part.printing else {})} for part in parts]
 
 
 def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict[str, list[Any]]:
