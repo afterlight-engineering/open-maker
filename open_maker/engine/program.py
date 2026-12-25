@@ -17,7 +17,7 @@ MAX_SOURCE_CHARS = 60_000
 _SAFE_IMPORTS = {"build123d", "math"}
 _DANGEROUS_NAMES = {"open", "exec", "eval", "__import__", "os", "sys", "subprocess", "socket", "sockets"}
 _PARAM_KEYS = {"value", "min", "max", "step", "label"}
-_CHOICE_KEYS = {"value", "choices", "label"}  # and "picks": True for a choice that only picks which parts are shown
+_CHOICE_KEYS = {"value", "choices", "label"}  # and "picks": True for a choice that only picks which parts are shown, and "groups" for headings
 MOST_CHOICES, LONGEST_CHOICE = 12, 40
 _PARAM_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 _PATH = re.compile(r'''(?:"(?:~|/)[^"]*"|'(?:~|/)[^']*'|(?:~|/)[^\s:]+)''')
@@ -261,8 +261,8 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
 def _choice(name: str, item: dict[str, Any]) -> dict[str, Any]:
     """``{"label": "Size", "choices": ["Small", "Medium"], "value": 0}``: buttons instead of a slider. ``build(p)`` gets the number of the one chosen."""
 
-    if set(item) not in (_CHOICE_KEYS, _CHOICE_KEYS | {"picks"}) or item.get("picks", True) is not True:
-        _refuse(f"PARAMS.{name} is a choice: it needs value, choices and label, and may say \"picks\": True.")
+    if not _CHOICE_KEYS <= set(item) <= _CHOICE_KEYS | {"picks", "groups"} or item.get("picks", True) is not True:
+        _refuse(f"PARAMS.{name} is a choice: it needs value, choices and label, and may say \"picks\": True and \"groups\".")
     choices, value, label = item["choices"], item["value"], item["label"]
     if not isinstance(choices, list) or not 2 <= len(choices) <= MOST_CHOICES or not all(isinstance(one, str) and 1 <= len(one.strip()) <= LONGEST_CHOICE for one in choices):
         _refuse(f"PARAMS.{name}.choices must be a list of 2 to {MOST_CHOICES} words, each 1 to {LONGEST_CHOICE} characters.")
@@ -270,8 +270,30 @@ def _choice(name: str, item: dict[str, Any]) -> dict[str, Any]:
         _refuse(f"PARAMS.{name}.value is the number of the choice it starts with, from 0 to {len(choices) - 1}.")
     if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
         _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
+    groups = _groups(name, item.get("groups"), len(choices))
     # As a slider it would have these numbers, so everything that only knows sliders works with it, too.
-    return {"value": float(value), "min": 0.0, "max": float(len(choices) - 1), "step": 1.0, "label": label.strip(), "choices": [one.strip() for one in choices], **({"picks": True} if "picks" in item else {})}
+    return {"value": float(value), "min": 0.0, "max": float(len(choices) - 1), "step": 1.0, "label": label.strip(), "choices": [one.strip() for one in choices], **({"picks": True} if "picks" in item else {}), **({"groups": groups} if groups else {})}
+
+
+def _groups(name: str, said: Any, choices: int) -> dict[str, list[int]] | None:
+    """``{"Holders": [1, 2], "Phone stands": [3, 4, 5]}``: headings in the list of choices. A choice in none of them stands above them."""
+
+    if said is None:
+        return None
+    wrong = f"PARAMS.{name}.groups gives headings the numbers of their choices, like {{\"Holders\": [1, 2]}}, each choice under one heading at most."
+    if not isinstance(said, dict) or not 1 <= len(said) <= MOST_CHOICES:
+        _refuse(wrong)
+    groups: dict[str, list[int]] = {}
+    for heading, ones in said.items():
+        if not isinstance(heading, str) or not 1 <= len(heading.strip()) <= LONGEST_CHOICE or heading.strip() in groups:
+            _refuse(wrong)
+        if not isinstance(ones, list) or not ones or not all(type(one) is int and 0 <= one < choices for one in ones):
+            _refuse(wrong)
+        groups[heading.strip()] = ones
+    every = [one for ones in groups.values() for one in ones]
+    if len(every) != len(set(every)):
+        _refuse(wrong)
+    return groups
 
 
 def safe_traceback(exception: str, detail: str) -> str:

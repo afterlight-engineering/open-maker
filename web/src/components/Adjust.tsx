@@ -48,7 +48,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
             <div key={`${version.design}-${name}`} className="one-size" {...(busy ? {} : held.near(name))}>
               {changed.names.includes(name) ? <i key={changed.number} className="was-changed" /> : null}
               {size.choices ? (
-                <Choices label={size.label} choices={size.choices} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />
+                <Choices label={size.label} choices={size.choices} groups={size.groups} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />
               ) : (
                 <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
               )}

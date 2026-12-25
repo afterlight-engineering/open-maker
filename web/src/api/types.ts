@@ -22,6 +22,8 @@ export interface Size {
   choices?: string[];
   /** It only picks which parts are shown, so nothing is drawn for it. */
   picks?: true;
+  /** Headings in its list, each with the numbers of its choices. */
+  groups?: Record<string, number[]>;
 }
 
 export interface Version {

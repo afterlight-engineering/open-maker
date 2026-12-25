@@ -71,3 +71,13 @@
 /* At night a field needs a little more light, so that one sees where to type. */
 :root[data-look="dark"] :is(.entry, .quiet-press) { background: var(--tile-over); }
 :root[data-look="dark"] :is(.entry:hover:has(input:enabled), .entry:focus-within, .quiet-press:hover:enabled) { background: var(--pale); }
+
+/* Many choices, or some under headings: one line says which is chosen, and the list opens under it, one choice on each line. */
+.choice-list { position: relative; }
+.choice-list .chosen { display: flex; align-items: center; justify-content: space-between; gap: var(--x8); width: 100%; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); text-align: left; }
+.choice-list .chosen:hover { background: var(--over); }
+.choice-list .choices { position: absolute; z-index: 4; top: 100%; right: 0; left: 0; max-height: calc(8 * var(--press-small)); margin-top: var(--x4); padding: var(--x4); overflow-y: auto; border-radius: var(--r-tile); background: var(--paper); box-shadow: var(--float); }
+.choice-list .heading { margin: var(--x6) var(--x8) var(--x2); color: var(--soft); font-size: var(--text-small); }
+.choice-list [role="option"] { padding: var(--x4) var(--x8); border-radius: var(--r-tile); cursor: pointer; }
+.choice-list [role="option"]:is(:hover, :focus-visible) { background: var(--over); outline: none; }
+.choice-list [role="option"][aria-selected="true"] { background: var(--on); }

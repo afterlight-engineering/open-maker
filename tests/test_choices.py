@@ -76,11 +76,22 @@ def test_a_choice_is_a_slider_of_whole_numbers_with_a_word_for_each() -> None:
         ('{"a": {"label": "", "choices": ["One", "Two"], "value": 0}}', "1 to 80"),
         ('{"a": {"label": "A", "choices": ["One", "Two"], "value": 0, "min": 0}}', "is a choice"),
         ('{"a": {"label": "A", "choices": ["One", "Two"], "value": 0, "picks": False}}', "is a choice"),
+        ('{"a": {"label": "A", "choices": ["One", "Two", "Three"], "value": 0, "groups": {"Some": [1, 2], "More": [2]}}}', "each choice under one heading at most"),
+        ('{"a": {"label": "A", "choices": ["One", "Two"], "value": 0, "groups": {"Some": [2]}}}', "the numbers of their choices"),
+        ('{"a": {"label": "A", "choices": ["One", "Two"], "value": 0, "groups": {"Some": []}}}', "the numbers of their choices"),
+        ('{"a": {"label": "A", "choices": ["One", "Two"], "value": 0, "groups": {"": [1]}}}', "the numbers of their choices"),
+        ('{"a": {"label": "A", "choices": ["One", "Two"], "value": 0, "groups": [[1]]}}', "the numbers of their choices"),
     ],
 )
 def test_a_choice_that_makes_no_sense_is_refused_in_plain_words(params: str, says: str) -> None:
     with pytest.raises(MakerError, match=says):
         validate_source(program(params))
+
+
+def test_a_choice_may_put_its_choices_under_headings() -> None:
+    schema = validate_source(program('{"left": {"label": "Left", "choices": ["None", "Pens", "Cards", "Phone"], "value": 0, "picks": True, "groups": {" Holders ": [1, 2], "Stands": [3]}}}'))
+    assert schema["left"]["groups"] == {"Holders": [1, 2], "Stands": [3]}
+    assert "groups" not in validate_source(STAND)["side"]
 
 
 def test_a_choice_takes_only_the_number_of_one_of_its_choices() -> None:
