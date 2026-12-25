@@ -611,9 +611,9 @@ def test_only_the_person_answers_an_agents_request(ask: Ask, agent: None, maker:
 
 
 def test_stop_ends_an_agent_that_has_not_answered_yet_with_all_that_it_started(ask: Ask, maker: Maker, tmp_path: Path) -> None:
-    noted = tmp_path / "numbers"
-    does = f"import os, subprocess, sys, time; child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); open({str(noted)!r}, 'w').write(f'{{os.getpid()}} {{child.pid}}'); time.sleep(60)"
-    ask("/api/ai", {"id": "agent", "command": shlex.join([sys.executable, "-c", does])})
+    noted, program = tmp_path / "numbers", tmp_path / "agent.py"  # in a file, because a command may be 400 letters long, and the folders of some computers have long names
+    program.write_text(f"import os, subprocess, sys, time; child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); open({str(noted)!r}, 'w').write(f'{{os.getpid()}} {{child.pid}}'); time.sleep(60)", encoding="utf-8")
+    assert ask("/api/ai", {"id": "agent", "command": shlex.join([sys.executable, str(program)])})[0] == 200
     said: list[Any] = []
     talking = threading.Thread(target=lambda: said.append(ask("/api/say", {"message": "A tray"})))
     talking.start()
