@@ -11,7 +11,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from open_maker import ask_linux, trash_linux
+from open_maker import ask_linux, connect, trash_linux
 
 only_there = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="this can only be tried on Linux")
 
@@ -92,3 +92,17 @@ def test_it_works_as_a_program_and_only_you_can_look_in(home: Path) -> None:
     done = subprocess.run([sys.executable, "-I", "-m", "open_maker.trash_linux", str(home / "a.txt"), str(home / "nowhere")], capture_output=True, text=True, check=False)
     assert done.returncode == 1 and Path(done.stdout.strip()).read_text(encoding="utf-8") == "mine"
     assert stat.S_IMODE(os.stat(home / "data" / "Trash").st_mode) == 0o700
+
+
+def test_claude_desktop_is_found_where_linux_keeps_its_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(connect.sys, "platform", "linux")
+    monkeypatch.setattr(connect, "ELSEWHERE", connect.ON_LINUX)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(connect.Path, "home", lambda: tmp_path)
+    (agent,) = (one for one in connect.AGENTS if one.id == "claude-desktop")
+    assert connect._file(agent) == (tmp_path / ".config" / "Claude" / "claude_desktop_config.json").resolve()
+    assert not connect._is_here(agent)
+    (tmp_path / ".config" / "Claude").mkdir(parents=True)
+    assert connect._is_here(agent)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "elsewhere"))
+    assert connect._file(agent).parent.parent == (tmp_path / "elsewhere").resolve()

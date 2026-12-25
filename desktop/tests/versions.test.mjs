@@ -7,11 +7,13 @@ import http from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { folder, launch, menu, PACKED, picture, until } from "./stand-ins/app.mjs";
+import { folder, launch, menu, PACKED, picture, until, WINDOWS } from "./stand-ins/app.mjs";
 import { Ours, Person, UV } from "./stand-ins/release.mjs";
 
 const NOWHERE = "http://127.0.0.1:9";
-const skip = PACKED !== undefined || process.platform !== "darwin";
+const MAC = process.platform === "darwin";
+const skip = PACKED !== undefined || WINDOWS; // there Open Maker lies in the app itself, and tests/test_update_windows.py tries what is new
+const here = MAC ? "Mac" : "computer";
 
 /** Somebody who opens an app that brings `release`. `from`: what lies on GitHub by now. */
 async function open(trial, inside, from = NOWHERE, more = {}) {
@@ -31,7 +33,7 @@ test("the first start needs no internet, and the Terminal has it from then on, t
   const first = ours.release("0.1.0");
   const inside = ours.app(first);
   // the way a downloaded app has it: macOS would start nothing that keeps this mark
-  execFileSync("/usr/bin/xattr", ["-r", "-w", "com.apple.quarantine", "0081;65000000;Safari;11111111-2222-3333-4444-555555555555", inside]);
+  if (MAC) execFileSync("/usr/bin/xattr", ["-r", "-w", "com.apple.quarantine", "0081;65000000;Safari;11111111-2222-3333-4444-555555555555", inside]);
   const { app, page } = await open(trial, inside);
   await page.getByText("Getting Open Maker ready").waitFor({ timeout: 5000 }).catch(() => undefined);
   await shows(page, "0.1.0");
@@ -39,7 +41,7 @@ test("the first start needs no internet, and the Terminal has it from then on, t
   assert.equal(person.uses, "0.1.0");
   assert.equal(person.trial, ""); // it runs
   assert.equal(person.prepared, "1"); // `uv` was told to ask nobody: days after the app was made it would want to
-  assert.doesNotMatch(execFileSync("/usr/bin/xattr", ["-r", person.folder], { encoding: "utf8" }), /quarantine/);
+  if (MAC) assert.doesNotMatch(execFileSync("/usr/bin/xattr", ["-r", person.folder], { encoding: "utf8" }), /quarantine/);
   await app.close();
   assert.match(execFileSync("/bin/sh", [join(first.folder, "install.sh")], { env: { HOME: home, PATH: "/usr/bin:/bin", OPEN_MAKER_FROM: first.url }, encoding: "utf8" }), /You have the newest version, 0\.1\.0/);
   const again = await open(trial, inside);
@@ -111,7 +113,7 @@ test("a new version that passes its trial and doesn't start gives way to the one
   await shows(page, "0.1.0");
   await post(page, "/api/update");
   await until("the news", async () => (await asked(app)).length === 1);
-  assert.deepEqual(await asked(app), ["Version 0.2.0 did not start on this Mac"]);
+  assert.deepEqual(await asked(app), [`Version 0.2.0 did not start on this ${here}`]);
   assert.equal(await app.evaluate(() => globalThis.told.detail), "Open Maker is back at version 0.1.0. Your designs are as they were.");
   await shows(page, "0.1.0");
   assert.equal(new Person(home).uses, "0.1.0");
@@ -126,7 +128,7 @@ test("a version that can't draw, or that we did not sign, changes nothing", { sk
   const says = () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data.update);
   await post(page, "/api/update");
   await until("the refusal", async () => (await says()).state === "failed");
-  assert.match((await says()).says, /did not work on this Mac\. Nothing was changed/);
+  assert.ok((await says()).says.includes(`did not work on this ${here}. Nothing was changed`));
   await app.close();
   const strange = await open(trial, ours.app(first), ours.release("6.6.6", { key: ours.newKey("somebody") }));
   await shows(strange.page, "0.1.0");
@@ -221,7 +223,7 @@ test("a new version that hangs gives way as well", { skip }, async () => {
   await shows(page, "0.1.0");
   await post(page, "/api/update");
   await until("the news", async () => (await asked(app)).length === 1, 40_000);
-  assert.deepEqual(await asked(app), ["Version 0.2.0 did not start on this Mac"]);
+  assert.deepEqual(await asked(app), [`Version 0.2.0 did not start on this ${here}`]);
   await shows(page, "0.1.0");
   await app.close();
 });
@@ -294,7 +296,7 @@ test("the app can be moved, and two at once are one", { skip }, async () => {
   await again.app.close();
 });
 
-test("the menu asks whether there is a new app", { skip }, async () => {
+test("the menu asks whether there is a new app", { skip: skip || !MAC }, async () => {
   const { trial, ours } = setup();
   const first = ours.release("0.1.0");
   const { app, page } = await open(trial, ours.app(first), ours.release("0.2.0", { window: 1 }));
