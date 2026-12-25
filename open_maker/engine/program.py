@@ -1,4 +1,4 @@
-"""What a design's program may say: ``PARAMS`` (sliders and choices, see docs/parts.md), one ``build(p)``, build123d and math.
+"""What a design's program may say: ``PARAMS`` (sliders and choices, see docs/parts.md), one ``build(p)``, perhaps one ``finish(name, shape, p)``, build123d and math.
 
 This is the first filter, not the wall. It stops honest mistakes early and in plain words. The wall is the box that
 the program runs in (:mod:`box`), because a library's own modules lead around any filter like this one.
@@ -172,6 +172,13 @@ def validate_source(code: str) -> dict[str, dict[str, Any]]:
         or function.args.kw_defaults
     ):
         _refuse("build must take exactly one parameter map, p.")
+    finishing = _finishing(tree)
+    if len(finishing) > 1:
+        _refuse("The program may declare one finish(name, shape, p) function, not more.")
+    if finishing and not _takes(finishing[0], ("name", "shape", "p")):
+        _refuse("finish must take a part's name, its shape and the parameter map: finish(name, shape, p).")
+    if finishing and not wording(schema):
+        _refuse("finish(name, shape, p) puts words on the parts that are shown, so PARAMS needs a text for it.")
     from ..parts import printing  # noqa: PLC0415 - the parts know the words of the slicers, and nothing of the engine needs them before
 
     try:
@@ -179,6 +186,22 @@ def validate_source(code: str) -> dict[str, dict[str, Any]]:
     except MakerError as exc:
         _refuse(str(exc))
     return schema
+
+
+def finishes(code: str) -> bool:
+    """Whether the program has a ``finish(name, shape, p)``: then ``build(p)`` never gets the words, and only the parts that
+    are shown get them, each from ``finish``. The program has passed :func:`validate_source`."""
+
+    return bool(_finishing(ast.parse(code, filename="<custom CAD>", mode="exec")))
+
+
+def _finishing(tree: ast.Module) -> list[ast.FunctionDef]:
+    return [statement for statement in tree.body if isinstance(statement, ast.FunctionDef) and statement.name == "finish"]
+
+
+def _takes(function: ast.FunctionDef, names: tuple[str, ...]) -> bool:
+    given = function.args
+    return [one.arg for one in given.args] == list(names) and not (given.posonlyargs or given.vararg or given.kwarg or given.kwonlyargs or given.defaults or given.kw_defaults)
 
 
 def params_for(schema: dict[str, dict[str, Any]], raw: Any) -> dict[str, float | str]:
@@ -263,6 +286,12 @@ def texts(schema: dict[str, dict[str, Any]]) -> set[str]:
     """The fields of words. Nothing lies between two texts, so nothing is stretched or guessed for them."""
 
     return {name for name, size in schema.items() if "text" in size}
+
+
+def wording(schema: dict[str, dict[str, Any]]) -> set[str]:
+    """The texts that are words, like a name on a stand. A photo is kept as a text too, but it only picks one of My lithophanes."""
+
+    return texts(schema) - set(photos(schema))
 
 
 def pickers(schema: dict[str, dict[str, Any]]) -> set[str]:

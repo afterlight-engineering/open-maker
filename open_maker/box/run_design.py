@@ -168,10 +168,11 @@ MOST_PARTS = 32  # all that the program draws. Open Maker shows 12 of them at mo
 SAID = ("lies_on", "opens", "on", "bends", "when", "group", "fit", "bought", "colour", "relief", "print")  # about a part, beside its shape
 
 
-def _export_parts(given: dict, output: str, rough: bool = False) -> list:
+def _export_parts(given: dict, output: str, rough: bool = False, shapes: bool = False) -> list:
     """Several parts, each with its name, one after the other in one file. What is said about each goes back beside it.
 
     ``{"Box": box, "Lid": {"shape": lid, "lies_on": "top", "opens": {"up": 40}}}``. Open Maker itself looks whether that makes sense.
+    With ``shapes`` the exact shape of each goes beside it, too, for the words that ``finish`` puts on it later (:func:`_finished`).
     """
 
     if not 1 <= len(given) <= MOST_PARTS:
@@ -181,15 +182,75 @@ def _export_parts(given: dict, output: str, rough: bool = False) -> list:
         more = one if isinstance(one, dict) else {"shape": one}
         if "shape" not in more or set(more) - {"shape", *SAID}:
             raise ValueError(f'The part "{name}" is either a shape, or {{"shape": ...}} with any of these: {", ".join(SAID)}')
-        alone = f"{output}.{at}"
-        if not _export(_solid(more["shape"], f'The part "{name}" must be'), alone, rough, min(PLENTY_OF_TRIANGLES, 2 * PLENTY_OF_TRIANGLES // len(given))):
+        alone, solid = f"{output}.{at}", _solid(more["shape"], f'The part "{name}" must be')
+        if not _export(solid, alone, rough, _plenty(len(given))):
             raise ValueError("build123d could not write the STL")
+        if shapes and not _write_shape(solid, f"{alone}.brep"):
+            raise ValueError("build123d could not keep the shape")
         corners = Path(alone).read_bytes()[84:]
         os.unlink(alone)
         triangles.append(corners)
         told.append({"name": str(name), "triangles": len(corners) // 50, **{one: _plain(more.get(one)) for one in SAID}})
     with open(output, "wb") as file:
         file.write(b"\0" * 80 + sum(one["triangles"] for one in told).to_bytes(4, "little"))
+        file.writelines(triangles)
+    return told
+
+
+def _plenty(parts: int) -> int:
+    """How many triangles a part may have before it gets the next coarser step: the whole stays as easy to check."""
+
+    return min(PLENTY_OF_TRIANGLES, 2 * PLENTY_OF_TRIANGLES // parts)
+
+
+def _write_shape(solid, path: str) -> bool:  # noqa: ANN001
+    from OCP.BinTools import BinTools
+
+    return bool(BinTools.Write_s(solid.wrapped, path)) and os.path.getsize(path) > 0
+
+
+def _read_shape(path: str):  # noqa: ANN202
+    from build123d import Part
+    from OCP.BinTools import BinTools
+    from OCP.TopoDS import TopoDS_Shape
+
+    shape = TopoDS_Shape()
+    BinTools.Read_s(shape, path)
+    if shape.IsNull():
+        raise ValueError("The shape of a part was lost. Try again.")
+    return Part(shape)
+
+
+def _finish(finish, name: str, solid, params: dict):  # noqa: ANN001, ANN202
+    """What ``finish`` makes of one part: the same shape when it leaves it as it is."""
+
+    done = finish(name, solid, params)
+    return done if done is solid else _solid(done, f'For "{name}", finish(name, shape, p) must return')
+
+
+def _finished(finish, handed: list, params: dict, output: str, among: int) -> list:  # noqa: ANN001
+    """The words on the parts that are shown, each kept from an earlier drawing (``handed``: its name and where its shape lies).
+
+    Only what ``finish`` changed is written, one after the other in one file. ``among``: how many parts the drawing has, so that
+    each is as fine as it was.
+    """
+
+    told, triangles = [], []
+    for at, (name, path) in enumerate(handed):
+        solid = _read_shape(path)
+        done = _finish(finish, str(name), solid, params)
+        if done is solid:
+            told.append({"name": str(name), "same": True})
+            continue
+        alone = f"{output}.{at}"
+        if not _export(done, alone, False, _plenty(among)):
+            raise ValueError("build123d could not write the STL")
+        corners = Path(alone).read_bytes()[84:]
+        os.unlink(alone)
+        triangles.append(corners)
+        told.append({"name": str(name), "triangles": len(corners) // 50})
+    with open(output, "wb") as file:
+        file.write(b"\0" * 80 + (sum(len(one) for one in triangles) // 50).to_bytes(4, "little"))
         file.writelines(triangles)
     return told
 
@@ -299,14 +360,22 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         ROUNDING_HERE.apply()
         namespace = {"__builtins__": SAFE_BUILTINS, "__name__": "custom_cad"}
         exec(compile(source, "<custom CAD>", "exec"), namespace, namespace)  # noqa: S102 - source passed the parent AST policy
-        given, parts = namespace["build"](params), None
-        if isinstance(given, dict):
-            parts = _export_parts(given, output, sizes is not None)
-        elif not _export(_solid(given), output, sizes is not None):
-            raise ValueError("build123d could not write the STL")
-        if sizes is None and request.get("step") and not _step(_named(_shown(given, request.get("picks") or {}), request["name"]), request["step"]):
-            raise ValueError("build123d could not write the STEP file")
-        result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts}
+        if sizes is None and request.get("finish"):  # nothing is built: the parts are there, and only get their words
+            finished = _finished(namespace["finish"], request["finish"], params, output, int(request["among"]))
+            result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "finished": finished}
+        else:
+            given, parts = namespace["build"](params), None
+            if isinstance(given, dict):
+                parts = _export_parts(given, output, sizes is not None, sizes is None and bool(request.get("shapes")))
+            elif not _export(_solid(given), output, sizes is not None):
+                raise ValueError("build123d could not write the STL")
+            if sizes is None and request.get("step"):
+                chosen = _shown(given, request.get("picks") or {})
+                if isinstance(chosen, dict) and request.get("finish_with") is not None:
+                    chosen = {name: _finish(namespace["finish"], str(name), _solid(one["shape"] if isinstance(one, dict) else one), request["finish_with"]) for name, one in chosen.items()}
+                if not _step(_named(chosen, request["name"]), request["step"]):
+                    raise ValueError("build123d could not write the STEP file")
+            result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts}
     except Exception as exc:  # Child sends a structured, parent-sanitised failure only.
         result = {"ok": False, "exception": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
     beside = result_path.with_suffix(".new")
@@ -331,6 +400,7 @@ def wait() -> None:
     sys.modules[scans.__name__] = scans
     try:
         import build123d  # noqa: F401
+        from OCP.BinTools import BinTools  # noqa: F401
         from OCP.BRepMesh import BRepMesh_IncrementalMesh  # noqa: F401
         from OCP.BRepTools import BRepTools  # noqa: F401
         from OCP.StlAPI import StlAPI_Writer  # noqa: F401

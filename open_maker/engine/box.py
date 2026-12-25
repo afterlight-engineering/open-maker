@@ -291,11 +291,48 @@ class Box:
     def waits(self) -> bool:
         return self._process.poll() is None
 
-    def draw(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False, step_name: str = "", picks: dict[str, int] | None = None) -> dict[str, Any]:
-        """What the runner says about it. The shape lies in ``stl`` then, and with a ``step_name`` also in ``step``: only the parts that ``picks`` show."""
+    def draw(
+        self,
+        code: str,
+        params: dict[str, Any],
+        stopped: Callable[[], bool] = lambda: False,
+        step_name: str = "",
+        picks: dict[str, int] | None = None,
+        shapes: bool = False,
+        finish_with: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """What the runner says about it. The shape lies in ``stl`` then, and with a ``step_name`` also in ``step``: only the parts that ``picks`` show,
+        each with the words of ``finish_with`` from the program's ``finish``. With ``shapes`` the exact shape of each part lies beside it (:meth:`shapes`)."""
 
         self._loaded(stopped)
-        self._hand_over(code, params, **({"step": str(self.step), "name": step_name, "picks": picks or {}} if step_name else {}))
+        more: dict[str, Any] = {"step": str(self.step), "name": step_name, "picks": picks or {}} if step_name else {}
+        if finish_with is not None:
+            more["finish_with"] = finish_with
+        self._hand_over(code, params, **more, **({"shapes": True} if shapes else {}))
+        return self._done(stopped)
+
+    def shapes(self, parts: int) -> list[bytes]:
+        """The exact shape of each part, as :meth:`draw` kept them. Only another box reads them (:meth:`finish`)."""
+
+        return [left(self.root / f"{self.stl.name}.{at}.brep") for at in range(parts)]
+
+    def finish(self, code: str, params: dict[str, Any], shapes: list[tuple[str, bytes]], among: int, stopped: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+        """The program's ``finish`` for each of these parts, its name and the shape that another box kept: nothing is built anew.
+        What it changed lies in ``stl`` then, one after the other. ``among``: how many parts the whole drawing has."""
+
+        self._loaded(stopped)
+        handed = []
+        for at, (name, shape) in enumerate(shapes):
+            # Nothing of the program has been at work in this folder yet, so nothing can stand where it is written
+            path = self.root / f"shape.{at}.brep"
+            handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
+            with os.fdopen(handle, "wb") as file:
+                file.write(shape)
+            handed.append([name, str(path)])
+        self._hand_over(code, params, finish=handed, among=among)
+        return self._done(stopped)
+
+    def _done(self, stopped: Callable[[], bool]) -> dict[str, Any]:
         with contextlib.suppress(BrokenPipeError):
             self._process.stdin.close()  # type: ignore[union-attr]  # the end of its input is what the runner waits for
         until = time.monotonic() + WALL_SECONDS

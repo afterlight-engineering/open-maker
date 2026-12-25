@@ -16,8 +16,8 @@ from . import Drawing, Rough, never
 from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
-from .program import params_for, photos, pickers, safe_traceback, source, validate_source
-from .solid import proven
+from .program import finishes, params_for, photos, pickers, safe_traceback, source, validate_source, wording
+from .solid import proven, proven_each
 from .stl import Triangle, triangles_of
 
 # Drawings with all their parts, for programs whose choices pick which parts are shown. Another choice is then shown at
@@ -25,6 +25,9 @@ from .stl import Triangle, triangles_of
 KEPT = 2
 # The brightness of one of My lithophanes, in the window of this panel (relief.Lithophane.window), or None when there is no such photo.
 Photos = Callable[[str, relief.Lithophane], np.ndarray | None]
+# Parts with words on them from the program's finish(name, shape, p): each for its drawing, its name and its words. A
+# stand that was shown with a name before is shown with it again at once. As many as two drawings can show at once.
+FINISHED = 2 * 12
 
 
 class Native:
@@ -34,7 +37,8 @@ class Native:
         self._boxes = Boxes()
         self._live = Live(self._boxes)
         self.soon = self._boxes.soon
-        self._kept: dict[tuple[str, tuple[tuple[str, float], ...]], tuple[list[Any], Any]] = {}
+        self._kept: dict[tuple[str, tuple[tuple[str, Any], ...]], tuple[list[Any], Any, list[bytes] | None]] = {}
+        self._finished: dict[tuple[Any, ...], tuple[Any, tuple[str, ...]] | None] = {}
         self._panels: dict[tuple[str, str], list[Triangle]] = {}
         self.photos: Photos | None = None  # set by whoever keeps the photos: the engine knows no folders
 
@@ -52,23 +56,27 @@ class Native:
 
     def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never) -> Drawing:
         code, schema, values = _asked(program, sizes)
-        picks, drawn, sharp = pickers(schema), None, None
-        key = (code, tuple(sorted((name, value) for name, value in values.items() if name not in picks)))
-        if picks and key in self._kept:
-            drawn, sharp = self._kept[key]
+        picks, words = _withheld(code, schema)
+        given, drawn, sharp, shapes = _without(values, picks | words), None, None, None
+        key = (code, tuple(sorted(given.items())))
+        if (picks or words) and key in self._kept:
+            drawn, sharp, shapes = self._kept[key]
         else:
             with self._boxes.one() as box:
-                said = _drawn(box, code, _without(values, picks), stopped)
+                said = _drawn(box, code, given, stopped, shapes=bool(words))
                 if said.get("parts"):
                     drawn = each_part(box.stl, said["parts"])
-                elif picks:
-                    raise MakerError(422, "bad_parts", "A choice that picks parts needs a design in several parts, each with its name.")
+                    shapes = _kept_shapes(box, len(drawn)) if words else None
+                elif picks or words:
+                    raise MakerError(422, "bad_parts", "A choice that picks parts needs a design in several parts, each with its name." if picks else "finish(name, shape, p) puts words on parts by their names, so build(p) has to draw a design in parts.")
                 else:
                     built, parts, bought = proven(box.stl), (), ()
             sharp = said.get("left_sharp")
-            if picks:
-                self._kept = {**dict(list(self._kept.items())[1 - KEPT :]), key: (drawn, sharp)}
+            if picks or words:
+                self._kept = {**dict(list(self._kept.items())[1 - KEPT :]), key: (drawn, sharp, shapes)}
         if drawn is not None:
+            if shapes is not None and any(values[name] for name in words):
+                drawn = self._with_words(key, code, _without(values, picks), drawn, shapes, schema, values, stopped)
             built, parts, bought = shown(self._with_photos(drawn, schema, values), schema, values)
         elif photos(schema):
             raise MakerError(422, "bad_parts", "A photo goes into a part, so a design with a photo needs several parts, each with its name.")
@@ -97,12 +105,37 @@ class Native:
         if key not in self._panels:
             self._panels = {**dict(list(self._panels.items())[1 - KEPT :]), key: triangles_of(relief.triangles(grey, shape))}
         return part._replace(triangles=self._panels[key], seam=shape.seam())
+    def _with_words(self, key: Any, code: str, given: dict[str, Any], drawn: list[Any], shapes: list[bytes], schema: dict[str, Any], values: dict[str, Any], stopped: Callable[[], bool]) -> list[Any]:
+        """The drawing with the words on each part that these choices show, and on no other. ``finish`` only runs for those it hasn't done before."""
+
+        words = tuple(sorted((name, values[name]) for name in wording(schema)))
+        show = named.chosen([about for about, _part, _notes in drawn], schema, values)
+        wanted = [at for at, ((_about, part, _notes), its) in enumerate(zip(drawn, show, strict=True)) if its and not part.bought]
+        mine = {at: (key, drawn[at][1].name, words) for at in wanted}
+        known = {mine[at]: self._finished[mine[at]] for at in wanted if mine[at] in self._finished}
+        new = [at for at in wanted if mine[at] not in known]
+        if new:
+            with self._boxes.one() as box:
+                said = _checked(box.finish(code, given, [(drawn[at][1].name, shapes[at]) for at in new], len(drawn), stopped))
+                told = said.get("finished")
+                if not isinstance(told, list) or len(told) != len(new) or not all(isinstance(one, dict) and one.get("name") == drawn[at][1].name for at, one in zip(new, told, strict=False)):
+                    raise MakerError(422, "not_drawn", "The words could not be put on the parts. Try again.")
+                changed = [(at, one["triangles"]) for at, one in zip(new, told, strict=True) if not one.get("same")]
+                if not all(type(count) is int and count > 0 for _at, count in changed):
+                    raise MakerError(422, "not_drawn", "The words could not be put on the parts. Try again.")
+                each = proven_each(box.stl, [(drawn[at][1].name, count) for at, count in changed]) if changed else []
+            done = {at: None for at in new} | {at: (built.triangles, built.notes) for (at, _count), built in zip(changed, each, strict=True)}
+            known |= {mine[at]: one for at, one in done.items()}
+            self._finished = {**dict(list(self._finished.items())[max(0, len(self._finished) + len(new) - FINISHED) :]), **{mine[at]: one for at, one in done.items()}}
+        finished = {at: known[mine[at]] for at in wanted}
+        return [(about, part._replace(triangles=finished[at][0]), finished[at][1]) if finished.get(at) else (about, part, notes) for at, (about, part, notes) in enumerate(drawn)]
 
     def step(self, program: Any, sizes: Any, name: str) -> bytes:
         code, schema, values = _asked(program, sizes)
-        picks = pickers(schema)
+        picks, words = _withheld(code, schema)
+        with_words = _without(values, picks) if any(values[one] for one in words) else None
         with self._boxes.one() as box:
-            _drawn(box, code, _without(values, picks), never, name, {key: int(values[key]) for key, size in schema.items() if "choices" in size})
+            _drawn(box, code, _without(values, picks | words), never, name, {key: int(values[key]) for key, size in schema.items() if "choices" in size}, finish_with=with_words)
             step = left_in_the_box(box.step, b"ISO-10303-21;")
         if step is None:
             raise MakerError(422, "no_step", "This shape could not be saved as a STEP file. The STL and the 3MF are there.")
@@ -110,7 +143,8 @@ class Native:
 
     def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never) -> Rough | None:
         code, schema, values = _asked(program, sizes)
-        shape = self._live.draw(code, _without(values, pickers(schema)), newer)
+        picks, words = _withheld(code, schema)
+        shape = self._live.draw(code, _without(values, picks | words), newer)
         if shape is None or not shape.parts:
             return shape
         show = named.chosen(shape.parts, schema, values)
@@ -119,10 +153,21 @@ class Native:
         return Rough([triangle for part, _one in both for triangle in part.triangles], [one for _part, one in both] if len(both) > 1 else [])
 
 
-def _without(values: dict[str, float], picks: set[str]) -> dict[str, float]:
-    """What ``build(p)`` gets: never the choices that only pick parts."""
+def _withheld(code: str, schema: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """What ``build(p)`` never gets: the choices that only pick parts, and the words when the program's ``finish`` puts them on."""
 
-    return {name: value for name, value in values.items() if name not in picks}
+    return pickers(schema), wording(schema) if finishes(code) else set()
+
+
+def _without(values: dict[str, Any], withheld: set[str]) -> dict[str, Any]:
+    return {name: value for name, value in values.items() if name not in withheld}
+
+
+def _kept_shapes(box: Box, parts: int) -> list[bytes]:
+    try:
+        return box.shapes(parts)
+    except OSError as exc:
+        raise MakerError(422, "not_drawn", "The shapes of the parts could not be kept for their words. Try again.") from exc
 
 
 def left_in_the_box(path: Path, begins: bytes) -> bytes | None:
@@ -142,12 +187,19 @@ def _asked(program: Any, sizes: Any) -> tuple[str, dict[str, Any], dict[str, flo
     return code, schema, params_for(schema, {**usual, **sizes}) if isinstance(sizes, dict) else usual
 
 
-def _drawn(box: Box, code: str, values: dict[str, float], stopped: Callable[[], bool], step_name: str = "", picks: dict[str, int] | None = None) -> dict[str, Any]:
-    said = box.draw(code, values, stopped, step_name, picks)
+def _drawn(
+    box: Box, code: str, values: dict[str, Any], stopped: Callable[[], bool], step_name: str = "", picks: dict[str, int] | None = None, shapes: bool = False, finish_with: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    more = {**({"shapes": True} if shapes else {}), **({"finish_with": finish_with} if finish_with is not None else {})}
+    said = _checked(box.draw(code, values, stopped, step_name, picks, **more))
+    if not box.stl.is_file() or not box.stl.stat().st_size:
+        raise MakerError(422, "not_drawn", "The program ended without a shape.")
+    return said
+
+
+def _checked(said: dict[str, Any]) -> dict[str, Any]:
     if not said.get("ok"):
         what = said.get("exception") if isinstance(said.get("exception"), str) else "Error"
         where = said.get("traceback") if isinstance(said.get("traceback"), str) else ""
         raise MakerError(422, "not_drawn", "The program could not draw this.", traceback=safe_traceback(what, where))
-    if not box.stl.is_file() or not box.stl.stat().st_size:
-        raise MakerError(422, "not_drawn", "The program ended without a shape.")
     return said
