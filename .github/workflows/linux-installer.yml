@@ -1,0 +1,76 @@
+# The app for Ubuntu and Debian: made, installed, tried and removed again, on a computer of GitHub that has never seen Open Maker. Only here
+# is it installed as somebody does it, and only then does Ubuntu let its window put the page into a box of its own.
+#
+# The app carries a signed release, and our key isn't here. So this one is signed with a key that is thrown away (tools/trial_release.py).
+# It can be fetched from the run to be tried by hand, but it takes no updates, and it never goes out to anybody.
+name: Installer for Linux
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  make:
+    name: made and tried
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.5" # the same as in `start`
+          require-checksums: true
+          enable-cache: false # like the one for Windows: from nowhere but its makers
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: A release of this commit, only for trying
+        run: uv run --no-project --python "$(cat .python-version)" python tools/trial_release.py made
+      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+        working-directory: desktop
+      - name: Make the package
+        run: npm run linux
+        working-directory: desktop
+        env:
+          OPEN_MAKER_SIGNED: ${{ github.workspace }}/made
+      - name: Everything in it stands in our lists, and the texts of the licences lie in it
+        run: uv run --no-project --python "$(cat .python-version)" python tools/in_the_apps.py desktop/release.noindex/linux-unpacked
+      - name: Install it as somebody does
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb "$(ls "$PWD"/desktop/release.noindex/Open-Maker-*-linux-*.deb)"
+          command -v open-maker-app
+      - name: Start its window, and let it draw
+        run: |
+          echo "Ubuntu keeps programs from making a box of their own: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
+          OPEN_MAKER_ONLY_TRY=1 timeout 60 xvfb-run -a open-maker-app
+          export OPEN_MAKER_UNSEEN=1
+          xvfb-run -a open-maker-app > window.log 2>&1 &
+          running() { ls "${XDG_CONFIG_HOME:-$HOME/.config}"/open-maker/running-*.json > /dev/null 2>&1; }
+          for second in $(seq 240); do if running; then break; fi; sleep 1; done
+          if ! running; then cat window.log; echo "::error::The window does not start Open Maker."; exit 1; fi
+          echo "The window started Open Maker after $second seconds"
+          pgrep -f -- '--type=renderer' > /dev/null || { cat window.log; echo "::error::There is no page."; exit 1; }
+          if pgrep -af -- '--no-sandbox'; then echo "::error::The page is in no box of its own."; exit 1; fi
+          ~/.open-maker/open-maker --version
+          ~/.open-maker/open-maker --try
+          pkill -f '^/opt/Open Maker/open-maker-app'
+          for second in $(seq 20); do if ! running; then break; fi; sleep 1; done
+          if running; then echo "::error::Open Maker goes on when its window is gone."; exit 1; fi
+      - name: Remove it
+        run: |
+          sudo apt-get remove -y -qq "$(dpkg-deb -f desktop/release.noindex/Open-Maker-*-linux-*.deb Package)"
+          if [ -e "/opt/Open Maker" ] || command -v open-maker-app; then echo "::error::It does not go when it is removed."; exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-only-for-trying
+          path: desktop/release.noindex/Open-Maker-*-linux-*.deb
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0 # it is packed already

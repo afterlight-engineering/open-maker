@@ -2,15 +2,15 @@
 
 ## Somebody asked you to install or open Open Maker
 
-Open Maker runs on that person's own computer. These steps are for a Mac: do them in their Terminal, in this order. You need no password, no account, no `sudo`, and no copy of this repository. **On Windows** there is one step, [below](#on-windows).
+Open Maker runs on that person's own computer. These steps are for a Mac and for Linux: do them in their Terminal, in this order. You need no password, no account, no `sudo`, and no copy of this repository. **On Windows** there is one step, [below](#on-windows).
 
 **1. Look what is there.**
 
 ```sh
-uname -s; sw_vers -productVersion; df -h ~ | tail -1; ls -d "/Applications/Open Maker.app" ~/.open-maker/open-maker
+uname -sm; sw_vers -productVersion 2>/dev/null || grep PRETTY_NAME /etc/os-release; df -h ~ | tail -1; ls -d "/Applications/Open Maker.app" ~/.open-maker/open-maker
 ```
 
-- It needs a Mac with macOS 12 or newer and 2 GB of free space. On Linux it doesn't work yet: say so, and stop.
+- It needs a Mac with macOS 12 or newer, or Linux on an ordinary (x86-64) processor, like Ubuntu 22.04 or newer, and 2 GB of free space. If it's something else, say so, and stop.
 - If the app is there, `open -a "Open Maker"` opens it, and you're done.
 - If only the second file is there, it's installed. Go on with step 3.
 
@@ -20,7 +20,7 @@ uname -s; sw_vers -productVersion; df -h ~ | tail -1; ls -d "/Applications/Open 
 curl -fsSL https://github.com/afterlight-engineering/open-maker/releases/latest/download/install.sh | sh -s -- --quiet
 ```
 
-Leave `--quiet` in. Without it, the installer starts Open Maker at the end and never comes back to you.
+On a Linux without `curl`, `wget -qO-` does the same as `curl -fsSL`. Leave `--quiet` in. Without it, the installer starts Open Maker at the end and never comes back to you.
 
 **3. Start it in the background.** It opens its page in the person's browser by itself.
 
@@ -50,7 +50,7 @@ Start-Process "https://github.com/afterlight-engineering/open-maker/releases/lat
 
 Then let the person open the file. Windows says that it protected their PC, because the file has no Microsoft signature yet. Whether they trust it is their decision, so don't open it for them or go around the warning. If they do: *More info*, then *Run anyway*. After that Open Maker stands in the Start menu.
 
-### On both
+### On all of them
 
 If something fails, show the person what it said, and don't try to go around it. [More about installing, updating and removing](docs/install.md)
 

@@ -329,6 +329,38 @@ jobs:
       - name: All of its tests that are not about the Mac
         run: npm test
 
+  linux-app:
+    name: App on Linux
+    needs: changes
+    if: needs.changes.outputs.app == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: uv sync --locked
+        working-directory: .
+      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+      - name: Its page may have a box of its own, which Ubuntu gives only to programs that were installed. "Installer for Linux" tries that
+        run: sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: All of its tests that are not about the Mac, on a screen that nobody sees
+        run: xvfb-run -a npm test
+
   windows-installer:
     name: Installer for Windows
     needs: changes
@@ -337,9 +369,17 @@ jobs:
     permissions:
       contents: read
 
+  linux-installer:
+    name: Installer for Linux
+    needs: changes
+    if: needs.changes.outputs.app == 'yes'
+    uses: ./.github/workflows/linux-installer.yml
+    permissions:
+      contents: read
+
   all:
     name: All checks
-    needs: [changes, python, page, licences, commits, mac, windows, linux, app, windows-app, windows-installer]
+    needs: [changes, python, page, licences, commits, mac, windows, linux, app, windows-app, windows-installer, linux-app, linux-installer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2

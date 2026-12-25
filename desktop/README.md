@@ -54,7 +54,7 @@ One file, `Open-Maker-…-windows-x64.exe`, installs the app for the person who 
 
 A `.deb` for Ubuntu and Debian. Inside it is what the Mac app has: a signed release, and beside it `uv`, Python and the libraries, which `install.sh` puts into `~/.open-maker` at the first start. New versions of Open Maker come the same way as on a Mac. A new window is fetched by hand, as on Windows.
 
-It is no AppImage: since 23.10, Ubuntu lets a program put its pages into a box of their own only when it was installed properly. `npm run linux` makes it, on a Linux, from a signed release.
+It is no AppImage: since 23.10, Ubuntu lets a program put its pages into a box of their own only when it was installed properly. `npm run linux` makes it, on a Linux, from a signed release. For each pull request GitHub makes one that is only for trying, installs it and removes it again (`.github/workflows/linux-installer.yml`).
 
 ## How the two talk
 

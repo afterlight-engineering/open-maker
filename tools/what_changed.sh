@@ -30,7 +30,7 @@ while IFS= read -r file; do
   esac
   case "$file" in
     *.md) ;;
-    .github/workflows/ci.yml | .github/workflows/windows-installer.yml | tools/what_changed.sh | tools/release.py | uv.lock | pyproject.toml) app=yes ;;
+    .github/workflows/ci.yml | .github/workflows/windows-installer.yml | .github/workflows/linux-installer.yml | tools/what_changed.sh | tools/release.py | tools/trial_release.py | uv.lock | pyproject.toml) app=yes ;;
     desktop/* | open_maker/* | web/* | install.sh | start) app=yes ;;
   esac
 done <<EOF
