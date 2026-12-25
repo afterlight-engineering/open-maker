@@ -1,6 +1,7 @@
 {
   "name": "open-maker-app",
   "productName": "Open Maker",
+  "desktopName": "open-maker-app.desktop",
   "version": "0.1.5",
   "window": 2,
   "private": true,

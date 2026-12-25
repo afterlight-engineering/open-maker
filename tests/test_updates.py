@@ -115,6 +115,7 @@ def test_one_command_installs_and_starts_it(ours: Ours, person: Person) -> None:
     assert done.stdout.rstrip().endswith("0.1.0 started:")  # it starts at once
     assert person.types("--port", "9").stdout == "0.1.0 started: --port 9\n"
     assert {path.name for path in person.home.iterdir()} == {".open-maker", ".local"}
+    assert not (person.folder / "shared" / "begun").exists()
 
 
 def test_the_same_command_updates_and_leaves_designs_and_settings_alone(ours: Ours, person: Person) -> None:
@@ -165,6 +166,26 @@ def test_a_new_version_that_does_not_work_here_is_not_used(ours: Ours, person: P
     assert person.types().stdout == "0.1.0 started: \n"
     person.installs(ours.release("0.2.0"))  # mended, under the same number
     assert person.uses == "0.2.0"
+
+
+def test_what_was_left_when_the_computer_went_off_is_cleared_away(ours: Ours, person: Person) -> None:
+    first, second = ours.release("0.1.0"), ours.release("0.2.0")
+    shared = person.folder / "shared"
+    assert person.installs(first, "--quiet").returncode == 0
+    assert not (shared / "begun").exists()
+
+    def broken_off() -> Path:
+        number = next(line.split()[1] for line in (second / "latest").read_text().splitlines() if line.startswith("number "))
+        left = person.folder / "versions" / f"0.2.0-{number}" / ".venv" / "empty"
+        for file in (left, shared / "cache" / "sdists-v10" / "empty", shared / "cache" / "archive-v0" / "library", shared / "python" / "in-use", shared / "begun"):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        return left
+
+    left = broken_off()
+    assert person.installs(second, "--quiet").returncode == 0
+    assert person.uses == "0.2.0" and not left.exists() and not (shared / "begun").exists()
+    assert not (shared / "cache").exists() and (shared / "python" / "in-use").exists()  # the one before still runs with it
 
 
 def test_one_can_go_back_and_forth(ours: Ours, person: Person) -> None:

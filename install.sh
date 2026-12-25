@@ -40,7 +40,10 @@ main() {
   # One at a time. A lock that is older than an hour was left behind by a Mac that went off.
   if [ -n "$(find "$home/.installing" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then rmdir "$home/.installing"; fi
   mkdir "$home/.installing" 2>/dev/null || later "Open Maker is being installed already."
-  trap 'rmdir "$home/.installing" 2>/dev/null || true' EXIT
+  # `begun` stays only when the computer went off in the middle. Then files may lie there that are empty, and uv takes them as they are.
+  begun="$home/shared/begun"
+  if [ -e "$begun" ]; then broke_off=yes; else broke_off=; fi
+  trap '[ -n "$broke_off" ] || rm -f "$home/shared/begun"; rmdir "$home/.installing" 2>/dev/null || true' EXIT
   trap 'exit 1' HUP INT TERM
 
   fetch latest "The list of versions"
@@ -68,6 +71,8 @@ main() {
   # Its own folder, also when a version comes out again. If an attempt broke off, the same files are written once more.
   folder="$version-$number"
   new="$home/versions/$folder"
+  if [ -n "$broke_off" ]; then clear_away; broke_off=; fi
+  : > "$begun"
   mkdir -p "$new"
   tar -xzf "$held/open-maker-$version.tar.gz" -C "$new" --strip-components 1
   : > "$held/open-maker-$version.tar.gz"
@@ -98,9 +103,20 @@ main() {
   if [ -z "$quiet" ] && [ "$mine" = 0 ]; then
     echo
     echo "  Next time, start it with:  $(how_to_start)"
+    rm -f "$begun"
     rmdir "$home/.installing"
     trap - EXIT
     exec "$home/open-maker"
+  fi
+}
+
+# What an attempt left that ended with the computer. The app has just put its own files there once more, and says so with UV_OFFLINE.
+# Without it they are fetched again. Python stays when a version is in use, because that one runs with it.
+clear_away() {
+  rm -rf "$new" "$home/shared/cache/builds-v0" "$home/shared/cache/sdists-v10" "$home/shared/cache/interpreter-v4"
+  if [ "${UV_OFFLINE:-}" != 1 ]; then
+    rm -rf "$home/shared/cache"
+    if [ ! -e "$home/current" ]; then rm -rf "$home/shared/python" "$home/shared"/uv-*; fi
   fi
 }
 

@@ -41,7 +41,7 @@ win:
 # A package for Ubuntu and Debian. Not an AppImage: newer Ubuntus let a program put its pages into a box of their own only when it was
 # installed properly, and without that box this app shows no page.
 linux:
-  icon: resources/icon.png
+  icon: resources/icons # in every size that a desktop looks for. A single large one is not found
   category: Graphics
   synopsis: Design real things with your own AI
   maintainer: Afterlight Engineering <hello@afterlight.engineering>
