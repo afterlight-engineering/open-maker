@@ -20,8 +20,7 @@ from . import brought
 from .designs import Design, Designs, Version
 from .engine import Engine
 from .engine.errors import MakerError
-from .engine.geometry import is_number
-from .engine.program import source, validate_source
+from .engine.program import as_given, given_well, source, validate_source
 from .filaments import tool as filament_tool
 from .filaments.filament import name_of
 from .filaments.shelf import Filaments
@@ -94,7 +93,7 @@ TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "additionalProperties": False,
             "required": ["sizes"],
-            "properties": {"sizes": {"type": "object", "additionalProperties": {"type": "number"}, "description": "Name and new value, only for those that change."}},
+            "properties": {"sizes": {"type": "object", "additionalProperties": {"type": ["number", "string"]}, "description": "Name and new value, only for those that change. A text takes words."}},
         },
     },
     {"name": "look", "description": "See the shown version from several sides, as a picture. One with several parts is shown put together and pulled apart.", "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
@@ -301,9 +300,9 @@ class Turn:
     def _resize(self, given: dict[str, Any]) -> Answer:
         before = self._shown()
         sizes = given.get("sizes")
-        if not isinstance(sizes, dict) or not sizes or not all(name in before.sizes and is_number(value) for name, value in sizes.items()):
-            raise MakerError(422, "bad_sizes", f"Name one or more of these sizes, each with a number: {', '.join(before.sizes)}.")
-        return self._new_version(may_run(before).code, {**before.sizes, **{name: float(value) for name, value in sizes.items()}}, changed(before, sizes), "")
+        if not isinstance(sizes, dict) or not sizes or not all(name in before.sizes and given_well(before.schema.get(name, {}), value) for name, value in sizes.items()):
+            raise MakerError(422, "bad_sizes", f"Name one or more of these sizes, each with a number, or words for a text: {', '.join(before.sizes)}.")
+        return self._new_version(may_run(before).code, {**before.sizes, **{name: as_given(before.schema[name], value) for name, value in sizes.items()}}, changed(before, sizes), "")
 
     def _new_version(self, code: Any, sizes: dict[str, float] | None, change: str, title: str, colour: Any = None, part_colours: Any = None) -> Answer:
         if len(self.made) >= MAX_DRAWINGS:
@@ -472,11 +471,16 @@ def set_by_hand(before: Version, program: Any) -> dict[str, float]:
 def changed(before: Version, sizes: dict[str, Any], bent: Mapping[str, float] | None = None) -> str:
     """ "Width 60 to 80, Size Small to Medium, Lower arm 10° to 25°", for the list of versions."""
 
-    def word(name: str, value: float) -> str:
+    def word(name: str, value: float | str) -> str:
+        if isinstance(value, str):
+            return f"“{value}”" if value else "nothing"
         choices = before.schema[name].get("choices")
         return choices[int(value)] if choices and 0 <= value < len(choices) else f"{value:g}"
 
-    says = [f"{before.schema[name]['label']} {word(name, before.sizes[name])} to {word(name, float(value))}" for name, value in sizes.items() if name in before.sizes and float(value) != before.sizes[name]]
+    def now(name: str, value: Any) -> float | str:
+        return as_given(before.schema.get(name, {}), value)
+
+    says = [f"{before.schema[name]['label']} {word(name, before.sizes[name])} to {word(name, now(name, value))}" for name, value in sizes.items() if name in before.sizes and now(name, value) != before.sizes[name]]
     joints = {part["name"]: part["bends"] for part in before.posed if part["bends"]}
     says += [f"{joints[name]['label']} {joints[name]['at']:g}° to {float(to):g}°" for name, to in (bent or {}).items() if name in joints and float(to) != joints[name]["at"]]
     return ", ".join(says) or "Drawn again"

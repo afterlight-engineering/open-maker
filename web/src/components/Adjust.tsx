@@ -1,11 +1,15 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import type { CheckRow, Version } from "../api/types";
+import type { CheckRow, Size, Version } from "../api/types";
 import { measures, unitOf } from "../lib/words";
 import { goAway, madeByHand, useSizes } from "../live/live";
 import { Checks } from "./Checks";
 import { Choices } from "./Choices";
 import { Icon, IconButton } from "./Icon";
 import { digits, SizeSlider } from "./SizeSlider";
+import { TextSize } from "./TextSize";
+
+/** A slider or a choice: its value is a number. */
+const numeric = (size: Size) => size as Size & { value: number };
 
 interface AdjustProps {
   version: Version;
@@ -43,14 +47,16 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
         <IconButton icon="unfold" label="Fold Adjust away" onClick={onFold} />
       </div>
       <div className="body" onPointerLeave={goAway}>
-        <div className="sizes" style={{ "--digits": digits(sizes.map(([, size]) => size)) } as CSSProperties}>
+        <div className="sizes" style={{ "--digits": digits(sizes.filter(([, size]) => !size.text).map(([, size]) => numeric(size))) } as CSSProperties}>
           {sizes.map(([name, size]) => (
             <div key={`${version.design}-${name}`} className="one-size" {...(busy ? {} : held.near(name))}>
               {changed.names.includes(name) ? <i key={changed.number} className="was-changed" /> : null}
-              {size.choices ? (
-                <Choices label={size.label} choices={size.choices} groups={size.groups} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />
+              {size.text ? (
+                <TextSize label={size.label} value={String(held.sizes[name] ?? size.value)} longest={size.longest ?? 40} disabled={busy || saving || !version.ours} onWrite={(value) => held.choose(name, value)} />
+              ) : size.choices ? (
+                <Choices label={size.label} choices={size.choices} groups={size.groups} value={Number(held.sizes[name] ?? size.value)} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />
               ) : (
-                <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
+                <SizeSlider label={size.label} unit={unitOf(size.label)} size={numeric(size)} value={Number(held.sizes[name] ?? size.value)} disabled={busy || saving || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
               )}
             </div>
           ))}

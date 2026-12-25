@@ -12,8 +12,11 @@ export interface Mesh {
   parts?: PartOfDesign[];
 }
 
+/** A number for a slider or a choice, the words of a text. */
+export type SizeValue = number | string;
+
 export interface Size {
-  value: number;
+  value: SizeValue;
   min: number;
   max: number;
   step: number;
@@ -24,6 +27,9 @@ export interface Size {
   picks?: true;
   /** Headings in its list, each with the numbers of its choices. */
   groups?: Record<string, number[]>;
+  /** Words instead of a number: a name on a stand. `longest` is how many characters it takes. */
+  text?: true;
+  longest?: number;
 }
 
 export interface Version {
@@ -33,7 +39,7 @@ export interface Version {
   made_at: string;
   size_mm: number[];
   notes: string[];
-  sizes: Record<string, number>;
+  sizes: Record<string, SizeValue>;
   schema: Record<string, Size>;
   code: string;
   /** This Open Maker wrote its program, so it may be drawn again. */
@@ -57,7 +63,7 @@ export interface Design {
 
 /** What differs from a version: its sizes, and the joints by the names of their parts, in degrees. */
 export interface Change {
-  sizes: Record<string, number>;
+  sizes: Record<string, SizeValue>;
   bent: Record<string, number>;
 }
 

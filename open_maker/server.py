@@ -30,6 +30,7 @@ from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
 from .engine.native import Native
+from .engine.program import given_well
 from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
 from .folder import WHICH, Folder, shown, usual
@@ -446,8 +447,8 @@ def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], 
     """The sizes and the joints that somebody set, as long as this version has them."""
 
     sizes, bent, joints = given.get("sizes"), given.get("bent", {}), {part["name"] for part in before.parts if part["bends"]}
-    if not isinstance(sizes, dict) or not all(name in before.sizes and is_number(value) for name, value in sizes.items()):
-        raise MakerError(422, "bad_sizes", "Give each size as a number.")
+    if not isinstance(sizes, dict) or not all(name in before.sizes and given_well(before.schema.get(name, {}), value) for name, value in sizes.items()):
+        raise MakerError(422, "bad_sizes", "Give each size as a number, and each text as words.")
     if not isinstance(bent, dict) or not all(name in joints and is_number(value) for name, value in bent.items()):
         raise MakerError(422, "bad_joints", "Give each joint as a number of degrees.")
     return sizes, bent

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { api, Trouble } from "../api/client";
-import type { BuiltRevision, Change, Version } from "../api/types";
-import { follow, same, slopesFrom, type Drawn, type Slopes, type Stand } from "./follow";
+import type { BuiltRevision, Change, SizeValue, Version } from "../api/types";
+import { follow, same, slopesFrom, type Drawn, type Sizes, type Slopes, type Stand } from "./follow";
 import { AS_SAVED, here, isNothing, NO_STEPS, sameChange, since, step, without, type Steps } from "./steps";
 
 /**
@@ -20,12 +20,12 @@ interface Moving {
   /** The newest first. */
   drawn: Drawn[];
   /** Sizes that can't be drawn. */
-  refused: Record<string, number>[];
+  refused: Sizes[];
   /** The hand is still on it. */
   held: boolean;
 }
 
-type Asked = { sizes: Record<string, number>; fine: boolean; since: number; stop: AbortController };
+type Asked = { sizes: Sizes; fine: boolean; since: number; stop: AbortController };
 
 const KEEP = 8;
 /** Whoever has waited for so long may ask for a newer size on top. Then the older one is given up, if it isn't nearly done. */
@@ -81,13 +81,15 @@ export const goAway = () => void (near && (near.here = false));
 async function study() {
   while (near?.here && !moving) {
     const { version, name, tried, drawn } = near;
-    const next = [name, ...Object.keys(version.schema)].find((one) => one && !version.schema[one]?.choices && !tried.has(one) && !(learned.code === version.code && learned.slopes[one]));
+    const next = [name, ...Object.keys(version.schema)].find((one) => one && !version.schema[one]?.choices && !version.schema[one]?.text && !tried.has(one) && !(learned.code === version.code && learned.slopes[one]));
     if (!next) return;
     tried.add(next);
     const { min, max, step } = version.schema[next]!;
-    const [now, by] = [version.sizes[next]!, Math.max(1, Math.round((max - min) / 10 / step)) * step];
+    const now = version.sizes[next];
+    if (typeof now !== "number") continue;
+    const by = Math.max(1, Math.round((max - min) / 10 / step)) * step;
     const sizes = { ...version.sizes, [next]: Number((now + by <= max ? now + by : now - by).toFixed(4)) };
-    if (sizes[next]! < min) continue;
+    if (Number(sizes[next]) < min) continue;
     const { mesh, size_mm } = await api.moving(version.design, version.number, sizes, false, new AbortController().signal).catch(() => ({ mesh: null, size_mm: [] }));
     if (!mesh || !size_mm) continue;
     const one = { sizes, mesh, size_mm, rough: true };
@@ -128,7 +130,7 @@ function set(version: Version, more: Partial<Change>) {
 }
 
 /** A choice was pressed. No hand stays on it, so it is one step at once, drawn finely, and there is no rough guess in between. */
-function pick(version: Version, sizes: Record<string, number>) {
+function pick(version: Version, sizes: Sizes) {
   begin(version);
   moving = { ...moving!, held: true, now: since(version, { sizes: { ...moving!.now.sizes, ...sizes }, bent: moving!.now.bent }) };
   letGo();
@@ -157,7 +159,7 @@ function ask() {
   window.clearTimeout(again);
   if (!moving) return;
   const [sizes, fine] = [all(), !moving.held];
-  const does = (one: { sizes: Record<string, number> }, finely: boolean) => same(sizes, one.sizes) && (finely || !fine);
+  const does = (one: { sizes: Sizes }, finely: boolean) => same(sizes, one.sizes) && (finely || !fine);
   if (moving.drawn.some((one) => does(one, !one.rough)) || asked.some((one) => does(one, one.fine)) || moving.refused.some((one) => same(sizes, one))) return;
   const [first, second] = asked;
   const now = performance.now();
@@ -170,7 +172,7 @@ function ask() {
   void send(moving.from, sizes, fine);
 }
 
-async function send(from: Version, sizes: Record<string, number>, fine: boolean) {
+async function send(from: Version, sizes: Sizes, fine: boolean) {
   const one: Asked = { sizes, fine, since: performance.now(), stop: new AbortController() };
   asked = [...asked.slice(0, 1), one];
   let given = true;
@@ -260,7 +262,7 @@ export function useChanges(version: Version | null): Changes {
 }
 
 export interface Shown {
-  sizes: Record<string, number>;
+  sizes: Sizes;
   size_mm: readonly number[];
   stand: Stand;
 }
@@ -322,7 +324,8 @@ export function useSizes(version: Version) {
       onFocus: () => comeNear(version, name),
     }),
     move: (name: string, value: number) => version.ours && set(version, { sizes: { [name]: value } }),
-    choose: (name: string, value: number) => version.ours && pick(version, { [name]: value }),
+    /** A choice was pressed, or words were written: one step, drawn at once. */
+    choose: (name: string, value: SizeValue) => version.ours && pick(version, { [name]: value }),
     done: (name: string, value: number) => {
       if (version.ours) set(version, { sizes: { [name]: value } });
       letGo();

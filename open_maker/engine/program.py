@@ -19,6 +19,7 @@ _DANGEROUS_NAMES = {"open", "exec", "eval", "__import__", "os", "sys", "subproce
 _PARAM_KEYS = {"value", "min", "max", "step", "label"}
 _CHOICE_KEYS = {"value", "choices", "label"}  # and "picks": True for a choice that only picks which parts are shown, and "groups" for headings
 MOST_CHOICES, LONGEST_CHOICE = 12, 40
+LONGEST_TEXT = 80  # a name on a stand, a line on a sign: never a letter
 _PARAM_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 _PATH = re.compile(r'''(?:"(?:~|/)[^"]*"|'(?:~|/)[^']*'|(?:~|/)[^\s:]+)''')
 _ALLOWED_NODES = {
@@ -179,17 +180,25 @@ def validate_source(code: str) -> dict[str, dict[str, Any]]:
     return schema
 
 
-def params_for(schema: dict[str, dict[str, Any]], raw: Any) -> dict[str, float]:
-    """Accept only declared finite slider values, within their published bounds. A choice is the number of one of its choices."""
+def params_for(schema: dict[str, dict[str, Any]], raw: Any) -> dict[str, float | str]:
+    """Accept only declared finite slider values, within their published bounds. A choice is the number of one of its choices,
+    and a text is a line of words."""
 
     if raw is None:
-        return {name: float(spec["value"]) for name, spec in schema.items()}
+        return {name: spec["value"] if "text" in spec else float(spec["value"]) for name, spec in schema.items()}
     if not isinstance(raw, dict):
         raise MakerError(422, "validation_error", "Enter the custom design dimensions.", fields={"params": "Enter custom dimensions."})
     fields: dict[str, str] = {}
-    values: dict[str, float] = {}
+    values: dict[str, float | str] = {}
     for name, spec in schema.items():
         value = raw.get(name)
+        if "text" in spec:
+            wrong = text_fault(spec, value)
+            if wrong:
+                fields[name] = wrong
+            else:
+                values[name] = value
+            continue
         if not is_number(value):
             fields[name] = "Choose one of its choices." if "choices" in spec else "Enter a finite number in millimetres."
             continue
@@ -225,6 +234,34 @@ def _assignment_targets(node: ast.Assign | ast.AnnAssign) -> list[ast.expr]:
     return node.targets if isinstance(node, ast.Assign) else [node.target]
 
 
+def text_fault(spec: dict[str, Any], value: Any) -> str | None:
+    """What is wrong with a text for this field, in a few words, or nothing."""
+
+    if not isinstance(value, str):
+        return "Write it as words."
+    if len(value) > spec["longest"]:
+        return f"Use at most {spec['longest']} characters."
+    if not value.isprintable():
+        return "Use one line, without tabs or other unseen characters."
+    return None
+
+
+def given_well(spec: dict[str, Any], value: Any) -> bool:
+    """A number for a slider or a choice, words for a text. Whether it is in its range is :func:`params_for`'s to say."""
+
+    return isinstance(value, str) if "text" in spec else is_number(value)
+
+
+def as_given(spec: dict[str, Any], value: Any) -> float | str:
+    return value if "text" in spec else float(value)
+
+
+def texts(schema: dict[str, dict[str, Any]]) -> set[str]:
+    """The fields of words. Nothing lies between two texts, so nothing is stretched or guessed for them."""
+
+    return {name for name, size in schema.items() if "text" in size}
+
+
 def pickers(schema: dict[str, dict[str, Any]]) -> set[str]:
     """The choices that only pick which parts are shown. ``build(p)`` never gets them, so changing one draws nothing."""
 
@@ -241,6 +278,9 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
         if isinstance(item, dict) and "choices" in item:
             schema[name] = _choice(name, item)
             continue
+        if isinstance(item, dict) and "text" in item:
+            schema[name] = _text(name, item)
+            continue
         if not isinstance(item, dict) or set(item) != _PARAM_KEYS:
             _refuse("Each PARAMS value needs value, min, max, step and label.")
         numbers: dict[str, float] = {}
@@ -256,6 +296,23 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
             _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
         schema[name] = {**numbers, "label": label.strip()}
     return schema
+
+
+def _text(name: str, item: dict[str, Any]) -> dict[str, Any]:
+    """``{"label": "Name on the stand", "text": "", "max": 40}``: a field of words. ``build(p)`` gets the words."""
+
+    if not {"label", "text"} <= set(item) <= {"label", "text", "max"}:
+        _refuse(f"PARAMS.{name} is a text: it needs label and text, and may say max.")
+    longest, label = item.get("max", 40), item["label"]
+    if type(longest) is not int or not 1 <= longest <= LONGEST_TEXT:
+        _refuse(f"PARAMS.{name}.max is how many characters it takes, from 1 to {LONGEST_TEXT}.")
+    if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
+        _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
+    spec = {"value": item["text"], "label": label.strip(), "text": True, "longest": longest}
+    wrong = text_fault(spec, item["text"])
+    if wrong:
+        _refuse(f"PARAMS.{name}.text is the words it starts with. {wrong}")
+    return spec
 
 
 def _choice(name: str, item: dict[str, Any]) -> dict[str, Any]:

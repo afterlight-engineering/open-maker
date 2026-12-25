@@ -12,7 +12,8 @@ from typing import Any
 from .designs import Designs
 from .engine import Drawing, Engine, never
 from .engine.errors import MakerError
-from .engine.geometry import is_number, size_mm
+from .engine.geometry import size_mm
+from .engine.program import given_well
 from .parts import named
 from .turn import may_run
 
@@ -36,8 +37,8 @@ def slopes(engine: Engine, program: str, schema: dict[str, dict[str, Any]], size
 
     before, said = measured(sizes), {}
     for name, size in schema.items():
-        if "choices" in size:
-            continue  # another choice is another thing, not a longer one: nothing to stretch
+        if "choices" in size or "text" in size:
+            continue  # another choice or other words are another thing, not a longer one: nothing to stretch
         value = a_little_more(size, sizes[name])
         after = measured({**sizes, name: value})
         said[name] = [round((b - a) / (value - sizes[name]), 3) + 0.0 for a, b in zip(before, after, strict=True)]
@@ -57,8 +58,8 @@ class Moving:
 
         before = may_run(self._designs.version(self._designs.open(given.get("design")), given.get("number")))
         sizes = given.get("sizes")
-        if not isinstance(sizes, dict) or not all(name in before.sizes and is_number(value) for name, value in sizes.items()):
-            raise MakerError(422, "bad_sizes", "Give each size as a number.")
+        if not isinstance(sizes, dict) or not all(name in before.sizes and given_well(before.schema.get(name, {}), value) for name, value in sizes.items()):
+            raise MakerError(422, "bad_sizes", "Give each size as a number, and each text as words.")
         with self._counting:
             self._asked += 1
             mine = self._asked

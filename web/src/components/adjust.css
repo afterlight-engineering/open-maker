@@ -72,6 +72,10 @@
 :root[data-look="dark"] :is(.entry, .quiet-press) { background: var(--tile-over); }
 :root[data-look="dark"] :is(.entry:hover:has(input:enabled), .entry:focus-within, .quiet-press:hover:enabled) { background: var(--pale); }
 
+/* Words, like a name on a stand: a field under its name. */
+.size-text { display: grid; gap: var(--x6); }
+.size-text input { width: 100%; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); }
+
 /* Many choices, or some under headings: one line says which is chosen, and the list opens under it, one choice on each line. */
 .choice-list { position: relative; }
 .choice-list .chosen { display: flex; align-items: center; justify-content: space-between; gap: var(--x8); width: 100%; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); text-align: left; }

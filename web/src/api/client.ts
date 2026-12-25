@@ -1,5 +1,5 @@
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, SizeValue, Update, Version, WholeDesign } from "./types";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
@@ -42,7 +42,7 @@ export const api = {
   /** For a design that isn't open: what was not saved becomes a version, and this is the number to take. */
   settle: (design: string) => ask<{ number: number }>("/api/settle", { design }),
   /** The shape with these sizes, roughly and soon, or `fine` as a version would have it. There is none when newer ones were asked for meanwhile. */
-  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine }, signal),
+  moving: (design: string, number: number, sizes: Record<string, SizeValue>, fine: boolean, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine }, signal),
   /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
   moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),

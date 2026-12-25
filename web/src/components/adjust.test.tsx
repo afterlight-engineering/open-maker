@@ -6,12 +6,13 @@ import { forget, saved, useChanges } from "../live/live";
 import { Unsaved } from "../live/Unsaved";
 import { Adjust } from "./Adjust";
 import { digits, SizeSlider } from "./SizeSlider";
+import { TextSize } from "./TextSize";
 
-const size = (more: Partial<Size> = {}): Size => ({ value: 40, min: 20, max: 80, step: 0.5, label: "Width", ...more });
+const size = (more: Partial<Size> = {}) => ({ value: 40, min: 20, max: 80, step: 0.5, label: "Width", ...more }) as Size & { value: number };
 
 describe("a size", () => {
   const onDone = vi.fn();
-  const One = ({ of = size(), at = 40 }: { of?: Size; at?: number }) => {
+  const One = ({ of = size(), at = 40 }: { of?: ReturnType<typeof size>; at?: number }) => {
     const [value, setValue] = useState(at);
     return <SizeSlider label={of.label} unit="mm" size={of} value={value} onMove={setValue} onDone={onDone} />;
   };
@@ -202,5 +203,32 @@ describe("the panel", () => {
     expect(screen.getByText("None of its 36 edges is open.")).toBeVisible(); // until the new ones come
     await userEvent.click(screen.getByRole("button", { name: "Will it print?" }));
     expect(screen.queryByText("None of its 36 edges is open.")).toBeNull();
+  });
+});
+
+describe("words", () => {
+  const onWrite = vi.fn();
+  beforeEach(() => onWrite.mockClear());
+  const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name on the stand" });
+
+  it("are drawn when Enter is pressed or the field is left, and not with each letter", async () => {
+    render(<TextSize label="Name on the stand" value="Ada" longest={12} onWrite={onWrite} />);
+    expect(field().maxLength).toBe(12);
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Grace");
+    expect(onWrite).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    expect(onWrite).toHaveBeenCalledExactlyOnceWith("Grace");
+    await userEvent.type(field(), " Hopper");
+    fireEvent.blur(field());
+    expect(onWrite).toHaveBeenLastCalledWith("Ada Hopper"); // the version still says Ada, until the drawing comes
+  });
+
+  it("go back with Escape, and the same words draw nothing", async () => {
+    render(<TextSize label="Name on the stand" value="Ada" longest={12} onWrite={onWrite} />);
+    await userEvent.type(field(), "x{Escape}");
+    expect(field().value).toBe("Ada");
+    fireEvent.blur(field());
+    expect(onWrite).not.toHaveBeenCalled();
   });
 });

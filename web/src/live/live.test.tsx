@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { Mesh, Size, Version } from "../api/types";
+import type { Mesh, Size, SizeValue, Version } from "../api/types";
 import { Adjust } from "../components/Adjust";
 import { blender, partGeometry, stretched } from "../viewer/geometry";
 import { axesOf, follow, slopesFrom, type Drawn } from "./follow";
@@ -11,7 +11,7 @@ const block = (x: number, y: number, z: number): Mesh => ({
   indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
 });
 const size = (label: string, value: number, more: Partial<Size> = {}): Size => ({ value, min: 1, max: 200, step: 1, label, ...more });
-const drawn = (sizes: Record<string, number>, x: number, y: number, z: number, more: Partial<Drawn> = {}): Drawn => ({ sizes, mesh: block(x, y, z), size_mm: [x, y, z], ...more });
+const drawn = (sizes: Record<string, SizeValue>, x: number, y: number, z: number, more: Partial<Drawn> = {}): Drawn => ({ sizes, mesh: block(x, y, z), size_mm: [x, y, z], ...more });
 
 describe("the outer sizes that a slider moves", () => {
   const schema = { wide: size("Width", 78), high: size("Height", 95), wall: size("Wall", 2.4), foot: size("Dicke des Fußes", 4) };
@@ -39,6 +39,12 @@ describe("the outer sizes that a slider moves", () => {
 describe("what stands for a size until it is drawn", () => {
   const schema = { wide: size("Width", 40), hole: size("Hole", 5) };
   const first = drawn({ wide: 40, hole: 5 }, 40, 20, 10);
+
+  it("is the shape as it is while new words are drawn, never a stretched one", () => {
+    const plate = { wide: size("Width", 60), name: { value: "Ada", min: 0, max: 0, step: 1, label: "Name", text: true, longest: 20 } as Size };
+    const ada = drawn({ wide: 60, name: "Ada" }, 72, 20, 3);
+    expect(follow([ada], plate, { wide: 60, name: "Grace" })).toMatchObject({ mesh: ada.mesh, stretch: [1, 1, 1], size_mm: [72, 20, 3] });
+  });
 
   it("is the nearest shape, stretched", () => {
     const far = drawn({ wide: 60, hole: 5 }, 60, 20, 10);
