@@ -33,6 +33,7 @@ from .engine.native import Native
 from .engine.program import given_well
 from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
+from .filaments.tool import as_the_program_says
 from .folder import WHICH, Folder, shown, usual
 from .moving import Moving
 from .ours import OurDesigns
@@ -299,7 +300,9 @@ class Maker:
             code = given.get("code")
             before = self.designs.version(design, design.shown) if design.shown else None
             drawn = self.engine.draw(code, set_by_hand(before, code) if before else None)
-            return self._added(design, self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None))
+            version = self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None)
+            as_the_program_says(self.filaments, design, version.parts)
+            return self._added(design, version)
         if path == "/api/show":
             design = self.designs.open(given.get("design"))
             return self._added(design, self.designs.show(design, given.get("number")))
@@ -416,7 +419,9 @@ class Maker:
             drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles), before.bought_parts())
         left = named.left_so(drawn.parts, before.parts, {**before.bent, **bent})
         stand = {part.name: left.get(part.name, part.bends["at"]) for part in drawn.parts if part.bends and part.name in bent}  # with other sizes a joint may go less far
-        return self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)
+        version = self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)
+        as_the_program_says(self.filaments, design, version.parts)  # another pick may show a part that is printed in another colour
+        return version
 
     def _settle(self, design: Design) -> None:
         """Whoever takes a design along takes it as they saw it last. What they had not saved becomes a version."""

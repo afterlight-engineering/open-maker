@@ -8,6 +8,8 @@ from typing import Any
 Filament = dict[str, Any]
 FINISHES = {"": "", "matte": "matte", "silk": "silk", "glossy": "glossy", "clear": "see-through", "glitter": "glitter", "marble": "marble", "glow": "glows in the dark"}
 MAX_COLOURS = 12
+# The names that our list of designs uses, and the page (web/src/lib/colours.ts). A program may give a part one of them as well.
+COLOURS = {"Teal": "#7fb8ad", "White": "#f3f1ea", "Black": "#3a3b3d", "Grey": "#7d8791", "Red": "#c0392b", "Orange": "#e98b2d", "Olive": "#6b6a3c", "Pink": "#f2a9b8"}
 _HEX = re.compile(r"#[0-9a-f]{6}\Z")
 
 

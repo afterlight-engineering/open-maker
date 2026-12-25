@@ -317,7 +317,7 @@ class Turn:
             self.designs.rename(self.design, title)
         self.made.append(version.number)
         self.failures = 0
-        shown_in = self._paint(colour, part_colours, [part["name"] for part in version.parts])
+        shown_in = self._paint(colour, part_colours, [part["name"] for part in version.parts], {name: one for name, one in filament_tool.by_the_program(version.parts).items() if name not in self.design.dressed})
         self.line(f"Version {version.number}: {' × '.join(f'{side:.4g}' for side in version.size_mm)} mm, drawn in {time.monotonic() - start:.1f} s", "done")
         self.tell("version", design=self.design.describe(), version=describe(self.designs, self.design, version))
         told = {"version": version.number, "size_mm": version.size_mm, "sizes": version.sizes, **parts.told(version), **({"notes": version.notes} if version.notes else {}), **({"colour": shown_in} if shown_in else {})}
@@ -328,13 +328,16 @@ class Turn:
             told["your_answer"] = ONE_SENTENCE
         return Answer(json.dumps(told, ensure_ascii=False))
 
-    def _paint(self, colour: Any, part_colours: Any = None, parts: Sequence[str] = ()) -> str:
-        """In the colours that the AI gave the thing and its parts. What the person chose stays, unless they asked for another one just now."""
+    def _paint(self, colour: Any, part_colours: Any = None, parts: Sequence[str] = (), program: Mapping[str, Any] | None = None) -> str:
+        """In the colours that the AI gave the thing and its parts. What the person chose stays, unless they asked for another one just now.
+
+        ``program``: the colours that the program itself gives some parts. The AI's own for a part counts more.
+        """
 
         new = len(self.design.versions) == len(self.made)
         mine = [str(one.get("text", "")) for one in self.designs.talk(self.design) if one.get("who") == "you"] if new else []
         message = None if not self.watched and not self.design.painted else "\n".join([*mine, self.message])
-        design, given = self.design, {None: colour}
+        design, given = self.design, {None: colour, **(program or {})}
         for one in part_colours if isinstance(part_colours, list) else []:
             given |= {name: one for name in parts if isinstance(one, dict) and name.casefold() == str(one.get("part")).strip().casefold()}
 

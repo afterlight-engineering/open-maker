@@ -165,7 +165,7 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
 
 
 MOST_PARTS = 32  # all that the program draws. Open Maker shows 12 of them at most, those that its choices pick (parts/named.py)
-SAID = ("lies_on", "opens", "on", "bends", "when", "group", "fit", "bought", "print")  # about a part, beside its shape
+SAID = ("lies_on", "opens", "on", "bends", "when", "group", "fit", "bought", "colour", "print")  # about a part, beside its shape
 
 
 def _export_parts(given: dict, output: str, rough: bool = False) -> list:

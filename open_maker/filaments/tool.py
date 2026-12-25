@@ -110,6 +110,21 @@ def with_the_drawing(filaments: Filaments, design: Design, given: dict[str | Non
     return " ".join(says)
 
 
+def as_the_program_says(filaments: Filaments, design: Design, parts: Sequence[dict[str, Any]]) -> None:
+    """The colours that the program gives its parts, as the nearest real filaments, for those that have none of their own yet.
+
+    So a part that the person or the AI dressed keeps that, and all of it keeps the colour that the person chose for all of it.
+    """
+
+    given: dict[str | None, Any] = {name: colour for name, colour in by_the_program(parts).items() if name not in design.dressed}
+    if given:
+        with_the_drawing(filaments, design, given, lambda _part: "", True)
+
+
+def by_the_program(parts: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    return {part["name"]: part["colour"] for part in parts if part.get("colour")}
+
+
 def _fitting(filaments: Filaments, now: Filament | None, given: Any, message: str | None, stays: bool) -> tuple[Filament, bool, str] | None:
     """The filament for what the AI has in mind, whether the person asked for it, and how to tell it. Nothing when all stays as it is."""
 
