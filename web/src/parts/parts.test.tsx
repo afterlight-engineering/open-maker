@@ -196,8 +196,8 @@ describe("the list of parts", () => {
     const card = within(screen.getByRole("region", { name: "Parts" }));
     const row = card.getByRole("button", { name: /^Lid/ });
     expect(row).toHaveTextContent("40 × 40 × 7 mm");
-    await userEvent.tab({ shift: false }); // folding, the tree, all of them, Box's eye, then Box
-    for (let more = 0; more < 4; more++) await userEvent.tab();
+    await userEvent.tab({ shift: false }); // folding, the line of the design, its fold, all of them, Box's eye, then Box
+    for (let more = 0; more < 5; more++) await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     expect(card.getByRole("button", { name: /^Box/ })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(card.getByRole("button", { name: "Show Box" }));
@@ -277,7 +277,7 @@ describe("the list of parts", () => {
     };
     render(<Tree />);
     const card = within(screen.getByRole("region", { name: "Parts" }));
-    const names = card.getAllByRole("listitem").map((line) => line.querySelector(".its-name b")?.textContent);
+    const names = card.getAllByRole("treeitem").map((line) => line.querySelector(".its-name b")?.textContent);
     expect(names).toEqual(["The design", "Base", "Left side", "Pens", "Stand", "Right side", "Cards"]); // a group stands where its first part does
     expect(card.getByText("2 parts")).toBeVisible();
     await userEvent.click(card.getByRole("button", { name: "Show Left side" }));
@@ -292,6 +292,49 @@ describe("the list of parts", () => {
     expect(card.getByRole("button", { name: "Show Cards" })).toBeVisible();
     await userEvent.click(card.getByRole("button", { name: "Show the parts of Left side" }));
     expect(card.getByRole("button", { name: "Show Pens" })).toBeVisible();
+  });
+
+  it("is a tree to walk with the arrows: each line joined to its folder, folders that fold, and parts that light up", async () => {
+    answers(about);
+    const base = part("Base", 1), pens = { ...part("Pens", 1), group: "Left side" }, light = { ...part("Light", 1), group: "Left side", bought: "A puck light" }, cards = { ...part("Cards", 1), group: "Right side" };
+    const Tree = () => {
+      const parts = useParts(built("walk/1", [base, pens, light, cards], 4), false);
+      return parts ? <PartsCard parts={parts} title="Lamp" left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} /> : null;
+    };
+    render(<Tree />);
+    const tree = screen.getByRole("tree", { name: "Parts of Lamp" });
+    const lines = () => within(tree).getAllByRole("treeitem");
+    const focused = () => document.activeElement?.getAttribute("aria-label");
+    expect(lines().map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-level"), one.getAttribute("aria-expanded")])).toEqual([
+      ["Lamp", "1", "true"], ["Base", "2", null], ["Left side", "2", "true"], ["Pens", "3", null], ["Light", "3", null], ["Right side", "2", "true"], ["Cards", "3", null],
+    ]);
+    const guides = (name: string) => [...within(tree).getByRole("treeitem", { name }).querySelectorAll(".guides i")].map((one) => one.getAttribute("data-guide"));
+    expect([guides("Base"), guides("Pens"), guides("Light"), guides("Right side"), guides("Cards")]).toEqual([["tee"], ["pipe", "tee"], ["pipe", "end"], ["end"], ["none", "end"]]);
+    const sign = (name: string) => within(tree).getByRole("treeitem", { name }).querySelector(".part-sign, .fold")!.querySelectorAll("path");
+    expect([sign("Lamp"), sign("Left side"), sign("Pens"), sign("Light")].map((paths) => paths[paths.length - 1]!.getAttribute("d")?.slice(0, 6))).toEqual(["M4 8V6", "M4 8V6", "M12 3.", "M3.5 5"]); // folders, a part, and a cart for what is bought
+    expect(lines().filter((one) => one.tabIndex === 0)).toHaveLength(1);
+
+    lines()[0]!.focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(focused()).toBe("Left side");
+    await userEvent.keyboard("{ArrowLeft}"); // folds it
+    expect(within(tree).queryByRole("treeitem", { name: "Pens" })).toBeNull();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}"); // opens it, then goes in
+    expect(focused()).toBe("Pens");
+    await userEvent.keyboard("{Enter}");
+    expect(within(tree).getByRole("button", { name: /^Pens/ })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.keyboard("{Enter}"); // what is lit up keeps the tree open, so all alike again
+    expect(within(tree).getByRole("button", { name: /^Pens/ })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.keyboard("{ArrowLeft}"); // up to its folder
+    expect(focused()).toBe("Left side");
+    await userEvent.keyboard("{End}");
+    expect(focused()).toBe("Cards");
+    await userEvent.keyboard("{Home}{Enter}"); // the design folds all of it in
+    expect(lines()).toHaveLength(1);
+    await userEvent.tab();
+    expect(focused()).not.toBe("Lamp");
+    await userEvent.tab({ shift: true });
+    expect(focused()).toBe("Lamp"); // one stop for the tree, where one was
   });
 
   it("says each part's filament by its name, the filaments it needs, and colours all of it from the top", async () => {

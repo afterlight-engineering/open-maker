@@ -19,18 +19,30 @@
 .parts li .icon-button { width: var(--press-small); height: var(--press-small); }
 .parts li .icon-button:not(:hover) { background: none; }
 .parts li[data-hidden] :is(.its-name b, .icon-button) { color: var(--soft); }
-/* the tree: the design at the top, its parts under it on a line, like the list of objects in a slicer */
-.parts .whole { padding-bottom: var(--x2); border-bottom: 1px solid var(--rule); }
+/* The tree: the design at the top, its groups and parts under it, each joined by a line to the folder that holds it, as in a slicer.
+   A step in is as wide as the sign of a fold, so that every sign stands under the fold of the folder it is in. */
+.parts ul.tree { gap: 0; padding-left: var(--x4); --step: var(--icon-small); }
+.parts .tree .its-name { padding-left: var(--x4); } /* the signs took some room, and the names get some of it back here */
+.parts .tree > li { position: relative; border-radius: var(--r-tile); }
+.parts .tree > li:focus-visible { outline: 2px solid var(--olive); outline-offset: -2px; }
+.parts .guides { display: flex; flex: none; align-self: stretch; }
+.parts .guides i { position: relative; width: var(--step); }
+.parts .guides i:not([data-guide="none"])::before { position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px solid var(--groove); content: ""; }
+.parts .guides i[data-guide="end"]::before { bottom: 50%; } /* the last one under its folder: an elbow */
+.parts .guides i:is([data-guide="tee"], [data-guide="end"])::after { position: absolute; top: 50%; right: 0; left: 50%; border-top: 1px solid var(--groove); content: ""; }
+.parts .tree > li[aria-expanded="true"]::after { position: absolute; top: calc(50% + var(--icon-small) / 2 + 2px); bottom: 0; left: calc(var(--depth) * var(--step) + var(--step) / 2); border-left: 1px solid var(--groove); content: ""; } /* from an open folder down to the first one in it */
+.parts .fold { display: flex; flex: none; align-items: center; height: var(--press-small); padding: 0 var(--x4) 0 0; border-radius: var(--r-tile); color: var(--soft); }
+.parts .fold:hover { background: var(--over); color: var(--ink); }
+.parts .fold .icon:first-child { width: var(--step); }
+.parts .fold .icon + .icon { margin-left: var(--x2); color: var(--body); }
+.parts .part-sign { display: flex; flex: none; align-items: center; align-self: stretch; padding-right: var(--x4); color: var(--soft); }
+.parts .part-sign .twig { position: relative; align-self: stretch; width: calc(var(--step) + var(--x2)); }
+.parts .part-sign .twig::before { position: absolute; top: 50%; right: var(--x2); left: 0; border-top: 1px solid var(--groove); content: ""; } /* the branch goes on to a part, which has nothing to fold */
+.parts .tree > li[data-hidden] :is(.part-sign, .fold .icon) { color: var(--faint); }
 .parts .whole > .its-name:hover { background: none; }
-.parts .part { position: relative; padding-left: var(--x16); }
-.parts .group { position: relative; padding-left: var(--x16); }
-.parts .group::before { position: absolute; top: 0; bottom: 0; left: calc(var(--press-small) / 2); border-left: 1px solid var(--rule); content: ""; }
-.parts .part[data-in-group] { padding-left: calc(var(--x16) + var(--x12)); } /* only a little further in, so that the names keep their room */
-.parts .part[data-in-group]::after { position: absolute; top: 0; bottom: 0; left: calc(var(--x16) + var(--x4)); border-left: 1px solid var(--rule); content: ""; }
 .parts .group[data-hidden] .its-name b { color: var(--soft); }
 .parts .tree .its-name :is(b, [data-bought]) { overflow-wrap: anywhere; white-space: normal; } /* a name is said whole, on two lines if need be, and so is what one buys. A filament may stop short */
 .parts .part > .acts { display: flex; align-items: center; }
-.parts .part::before { position: absolute; top: 0; bottom: 0; left: calc(var(--press-small) / 2); border-left: 1px solid var(--rule); content: ""; }
 /* With a pointer, Open and Show only this wait for it, over the end of the line, so that the name has all of the line. What is on stays in it. */
 @media (hover: hover) {
   .parts .part > .acts:not([data-on]) { position: absolute; top: 50%; right: 0; padding-left: var(--x8); border-radius: var(--r-tile); background: linear-gradient(to right, transparent, var(--paper) var(--x8)); opacity: 0; pointer-events: none; transform: translateY(-50%); }
@@ -62,9 +74,3 @@
 .save-menu .too-much { padding-bottom: var(--x8); color: var(--ink); }
 .only-one { display: grid; grid-auto-rows: max-content; max-height: calc(6 * var(--row)); overflow-y: auto; scrollbar-width: thin; }
 .save-menu .only-one a { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* What one buys: a cart where the colour of a printed part stands. Nothing to press. */
-.parts .part .bought {
-  color: var(--soft);
-  cursor: default;
-}
