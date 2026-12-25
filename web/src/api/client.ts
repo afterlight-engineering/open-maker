@@ -98,7 +98,8 @@ export const api = {
   filaments: () => ask<Filaments>("/api/filaments"),
   findFilaments: (what: { words: string } | { maker: string; line: string }) => ask<FoundFilaments>("/api/filaments/find", what),
   myFilament: (id: string, yes: boolean) => ask<{ mine: Filament[] }>("/api/filaments/mine", { id, yes }),
-  paint: (design: string, { id, name, hexes }: Filament, part?: string) => ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(id ? { id } : { name, hex: hexes[0] }) }),
+  /** `keep`: the parts with a colour of their own keep it. */
+  paint: (design: string, { id, name, hexes }: Filament, part?: string, keep = false) => ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(keep ? { keep } : {}), ...(id ? { id } : { name, hex: hexes[0] }) }),
 };
 
 export interface Message {

@@ -1,7 +1,8 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import type { CheckRow } from "../api/types";
+import type { CheckRow, Filament } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { sample, type Paint } from "../filaments/look";
+import { nameOf } from "../filaments/words";
 import { onRelease } from "../lib/release";
 import { measures } from "../lib/words";
 import { letGo } from "../live/live";
@@ -16,17 +17,27 @@ export interface PartsCardProps {
   unsaved?: ReactNode;
   rests?: boolean;
   colour: Paint;
-  /** What one sets for the colour of one part (filaments/Colour.tsx). */
-  colouring?: ((part: string, onPicking: (open: boolean) => void) => ReactNode) | undefined;
+  /** The design's name, at the top of the tree. */
+  title?: string | undefined;
+  /** What each part is printed in, so that the tree says it by its name. */
+  filament?: ((part: string) => Filament | undefined) | undefined;
+  /** What one sets for the colour of one part, or with `null` of the design (filaments/Colour.tsx). */
+  colouring?: ((part: string | null, onPicking: (open: boolean) => void) => ReactNode) | undefined;
   onPicking?: (open: boolean) => void;
 }
 
 const nothing = () => {};
+/** No part is called so: it is the top of the tree, the design itself. */
+const WHOLE = "\u0000";
 const seen = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: "nearest" });
 
-/** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. */
-export function PartsCard({ parts, left, below, unsaved, rests, colour, colouring, onPicking = nothing }: PartsCardProps) {
+/**
+ * Which parts there are, and what one can do with them: a tree, with the design at the top and its parts under it, like the
+ * list of objects in a slicer. It stands beside the design, and folds away to one word.
+ */
+export function PartsCard({ parts, left, below, unsaved, rests, colour, title, filament, colouring, onPicking = nothing }: PartsCardProps) {
   const [painting, setPainting] = useState<string | null>(null);
+  const [shut, setShut] = useState(false);
   const { list, about, fresh, hidden, lit, apart, open, bent, joints } = parts;
   const style = { left } as CSSProperties;
   if (parts.folded) {
@@ -37,33 +48,57 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
     );
   }
   const comesApart = about?.parts.some((part) => part.move.some((side) => side !== 0));
+  const closed = shut && lit === null; // a part that is pressed in the view opens the tree, so that one sees its line
+  const alone = hidden.size === list.length - 1 ? list.findIndex((_, at) => !hidden.has(at)) : null;
+  const named = (part: string) => {
+    const its = filament?.(part);
+    return its ? nameOf(its) : null;
+  };
+  const needed = filamentsOf(list, filament, colour);
   return (
-    <section className="card parts" aria-label="Parts" data-many={list.length > MANY || undefined} data-below={below || undefined} style={style}>
+    <section className="card parts" aria-label="Parts" data-below={below || undefined} style={style}>
       <div className="head">
         <b>Parts</b>
         {unsaved}
         <IconButton icon="unfold" label="Fold the parts away" onClick={() => parts.fold(true)} />
       </div>
-      <ul>
-        {list.map((part, at) => (
-          <li key={part.name} ref={painting === part.name ? seen : undefined} data-hidden={hidden.has(at) || undefined}>
-            {colouring ? (
-              <button type="button" className="icon-button" aria-label={`Colour of ${part.name}`} data-hint={painting === part.name ? undefined : "Its colour"} data-more="Choose the filament for this part alone" aria-expanded={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)}>
-                <i className="sample" style={{ background: sample(colour.parts?.[part.name] ?? colour) }} />
-              </button>
-            ) : null}
-            <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
-              <b>{part.name}</b>
-              <span>{measures(part.size_mm)}</span>
-            </button>
-            {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
+      <ul className="tree">
+        <li className="whole" ref={painting === WHOLE ? seen : undefined}>
+          <button type="button" className="icon-button" aria-label={closed ? "Show the parts" : "Fold the parts in"} aria-expanded={!closed} onClick={() => setShut(!closed)}>
+            <Icon name={closed ? "fold" : "down"} />
+          </button>
+          <button type="button" className="icon-button" aria-label="Show all parts" aria-pressed={hidden.size === 0} data-hint={hidden.size ? "Show them all" : "Hide them all"} onClick={() => parts.all(hidden.size > 0)}>
+            <Icon name={hidden.size === list.length ? "hidden" : "view"} />
+          </button>
+          {colouring ? <Dot paint={colour} label="Colour of all parts" more="For the parts without a colour of their own" open={painting === WHOLE} onClick={() => setPainting(painting === WHOLE ? null : WHOLE)} /> : null}
+          <span className="its-name">
+            <b>{title || "The design"}</b>
+            <span>{hidden.size ? `${list.length - hidden.size} of ${list.length} parts shown` : `${list.length} parts`}</span>
+          </span>
+          {hidden.size ? <button type="button" className="text-button" onClick={() => parts.all(true)}>Show all</button> : null}
+          {painting === WHOLE ? colouring?.(null, onPicking) : null}
+        </li>
+        {closed ? null : list.map((part, at) => (
+          <li key={part.name} className="part" ref={painting === part.name || lit === at ? seen : undefined} data-hidden={hidden.has(at) || undefined}>
             <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} data-hint={hidden.has(at) ? "Show it" : "Hide it"} data-more={hidden.has(at) ? undefined : "To see what’s behind it. Your download still has it"} onClick={() => parts.hide(at)}>
               <Icon name={hidden.has(at) ? "hidden" : "view"} />
             </button>
+            {colouring ? <Dot paint={colour.parts?.[part.name] ?? colour} label={`Colour of ${part.name}`} more="Choose the filament for this part alone" open={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)} /> : null}
+            <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
+              <b>{part.name}</b>
+              <span>{named(part.name) ?? measures(part.size_mm)}</span>
+            </button>
+            <span className="acts">
+              {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
+              <button type="button" className="icon-button only" aria-label={`Show only ${part.name}`} aria-pressed={alone === at} data-hint={alone === at ? "Show all of them again" : "Show only this"} onClick={() => parts.only(at)}>
+                <Icon name="spot" />
+              </button>
+            </span>
             {painting === part.name ? colouring?.(part.name, onPicking) : null}
           </li>
         ))}
       </ul>
+      <Needed lines={needed} />
       {comesApart ? (
         <div className="pull">
           <span aria-hidden="true">Together</span>
@@ -95,8 +130,44 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
 }
 
 const MOST = 3;
-/** With more parts than this, each gets a line and no more. */
-const MANY = 6;
+
+/** A part's colour, to press for another one. */
+function Dot({ paint, label, more, open, onClick }: { paint: Paint; label: string; more: string; open: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="icon-button" aria-label={label} data-hint={open ? undefined : "Its colour"} data-more={more} aria-expanded={open} onClick={onClick}>
+      <i className="sample" style={{ background: sample(paint) }} />
+    </button>
+  );
+}
+
+/** Each filament that the design is printed in, once, with how many of its parts are. What one puts into the printer. */
+export function filamentsOf(list: { name: string }[], filament: PartsCardProps["filament"], colour: Paint): { name: string; paint: Paint; parts: number }[] {
+  const found = new Map<string, { name: string; paint: Paint; parts: number }>();
+  for (const { name } of list) {
+    const its = filament?.(name);
+    if (!its) continue;
+    const key = its.id || `${its.name} ${its.hexes.join(" ")}`;
+    const before = found.get(key);
+    found.set(key, before ? { ...before, parts: before.parts + 1 } : { name: nameOf(its), paint: colour.parts?.[name] ?? colour, parts: 1 });
+  }
+  return [...found.values()];
+}
+
+function Needed({ lines }: { lines: ReturnType<typeof filamentsOf> }) {
+  if (!lines.length) return null;
+  return (
+    <div className="needed" role="group" aria-label="Filaments">
+      <p><b>{lines.length === 1 ? "Filament" : `${lines.length} filaments`}</b></p>
+      {lines.map(({ name, paint, parts }) => (
+        <p key={name}>
+          <i className="sample" style={{ background: sample(paint) }} />
+          <span>{name}</span>
+          <span>{parts === 1 ? "1 part" : `${parts} parts`}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
 
 /** Whether they go together. What is good of many is said in one sentence, and only what isn't is told one by one. */
 function Fit({ rows }: { rows: CheckRow[] }) {

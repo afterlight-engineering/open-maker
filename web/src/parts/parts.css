@@ -7,7 +7,7 @@
 .parts ul { display: grid; flex: 0 1 auto; gap: var(--x2); min-height: calc(2 * var(--row)); padding: 0 var(--x8); overflow-y: auto; scrollbar-width: thin; }
 .parts li { display: flex; flex-wrap: wrap; align-items: center; }
 .parts li .sample { width: var(--icon-small); height: var(--icon-small); }
-.parts li > :is(.colours, .more-colours) { flex: 1 0 100%; margin: 0; padding: 0 var(--x8) var(--x6); }
+.parts li > :is(.colours, .more-colours, .others) { flex: 1 0 100%; margin: 0; padding: 0 var(--x8) var(--x6); }
 .parts li > .colours { margin-top: var(--x6); }
 .parts .its-name { display: grid; flex: 1; min-width: 0; padding: var(--x4) var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }
 .parts .its-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -19,6 +19,22 @@
 .parts li .icon-button { width: var(--press-small); height: var(--press-small); }
 .parts li .icon-button:not(:hover) { background: none; }
 .parts li[data-hidden] :is(.its-name b, .icon-button) { color: var(--soft); }
+/* the tree: the design at the top, its parts under it on a line, like the list of objects in a slicer */
+.parts .whole { padding-bottom: var(--x2); border-bottom: 1px solid var(--rule); }
+.parts .whole > .its-name:hover { background: none; }
+.parts .part { position: relative; padding-left: var(--x16); }
+.parts .part .its-name b { white-space: normal; } /* a part's name is said whole, its filament may stop short */
+.parts .part > .acts { display: flex; flex-direction: column; align-items: flex-end; } /* Open and Show only this, one above the other, so that the name keeps its room */
+.parts .part::before { position: absolute; top: 0; bottom: 0; left: calc(var(--press-small) / 2); border-left: 1px solid var(--rule); content: ""; }
+@media (hover: hover) { .parts .part .only:not([aria-pressed="true"]) { opacity: 0; } } /* "Show only this" waits for the pointer */
+.parts .part:is(:hover, :focus-within) .only { opacity: 1; }
+.needed { display: grid; flex: none; gap: var(--x4); padding: var(--x8) var(--x16) 0; color: var(--body); font-size: var(--text-small); }
+.needed p { display: grid; grid-template-columns: var(--icon-small) minmax(0, 1fr) auto; align-items: center; gap: var(--x8); }
+.needed p:first-child { grid-template-columns: 1fr; }
+.needed b { font-weight: 500; }
+.needed .sample { width: var(--icon-small); height: var(--icon-small); }
+.needed span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.needed span + span { color: var(--soft); }
 .pull { display: flex; flex: none; align-items: center; gap: var(--x12); padding: var(--x8) var(--x16) 0; color: var(--body); font-size: var(--text-small); }
 .pull .slide { flex: 1; min-width: 0; }
 .bend { display: grid; flex: none; gap: var(--x2); padding: var(--x8) var(--x16) 0; font-size: var(--text-small); }
@@ -26,7 +42,6 @@
 .bend p b { font-size: var(--text); font-weight: 500; }
 .joint { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; color: var(--body); }
 .joint b { font-weight: 500; }
-.parts[data-many] .its-name span { display: none; }
 .fit { display: grid; flex: 0 1 auto; align-content: start; gap: var(--x6); min-height: 0; padding: var(--x8) var(--x16) var(--x16); overflow-y: auto; scrollbar-width: thin; color: var(--soft); font-size: var(--text-small); line-height: 1.45; }
 .fit:empty { padding: 0 0 var(--x8); }
 .fit p { display: grid; grid-template-columns: var(--icon-small) minmax(0, 1fr); gap: var(--x8); }

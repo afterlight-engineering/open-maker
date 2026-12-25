@@ -11,7 +11,7 @@ With each drawing the AI says what colour the thing has in the world, “lemon y
 1. Only plain PLA in one colour, unless the person named something else, or the thing has to bend like rubber.
 2. Numakers, if its nearest lies no further off than 7.5. Then Bambu Lab, by the same limit. Then whoever is nearest. We laid forty things beside their filaments: up to 7.3 one would call it the same colour, and from 7.7 on not any more.
 3. The colour follows the design when it becomes something else, like its name does. What the person chooses in Adjust, or says in their message, stays. That they said it, Open Maker checks in their own words.
-4. Each part of a design can have its own, found the same way. It goes by the name of the part, and lies in `colours.json` beside `design.json`. A colour that somebody chooses in Adjust is for all parts, and takes their own away.
+4. Each part of a design can have its own, found the same way. It goes by the name of the part, and lies in `colours.json` beside `design.json`. The parts tree beside the design shows each part's filament by its name, and the filaments the design needs. A colour that somebody chooses for the design, in Adjust or at the top of the tree, is for the parts without their own (`keep`). One more press, *Give them this one too*, gives it to those as well.
 
 ## How far it agrees with the makers
 

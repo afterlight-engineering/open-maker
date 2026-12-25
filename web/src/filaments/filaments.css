@@ -35,3 +35,7 @@
 .filaments .filament-foot .its-filament span { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
 .filaments .filament-foot .its-filament span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filaments .icon-button[aria-pressed="true"] { background: none; color: var(--olive); }
+
+/* under the colours of the design: the parts that keep their own */
+.others { margin: var(--x6) 0 0; color: var(--soft); font-size: var(--text-small); line-height: 1.45; }
+.others .text-button { color: var(--blue); }

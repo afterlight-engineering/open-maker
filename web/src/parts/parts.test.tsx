@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@te
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { Box3, Vector3 } from "three";
-import type { BuiltRevision, Mesh } from "../api/types";
+import type { BuiltRevision, Filament, Mesh } from "../api/types";
 import { featuresOf } from "../viewer/features";
 import { blender, partGeometry } from "../viewer/geometry";
 import { meant } from "../viewer/pick";
@@ -196,8 +196,8 @@ describe("the list of parts", () => {
     const card = within(screen.getByRole("region", { name: "Parts" }));
     const row = card.getByRole("button", { name: /^Lid/ });
     expect(row).toHaveTextContent("40 × 40 × 7 mm");
-    await userEvent.tab(); // folding
-    await userEvent.tab();
+    await userEvent.tab({ shift: false }); // folding, the tree, all of them, Box's eye, then Box
+    for (let more = 0; more < 4; more++) await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     expect(card.getByRole("button", { name: /^Box/ })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(card.getByRole("button", { name: "Show Box" }));
@@ -225,6 +225,47 @@ describe("the list of parts", () => {
     expect(screen.queryByText("Colours for Lid")).toBeNull();
     await userEvent.click(box!);
     expect(screen.queryByText("Colours for Box")).toBeNull();
+  });
+
+  it("is a tree: the design at the top with its parts, each shown alone or all hidden, and folded in", async () => {
+    answers(about);
+    const Tree = () => {
+      const parts = useParts(built("list/6"), false);
+      return parts ? <><PartsCard parts={parts} left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} title="Tin" /><button type="button" onClick={() => parts.light(1)}>Press the lid in the view</button></> : null;
+    };
+    render(<Tree />);
+    const card = within(screen.getByRole("region", { name: "Parts" }));
+    expect(card.getByText("Tin")).toBeVisible();
+    expect(card.getByText("2 parts")).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show only Lid" }));
+    expect(card.getByRole("button", { name: "Show Box" })).toHaveAttribute("aria-pressed", "false");
+    expect(card.getByRole("button", { name: "Show only Lid" })).toHaveAttribute("aria-pressed", "true");
+    expect(card.getByText("1 of 2 parts shown")).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show only Lid" }));
+    expect(card.getByRole("button", { name: "Show Box" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(card.getByRole("button", { name: "Show all parts" }));
+    expect(card.getByRole("button", { name: "Show Lid" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(card.getByRole("button", { name: "Show all" }));
+    expect(card.getByRole("button", { name: "Show all parts" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(card.getByRole("button", { name: "Fold the parts in" }));
+    expect(card.queryByRole("button", { name: /^Lid/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Press the lid in the view" }));
+    expect(card.getByRole("button", { name: /^Lid/ })).toHaveAttribute("aria-pressed", "true"); // its line is seen again
+  });
+
+  it("says each part's filament by its name, the filaments it needs, and colours all of it from the top", async () => {
+    answers(about);
+    const white = { id: "numakers/pla-plus/white", maker: "Numakers", line: "PLA+", name: "White", hexes: ["#f4f4f0"], finish: "", material: "PLA" } satisfies Filament;
+    const red = { id: "", maker: "", line: "", name: "Red", hexes: ["#c0392b"], finish: "", material: "" } satisfies Filament;
+    const Named = () => <PartsCard parts={useParts(built("list/7"), false)!} left={12} below={false} colour={{ hexes: ["#f4f4f0"], finish: "", parts: { Lid: { hexes: ["#c0392b"], finish: "" } } }} filament={(part) => (part === "Lid" ? red : white)} colouring={(part) => <p>Colours for {part ?? "all of it"}</p>} />;
+    render(<Named />);
+    expect(screen.getByRole("button", { name: /^Box/ })).toHaveTextContent("Numakers · PLA+ · White");
+    const needed = within(screen.getByRole("group", { name: "Filaments" }));
+    expect(needed.getByText("2 filaments")).toBeVisible();
+    expect(needed.getByText("Numakers · PLA+ · White")).toBeVisible();
+    expect(needed.getAllByText("1 part")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Colour of all parts" }));
+    expect(screen.getByText("Colours for all of it")).toBeVisible();
   });
 
   it("isn't there when there is only one", () => {

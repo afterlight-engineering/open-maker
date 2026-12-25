@@ -187,7 +187,13 @@ export function App() {
   });
 
   const painting = { rests: now.working || now.drawing, filaments: health?.filaments ?? false };
-  const colouring = (part: string, onPicking: (open: boolean) => void) => {
+  const owned = (version?.mesh.parts ?? []).filter(({ name }) => design?.dressed?.[name]).length;
+  // The design's own colour is for the parts without one. Adjust has it, and the top of the parts tree.
+  const colouring = (part: string | null, onPicking: (open: boolean) => void) => {
+    if (part === null) {
+      const keepIt = design?.filament;
+      return <Colour {...painting} filament={keepIt} hex={colour.hexes[0]!} others={owned} onAll={keepIt ? () => void maker.paint(keepIt) : undefined} onPaint={(one) => void maker.paint(one, undefined, true)} onPicking={onPicking} />;
+    }
     const its = colour.parts?.[part] ?? colour;
     return <Colour {...painting} part={part} filament={design?.dressed?.[part] ?? design?.filament} hex={its.hexes[0]!} onPaint={(one) => void maker.paint(one, part)} onPicking={onPicking} />;
   };
@@ -196,7 +202,7 @@ export function App() {
     <Adjust
       version={version}
       rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
-      colour={<Colour {...painting} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
+      colour={colouring(null, setPicking)}
       checks={checks}
       checking={checking}
       onChecking={(open) => void check(open ? 1 : 0)}

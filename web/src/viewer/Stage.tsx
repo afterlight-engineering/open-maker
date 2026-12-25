@@ -28,7 +28,7 @@ export interface StageProps {
   seen: BuiltRevision | null;
   /** Reset and Save, when Adjust isn't there to show them. */
   unsaved?: ReactNode;
-  /** What one sets for the colour of one part. */
+  /** What one sets for the colour of one part, or of the design. */
   colouring?: PartsCardProps["colouring"];
   /** One more button in the bar: "In use". */
   more?: ReactNode;
@@ -80,7 +80,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
         {trying.scene}
       </View>
       {spot.layer}
-      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
+      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} title={forSteps.title} filament={forSteps.filament} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>

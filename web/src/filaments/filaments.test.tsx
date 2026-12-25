@@ -188,11 +188,17 @@ describe("the colour of a design", () => {
     expect([mainOf(colourOf("cat-1")), ...partsOf(colourOf("cat-1"))]).toEqual(["#e98b2d", ["Hat", "#c0392b"]]);
   });
 
-  it("of all parts can be chosen again when some have their own, also the one that it has", async () => {
-    render(<Colour filament={lemon.filament} hex="#ffcc33" paintsAll filaments {...nothing} />);
-    expect(screen.getByText("for all parts")).toBeVisible();
-    expect(screen.queryByText(/Bahama Yellow/)).toBeNull();
+  it("of the design is for the parts without their own, and can be given to those too", async () => {
+    const onAll = vi.fn();
+    const { rerender } = render(<Colour filament={lemon.filament} hex="#ffcc33" others={2} onAll={onAll} filaments {...nothing} />);
+    expect(screen.getByText("of the parts without their own")).toBeVisible();
+    expect(screen.getByText("2 parts have a colour of their own.")).toBeVisible();
     await userEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));
+    await userEvent.click(screen.getByRole("button", { name: "Give them this one too" }));
+    expect(onAll).toHaveBeenCalledOnce();
+    rerender(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} />);
+    expect(screen.queryByText(/of their own/)).toBeNull();
+    expect(screen.getByText("its shape stays the same")).toBeVisible();
   });
 });
