@@ -25,8 +25,8 @@
 .parts .part { position: relative; padding-left: var(--x16); }
 .parts .group { position: relative; padding-left: var(--x16); }
 .parts .group::before { position: absolute; top: 0; bottom: 0; left: calc(var(--press-small) / 2); border-left: 1px solid var(--rule); content: ""; }
-.parts .part[data-in-group] { padding-left: calc(2 * var(--x16) + var(--press-small) / 2); }
-.parts .part[data-in-group]::after { position: absolute; top: 0; bottom: 0; left: calc(var(--x16) + var(--press-small)); border-left: 1px solid var(--rule); content: ""; }
+.parts .part[data-in-group] { padding-left: calc(var(--x16) + var(--x12)); } /* only a little further in, so that the names keep their room */
+.parts .part[data-in-group]::after { position: absolute; top: 0; bottom: 0; left: calc(var(--x16) + var(--x4)); border-left: 1px solid var(--rule); content: ""; }
 .parts .group[data-hidden] .its-name b { color: var(--soft); }
 .parts .part .its-name b { white-space: normal; } /* a part's name is said whole, its filament may stop short */
 .parts .part > .acts { display: flex; flex-direction: column; align-items: flex-end; } /* Open and Show only this, one above the other, so that the name keeps its room */
