@@ -41,23 +41,23 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 
 **Or download the app.** It's the same Open Maker, in a window of its own. On Windows, take this one.
 
+> [!WARNING]
+> **Your computer will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. That will come. For now, open it like this. You only have to do it once.
+>
+> | | On a Mac | On Windows |
+> | --- | --- | --- |
+> | **You'll see** | "Open Maker" Not Opened | Windows protected your PC |
+> | **1** | Press **Done**, not *Move to Trash* | Press **More info** |
+> | **2** | Open **System Settings**, then **Privacy & Security**, and scroll down | Press **Run anyway** |
+> | **3** | Next to Open Maker, press **Open Anyway**, then **Open**. Your Mac may ask for your password | |
+>
+> Don't want to see that at all? On a Mac, `npx open-maker` from above works without it.
+
 <p align="center">
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"><img src="docs/brand/download-for-windows.svg" height="46" alt="Download for Windows"></a>
   <br><sub><a href="https://github.com/afterlight-engineering/open-maker/releases/latest">Every version, with its source code</a></sub>
 </p>
-
-> [!IMPORTANT]
-> **Your computer will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. We're getting Apple's signature now. Until then, open it like this. You only have to do it once.
-
-| | On a Mac | On Windows |
-| --- | --- | --- |
-| **You'll see** | "Open Maker" Not Opened | Windows protected your PC |
-| **1** | Press **Done**, not *Move to Trash* | Press **More info** |
-| **2** | Open **System Settings**, then **Privacy & Security**, and scroll down | Press **Run anyway** |
-| **3** | Next to Open Maker, press **Open Anyway**, then **Open**. Your Mac may ask for your password | |
-
-Don't want to see that at all? On a Mac, `npx open-maker` from above works without it.
 
 It's a beta, so some things can still go wrong. [Tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) when they do. New versions come by themselves.
 

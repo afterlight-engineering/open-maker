@@ -22,7 +22,7 @@ This line downloads Python and the drawing library, about 170 MB. Then it checks
 The app is for Macs with Apple silicon and macOS 13 or newer. It's the same Open Maker, in a window of its own. Everything it needs is already inside, so the first start works without internet and takes less than a minute.
 
 1. [Download it](https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg). Open the file and drag Open Maker into Applications.
-2. Open the app. Your Mac says that it couldn't check it, because it doesn't have Apple's signature yet. We're getting it now. Press *Done*, not *Move to Trash*.
+2. Open the app. Your Mac says that it couldn't check it, because it doesn't have Apple's signature yet. Press *Done*, not *Move to Trash*.
 3. Go to *System Settings*, then *Privacy & Security*, and scroll down. Next to Open Maker, press *Open Anyway*, then *Open*. Your Mac may ask for your password. [Apple explains it here](https://support.apple.com/en-us/102445). You only have to do this once.
 
 You can use the app and the Terminal on the same Mac. They share one Open Maker in `~/.open-maker`, with the same designs and the same version, and both update in the same way. Sometimes the app's own window gets an update, too. Then the app asks you before it downloads it.
