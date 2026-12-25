@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..designs import CONVERSATION
 from ..engine.errors import MakerError
 from ..plugins import Plugins
 from ..settings import Settings, private
@@ -47,6 +48,8 @@ class ClaudeCode:
 
     def work(self, turn: Turn, how: How) -> None:
         session = turn.session(self.id)
+        if session and not CONVERSATION.fullmatch(session):
+            session = None  # designs.py has looked at it already. But this is where it would be taken for an option, or for the title of another conversation
         while not turn.stopped:
             ended = self._run(turn, session, how)
             if ended == GONE and session:
@@ -75,7 +78,7 @@ class ClaudeCode:
             "--allowedTools", ",".join([*(f"mcp__{NAME}__{tool['name']}" for tool in TOOLS), *others]),
             "--permission-mode", "dontAsk", "--permission-prompts", "none",
         ]  # fmt: skip
-        return [*command, *(["--model", how.model] if how.model else []), *(["--effort", how.thinking] if how.thinking else []), *(["--resume", session] if session else [])]
+        return [*command, *(["--model", how.model] if how.model else []), *(["--effort", how.thinking] if how.thinking else []), *([f"--resume={session}"] if session else [])]  # as one word
 
     def _run(self, turn: Turn, session: str | None, how: How) -> str:
         """``DONE``, ``GONE`` when the conversation to go on with does not exist any more, or ``NOT_SIGNED_IN``."""

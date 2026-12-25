@@ -337,6 +337,10 @@ def test_a_design_from_elsewhere_can_t_point_out_of_its_folder(maker: Maker, tmp
         place.mkdir(parents=True)
         make(place / Path(file).name)
         (place / ".about.json").write_text(json.dumps({"name": "a.txt", "kind": "text", "file": file}), encoding="utf-8")
+    place = design.folder / "files" / f"{2:012x}"  # a design that was added to this one, and its program
+    place.mkdir()
+    (place / "part.py").symlink_to(tmp_path / "diary.txt")
+    (place / ".about.json").write_text(json.dumps({"name": "Tray", "kind": "design"}), encoding="utf-8")
     (design.folder / "files" / "nonsense").mkdir()
     assert maker.brought.of(design) == []
 

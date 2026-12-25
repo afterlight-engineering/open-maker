@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from ..designs import Designs, Version, as_json
+from ..designs import Designs, Version, as_json, inside
 from ..engine import Engine
 from ..engine.errors import MakerError
 from ..turn import may_run
@@ -200,7 +200,7 @@ def _file(play: Play) -> str:
 
 def _kept(version: Version, play: Play) -> dict[str, Any] | None:
     try:
-        said = json.loads((version.folder / _file(play)).read_text(encoding="utf-8"))
+        said = json.loads(inside(version.folder, _file(play)).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return said if isinstance(said, dict) and said.get("format") == FORMAT and said.get("sizes") == version.sizes else None

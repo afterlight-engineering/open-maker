@@ -41,6 +41,19 @@ _git = shutil.which("git")
 PLAIN_PATH = os.pathsep.join([str(Path(os.environ["SYSTEMROOT"], "System32")), *([str(Path(_git).parent)] if _git else [])]) if sys.platform == "win32" else "/usr/bin:/bin"
 needs_a_shell = pytest.mark.skipif(sys.platform == "win32", reason="its stand-in for another program is a script for /bin/sh")
 needs_links = pytest.mark.skipif(sys.platform == "win32", reason="on Windows only an administrator may make a link")
+
+
+def lead(at: Path, to: Path) -> None:
+    """``at`` is a folder that is really another one: a link, or on Windows a junction, which anybody may make there."""
+
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(to), str(at))
+    else:
+        at.symlink_to(to, target_is_directory=True)
+
+
 draws = pytest.mark.skipif(cannot is not None, reason=f"nothing is drawn here: {cannot}")
 
 
