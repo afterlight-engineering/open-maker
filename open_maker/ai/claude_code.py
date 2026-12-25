@@ -13,6 +13,7 @@ Claude Code is a product of Anthropic. Open Maker is not made or endorsed by the
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from .models import How, from_claude_code
 from .tools import NAME, ToolDoor
 
 DONE, GONE, NOT_SIGNED_IN = "done", "gone", "not signed in"
+CONVERSATION = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")  # how Claude Code numbers them
 SPOKEN = ("--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 
 
@@ -47,6 +49,8 @@ class ClaudeCode:
 
     def work(self, turn: Turn, how: How) -> None:
         session = turn.session(self.id)
+        if session and not CONVERSATION.fullmatch(session):
+            session = None  # it stands in the design's file, which may be from anybody, and anything else would be read as an option
         while not turn.stopped:
             ended = self._run(turn, session, how)
             if ended == GONE and session:

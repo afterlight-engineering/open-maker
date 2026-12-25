@@ -81,10 +81,24 @@ def test_claude_code_designs_and_goes_on_with_the_same_conversation(ask: Ask, cl
     text, listed = heard(ask("/api/say", {"message": "Another one", "design": drawn["design"]["id"], "shown": 1}))
     assert only("version", listed)[0]["version"]["number"] == 2 and only("version", listed)[0]["design"]["title"] == "Desk tray"
     first, second = notes(claude)
-    assert "--resume" not in first["options"] and second["options"]["--resume"] == "talk-1"
+    assert "--resume" not in first["options"] and second["options"]["--resume"] == "1f0e8a52-6c1d-4b7e-9a35-0d2c4e6f8a10"
     assert "The person sees version 1" in second["message"][0]["text"] and "```python" not in second["message"][0]["text"]
     talk = maker.designs.talk(maker.designs.open(drawn["design"]["id"]))
     assert [one["who"] for one in talk] == ["you", "ai", "you", "ai"] and talk[1]["versions"] == [1]
+
+
+@draws
+@pytest.mark.parametrize("written", ["--version", "--settings={}", "-c", "talk-1", "1f0e8a52-6c1d-4b7e-9a35-0d2c4e6f8a10 --version", "1f0e8a52-6c1d-4b7e-9a35-0d2c4e6f8a10\n"])
+def test_a_design_hands_claude_code_the_number_of_a_conversation_and_nothing_else(ask: Ask, claude: Path, maker: Maker, written: str) -> None:
+    """The file may be from a stranger, and what stands there would be read as an option."""
+
+    _, listed = heard(ask("/api/say", {"message": "A tray"}))
+    design = maker.designs.open(only("version", listed)[0]["design"]["id"])
+    maker.designs.goes_on(design, "claude-code", written)
+    heard(ask("/api/say", {"message": "Another one", "design": design.id, "shown": 1}))
+    first, second = notes(claude)
+    assert second["options"].keys() == first["options"].keys() and written not in second["options"].values()
+    assert "```python" in second["message"][0]["text"]  # it begins anew, and is told everything
 
 
 @draws
@@ -130,7 +144,7 @@ def png(size: int, comment: bytes) -> bytes:
 def test_a_conversation_that_is_gone_begins_anew(ask: Ask, claude: Path, maker: Maker) -> None:
     _, listed = heard(ask("/api/say", {"message": "A tray"}))
     design = maker.designs.open(only("version", listed)[0]["design"]["id"])
-    maker.designs.goes_on(design, "claude-code", "gone")
+    maker.designs.goes_on(design, "claude-code", "7b9d3c44-2e5f-4a61-8c07-5a1b3d5f7e92")
     text, _ = heard(ask("/api/say", {"message": "Wider", "design": design.id}))
     assert text.startswith("Here it is")
     assert "```python" in notes(claude)[-1]["message"][0]["text"]  # it is told the program, and what was said
