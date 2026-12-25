@@ -70,7 +70,7 @@ class Live:
             if not said.get("ok"):
                 raise MakerError(422, "not_drawn", "The program could not draw this.", traceback=safe_traceback(str(said.get("exception")), str(said.get("traceback"))))
             triangles = _corners(box.stl)
-            return Rough(triangles, named.read(said["parts"], len(triangles)) if said.get("parts") else [])
+            return Rough(triangles, named.read(said["parts"], len(triangles), named.ALL) if said.get("parts") else [])
 
     def _box_for(self, code: str) -> Box:
         with self._held:

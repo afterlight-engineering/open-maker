@@ -32,6 +32,11 @@
 /* Let go between two steps it slides onto the nearer one. While it is held nothing may lag behind the finger. */
 @media (prefers-reduced-motion: no-preference) { .size:not([data-held]) .slide > i { transition: left 0.12s ease-out, box-shadow 0.12s; } .size:not([data-held]) .slide::after { transition: width 0.12s ease-out; } }
 
+/* A choice: the buttons of open-maker.css, side by side, and on more lines when they don't fit. */
+.size-choice { display: grid; gap: var(--x6); }
+.size-choice .choice { flex-wrap: wrap; width: auto; }
+.size-choice .choice > button { flex: 0 1 auto; }
+
 /* A size that somebody else changed lights up for a moment. */
 .was-changed { position: absolute; inset: calc(-1 * var(--x4)) calc(-1 * var(--x8)); border-radius: var(--r-tile); background: var(--cobalt); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .was-changed { animation: lights-up 1.2s ease-out; } }

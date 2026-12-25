@@ -6,13 +6,18 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..parts.proven import together
+from ..parts import named
+from ..parts.proven import each_part, shown
 from . import Drawing, Rough, never
 from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
-from .program import params_for, safe_traceback, source, validate_source
+from .program import params_for, pickers, safe_traceback, source, validate_source
 from .solid import proven
+
+# Drawings with all their parts, for programs whose choices pick which parts are shown. Another choice is then shown at
+# once, without the box. Two: the one on the screen, and the one before, for whoever goes back.
+KEPT = 2
 
 
 class Native:
@@ -22,6 +27,7 @@ class Native:
         self._boxes = Boxes()
         self._live = Live(self._boxes)
         self.soon = self._boxes.soon
+        self._kept: dict[tuple[str, tuple[tuple[str, float], ...]], tuple[list[Any], Any]] = {}
 
     def close(self) -> None:
         self._live.close()
@@ -37,26 +43,54 @@ class Native:
 
     def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never) -> Drawing:
         code, schema, values = _asked(program, sizes)
-        with self._boxes.one() as box:
-            said = _drawn(box, code, values, stopped)
-            built, parts = together(box.stl, said["parts"]) if said.get("parts") else (proven(box.stl), ())
-        sharp, notes = said.get("left_sharp"), built.notes
+        picks, drawn, sharp = pickers(schema), None, None
+        key = (code, tuple(sorted((name, value) for name, value in values.items() if name not in picks)))
+        if picks and key in self._kept:
+            drawn, sharp = self._kept[key]
+        else:
+            with self._boxes.one() as box:
+                said = _drawn(box, code, _without(values, picks), stopped)
+                if said.get("parts"):
+                    drawn = each_part(box.stl, said["parts"])
+                elif picks:
+                    raise MakerError(422, "bad_parts", "A choice that picks parts needs a design in several parts, each with its name.")
+                else:
+                    built, parts = proven(box.stl), ()
+            sharp = said.get("left_sharp")
+            if picks:
+                self._kept = {**dict(list(self._kept.items())[1 - KEPT :]), key: (drawn, sharp)}
+        if drawn is not None:
+            built, parts = shown(drawn, schema, values)
+        notes = built.notes
         if type(sharp) is int and sharp > 0:
             notes = (*notes, f"Not all roundings fit: {min(sharp, 999)} of the edges are still sharp.")
         return Drawing(code, schema, values, built.triangles, built.stl, notes, parts)
 
     def step(self, program: Any, sizes: Any, name: str) -> bytes:
-        code, _schema, values = _asked(program, sizes)
+        code, schema, values = _asked(program, sizes)
+        picks = pickers(schema)
         with self._boxes.one() as box:
-            _drawn(box, code, values, never, name)
+            _drawn(box, code, _without(values, picks), never, name, {key: int(values[key]) for key, size in schema.items() if "choices" in size})
             step = left_in_the_box(box.step, b"ISO-10303-21;")
         if step is None:
             raise MakerError(422, "no_step", "This shape could not be saved as a STEP file. The STL and the 3MF are there.")
         return step
 
     def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never) -> Rough | None:
-        code, _schema, values = _asked(program, sizes)
-        return self._live.draw(code, values, newer)
+        code, schema, values = _asked(program, sizes)
+        shape = self._live.draw(code, _without(values, pickers(schema)), newer)
+        if shape is None or not shape.parts:
+            return shape
+        show = named.chosen(shape.parts, schema, values)
+        parts = [part for part, one in zip(named.divided(shape.parts, shape.triangles), show, strict=True) if one]
+        about = [one for one, its in zip(shape.parts, show, strict=True) if its]
+        return Rough([triangle for part in parts for triangle in part.triangles], about if len(about) > 1 else [])
+
+
+def _without(values: dict[str, float], picks: set[str]) -> dict[str, float]:
+    """What ``build(p)`` gets: never the choices that only pick parts."""
+
+    return {name: value for name, value in values.items() if name not in picks}
 
 
 def left_in_the_box(path: Path, begins: bytes) -> bytes | None:
@@ -76,8 +110,8 @@ def _asked(program: Any, sizes: Any) -> tuple[str, dict[str, Any], dict[str, flo
     return code, schema, params_for(schema, {**usual, **sizes}) if isinstance(sizes, dict) else usual
 
 
-def _drawn(box: Box, code: str, values: dict[str, float], stopped: Callable[[], bool], step_name: str = "") -> dict[str, Any]:
-    said = box.draw(code, values, stopped, step_name)
+def _drawn(box: Box, code: str, values: dict[str, float], stopped: Callable[[], bool], step_name: str = "", picks: dict[str, int] | None = None) -> dict[str, Any]:
+    said = box.draw(code, values, stopped, step_name, picks)
     if not said.get("ok"):
         what = said.get("exception") if isinstance(said.get("exception"), str) else "Error"
         where = said.get("traceback") if isinstance(said.get("traceback"), str) else ""

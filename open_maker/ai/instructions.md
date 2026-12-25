@@ -51,6 +51,7 @@ def build(p):
 ```
 
 - `PARAMS` holds the sizes that the person may change: two to six of them, each with `value`, `min`, `max`, `step` and a short `label` in their language. All are numbers.
+- A size that is one of a few things is a choice, shown as buttons: `{"label": "Size", "choices": ["Small", "Medium"], "value": 0}`, and `p` gets the number of the one chosen. With `"picks": True` it only picks which parts are shown: `p` doesn't get it, and a part says `"when": {"left": 2}`. Another pick is then shown at once.
 - `build(p)` takes the sizes and returns the shape: one solid, several that are printed in one go, or several parts with their names. See below.
 - Every size in its range has to give a part that builds, so work out positions from the sizes instead of writing them twice.
 - No `try`, no classes, no names that begin with two underscores.

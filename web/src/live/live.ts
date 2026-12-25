@@ -81,7 +81,7 @@ export const goAway = () => void (near && (near.here = false));
 async function study() {
   while (near?.here && !moving) {
     const { version, name, tried, drawn } = near;
-    const next = [name, ...Object.keys(version.schema)].find((one) => one && !tried.has(one) && !(learned.code === version.code && learned.slopes[one]));
+    const next = [name, ...Object.keys(version.schema)].find((one) => one && !version.schema[one]?.choices && !tried.has(one) && !(learned.code === version.code && learned.slopes[one]));
     if (!next) return;
     tried.add(next);
     const { min, max, step } = version.schema[next]!;
@@ -125,6 +125,13 @@ function set(version: Version, more: Partial<Change>) {
   moving = { ...moving!, held: true, now: since(version, { sizes: { ...now.sizes, ...more.sizes }, bent: { ...now.bent, ...more.bent } }) };
   changed();
   ask();
+}
+
+/** A choice was pressed. No hand stays on it, so it is one step at once, drawn finely, and there is no rough guess in between. */
+function pick(version: Version, sizes: Record<string, number>) {
+  begin(version);
+  moving = { ...moving!, held: true, now: since(version, { sizes: { ...moving!.now.sizes, ...sizes }, bent: moving!.now.bent }) };
+  letGo();
 }
 
 /** The hand let go: that is one step. */
@@ -315,6 +322,7 @@ export function useSizes(version: Version) {
       onFocus: () => comeNear(version, name),
     }),
     move: (name: string, value: number) => version.ours && set(version, { sizes: { [name]: value } }),
+    choose: (name: string, value: number) => version.ours && pick(version, { [name]: value }),
     done: (name: string, value: number) => {
       if (version.ours) set(version, { sizes: { [name]: value } });
       letGo();

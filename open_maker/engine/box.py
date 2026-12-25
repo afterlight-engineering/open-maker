@@ -291,11 +291,11 @@ class Box:
     def waits(self) -> bool:
         return self._process.poll() is None
 
-    def draw(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False, step_name: str = "") -> dict[str, Any]:
-        """What the runner says about it. The shape lies in ``stl`` then, and with a ``step_name`` also in ``step``."""
+    def draw(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False, step_name: str = "", picks: dict[str, int] | None = None) -> dict[str, Any]:
+        """What the runner says about it. The shape lies in ``stl`` then, and with a ``step_name`` also in ``step``: only the parts that ``picks`` show."""
 
         self._loaded(stopped)
-        self._hand_over(code, params, **({"step": str(self.step), "name": step_name} if step_name else {}))
+        self._hand_over(code, params, **({"step": str(self.step), "name": step_name, "picks": picks or {}} if step_name else {}))
         with contextlib.suppress(BrokenPipeError):
             self._process.stdin.close()  # type: ignore[union-attr]  # the end of its input is what the runner waits for
         until = time.monotonic() + WALL_SECONDS
@@ -351,7 +351,7 @@ class Box:
             time.sleep(0.004)
         return self._said()
 
-    def _hand_over(self, code: str, params: dict[str, float], **more: str) -> None:
+    def _hand_over(self, code: str, params: dict[str, float], **more: Any) -> None:
         self._request.write_text(json.dumps({"code": code, "params": params, "stl": str(self.stl), **more}), encoding="utf-8")
 
     def _said(self) -> dict[str, Any]:

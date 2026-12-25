@@ -44,13 +44,14 @@ export function follow(drawn: readonly Drawn[], schema: Record<string, Size>, wa
   const right = drawn.filter((one) => same(wanted, one.sizes));
   const real = right.find((one) => !one.rough) ?? right[0];
   if (real) return { mesh: real.mesh, stretch: WHOLE, size_mm: [...real.size_mm] };
-  return blended(drawn, wanted) ?? drawnOut(drawn, schema, wanted, slopes);
+  return blended(drawn, schema, wanted) ?? drawnOut(drawn, schema, wanted, slopes);
 }
 
 /** Two shapes that differ from it in nothing but this one size, and have the same corners: each corner goes on along its way. */
-function blended(drawn: readonly Drawn[], wanted: Record<string, number>): Stand | null {
+function blended(drawn: readonly Drawn[], schema: Record<string, Size>, wanted: Record<string, number>): Stand | null {
   const apart = (one: Drawn) => Object.keys(wanted).filter((name) => one.sizes[name] !== wanted[name]);
   for (const name of new Set(drawn.flatMap(apart))) {
+    if (schema[name]?.choices) continue; // another choice is another thing, and nothing lies between two of them
     const goal = wanted[name]!;
     const [near, next] = drawn
       .filter((one) => apart(one).join() === name)
@@ -78,7 +79,7 @@ function drawnOut(drawn: readonly Drawn[], schema: Record<string, Size>, wanted:
   const stretch = [1, 1, 1];
   for (const name of Object.keys(wanted)) {
     const more = wanted[name]! - nearest.sizes[name]!;
-    if (!more) continue;
+    if (!more || schema[name]?.choices) continue; // until the other choice is drawn, the one there is stays as it is
     const grows = slopes[name] ?? slopesByName(name, schema, nearest);
     for (const axis of [0, 1, 2]) stretch[axis]! *= Math.min(6, Math.max(0.15, 1 + (more * grows[axis]!) / nearest.size_mm[axis]!));
   }

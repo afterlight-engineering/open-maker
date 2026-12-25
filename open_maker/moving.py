@@ -36,6 +36,8 @@ def slopes(engine: Engine, program: str, schema: dict[str, dict[str, Any]], size
 
     before, said = measured(sizes), {}
     for name, size in schema.items():
+        if "choices" in size:
+            continue  # another choice is another thing, not a longer one: nothing to stretch
         value = a_little_more(size, sizes[name])
         after = measured({**sizes, name: value})
         said[name] = [round((b - a) / (value - sizes[name]), 3) + 0.0 for a, b in zip(before, after, strict=True)]

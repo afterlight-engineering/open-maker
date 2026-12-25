@@ -1,4 +1,4 @@
-"""What a design's program may say: ``PARAMS``, one ``build(p)``, build123d and math.
+"""What a design's program may say: ``PARAMS`` (sliders and choices, see docs/parts.md), one ``build(p)``, build123d and math.
 
 This is the first filter, not the wall. It stops honest mistakes early and in plain words. The wall is the box that
 the program runs in (:mod:`box`), because a library's own modules lead around any filter like this one.
@@ -17,6 +17,8 @@ MAX_SOURCE_CHARS = 60_000
 _SAFE_IMPORTS = {"build123d", "math"}
 _DANGEROUS_NAMES = {"open", "exec", "eval", "__import__", "os", "sys", "subprocess", "socket", "sockets"}
 _PARAM_KEYS = {"value", "min", "max", "step", "label"}
+_CHOICE_KEYS = {"value", "choices", "label"}  # and "picks": True for a choice that only picks which parts are shown
+MOST_CHOICES, LONGEST_CHOICE = 12, 40
 _PARAM_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 _PATH = re.compile(r'''(?:"(?:~|/)[^"]*"|'(?:~|/)[^']*'|(?:~|/)[^\s:]+)''')
 _ALLOWED_NODES = {
@@ -112,7 +114,7 @@ def source(raw: Any) -> str:
     return raw
 
 
-def validate_source(code: str) -> dict[str, dict[str, float | str]]:
+def validate_source(code: str) -> dict[str, dict[str, Any]]:
     """Apply the source-level allowlist and return a normalised ``PARAMS`` map."""
 
     try:
@@ -177,8 +179,8 @@ def validate_source(code: str) -> dict[str, dict[str, float | str]]:
     return schema
 
 
-def params_for(schema: dict[str, dict[str, float | str]], raw: Any) -> dict[str, float]:
-    """Accept only declared finite slider values, within their published bounds."""
+def params_for(schema: dict[str, dict[str, Any]], raw: Any) -> dict[str, float]:
+    """Accept only declared finite slider values, within their published bounds. A choice is the number of one of its choices."""
 
     if raw is None:
         return {name: float(spec["value"]) for name, spec in schema.items()}
@@ -189,10 +191,12 @@ def params_for(schema: dict[str, dict[str, float | str]], raw: Any) -> dict[str,
     for name, spec in schema.items():
         value = raw.get(name)
         if not is_number(value):
-            fields[name] = "Enter a finite number in millimetres."
+            fields[name] = "Choose one of its choices." if "choices" in spec else "Enter a finite number in millimetres."
             continue
         numeric = float(value)
-        if not float(spec["min"]) <= numeric <= float(spec["max"]):
+        if "choices" in spec and (numeric != int(numeric) or not 0 <= numeric < len(spec["choices"])):
+            fields[name] = "Choose one of its choices."
+        elif not float(spec["min"]) <= numeric <= float(spec["max"]):
             fields[name] = f"Use {_number(spec['min'])} to {_number(spec['max'])} mm."
         else:
             values[name] = numeric
@@ -221,13 +225,22 @@ def _assignment_targets(node: ast.Assign | ast.AnnAssign) -> list[ast.expr]:
     return node.targets if isinstance(node, ast.Assign) else [node.target]
 
 
-def _param_schema(raw: Any) -> dict[str, dict[str, float | str]]:
+def pickers(schema: dict[str, dict[str, Any]]) -> set[str]:
+    """The choices that only pick which parts are shown. ``build(p)`` never gets them, so changing one draws nothing."""
+
+    return {name for name, size in schema.items() if size.get("picks")}
+
+
+def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, dict) or not raw:
         _refuse("PARAMS must contain at least one slider definition.")
-    schema: dict[str, dict[str, float | str]] = {}
+    schema: dict[str, dict[str, Any]] = {}
     for name, item in raw.items():
         if not isinstance(name, str) or not _PARAM_NAME.fullmatch(name):
             _refuse("Each PARAMS name must use letters, numbers and underscores.")
+        if isinstance(item, dict) and "choices" in item:
+            schema[name] = _choice(name, item)
+            continue
         if not isinstance(item, dict) or set(item) != _PARAM_KEYS:
             _refuse("Each PARAMS value needs value, min, max, step and label.")
         numbers: dict[str, float] = {}
@@ -243,6 +256,22 @@ def _param_schema(raw: Any) -> dict[str, dict[str, float | str]]:
             _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
         schema[name] = {**numbers, "label": label.strip()}
     return schema
+
+
+def _choice(name: str, item: dict[str, Any]) -> dict[str, Any]:
+    """``{"label": "Size", "choices": ["Small", "Medium"], "value": 0}``: buttons instead of a slider. ``build(p)`` gets the number of the one chosen."""
+
+    if set(item) not in (_CHOICE_KEYS, _CHOICE_KEYS | {"picks"}) or item.get("picks", True) is not True:
+        _refuse(f"PARAMS.{name} is a choice: it needs value, choices and label, and may say \"picks\": True.")
+    choices, value, label = item["choices"], item["value"], item["label"]
+    if not isinstance(choices, list) or not 2 <= len(choices) <= MOST_CHOICES or not all(isinstance(one, str) and 1 <= len(one.strip()) <= LONGEST_CHOICE for one in choices):
+        _refuse(f"PARAMS.{name}.choices must be a list of 2 to {MOST_CHOICES} words, each 1 to {LONGEST_CHOICE} characters.")
+    if type(value) is not int or not 0 <= value < len(choices):
+        _refuse(f"PARAMS.{name}.value is the number of the choice it starts with, from 0 to {len(choices) - 1}.")
+    if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
+        _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
+    # As a slider it would have these numbers, so everything that only knows sliders works with it, too.
+    return {"value": float(value), "min": 0.0, "max": float(len(choices) - 1), "step": 1.0, "label": label.strip(), "choices": [one.strip() for one in choices], **({"picks": True} if "picks" in item else {})}
 
 
 def safe_traceback(exception: str, detail: str) -> str:

@@ -470,9 +470,13 @@ def set_by_hand(before: Version, program: Any) -> dict[str, float]:
 
 
 def changed(before: Version, sizes: dict[str, Any], bent: Mapping[str, float] | None = None) -> str:
-    """ "Width 60 to 80, Lower arm 10° to 25°", for the list of versions."""
+    """ "Width 60 to 80, Size Small to Medium, Lower arm 10° to 25°", for the list of versions."""
 
-    says = [f"{before.schema[name]['label']} {before.sizes[name]:g} to {float(value):g}" for name, value in sizes.items() if name in before.sizes and float(value) != before.sizes[name]]
+    def word(name: str, value: float) -> str:
+        choices = before.schema[name].get("choices")
+        return choices[int(value)] if choices and 0 <= value < len(choices) else f"{value:g}"
+
+    says = [f"{before.schema[name]['label']} {word(name, before.sizes[name])} to {word(name, float(value))}" for name, value in sizes.items() if name in before.sizes and float(value) != before.sizes[name]]
     joints = {part["name"]: part["bends"] for part in before.posed if part["bends"]}
     says += [f"{joints[name]['label']} {joints[name]['at']:g}° to {float(to):g}°" for name, to in (bent or {}).items() if name in joints and float(to) != joints[name]["at"]]
     return ", ".join(says) or "Drawn again"

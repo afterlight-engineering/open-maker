@@ -18,6 +18,10 @@ export interface Size {
   max: number;
   step: number;
   label: string;
+  /** A choice: buttons instead of a slider, and the value is the number of the one chosen. */
+  choices?: string[];
+  /** It only picks which parts are shown, so nothing is drawn for it. */
+  picks?: true;
 }
 
 export interface Version {

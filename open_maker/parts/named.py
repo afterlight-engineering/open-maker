@@ -11,6 +11,9 @@ from ..engine.stl import Triangle
 from . import printing
 
 MOST = 12
+# What a program may draw at once when choices pick which of its parts are shown. A lamp with a holder or a stand of five kinds on
+# each side has a dozen parts that are never shown together. Of those that are shown, there may be MOST.
+ALL = 32
 LONGEST_NAME = 40
 FARTHEST_MM = 1000.0
 # A side of a part, and the way out of there. An AI may write either word.
@@ -28,11 +31,11 @@ class Part(NamedTuple):
     printing: dict[str, Any] | None = None  # how it is printed, where that differs from the design's PRINT: {"walls": 8, "infill": 100} (printing.py)
 
 
-def read(said: Any, triangles: int) -> list[dict[str, Any]]:
+def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
     """The names of the parts, how many of the triangles belong to each, on which side it lies and how it opens."""
 
-    if not isinstance(said, list) or not 1 <= len(said) <= MOST or not all(isinstance(one, dict) for one in said):
-        raise _odd(f"A design has 1 to {MOST} parts.")
+    if not isinstance(said, list) or not 1 <= len(said) <= most or not all(isinstance(one, dict) for one in said):
+        raise _odd(f"A design has 1 to {most} parts.")
     found: list[dict[str, Any]] = []
     for one in said:
         name, count = one.get("name"), one.get("triangles")
@@ -43,7 +46,7 @@ def read(said: Any, triangles: int) -> list[dict[str, Any]]:
             raise _odd(f"Two parts are called “{name}”. Give each its own name.")
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
-        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print")})
+        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "when": _when(name, one.get("when")), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print")})
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
     _carried(found)
@@ -114,6 +117,34 @@ def _bends(name: str, said: Any) -> dict[str, Any] | None:
     if not 1 <= len(label) <= LONGEST_NAME:
         raise _odd(f"“{name}”: the label of a joint has 1 to {LONGEST_NAME} letters.")
     return {"label": label, "round": _edge(name, said["round"]), "from": float(low), "to": float(high), "at": float(at)}
+
+
+def _when(name: str, said: Any) -> dict[str, list[int]] | None:
+    """``{"left": 2}`` or ``{"left": [4, 5], "size": 0}``: the choices that show this part. All of them have to hold."""
+
+    if said is None:
+        return None
+    if isinstance(said, dict) and said and all(isinstance(key, str) for key in said):
+        given = {key: one if isinstance(one, list) else [one] for key, one in said.items()}
+        if all(ones and all(type(one) is int for one in ones) for ones in given.values()):
+            return given
+    raise _odd(f"“{name}”: when names the choices that show it, by their numbers, like {{\"left\": 2}} or {{\"left\": [4, 5]}}.")
+
+
+def chosen(about: Sequence[dict[str, Any]], schema: Mapping[str, Mapping[str, Any]], sizes: Mapping[str, float]) -> list[bool]:
+    """Which of the parts these choices show. A ``when`` may only name choices, and only choices that are there."""
+
+    shown = []
+    for one in about:
+        for key, ones in (one.get("when") or {}).items():
+            if "choices" not in schema.get(key, {}) or not all(0 <= value < len(schema[key]["choices"]) for value in ones):
+                raise _odd(f"“{one['name']}”: when names “{key}”, which is not one of the choices in PARAMS, or a choice it doesn't have.")
+        shown.append(all(int(sizes[key]) in ones for key, ones in (one.get("when") or {}).items()))
+    if not any(shown):
+        raise _odd("With these choices no part is shown. Each choice has to show at least one part.")
+    if sum(shown) > MOST:
+        raise _odd(f"A design has 1 to {MOST} parts." if not any(one.get("when") for one in about) else f"With these choices {sum(shown)} parts are shown. A design shows {MOST} at most.")
+    return shown
 
 
 def _word(said: Any) -> str:

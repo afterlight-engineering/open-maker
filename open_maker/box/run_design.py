@@ -136,6 +136,18 @@ def _named(given, name: str) -> list:  # noqa: ANN001
     return [(f"{name} {its}", _solid(one["shape"] if isinstance(one, dict) else one)) for its, one in zip(plain, given.values(), strict=True)]
 
 
+def _shown(given, picks: dict):  # noqa: ANN001, ANN202
+    """For the STEP file: only the parts that these choices show (``picks``: each choice, and its number). Open Maker has looked at each ``when`` already."""
+
+    if not isinstance(given, dict):
+        return given
+
+    def holds(when) -> bool:  # noqa: ANN001
+        return all(picks.get(key) in (ones if isinstance(ones, list) else [ones]) for key, ones in (when or {}).items())
+
+    return {name: one for name, one in given.items() if not isinstance(one, dict) or holds(one.get("when"))}
+
+
 def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
     """Whatever build123d calls it: a shape with a volume. It may be several solids, one beside or inside the other."""
 
@@ -152,8 +164,8 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
     return shape
 
 
-MOST_PARTS = 12
-SAID = ("lies_on", "opens", "on", "bends", "print")  # about a part, beside its shape
+MOST_PARTS = 32  # all that the program draws. Open Maker shows 12 of them at most, those that its choices pick (parts/named.py)
+SAID = ("lies_on", "opens", "on", "bends", "when", "print")  # about a part, beside its shape
 
 
 def _export_parts(given: dict, output: str, rough: bool = False) -> list:
@@ -292,7 +304,7 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
             parts = _export_parts(given, output, sizes is not None)
         elif not _export(_solid(given), output, sizes is not None):
             raise ValueError("build123d could not write the STL")
-        if sizes is None and request.get("step") and not _step(_named(given, request["name"]), request["step"]):
+        if sizes is None and request.get("step") and not _step(_named(_shown(given, request.get("picks") or {}), request["name"]), request["step"]):
             raise ValueError("build123d could not write the STEP file")
         result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts}
     except Exception as exc:  # Child sends a structured, parent-sanitised failure only.

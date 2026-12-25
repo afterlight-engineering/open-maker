@@ -348,3 +348,54 @@ describe("a slider", () => {
     expect([changes.unsaved, changes.undo, written]).toEqual([false, undefined, []]);
   });
 });
+
+describe("a choice", () => {
+  const schema: Record<string, Size> = { wide: size("Width", 40, { min: 20, max: 80 }), side: { ...size("Beside it", 1, { min: 0, max: 2 }), choices: ["Nothing", "A cup", "A peg"], picks: true } };
+  const at = (side: number): Version => ({ design: "stand-1", number: 1, why: "", made_at: "", size_mm: [50, 20, 10], notes: [], sizes: { wide: 40, side }, schema, code: "a stand", ours: true, mesh: block(50, 20, 10) });
+  let asked: { sizes: Record<string, number>; fine: boolean }[];
+  let written: Record<string, number>[];
+  let seen: ReturnType<typeof useMoving>;
+  const Sees = ({ version }: { version: Version }) => {
+    seen = useMoving(version);
+    return null;
+  };
+  const nothing = { rests: null, saving: false, unsaved: null, colour: "", checks: null, checking: 0, onChecking: vi.fn(), onCheck: vi.fn(), onFix: vi.fn(), onProgram: vi.fn(), onFold: vi.fn() };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    [asked, written] = [[], []];
+    vi.stubGlobal("fetch", vi.fn((path: string, { body }: { body: string }) => new Promise((done) => {
+      if (path === "/api/moves") return done({ json: async () => ({ ok: true, data: { slopes: {} } }) });
+      const { sizes, fine } = JSON.parse(body) as { sizes: Record<string, number>; fine: boolean };
+      if (path === "/api/unsaved") written.push(sizes);
+      else asked.push({ sizes, fine });
+      if (path === "/api/unsaved") done({ json: async () => ({ ok: true, data: {} }) });
+    })));
+  });
+  afterEach(() => {
+    forget();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is a button for each, and a press asks once for the real shape, with no guess in between", async () => {
+    const { container } = render(<><Adjust {...nothing} version={at(1)} /><Sees version={at(1)} /></>);
+    expect(screen.queryByRole("slider", { name: "Beside it, slider" })).toBeNull();
+    expect(screen.getByRole("button", { name: "A cup" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.pointerEnter(container.querySelectorAll(".one-size")[1]!);
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(asked.every((one) => one.sizes.side === 1)).toBe(true); // a hand near it draws no other choice ahead, only the slider's sizes
+    asked = [];
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "A peg" })); });
+    expect(asked).toEqual([{ sizes: { wide: 40, side: 2 }, fine: true }]);
+    expect(written).toEqual([{ side: 2 }]);
+    expect(screen.getByRole("button", { name: "A peg" })).toHaveAttribute("aria-pressed", "true");
+    expect(seen).toMatchObject({ size_mm: [50, 20, 10], stand: { stretch: [1, 1, 1] } }); // the one there is, as it is
+  });
+
+  it("is never stretched or blended into another one", () => {
+    const [cup, peg] = [drawn({ wide: 40, side: 1 }, 50, 20, 10), drawn({ wide: 40, side: 2 }, 52, 20, 12)];
+    expect(follow([cup], schema, { wide: 40, side: 2 }, { side: [10, 0, 0] })).toMatchObject({ mesh: cup.mesh, stretch: [1, 1, 1], size_mm: [50, 20, 10] });
+    expect(follow([cup, peg], schema, { wide: 40, side: 0 })).not.toHaveProperty("share");
+  });
+});

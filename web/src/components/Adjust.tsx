@@ -3,6 +3,7 @@ import type { CheckRow, Version } from "../api/types";
 import { measures, unitOf } from "../lib/words";
 import { goAway, madeByHand, useSizes } from "../live/live";
 import { Checks } from "./Checks";
+import { Choices } from "./Choices";
 import { Icon, IconButton } from "./Icon";
 import { digits, SizeSlider } from "./SizeSlider";
 
@@ -46,7 +47,11 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
           {sizes.map(([name, size]) => (
             <div key={`${version.design}-${name}`} className="one-size" {...(busy ? {} : held.near(name))}>
               {changed.names.includes(name) ? <i key={changed.number} className="was-changed" /> : null}
-              <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
+              {size.choices ? (
+                <Choices label={size.label} choices={size.choices} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />
+              ) : (
+                <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
+              )}
             </div>
           ))}
         </div>
