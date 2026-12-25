@@ -175,7 +175,7 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
   return null;
 }
 
-function Shape({ geometry, surface, colour, cut, dimmed, dark, glow = null }: ShapeProps) {
+export function Shape({ geometry, surface, colour, cut, dimmed, dark, glow = null }: ShapeProps) {
   const scene = useScene(dark);
   const { key, ...material } = useMaterial(colour, geometry, dimmed);
   const planes = useMemo(() => (cut ? [planeOf(cut, geometry)] : []), [cut, geometry]);
@@ -186,10 +186,11 @@ function Shape({ geometry, surface, colour, cut, dimmed, dark, glow = null }: Sh
   const deep = new Color(colour.hexes[0]).getHSL({ h: 0, s: 0, l: 0 }).l < 0.34; // a dark plastic: at night its edges are drawn light
   return (
     <group scale={geometry.stretch as [number, number, number]}>
+      {/* Each its own mesh: the same one, its material given and then taken away, would be left in the plain white of a new mesh */}
       {lamp ? (
-        <mesh ref={surface} geometry={geometry.surface} material={lamp} />
+        <mesh key="lit" ref={surface} geometry={geometry.surface} material={lamp} />
       ) : (
-        <mesh ref={surface} geometry={geometry.surface} castShadow>
+        <mesh key="plastic" ref={surface} geometry={geometry.surface} castShadow>
           <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
         </mesh>
       )}
