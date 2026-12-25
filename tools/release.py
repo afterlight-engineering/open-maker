@@ -307,9 +307,9 @@ def set_number(root: Path, version: str) -> None:
         raise SystemExit(f"npm has had {version} already, and it never gives a number twice. Take 1.0.2 or 1.1.0.")
     file = root / NUMBER
     file.write_text(re.sub(r'__version__ = "[^"]*"', f'__version__ = "{version}"', file.read_text(encoding="utf-8")), encoding="utf-8")
-    starter = root / "npm" / "package.json"  # `npx open-maker`
-    if starter.is_file():
-        starter.write_text(re.sub(r'(?m)^(  "version": )"[^"]*"', rf'\1"{version}"', starter.read_text(encoding="utf-8")), encoding="utf-8")
+    for starter in (root / "npm" / "package.json", root / "claude-plugin" / ".claude-plugin" / "plugin.json"):  # `npx open-maker`, and the plugin for Claude
+        if starter.is_file():
+            starter.write_text(re.sub(r'(?m)^(  "version": )"[^"]*"', rf'\1"{version}"', starter.read_text(encoding="utf-8")), encoding="utf-8")
     app = root / "desktop" / "package.json"
     if app.is_file():
         about = json.loads(app.read_text(encoding="utf-8"))

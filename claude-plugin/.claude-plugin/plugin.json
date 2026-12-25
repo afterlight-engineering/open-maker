@@ -1,0 +1,16 @@
+{
+  "name": "open-maker",
+  "displayName": "Open Maker",
+  "version": "0.1.6",
+  "description": "Say what you want to make, and Claude designs it in Open Maker on your own computer, ready to 3D print. Needs the free Open Maker app.",
+  "author": { "name": "Afterlight Engineering", "email": "hello@afterlight.engineering", "url": "https://afterlight.engineering" },
+  "homepage": "https://open-maker.app/",
+  "documentationUrl": "https://github.com/afterlight-engineering/open-maker/blob/main/claude-plugin/README.md",
+  "supportUrl": "https://github.com/afterlight-engineering/open-maker/issues/new/choose",
+  "privacyPolicyUrl": "https://afterlight.engineering/privacy",
+  "repository": "https://github.com/afterlight-engineering/open-maker",
+  "license": "AGPL-3.0-only",
+  "keywords": ["3d-printing", "cad", "text-to-cad", "parametric-design", "build123d", "stl", "3mf", "step"],
+  "icon": "./logo.png",
+  "network": { "hosts": ["github.com", "api.github.com", "*.githubusercontent.com", "afterlight.engineering"] }
+}
