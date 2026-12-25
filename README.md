@@ -47,13 +47,17 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
   <br><sub><a href="https://github.com/afterlight-engineering/open-maker/releases/latest">Every version, with its source code</a></sub>
 </p>
 
-**The first time, your computer stops the app,** because Apple and Microsoft don't know us yet. We're getting Apple's signature now. Until then, open it like this. You only have to do it once.
+> [!IMPORTANT]
+> **Your computer will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. We're getting Apple's signature now. Until then, open it like this. You only have to do it once.
 
-| On a Mac | On Windows |
-| --- | --- |
-| **1.** Open the app. Your Mac says that it couldn't check it. Press **Done**, not *Move to Trash*. | **1.** Open the file. Windows says that it protected your PC. |
-| **2.** Go to **System Settings**, then **Privacy & Security**, and scroll down. | **2.** Press **More info**. |
-| **3.** Next to Open Maker, press **Open Anyway**, then **Open**. Your Mac may ask for your password. | **3.** Press **Run anyway**. |
+| | On a Mac | On Windows |
+| --- | --- | --- |
+| **You'll see** | "Open Maker" Not Opened | Windows protected your PC |
+| **1** | Press **Done**, not *Move to Trash* | Press **More info** |
+| **2** | Open **System Settings**, then **Privacy & Security**, and scroll down | Press **Run anyway** |
+| **3** | Next to Open Maker, press **Open Anyway**, then **Open**. Your Mac may ask for your password | |
+
+Don't want to see that at all? On a Mac, `npx open-maker` from above works without it.
 
 It's a beta, so some things can still go wrong. [Tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) when they do. New versions come by themselves.
 
