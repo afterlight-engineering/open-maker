@@ -8,7 +8,7 @@ import { heard, type Now } from "../state";
 import { Colour } from "./Colour";
 import { sample } from "./look";
 import { MoreColours } from "./MoreColours";
-import { useColours } from "./useColours";
+import { BOUGHT, useColours } from "./useColours";
 import { nameOf, valuesOf } from "./words";
 
 const one = (maker: string, line: string, name: string, hex: string, more: Partial<Filament> = {}): Filament => ({ id: `${maker}/${line}/${name}`.toLowerCase(), maker, line, name, hexes: [hex], finish: "", material: "PLA", nozzle: [220], bed: [60], ...more });
@@ -184,6 +184,8 @@ describe("the colour of a design", () => {
     const { result } = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, [{ id: "cat-1", colour: "#e98b2d", dressed: { Hat: "#c0392b" } }], [{ name: "Tree" }, { name: "Star" }]));
     expect(result.current.parts).toBe(dressed);
     expect(renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }])).result.current.parts).toBeUndefined();
+    const bought = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }, { name: "Light", bought: "A light" }])).result.current.parts;
+    expect(bought).toEqual({ Light: BOUGHT }); // grey, whatever filament the design has
     await waitFor(() => expect(colourOf("tree-1")).toBe("#ffcc33\nBall\t#c0392b\nStar\t#ffcc33"));
     expect([mainOf(colourOf("cat-1")), ...partsOf(colourOf("cat-1"))]).toEqual(["#e98b2d", ["Hat", "#c0392b"]]);
   });

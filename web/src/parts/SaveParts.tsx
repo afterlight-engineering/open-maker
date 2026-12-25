@@ -20,7 +20,7 @@ export function SaveParts({ revision, parts, file, children }: { revision: strin
       <hr />
       <p>Only one part, as an STL</p>
       <div className="only-one">
-        {parts.map((part, at) => file(`/parts/${at + 1}.stl`, part.name))}
+        {parts.filter((part) => !part.bought).map((part, at) => file(`/parts/${at + 1}.stl`, part.name))}
       </div>
     </>
   );

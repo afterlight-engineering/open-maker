@@ -413,7 +413,7 @@ class Maker:
             drawn = self.moving.drawn(before.code, {**before.sizes, **sizes})
         else:
             triangles = self.designs.triangles(design, before)
-            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles))
+            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles), before.bought_parts())
         left = named.left_so(drawn.parts, before.parts, {**before.bent, **bent})
         stand = {part.name: left.get(part.name, part.bends["at"]) for part in drawn.parts if part.bends and part.name in bent}  # with other sizes a joint may go less far
         return self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)

@@ -8,7 +8,7 @@ import { blender, partGeometry } from "../viewer/geometry";
 import { meant } from "../viewer/pick";
 import type { About } from "./about";
 import { asItStands, eachOf, nearest } from "./each";
-import { PartsCard } from "./PartsCard";
+import { filamentsOf, PartsCard } from "./PartsCard";
 import { beginnings, lifted, partsBetween, poseOf, posesOf, shade, spreadOf, type Moves, type PartOfDesign } from "./pose";
 import { roomBeside } from "./room";
 import { SaveParts } from "./SaveParts";
@@ -227,6 +227,19 @@ describe("the list of parts", () => {
     expect(screen.queryByText("Colours for Box")).toBeNull();
   });
 
+  it("marks what one buys, which has no filament and is not printed", async () => {
+    answers(about);
+    const light: PartOfDesign = { ...part("Light", 1), bought: "Battery LED puck light, 71 mm" };
+    const white = { maker: "Bambu Lab", line: "PLA Basic", name: "Jade White", hexes: ["#ffffff"] } as Filament;
+    const Bought = () => <PartsCard parts={useParts(built("list/8", [box, lid, light], 4), false)!} left={12} below={false} colour={{ hexes: ["#ffffff"], finish: "" }} filament={() => white} colouring={(one) => <p>Colours for {one}</p>} />;
+    render(<Bought />);
+    expect(screen.getByRole("button", { name: /^Light/ })).toHaveTextContent("Buy: Battery LED puck light, 71 mm");
+    expect(screen.queryByRole("button", { name: "Colour of Light" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Colour of Lid" })).toBeVisible();
+    expect(within(screen.getByRole("group", { name: "Filaments" })).getByText("2 parts")).toBeVisible();
+    expect(filamentsOf([box, lid, light], () => white, { hexes: ["#ffffff"], finish: "" })).toEqual([expect.objectContaining({ parts: 2 })]);
+  });
+
   it("is a tree: the design at the top with its parts, each shown alone or all hidden, and folded in", async () => {
     answers(about);
     const Tree = () => {
@@ -328,6 +341,9 @@ it("saves all parts on the bed, each as a file, or only one, and says when one b
   expect(await screen.findByRole("status")).toHaveTextContent("don't all fit on one bed");
   rerender(<SaveParts revision={null} {...files} />); // its sizes are others by now, and nobody has laid those on the bed
   expect(screen.queryByRole("status")).toBeNull();
+  rerender(<SaveParts revision={null} {...files} parts={[box, { ...part("Light", 1), bought: "A light" }, lid]} />);
+  expect(screen.queryByRole("link", { name: "Light" })).toBeNull(); // what is bought is not printed
+  expect(goes(/^Lid/)).toBe("/api/designs/tower/3/parts/2.stl");
 });
 
 describe("an arm with joints", () => {

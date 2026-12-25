@@ -56,7 +56,8 @@ class Moving:
     def draw(self, given: dict[str, Any]) -> dict[str, Any]:
         """The mesh, or none when newer sizes came in the meantime. ``fine``: the hand let go, so it is drawn as a version would be."""
 
-        before = may_run(self._designs.version(self._designs.open(given.get("design")), given.get("number")))
+        design = self._designs.open(given.get("design"))
+        before = may_run(self._designs.version(design, given.get("number")))
         sizes = given.get("sizes")
         if not isinstance(sizes, dict) or not all(name in before.sizes and given_well(before.schema.get(name, {}), value) for name, value in sizes.items()):
             raise MakerError(422, "bad_sizes", "Give each size as a number, and each text as words.")
@@ -74,7 +75,7 @@ class Moving:
                 if exc.code != "stopped":
                     raise
                 return {"mesh": None}
-            return {"mesh": named.mesh(drawn.triangles, named.kept(drawn.parts)), "size_mm": size_mm(drawn.triangles)}
+            return {"mesh": named.with_bought(drawn.triangles, named.kept(drawn.parts), drawn.bought, design.title), "size_mm": size_mm(drawn.triangles)}
         shape = self._engine.rough(before.code, {**before.sizes, **sizes}, newer)
         if shape is None:
             return {"mesh": None}

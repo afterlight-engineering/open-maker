@@ -137,7 +137,7 @@ def _named(given, name: str) -> list:  # noqa: ANN001
 
 
 def _shown(given, picks: dict):  # noqa: ANN001, ANN202
-    """For the STEP file: only the parts that these choices show (``picks``: each choice, and its number). Open Maker has looked at each ``when`` already."""
+    """For the STEP file: only the parts that these choices show (``picks``: each choice, and its number), and none that is bought. Open Maker has looked at each ``when`` already."""
 
     if not isinstance(given, dict):
         return given
@@ -145,7 +145,7 @@ def _shown(given, picks: dict):  # noqa: ANN001, ANN202
     def holds(when) -> bool:  # noqa: ANN001
         return all(picks.get(key) in (ones if isinstance(ones, list) else [ones]) for key, ones in (when or {}).items())
 
-    return {name: one for name, one in given.items() if not isinstance(one, dict) or holds(one.get("when"))}
+    return {name: one for name, one in given.items() if not isinstance(one, dict) or (holds(one.get("when")) and not one.get("bought"))}  # what is bought is not made
 
 
 def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
@@ -165,7 +165,7 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
 
 
 MOST_PARTS = 32  # all that the program draws. Open Maker shows 12 of them at most, those that its choices pick (parts/named.py)
-SAID = ("lies_on", "opens", "on", "bends", "when", "group", "fit", "print")  # about a part, beside its shape
+SAID = ("lies_on", "opens", "on", "bends", "when", "group", "fit", "bought", "print")  # about a part, beside its shape
 
 
 def _export_parts(given: dict, output: str, rough: bool = False) -> list:

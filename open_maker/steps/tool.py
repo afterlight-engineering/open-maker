@@ -59,7 +59,7 @@ def use(designs: Designs, design: Design, version: Version, given: dict[str, Any
     parts = of(version.posed, designs.triangles(design, version)) if version.parts else ()
     if not parts:
         raise MakerError(422, "no_parts", "This design is in one part, so there is nothing to put together. What they need to buy for it belongs into your answer.")
-    steps = read(given.get("steps"), [part.name for part in parts])
+    steps = read(given.get("steps"), [part.name for part in parts], [part["name"] for part in version.bought])
     in_the_way = ways(steps, parts, measured(design.id, version.number, parts))
     keep(designs, design, version.number, steps)
     if in_the_way:

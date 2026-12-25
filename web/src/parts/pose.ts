@@ -12,6 +12,8 @@ export interface PartOfDesign {
   bends?: Bends | null;
   /** Where it stands in the list of parts, like "Left side". Nothing else knows it. */
   group?: string;
+  /** What one buys instead of printing it, like "Battery LED puck light, 71 mm". Such parts come after the printed ones. */
+  bought?: string;
 }
 
 /** A joint, by which a part turns on the one that carries it. All in degrees from how it is drawn, by the rule of the right hand. */

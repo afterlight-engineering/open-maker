@@ -146,6 +146,17 @@ describe("what one needs", () => {
     expect(needsOf([step({})], [{ name: "Foot" }], () => undefined).map(([says]) => says)).toEqual(["To print"]);
   });
 
+  it("has what is bought among what one buys, once, and not among what one prints", () => {
+    const light = { name: "Light", bought: "Battery LED puck light, 71 mm" };
+    expect(needsOf(STEPS, [{ name: "Foot" }, light, { name: "Post" }], () => lilac)).toEqual([
+      ["To buy", ["1 × Battery LED puck light, 71 mm", "5 × Screw, M3 × 12"]],
+      ["Tools", ["Hex key"]],
+      ["To print", ["Foot: Bambu Lab · PLA Matte · Lilac", "Post: Bambu Lab · PLA Matte · Lilac"]],
+    ]);
+    const said = [step({ needs: [{ what: "Battery LED puck light, 71 mm", size: "", number: 1, tool: false }] })];
+    expect(needsOf(said, [light], () => undefined)).toEqual([["To buy", ["1 × Battery LED puck light, 71 mm"]]]); // the AI named it as well
+  });
+
   it("is a text that one can take along", () => {
     expect(asText("Lamp", 2, groups)).toBe("What you need for Lamp, version 2\n\nTo buy\n5 × Screw, M3 × 12\n\nTools\nHex key\n\nTo print\nFoot: Bambu Lab · PLA Matte · Lilac\nPost\n");
   });
@@ -155,7 +166,7 @@ describe("the list", () => {
   const names = ["Foot", "Post", "Knob", "Sole"];
   const card = (version: number | null, steps = STEPS) => {
     const [onAsk, onClose, walk] = [vi.fn(), vi.fn(), new Walk(steps, true)];
-    const { rerender } = render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version }, trouble: "", version: 3, names, walk, parts: {} as Parts }} right={0} rests={false} onClose={onClose} title="Lamp" filament={() => undefined} onAsk={onAsk} />);
+    const { rerender } = render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version }, trouble: "", version: 3, names, walk, parts: { list: names.map((name) => ({ name })) } as unknown as Parts }} right={0} rests={false} onClose={onClose} title="Lamp" filament={() => undefined} onAsk={onAsk} />);
     return { onAsk, onClose, walk, rerender };
   };
 

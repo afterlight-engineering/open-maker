@@ -87,6 +87,7 @@ A box with a lid, a lamp with a shade, a stand in two halves: what is printed in
 - Names are one to three words in their language, each only once. At most twelve parts.
 - Leave 0.3 mm of air on every side where one part goes into another, and let nothing be in the same place twice. `check` measures both Only where the person wants a part pressed in or slid in without play, leave less and say so with `"fit": "press"` (up to 0.1 mm) or `"slide"` (0.1 to 0.2 mm) on the part that is `on` the other.
 - Something has to hold a lid at the sides: a rim of 4 mm or more that goes into the box.
+- What one buys and puts in, like a light or a battery, is a part with `"bought": "Battery LED puck light, 71 mm"`: draw it simply, where it goes, so that the printed parts are made around it. It is shown, and never printed or checked.
 - Take as many parts as the thing needs: where something has to come off or move, wouldn't fit on the bed, would need supports, or has another colour.
 - A part has one colour, so that it can be printed on any printer. What has a different colour in the world is a part of its own: a red hat with a white ball is two parts that fit together, the ball with a peg that goes into the hat. Give those colours with `part_colours` when you draw. A thing of one colour stays as it is, and small dots and lines aren't worth a part.
 - Keep the name of a part from one version to the next. Its colour goes by its name, and stays when the design gets another one, until you change it too.

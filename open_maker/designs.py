@@ -10,6 +10,7 @@
         in-use.json          the scene that you asked your AI for (scene/says.py)
         1/part.py            the program that draws version 1
         1/part.stl           version 1 as a mesh
+        1/bought.stl         what one buys and puts in, like a light, where it goes. Only shown, never printed
         1/version.json       its sizes, how its joints were left, and what it says about itself
         1/part.step          its exact shape, once somebody saved it that way
         1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
@@ -22,7 +23,8 @@ person may add others, wherever they are (``roots.py``).
 
 Lengths are millimetres, and Z points up. ``format`` is the number of this layout, so that a later Open Maker can still open
 what this one saved. ``parts`` is empty for a design in one part. Otherwise it names each and says how many of the triangles
-in ``part.stl`` are its own, one part after the other, and how it lies and opens (``parts/named.py``).
+in ``part.stl`` are its own, one part after the other, and how it lies and opens (``parts/named.py``). ``bought`` says the same
+of the parts in ``bought.stl``.
 
 A deleted design lies complete in ``.deleted/<key>/``, hidden, until the person brings it back or removes it for good. An
 archived one stays where it is, and its ``design.json`` says so.
@@ -58,10 +60,11 @@ from typing import Any
 
 from .engine import Drawing
 from .engine.errors import MakerError
-from .engine.geometry import is_number, size_mm
+from .engine.geometry import binary_stl, is_number, size_mm
 from .engine.stl import Triangle, read_stl_bytes
 from .filaments.filament import Filament, sound
 from .parts import named
+from .parts.named import Part
 from .roots import FIRST, Root, Walk, folders_in, is_design, walk, within
 from .system import FILES, patiently, words_in
 
@@ -144,6 +147,7 @@ class Version:
     folder: Path
     parts: list[dict[str, Any]] = field(default_factory=list)  # empty: it is in one. As the program says them
     bent: dict[str, float] = field(default_factory=dict)  # the joints that somebody left otherwise, by the names of their parts
+    bought: list[dict[str, Any]] = field(default_factory=list)  # what one buys and puts in. Its triangles are in bought.stl, and nothing printed has them
 
     @property
     def posed(self) -> list[dict[str, Any]]:
@@ -159,6 +163,16 @@ class Version:
             raise _it_leads() from exc
         except OSError as exc:
             raise MakerError(404, "unknown_version", "This version's mesh is damaged.") from exc
+
+    def bought_parts(self) -> tuple[Part, ...]:
+        """What one buys, where it goes. Nothing, when its file is damaged: it is only shown."""
+
+        if not self.bought:
+            return ()
+        try:
+            return named.of(self.bought, read_stl_bytes(inside(self.folder, "bought.stl").read_bytes())[1])
+        except (OSError, ValueError):
+            return ()
 
 
 @dataclass
@@ -839,18 +853,20 @@ class Designs:
             last = max((one["number"] for one in design.versions), default=0)
             number = next(one for one in itertools.count(last + 1) if not is_link(design.folder / str(one)))
             made_at = now()
-            size, parts = size_mm(drawn.triangles), named.kept(drawn.parts)
+            size, parts, bought = size_mm(drawn.triangles), named.kept(drawn.parts), named.kept(drawn.bought)
             folder = design.folder / str(number)
-            about = {"format": FORMAT, "units": "mm", "up": "z", "parts": parts, **({"bent": bent} if bent else {}), "number": number, "made_at": made_at, "why": why, "sizes": drawn.sizes, "size_mm": size, "notes": list(drawn.notes), "schema": drawn.schema, "mark": self._mark(drawn.program)}
+            about = {"format": FORMAT, "units": "mm", "up": "z", "parts": parts, **({"bought": bought} if bought else {}), **({"bent": bent} if bent else {}), "number": number, "made_at": made_at, "why": why, "sizes": drawn.sizes, "size_mm": size, "notes": list(drawn.notes), "schema": drawn.schema, "mark": self._mark(drawn.program)}
             write(folder / "part.py", drawn.program)
             write(folder / "part.stl", drawn.stl)
+            if bought:
+                write(folder / "bought.stl", binary_stl([triangle for part in drawn.bought for triangle in part.triangles]))
             write(folder / "version.json", as_json(about))
             design.versions.append({"number": number, "why": why, "made_at": made_at})
             design.shown = number
             design.unsaved.pop(str(saves), None)
             self._save(design)
             self._keep(design.id, number, list(drawn.triangles))
-            return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {})
+            return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {}, bought)
 
     @writes
     def keep_with(self, design: Design, number: int, name: str, content: bytes | str) -> None:
@@ -875,7 +891,7 @@ class Designs:
             return Version(
                 number, code, dict(about["schema"]), {str(name): value if isinstance(value, str) else float(value) for name, value in dict(about["sizes"]).items()}, [float(side) for side in about["size_mm"]],
                 [str(note) for note in about.get("notes", [])], str(about.get("made_at", "")), str(about.get("why", "")),
-                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts")), _numbers(about.get("bent")),
+                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, (parts := named.again(about.get("parts"))), _numbers(about.get("bent")), named.bought_again(about.get("bought"), parts),
             )  # fmt: skip
         except Leads as exc:
             raise _it_leads() from exc

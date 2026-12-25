@@ -63,10 +63,10 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, title, f
         <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} data-hint={hidden.has(at) ? "Show it" : "Hide it"} data-more={hidden.has(at) ? undefined : "To see what’s behind it. Your download still has it"} onClick={() => parts.hide(at)}>
           <Icon name={hidden.has(at) ? "hidden" : "view"} />
         </button>
-        {colouring ? <Dot paint={colour.parts?.[part.name] ?? colour} label={`Colour of ${part.name}`} more="Choose the filament for this part alone" open={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)} /> : null}
+        {part.bought ? <span className="icon-button bought" aria-hidden="true"><Icon name="cart" /></span> : colouring ? <Dot paint={colour.parts?.[part.name] ?? colour} label={`Colour of ${part.name}`} more="Choose the filament for this part alone" open={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)} /> : null}
         <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
           <b>{part.name}</b>
-          <span>{named(part.name) ?? measures(part.size_mm)}</span>
+          <span>{part.bought ? `Buy: ${part.bought}` : (named(part.name) ?? measures(part.size_mm))}</span>
         </button>
         <span className="acts">
           {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
@@ -181,10 +181,10 @@ function Dot({ paint, label, more, open, onClick }: { paint: Paint; label: strin
 }
 
 /** Each filament that the design is printed in, once, with how many of its parts are. What one puts into the printer. */
-export function filamentsOf(list: { name: string }[], filament: PartsCardProps["filament"], colour: Paint): { name: string; paint: Paint; parts: number }[] {
+export function filamentsOf(list: { name: string; bought?: string | undefined }[], filament: PartsCardProps["filament"], colour: Paint): { name: string; paint: Paint; parts: number }[] {
   const found = new Map<string, { name: string; paint: Paint; parts: number }>();
-  for (const { name } of list) {
-    const its = filament?.(name);
+  for (const { name, bought } of list) {
+    const its = bought ? undefined : filament?.(name); // what is bought is not printed
     if (!its) continue;
     const key = its.id || `${its.name} ${its.hexes.join(" ")}`;
     const before = found.get(key);

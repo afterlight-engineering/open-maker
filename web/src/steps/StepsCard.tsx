@@ -39,7 +39,7 @@ export function StepsCard({ steps, right, rests, onClose, title, filament, onAsk
       {said && walk ? (
         <>
           <Whose of={said.version} version={version} rests={rests} onAsk={onAsk} />
-          {list ? <Needs said={said} names={names} title={title} version={version} filament={filament} /> : <List walk={walk} names={names} />}
+          {list ? <Needs said={said} parts={steps.parts.list} title={title} version={version} filament={filament} /> : <List walk={walk} names={names} />}
         </>
       ) : <p className="whose" role="status">{trouble || "Looking how the parts go together"}</p>}
     </section>
@@ -77,9 +77,9 @@ function List({ walk, names }: { walk: Walk; names: string[] }) {
   );
 }
 
-function Needs({ said, names, title, version, filament }: Pick<ForSteps, "title" | "filament"> & { said: Said; names: string[]; version: number }) {
+function Needs({ said, parts, title, version, filament }: Pick<ForSteps, "title" | "filament"> & { said: Said; parts: { name: string; bought?: string | undefined }[]; version: number }) {
   const [copied, setCopied] = useState("Copy");
-  const groups = needsOf(said.steps, names.map((name) => ({ name })), filament);
+  const groups = needsOf(said.steps, parts, filament);
   const text = asText(title, version, groups);
   const copy = () => void navigator.clipboard.writeText(text).then(() => setCopied("Copied"), () => setCopied("Not copied"));
   useEffect(() => {

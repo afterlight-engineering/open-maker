@@ -491,5 +491,5 @@ def describe(designs: Designs, design: Design, version: Version) -> dict[str, An
 
     return {
         "design": design.id, "number": version.number, "why": version.why, "made_at": version.made_at, "size_mm": version.size_mm, "notes": version.notes,
-        "sizes": version.sizes, "schema": version.schema, "code": version.code, "ours": version.ours, "mesh": named.mesh(designs.triangles(design, version), version.posed),
+        "sizes": version.sizes, "schema": version.schema, "code": version.code, "ours": version.ours, "mesh": named.with_bought(designs.triangles(design, version), version.posed, version.bought_parts(), design.title),
     }  # fmt: skip

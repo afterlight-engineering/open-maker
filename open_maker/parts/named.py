@@ -15,6 +15,7 @@ MOST = 12
 # each side has a dozen parts that are never shown together. Of those that are shown, there may be MOST.
 ALL = 32
 LONGEST_NAME = 40
+LONGEST_BOUGHT = 80
 FARTHEST_MM = 1000.0
 # A side of a part, and the way out of there. An AI may write either word.
 WAYS: dict[str, tuple[int, int, int]] = {"up": (0, 0, 1), "down": (0, 0, -1), "left": (-1, 0, 0), "right": (1, 0, 0), "front": (0, -1, 0), "back": (0, 1, 0)}
@@ -33,6 +34,7 @@ class Part(NamedTuple):
     printing: dict[str, Any] | None = None  # how it is printed, where that differs from the design's PRINT: {"walls": 8, "infill": 100} (printing.py)
     group: str | None = None  # where it stands in the list of parts, like "Left side". Only the list knows it
     fit: str | None = None  # how it is meant to sit in the part that carries it: one of FITS, or the usual 0.2 to 0.4 mm
+    bought: str | None = None  # what one buys, like "Battery LED puck light, 71 mm". It is shown, and never printed
 
 
 def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
@@ -50,9 +52,11 @@ def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
             raise _odd(f"Two parts are called “{name}”. Give each its own name.")
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
-        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "when": _when(name, one.get("when")), "group": _group(name, one.get("group")), "fit": _fit(name, one.get("fit")), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print")})
+        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends")), "when": _when(name, one.get("when")), "group": _group(name, one.get("group")), "fit": _fit(name, one.get("fit")), "bought": _bought(name, one.get("bought")), "printing": printing.read(one.get("print", one.get("printing")), f"“{name}”: print")})
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
+        if found[-1]["bought"] and (found[-1]["opens"] or found[-1]["bends"] or found[-1]["fit"]):
+            raise _odd(f"“{name}” is bought, so it neither opens, bends nor has a fit. Say those of the printed part that holds it.")
     _carried(found)
     if sum(one["triangles"] for one in found) != triangles:
         raise _odd("The parts don't add up to the whole design.")
@@ -129,6 +133,17 @@ def _fit(name: str, said: Any) -> str | None:
     raise _odd(f"“{name}”: fit is “press” (up to 0.1 mm of air) or “slide” (0.1 to 0.2 mm), for how it sits in the part that carries it.")
 
 
+def _bought(name: str, said: Any) -> str | None:
+    """What one buys instead of printing it, in a few words that one can look for in a shop."""
+
+    if said is None:
+        return None
+    what = _word(said)
+    if not 1 <= len(what) <= LONGEST_BOUGHT:
+        raise _odd(f"“{name}”: bought says what one buys, in 1 to {LONGEST_BOUGHT} letters, like \"Battery LED puck light, 71 mm\".")
+    return what
+
+
 def _group(name: str, said: Any) -> str | None:
     if said is None:
         return None
@@ -175,7 +190,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 
     parts, at = [], 0
     for one in about:
-        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group"), fit=one.get("fit")))
+        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group"), fit=one.get("fit"), bought=one.get("bought")))
         at += one["triangles"]
     return tuple(parts)
 
@@ -183,7 +198,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 def kept(parts: Iterable[Part]) -> list[dict[str, Any]]:
     """The way ``version.json`` holds them and the page gets them. The triangles themselves are in ``part.stl``."""
 
-    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"group": part.group} if part.group else {}), **({"fit": part.fit} if part.fit else {}), **({"printing": part.printing} if part.printing else {})} for part in parts]
+    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"group": part.group} if part.group else {}), **({"fit": part.fit} if part.fit else {}), **({"bought": part.bought} if part.bought else {}), **({"printing": part.printing} if part.printing else {})} for part in parts]
 
 
 def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict[str, list[Any]]:
@@ -198,6 +213,15 @@ def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict
     return found
 
 
+def with_bought(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]], bought: Sequence[Part], whole: str) -> dict[str, list[Any]]:
+    """:func:`mesh`, and what one buys after the printed parts, so that each of these keeps its number. ``whole``: the name of a design in one."""
+
+    if not bought:
+        return mesh(triangles, about)
+    printed = list(about) if about else [{"name": whole, "triangles": len(triangles), "size_mm": size_mm(triangles), "lies_on": "bottom", "opens": None, "on": None, "bends": None}]
+    return mesh([*triangles, *(triangle for part in bought for triangle in part.triangles)], [*printed, *kept(bought)])
+
+
 def again(about: Any) -> list[dict[str, Any]]:
     """What :func:`kept` wrote into a file. If that is damaged, the design is still there, as a whole."""
 
@@ -207,6 +231,22 @@ def again(about: Any) -> list[dict[str, Any]]:
         if not all(len(size) == 3 and all(map(is_number, size)) for size in sizes):
             return []
         return [{**one, "size_mm": size} for one, size in zip(read(about, sum(counts)), sizes, strict=True)] if len(about) > 1 else []
+    except (MakerError, KeyError, TypeError, ValueError):
+        return []
+
+
+def bought_again(about: Any, printed: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What :func:`kept` wrote of the bought parts. ``on`` may name a printed part. Damaged, they are left out: the design is still there."""
+
+    try:
+        if not about:
+            return []
+        found = read([{**one, "on": None} for one in about], sum(one["triangles"] for one in about), ALL)
+        names = {one["name"] for one in (*printed, *found)}
+        sizes = [one["size_mm"] for one in about]
+        if not all(one["bought"] for one in found) or not all(len(size) == 3 and all(map(is_number, size)) for size in sizes):
+            return []
+        return [{**one, "on": said["on"] if said.get("on") in names else None, "size_mm": size} for one, said, size in zip(found, about, sizes, strict=True)]
     except (MakerError, KeyError, TypeError, ValueError):
         return []
 

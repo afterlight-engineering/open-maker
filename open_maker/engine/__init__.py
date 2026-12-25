@@ -27,6 +27,7 @@ class Drawing(NamedTuple):
     stl: bytes
     notes: tuple[str, ...]  # what the engine did differently from what was asked
     parts: tuple[Part, ...] = ()  # only when the program names several. Each is a closed solid of its own
+    bought: tuple[Part, ...] = ()  # what one buys and puts in, where it goes. Shown with it, and in nothing that is printed, checked or measured
 
 
 class Rough(NamedTuple):

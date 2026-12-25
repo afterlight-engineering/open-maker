@@ -55,16 +55,16 @@ class Native:
                 elif picks:
                     raise MakerError(422, "bad_parts", "A choice that picks parts needs a design in several parts, each with its name.")
                 else:
-                    built, parts = proven(box.stl), ()
+                    built, parts, bought = proven(box.stl), (), ()
             sharp = said.get("left_sharp")
             if picks:
                 self._kept = {**dict(list(self._kept.items())[1 - KEPT :]), key: (drawn, sharp)}
         if drawn is not None:
-            built, parts = shown(drawn, schema, values)
+            built, parts, bought = shown(drawn, schema, values)
         notes = built.notes
         if type(sharp) is int and sharp > 0:
             notes = (*notes, f"Not all roundings fit: {min(sharp, 999)} of the edges are still sharp.")
-        return Drawing(code, schema, values, built.triangles, built.stl, notes, parts)
+        return Drawing(code, schema, values, built.triangles, built.stl, notes, parts, bought)
 
     def step(self, program: Any, sizes: Any, name: str) -> bytes:
         code, schema, values = _asked(program, sizes)
@@ -82,9 +82,9 @@ class Native:
         if shape is None or not shape.parts:
             return shape
         show = named.chosen(shape.parts, schema, values)
-        parts = [part for part, one in zip(named.divided(shape.parts, shape.triangles), show, strict=True) if one]
-        about = [one for one, its in zip(shape.parts, show, strict=True) if its]
-        return Rough([triangle for part in parts for triangle in part.triangles], about if len(about) > 1 else [])
+        both = [(part, one) for part, one, its in zip(named.divided(shape.parts, shape.triangles), shape.parts, show, strict=True) if its]
+        both = [one for one in both if not one[0].bought] + [one for one in both if one[0].bought]  # what is bought comes last, as in a version
+        return Rough([triangle for part, _one in both for triangle in part.triangles], [one for _part, one in both] if len(both) > 1 else [])
 
 
 def _without(values: dict[str, float], picks: set[str]) -> dict[str, float]:

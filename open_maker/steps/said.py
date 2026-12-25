@@ -17,8 +17,8 @@ SENTENCE, WORDS = 160, 40  # letters
 Step = dict[str, Any]  # {"do", "parts": names, "from": {"up": 40.0} or None, "says", "careful", "needs": [{"what", "size", "number", "tool"}]}
 
 
-def read(said: Any, names: Sequence[str]) -> list[Step]:
-    """Every part comes in exactly one step. The first step only stands there, so it comes from nowhere."""
+def read(said: Any, names: Sequence[str], bought: Sequence[str] = ()) -> list[Step]:
+    """Every part comes in exactly one step. The first step only stands there, so it comes from nowhere. ``bought``: what is bought, and no part of these."""
 
     if not isinstance(said, list) or not 1 <= len(said) <= MOST or not all(isinstance(one, dict) for one in said):
         raise _odd(f"Give 1 to {MOST} steps.")
@@ -27,7 +27,7 @@ def read(said: Any, names: Sequence[str]) -> list[Step]:
         does = one.get("do")
         if does not in DOES:
             raise _odd(f"Step {number}: do has to be one of {', '.join(DOES)}.")
-        parts = _parts(number, one.get("parts", one.get("part")), known)
+        parts = _parts(number, one.get("parts", one.get("part")), known, {name.casefold() for name in bought})
         for name in parts:
             if does == "fasten" and name not in there:
                 raise _odd(f"Step {number} fastens “{name}”, which is not there yet.")
@@ -47,10 +47,12 @@ def read(said: Any, names: Sequence[str]) -> list[Step]:
     return found
 
 
-def _parts(number: int, said: Any, known: dict[str, str]) -> list[str]:
+def _parts(number: int, said: Any, known: dict[str, str], bought: set[str]) -> list[str]:
     some = [_words(one) for one in ([said] if isinstance(said, str) else said if isinstance(said, list) else [])]
     if not some or len({one.casefold() for one in some}) != len(some):
         raise _odd(f"Step {number}: say in parts which part it is about, each once.")
+    if (wrong := next((one for one in some if one.casefold() in bought), None)) is not None:
+        raise _odd(f"Step {number}: “{wrong}” is bought, so it is no part of these steps. Name it in needs of the step that puts it in.")
     if (wrong := next((one for one in some if one.casefold() not in known), None)) is not None:  # it may be an empty word
         raise _odd(f"Step {number}: there is no part “{wrong}”. The parts are {', '.join(known.values())}.")
     return [known[one.casefold()] for one in some]
