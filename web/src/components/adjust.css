@@ -80,7 +80,8 @@
 .choice-list { position: relative; }
 .choice-list .chosen { display: flex; align-items: center; justify-content: space-between; gap: var(--x8); width: 100%; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); text-align: left; }
 .choice-list .chosen:hover { background: var(--over); }
-.choice-list .choices { position: absolute; z-index: 4; top: 100%; right: 0; left: 0; max-height: calc(8 * var(--press-small)); margin-top: var(--x4); padding: var(--x4); overflow-y: auto; border-radius: var(--r-tile); background: var(--paper); box-shadow: var(--float); }
+.choice-list .choices { position: absolute; z-index: 4; top: 100%; right: 0; left: 0; max-height: min(calc(8 * var(--press-small)), var(--room, 100vh)); margin-top: var(--x4); padding: var(--x4); overflow-y: auto; border-radius: var(--r-tile); background: var(--paper); box-shadow: var(--float); }
+.choice-list .choices[data-up] { top: auto; bottom: 100%; margin: 0 0 var(--x4); } /* no room under it in Adjust: it opens upwards, and scrolls in what room there is */
 .choice-list .heading { margin: var(--x6) var(--x8) var(--x2); color: var(--soft); font-size: var(--text-small); }
 .choice-list [role="option"] { padding: var(--x4) var(--x8); border-radius: var(--r-tile); cursor: pointer; }
 .choice-list [role="option"]:is(:hover, :focus-visible) { background: var(--over); outline: none; }

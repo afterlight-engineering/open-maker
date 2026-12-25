@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Icon } from "./Icon";
 
 interface ChoicesProps {
@@ -43,12 +43,35 @@ export function linesOf(choices: string[], groups: Record<string, number[]> | un
   return [...(alone.length ? [{ heading: null, ats: alone }] : []), ...Object.entries(groups ?? {}).map(([heading, ats]) => ({ heading, ats }))];
 }
 
+/** Between the list and its line, and the list and the edge of what holds it. */
+const GAP = 4;
+
+/** What cuts off what stands in it: the nearest that scrolls, like the body of Adjust, or else the window. */
+function clipOf(at: HTMLElement): { top: number; bottom: number } {
+  for (let up = at.parentElement; up; up = up.parentElement) {
+    if (/(auto|scroll|hidden)/.test(getComputedStyle(up).overflowY)) return up.getBoundingClientRect();
+  }
+  return { top: 0, bottom: window.innerHeight };
+}
+
+/** Under its line, unless there isn't room for it there and there is more above, as with the lists behind three dots (shell/More.tsx). `room`: how high it may be. */
+export function placeOf(line: { top: number; bottom: number }, clip: { top: number; bottom: number }, height: number): { up: boolean; room: number } {
+  const [below, above] = [clip.bottom - line.bottom - 2 * GAP, line.top - clip.top - 2 * GAP];
+  const up = height > below && above > below;
+  return { up, room: Math.max(0, up ? above : below) };
+}
+
 function List({ named, label, choices, groups, value, disabled, onChoose }: Required<Omit<ChoicesProps, "groups">> & { named: string; groups: ChoicesProps["groups"] }) {
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<{ up: boolean; room: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const lines = linesOf(choices, groups);
   const order = lines.flatMap((line) => line.ats);
+  useLayoutEffect(() => {
+    const [line, shown] = [button.current, list.current];
+    setPlace(open && line && shown ? placeOf(line.getBoundingClientRect(), clipOf(line), shown.scrollHeight) : null);
+  }, [open]);
   useEffect(() => {
     if (open) list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }, [open]);
@@ -79,7 +102,7 @@ function List({ named, label, choices, groups, value, disabled, onChoose }: Requ
         <Icon name={open ? "up" : "down"} size="small" />
       </button>
       {open ? (
-        <div ref={list} role="listbox" aria-labelledby={named} className="choices" onKeyDown={keys}>
+        <div ref={list} role="listbox" aria-labelledby={named} className="choices" data-up={place?.up || undefined} style={place ? ({ "--room": `${place.room}px` } as CSSProperties) : undefined} onKeyDown={keys}>
           {lines.map(({ heading, ats }) => (
             <div key={heading ?? ""} role="group" aria-label={heading ?? undefined}>
               {heading ? <p className="heading" aria-hidden="true">{heading}</p> : null}

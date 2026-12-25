@@ -28,11 +28,14 @@
 .parts .part[data-in-group] { padding-left: calc(var(--x16) + var(--x12)); } /* only a little further in, so that the names keep their room */
 .parts .part[data-in-group]::after { position: absolute; top: 0; bottom: 0; left: calc(var(--x16) + var(--x4)); border-left: 1px solid var(--rule); content: ""; }
 .parts .group[data-hidden] .its-name b { color: var(--soft); }
-.parts .part .its-name b { white-space: normal; } /* a part's name is said whole, its filament may stop short */
-.parts .part > .acts { display: flex; flex-direction: column; align-items: flex-end; } /* Open and Show only this, one above the other, so that the name keeps its room */
+.parts .tree .its-name :is(b, [data-bought]) { overflow-wrap: anywhere; white-space: normal; } /* a name is said whole, on two lines if need be, and so is what one buys. A filament may stop short */
+.parts .part > .acts { display: flex; align-items: center; }
 .parts .part::before { position: absolute; top: 0; bottom: 0; left: calc(var(--press-small) / 2); border-left: 1px solid var(--rule); content: ""; }
-@media (hover: hover) { .parts .part .only:not([aria-pressed="true"]) { opacity: 0; } } /* "Show only this" waits for the pointer */
-.parts .part:is(:hover, :focus-within) .only { opacity: 1; }
+/* With a pointer, Open and Show only this wait for it, over the end of the line, so that the name has all of the line. What is on stays in it. */
+@media (hover: hover) {
+  .parts .part > .acts:not([data-on]) { position: absolute; top: 50%; right: 0; padding-left: var(--x8); border-radius: var(--r-tile); background: linear-gradient(to right, transparent, var(--paper) var(--x8)); opacity: 0; pointer-events: none; transform: translateY(-50%); }
+  .parts .part:is(:hover, :focus-within) > .acts { opacity: 1; pointer-events: auto; }
+}
 .needed { display: grid; flex: none; gap: var(--x4); padding: var(--x8) var(--x16) 0; color: var(--body); font-size: var(--text-small); }
 .needed p { display: grid; grid-template-columns: var(--icon-small) minmax(0, 1fr) auto; align-items: center; gap: var(--x8); }
 .needed p:first-child { grid-template-columns: 1fr; }

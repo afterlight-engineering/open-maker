@@ -66,9 +66,9 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, title, f
         {part.bought ? <span className="icon-button bought" aria-hidden="true"><Icon name="cart" /></span> : colouring ? <Dot paint={colour.parts?.[part.name] ?? colour} label={`Colour of ${part.name}`} more="Choose the filament for this part alone" open={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)} /> : null}
         <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
           <b>{part.name}</b>
-          <span>{part.bought ? `Buy: ${part.bought}` : (named(part.name) ?? measures(part.size_mm))}</span>
+          {part.bought ? <span data-bought>Buy: {part.bought}</span> : <span>{named(part.name) ?? measures(part.size_mm)}</span>}
         </button>
-        <span className="acts">
+        <span className="acts" data-on={open.has(at) || alone === at || undefined}>
           {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
           <button type="button" className="icon-button only" aria-label={`Show only ${part.name}`} aria-pressed={alone === at} data-hint={alone === at ? "Show all of them again" : "Show only this"} onClick={() => parts.only(at)}>
             <Icon name="spot" />

@@ -253,6 +253,8 @@ describe("the list of parts", () => {
     await userEvent.click(card.getByRole("button", { name: "Show only Lid" }));
     expect(card.getByRole("button", { name: "Show Box" })).toHaveAttribute("aria-pressed", "false");
     expect(card.getByRole("button", { name: "Show only Lid" })).toHaveAttribute("aria-pressed", "true");
+    expect(card.getByRole("button", { name: "Show only Lid" }).parentElement).toHaveAttribute("data-on"); // what is on stays on the line, the rest waits for the pointer
+    expect(card.getByRole("button", { name: "Show only Box" }).parentElement).not.toHaveAttribute("data-on");
     expect(card.getByText("1 of 2 parts shown")).toBeVisible();
     await userEvent.click(card.getByRole("button", { name: "Show only Lid" }));
     expect(card.getByRole("button", { name: "Show Box" })).toHaveAttribute("aria-pressed", "true");
