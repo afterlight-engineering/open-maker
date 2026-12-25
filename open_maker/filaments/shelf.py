@@ -248,6 +248,8 @@ class Filaments:
         name = next((name for name in names if isinstance(part, str) and name.casefold() == part.strip().casefold()), None)
         if name is None:
             raise MakerError(404, "unknown_part", f"The design has no such part. Its parts are: {', '.join(names)}." if names else "This design is in one piece.")
+        if why := design.dressed.get(name, {}).get("locked"):
+            raise MakerError(409, "locked_colour", f"“{name}” stays in its filament: {why}")
         self.designs.dress(design, {name: {**chosen, "by_hand": True}})
 
 

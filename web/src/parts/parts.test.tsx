@@ -352,6 +352,18 @@ describe("the list of parts", () => {
     expect(screen.getByText("Colours for all of it")).toBeVisible();
   });
 
+  it("shows a lock beside a part that its program keeps in one filament, and says why where its colours would be", async () => {
+    answers(about);
+    const white = { id: "numakers/pla-plus/pure-white", maker: "Numakers", line: "PLA+", name: "Pure White", hexes: ["#f1ece1"], finish: "", material: "PLA+", locked: "Light comes through white only." } satisfies Filament;
+    const grey = { id: "numakers/pla-plus/simply-silver", maker: "Numakers", line: "PLA+", name: "Simply Silver", hexes: ["#8b97a3"], finish: "", material: "PLA+" } satisfies Filament;
+    const Locked = () => <PartsCard parts={useParts(built("list/9"), false)!} left={12} below={false} colour={{ hexes: ["#8b97a3"], finish: "" }} filament={(part) => (part === "Lid" ? white : grey)} colouring={(part) => <p>Colours for {part ?? "all of it"}</p>} />;
+    const { container } = render(<Locked />);
+    expect(container.querySelectorAll("[data-locked]")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /^Lid/ })).toHaveTextContent("Numakers · PLA+ · Pure White");
+    expect(screen.getByRole("button", { name: "Colour of Lid" })).toHaveAttribute("data-more", "Light comes through white only.");
+    expect(screen.getByRole("button", { name: "Colour of Box" })).toHaveAttribute("data-more", "Choose the filament for this part alone");
+  });
+
   it("isn't there when there is only one", () => {
     answers(about);
     render(<Card shown={built("list/2", [])} />);

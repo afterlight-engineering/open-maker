@@ -39,3 +39,6 @@
 /* under the colours of the design: the parts that keep their own */
 .others { margin: var(--x6) 0 0; color: var(--soft); font-size: var(--text-small); line-height: 1.45; }
 .others .text-button { color: var(--blue); }
+/* A part that its program keeps in one filament: no colours to choose, only which one and why */
+.colours.locked { display: flex; align-items: flex-start; gap: var(--x6); margin: 0; padding: var(--x4) 0 var(--x8); font-size: var(--text-small); color: var(--soft); }
+.colours.locked b { color: var(--ink); font-weight: 500; }

@@ -138,8 +138,8 @@ def test_the_shapes_of_these_tests_are_closed() -> None:
 def test_what_comes_out_of_the_box_is_read_with_care() -> None:
     said = [{"name": " Box\n", "triangles": 2}, {"name": "Lid", "triangles": 1, "lies_on": "up", "opens": {"up": 40}}]
     assert named.read(said, 3) == [
-        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "when": None, "group": None, "fit": None, "bought": None, "colour": None, "relief": None, "seam": 0, "printing": None},
-        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "when": None, "group": None, "fit": None, "bought": None, "colour": None, "relief": None, "seam": 0, "printing": None},
+        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "when": None, "group": None, "fit": None, "bought": None, "colour": None, "relief": None, "seam": 0, "printing": None, "locked": None},
+        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "when": None, "group": None, "fit": None, "bought": None, "colour": None, "relief": None, "seam": 0, "printing": None, "locked": None},
     ]
 
 

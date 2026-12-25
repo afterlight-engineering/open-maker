@@ -116,9 +116,27 @@ def as_the_program_says(filaments: Filaments, design: Design, parts: Sequence[di
     So a part that the person or the AI dressed keeps that, and all of it keeps the colour that the person chose for all of it.
     """
 
+    locked(filaments, design, parts)
     given: dict[str | None, Any] = {name: colour for name, colour in by_the_program(parts).items() if name not in design.dressed}
     if given:
         with_the_drawing(filaments, design, given, lambda _part: "", True)
+
+
+def locked(filaments: Filaments, design: Design, parts: Sequence[dict[str, Any]]) -> None:
+    """The parts that the program locks are in its colour, whatever was chosen before, and they say why. A part that it locks no
+    more keeps its filament, and the person may choose another one again."""
+
+    changed: dict[str, Filament] = {}
+    for part in parts:
+        wanted = wish(part.get("colour")) if part.get("locked") else None
+        if wanted:
+            found = nearest(wanted) if filaments.on else None
+            one = {**(found.filament if found else plain(wanted)), "locked": part["locked"]}
+            changed |= {part["name"]: one} if design.dressed.get(part["name"]) != one else {}
+    there = {part["name"] for part in parts if part.get("locked")}
+    changed |= {name: {key: value for key, value in one.items() if key != "locked"} for name, one in design.dressed.items() if one.get("locked") and name not in there}
+    if changed:
+        filaments.designs.lock(design, changed)
 
 
 def by_the_program(parts: Sequence[dict[str, Any]]) -> dict[str, Any]:

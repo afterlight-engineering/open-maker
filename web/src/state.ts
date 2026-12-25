@@ -132,7 +132,8 @@ export function useMaker() {
   /** It is seen at once and kept with the design. When it can't be kept, it goes back to what it was. */
   const paint = useCallback((design: Design, filament: Filament, part?: string, keep = false) => {
     const put = ({ filament, dressed }: Pick<Design, "filament" | "dressed">) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament, dressed } } : before));
-    put(part === undefined ? { filament, dressed: keep ? design.dressed : undefined } : { filament: design.filament, dressed: { ...design.dressed, [part]: filament } });
+    const locked = Object.fromEntries(Object.entries(design.dressed ?? {}).filter(([, one]) => one.locked)); // these keep theirs, as the server does
+    put(part === undefined ? { filament, dressed: keep ? design.dressed : Object.keys(locked).length ? locked : undefined } : { filament: design.filament, dressed: { ...design.dressed, [part]: filament } });
     painting.current = painting.current.then(() => api.paint(design.id, filament, part, keep)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
   }, [change]);
 

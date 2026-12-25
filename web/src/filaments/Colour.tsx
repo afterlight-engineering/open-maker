@@ -4,6 +4,8 @@ import { Sign } from "../shell/signs";
 import { COLOURS } from "../lib/colours";
 import { pale } from "./lit";
 import { MoreColours } from "./MoreColours";
+import { Icon } from "../components/Icon";
+import { nameOf } from "./words";
 
 interface ColourProps {
   /** What it is shown in. */
@@ -52,5 +54,17 @@ export function Colour({ filament: its, hex, part, others = 0, onAll, rests, fil
       ) : null}
       {filaments ? <MoreColours chosen={filament} rests={rests} onChoose={onPaint} onOpen={onPicking} /> : null}
     </>
+  );
+}
+
+/** A part that its program keeps in one filament: which, and why. Nothing to choose. */
+export function Locked({ filament, why }: { filament: Filament; why: string }) {
+  return (
+    <p className="colours locked">
+      <Icon name="lock" size="small" />
+      <span>
+        <b>Always {nameOf(filament)}</b> {why}
+      </span>
+    </p>
   );
 }

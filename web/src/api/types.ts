@@ -84,6 +84,8 @@ export interface Filament {
   nozzle?: number[];
   bed?: number[];
   density?: number;
+  /** Why the part stays in this filament: its program locks it, like a lithophane that light only comes through in white. */
+  locked?: string | undefined;
 }
 
 export interface Filaments {

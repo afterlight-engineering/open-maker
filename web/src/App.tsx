@@ -7,7 +7,7 @@ import { Words } from "./atwork/Words";
 import { AroundTheBox, Bring, commandsOf, Help, useBrought } from "./bring";
 import { Adjust } from "./components/Adjust";
 import { usable } from "./components/PickAI";
-import { Colour } from "./filaments/Colour";
+import { Colour, Locked } from "./filaments/Colour";
 import { useColours } from "./filaments/useColours";
 import { useFolders } from "./explorer/useFolders";
 import { FIRST, nameOf, same, type Where } from "./explorer/where";
@@ -187,7 +187,7 @@ export function App() {
   });
 
   const painting = { rests: now.working || now.drawing, filaments: health?.filaments ?? false };
-  const owned = (version?.mesh.parts ?? []).filter(({ name }) => design?.dressed?.[name]).length;
+  const owned = (version?.mesh.parts ?? []).filter(({ name }) => design?.dressed?.[name] && !design.dressed[name]!.locked).length; // a locked one keeps its colour anyway
   // The design's own colour is for the parts without one. Adjust has it, and the top of the parts tree.
   const colouring = (part: string | null, onPicking: (open: boolean) => void) => {
     if (part === null) {
@@ -195,6 +195,8 @@ export function App() {
       return <Colour {...painting} filament={keepIt} hex={colour.hexes[0]!} others={owned} onAll={keepIt ? () => void maker.paint(keepIt) : undefined} onPaint={(one) => void maker.paint(one, undefined, true)} onPicking={onPicking} />;
     }
     const its = colour.parts?.[part] ?? colour;
+    const locked = design?.dressed?.[part];
+    if (locked?.locked) return <Locked filament={locked} why={locked.locked} />;
     return <Colour {...painting} part={part} filament={design?.dressed?.[part] ?? design?.filament} hex={its.hexes[0]!} onPaint={(one) => void maker.paint(one, part)} onPicking={onPicking} />;
   };
   const onAsk = (message: string) => (usable(ai) ? void send(message) : settings());

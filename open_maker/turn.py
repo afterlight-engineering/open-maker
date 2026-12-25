@@ -317,6 +317,7 @@ class Turn:
             self.designs.rename(self.design, title)
         self.made.append(version.number)
         self.failures = 0
+        filament_tool.locked(Filaments(self.plugins.settings, self.designs), self.design, version.parts)
         shown_in = self._paint(colour, part_colours, [part["name"] for part in version.parts], {name: one for name, one in filament_tool.by_the_program(version.parts).items() if name not in self.design.dressed})
         self.line(f"Version {version.number}: {' × '.join(f'{side:.4g}' for side in version.size_mm)} mm, drawn in {time.monotonic() - start:.1f} s", "done")
         self.tell("version", design=self.design.describe(), version=describe(self.designs, self.design, version))

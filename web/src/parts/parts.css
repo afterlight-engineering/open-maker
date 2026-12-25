@@ -74,3 +74,5 @@
 .save-menu .too-much { padding-bottom: var(--x8); color: var(--ink); }
 .only-one { display: grid; grid-auto-rows: max-content; max-height: calc(6 * var(--row)); overflow-y: auto; scrollbar-width: thin; }
 .save-menu .only-one a { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts .tree .its-name [data-locked] { display: flex; align-items: center; gap: var(--x2); } /* its filament is the one its program gives it */
+.parts .tree .its-name [data-locked] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

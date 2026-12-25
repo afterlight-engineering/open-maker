@@ -500,14 +500,21 @@ class Designs:
             design.filament, design.painted = filament, by_hand
             self._save(design)
             if all_of_it and design.dressed:
-                self._dress(design, {})
+                self._dress(design, {part: one for part, one in design.dressed.items() if one.get("locked")})
 
     @writes
     def dress(self, design: Design, parts: dict[str, Filament]) -> None:
-        """The same for some of its parts, by their names."""
+        """The same for some of its parts, by their names. A part that the program locks keeps its filament (:meth:`lock`)."""
 
         with design.lock:
-            self._dress(design, design.dressed | {part: one for part, one in parts.items() if one.get("by_hand") or not design.dressed.get(part, {}).get("by_hand")})
+            self._dress(design, design.dressed | {part: one for part, one in parts.items() if not design.dressed.get(part, {}).get("locked") and (one.get("by_hand") or not design.dressed.get(part, {}).get("by_hand"))})
+
+    @writes
+    def lock(self, design: Design, parts: dict[str, Filament]) -> None:
+        """Parts in the filament that their program gives them, with ``locked``: why. Or, without it, free again."""
+
+        with design.lock:
+            self._dress(design, design.dressed | parts)
 
     def _dress(self, design: Design, dressed: dict[str, Filament]) -> None:
         design.dressed = dressed
@@ -993,7 +1000,13 @@ def _dressed(folder: Path) -> dict[str, Filament]:
     except MakerError:
         return {}
     found = {str(part): (sound(one), one) for part, one in said.items()} if isinstance(said, dict) else {}
-    return {part: {**one, **({"by_hand": True} if kept.get("by_hand") is True else {})} for part, (one, kept) in found.items() if one}
+    return {part: {**one, **({"by_hand": True} if kept.get("by_hand") is True else {}), **({"locked": why} if (why := _locked(kept.get("locked"))) else {})} for part, (one, kept) in found.items() if one}
+
+
+def _locked(said: Any) -> str:
+    """Why a part stays in its filament, as the program said it (parts/named.py)."""
+
+    return " ".join(said.split())[:80] if isinstance(said, str) else ""
 
 
 def _new_id(title: str) -> str:

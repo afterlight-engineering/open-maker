@@ -1,0 +1,67 @@
+"""A part that its program locks stays in the filament it gives it, whatever the person or the AI chooses, and says why."""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from typing import Any
+from xml.etree import ElementTree
+
+import pytest
+from conftest import TRAY, Ask
+
+from open_maker.engine import Drawing
+from open_maker.engine.errors import MakerError
+from open_maker.engine.geometry import binary_stl
+from open_maker.filaments.shelf import Filaments
+from open_maker.filaments.tool import as_the_program_says
+from open_maker.parts import named
+from open_maker.parts.named import Part
+from open_maker.server import Maker
+
+WHITE = {"name": "White", "hex": "#f3f1ea"}
+PETG: Any = {"id": "bambu/petg/black", "maker": "Bambu Lab", "line": "PETG HF", "name": "Black", "material": "PETG", "hexes": ["#000000"], "finish": ""}
+
+
+def slots(packed: bytes) -> dict[str, str]:
+    config = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(packed)).read("Metadata/model_settings.config"))
+    return {one.find("metadata[@key='name']").get("value"): one.find("metadata[@key='extruder']").get("value") for one in config.findall("object")}  # type: ignore[union-attr,misc]
+
+
+def locked_lamp(maker: Maker) -> Any:
+    triangle = ((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+    parts = (Part("Base", [triangle]), Part("Panel", [triangle], colour=WHITE, locked="Light comes through white only."))
+    design = maker.designs.new("Lamp")
+    version = maker.designs.add(design, Drawing(TRAY, {}, {}, [triangle] * 2, binary_stl([triangle] * 2), (), parts), "x")
+    as_the_program_says(Filaments(maker.settings, maker.designs), design, version.parts)
+    return design
+
+
+def test_locked_says_why_and_needs_the_colour_it_keeps() -> None:
+    assert named.read([{"name": "Base", "triangles": 1}, {"name": "Panel", "triangles": 1, "colour": "white", "locked": " Light  comes through\\nwhite only. "}], 2)[1]["locked"] == "Light comes through\\nwhite only."
+    with pytest.raises(MakerError, match="locked keeps the colour that the program gives it, so it needs a colour, too"):
+        named.read([{"name": "Base", "triangles": 1}, {"name": "Panel", "triangles": 1, "locked": "Why"}], 2)
+    with pytest.raises(MakerError, match="locked says why its colour stays"):
+        named.read([{"name": "Base", "triangles": 1}, {"name": "Panel", "triangles": 1, "colour": "white", "locked": True}], 2)
+
+
+def test_a_locked_part_keeps_its_filament_whatever_is_chosen_for_all_of_it_or_for_it(ask: Ask, maker: Maker) -> None:
+    design = locked_lamp(maker)
+    panel = design.dressed["Panel"]
+    assert panel["locked"] == "Light comes through white only." and panel["maker"] == "Numakers" and panel["name"] == "Pure White"
+    status, said = ask("/api/filaments/paint", {"design": design.id, "name": "Red", "hex": "#c0392b"})
+    assert status == 200 and said["data"]["design"]["dressed"] == {"Panel": panel}
+    status, said = ask("/api/filaments/paint", {"design": design.id, "name": "Red", "hex": "#c0392b", "part": "Panel"})
+    assert status == 409 and said["error"]["message"] == "“Panel” stays in its filament: Light comes through white only."
+    maker.designs.dress(design, {"Panel": {**PETG, "by_hand": True}})  # as the AI would
+    assert maker.designs.open(design.id).dressed["Panel"] == panel  # and kept so, read again from its folder
+    assert slots(ask(f"/api/designs/{design.id}/1.3mf")[1]) == {"Base": "1", "Panel": "2"}
+
+
+def test_a_part_that_its_program_locks_no_more_may_be_chosen_again(ask: Ask, maker: Maker) -> None:
+    design = locked_lamp(maker)
+    triangle = ((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+    version = maker.designs.add(design, Drawing(TRAY, {}, {}, [triangle] * 2, binary_stl([triangle] * 2), (), (Part("Base", [triangle]), Part("Panel", [triangle], colour=WHITE))), "y")
+    as_the_program_says(Filaments(maker.settings, maker.designs), design, version.parts)
+    assert "locked" not in design.dressed["Panel"] and design.dressed["Panel"]["name"] == "Pure White"
+    assert ask("/api/filaments/paint", {"design": design.id, "name": "Red", "hex": "#c0392b", "part": "Panel"})[0] == 200

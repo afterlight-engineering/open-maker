@@ -79,7 +79,7 @@ def test_what_is_bought_is_kept_and_read_again_beside_the_printed_parts() -> Non
     kept = named.kept(parts)
     assert kept[1]["bought"] == "A light" and "bought" not in kept[0]
     printed = named.again(json.loads(json.dumps([kept[0], {**kept[0], "name": "Lid"}])))
-    assert named.bought_again(json.loads(json.dumps(kept[1:])), printed) == [{**kept[1], "when": None, "group": None, "fit": None, "colour": None, "relief": None, "seam": 0}]
+    assert named.bought_again(json.loads(json.dumps(kept[1:])), printed) == [{**kept[1], "when": None, "group": None, "fit": None, "colour": None, "relief": None, "seam": 0, "printing": None, "locked": None}]
     assert named.bought_again([{**kept[1], "on": "Gone"}], printed)[0]["on"] is None
     assert named.bought_again([{**kept[1], "bought": None}], printed) == []  # not bought after all: damaged, and only shown
     assert named.bought_again([{"name": "Light"}], printed) == [] and named.bought_again(None, printed) == []
