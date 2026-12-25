@@ -23,10 +23,12 @@ from conftest import PLAIN_PATH, TRAY, Ask, a_program, draws, events
 
 from open_maker.ai import INSTRUCTIONS, instructions
 from open_maker.ai.agent import AcpAgent, OwnAgent, _ours_by_input
+from open_maker.ai.claude_code import ClaudeCode
 from open_maker.ai.known import Known, agents
 from open_maker.ai.models import How, from_agent, from_anthropic, from_claude_code, from_codex, usual_level
 from open_maker.engine.native import Native
 from open_maker.server import Maker
+from open_maker.settings import Settings
 from open_maker.turn import TOOLS, Turn
 
 ROOT = Path(__file__).parent.parent
@@ -162,17 +164,38 @@ def test_a_conversation_that_is_gone_begins_anew(ask: Ask, claude: Path, maker: 
 
 
 @draws
-def test_a_sign_in_that_comes_from_the_persons_settings_is_found(ask: Ask, claude: Path) -> None:
-    text, _ = heard(ask("/api/say", {"message": "signed out"}))
+@pytest.mark.parametrize("message", ["signed out", "login ran out"])
+def test_a_sign_in_that_comes_from_the_persons_settings_is_found(ask: Ask, claude: Path, message: str) -> None:
+    assert "Claude Code settings" not in state(ask, "claude-code")["says"]
+    text, _ = heard(ask("/api/say", {"message": message}))
     assert text.startswith("Here it is")
     assert ["--setting-sources" in run["options"] for run in notes(claude)] == [True, False]
+    assert "signs in with your Claude Code settings" in state(ask, "claude-code")["says"]  # whose account it uses
+
+
+@draws
+def test_after_a_sign_in_from_the_persons_settings_the_models_come_from_them_too(ask: Ask, claude: Path, maker: Maker) -> None:
+    heard(ask("/api/say", {"message": "signed out"}))
+    maker.ais._asked.clear()
+    assert [one["id"] for one in told(ask, "claude-code")["models"]] == ["", "big"]  # the settings allow fewer, as availableModels does
+    its = maker.ais.all["claude-code"]
+    again = ClaudeCode(its.known, Settings(maker.settings.folder), its.plugins, its.door)  # the next start of Open Maker finds it out anew
+    assert [one["id"] for one in again.models()] == ["", "big", "small-1"]
 
 
 def test_what_claude_code_says_reaches_the_person(ask: Ask, claude: Path) -> None:
     _, listed = heard(ask("/api/say", {"message": "signed out for good"}))
     assert "is not signed in" in only("trouble", listed)[0]["message"]
+    assert "Not logged in · Please run /login" in only("trouble", listed)[0]["message"]  # what it said with the person's settings too
     _, listed = heard(ask("/api/say", {"message": "limit"}))
     assert "resets 5pm" in only("trouble", listed)[0]["message"]
+
+
+def test_an_answer_ends_what_went_wrong_before_but_only_a_drawing_says_that_it_works(ask: Ask, claude: Path, maker: Maker) -> None:
+    maker.ais._keep("claude-code", {"with": "", "failed": "Claude Code stopped. It says: something from before"})
+    assert state(ask, "claude-code")["state"] == "failed"
+    heard(ask("/api/say", {"message": "ask me"}))  # a question back, and nothing drawn
+    assert state(ask, "claude-code")["state"] == "untested"
 
 
 def test_after_a_question_nothing_is_drawn(ask: Ask, claude: Path) -> None:
