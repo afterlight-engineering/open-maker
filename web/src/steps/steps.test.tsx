@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Box3, Vector3 } from "three";
 import type { BuiltRevision, Filament } from "../api/types";
 import type { Parts } from "../parts";
-import { asText, needsOf } from "./needs";
+import { asText, boughtIn, needsOf } from "./needs";
 import type { Said, Step } from "./said";
 import { StepLine } from "./StepLine";
 import { StepsCard } from "./StepsCard";
@@ -164,6 +164,11 @@ describe("what one needs", () => {
     expect(needsOf(said, [light], () => undefined)).toEqual([["To buy", ["1 × Battery LED puck light, 71 mm"]]]); // the AI named it as well
   });
 
+  it("counts what is bought twice", () => {
+    const charger = (name: string) => ({ name, bought: "Apple MagSafe charger" });
+    expect(needsOf([step({})], [{ name: "Base" }, charger("Left: MagSafe charger"), charger("Right: MagSafe charger")], () => undefined)[0]).toEqual(["To buy", ["2 × Apple MagSafe charger"]]);
+  });
+
   it("is a text that one can take along", () => {
     expect(asText("Lamp", 2, groups)).toBe("What you need for Lamp, version 2\n\nTo buy\n5 × Screw, M3 × 12\n\nTools\nHex key\n\nTo print\nFoot: Bambu Lab · PLA Matte · Lilac\nPost\n");
   });
@@ -201,6 +206,20 @@ describe("the list", () => {
     expect(screen.getByRole("button", { name: /Post, Knob/ })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Let my AI write it" }));
     expect(onAsk).toHaveBeenCalledOnce();
+  });
+
+  it("marks what is bought: under a heading, with a cart and what it is, and as a ring on the line", () => {
+    const steps = [step({ parts: [0] }), step({ parts: [1], from: [0, 0, 9] }), step({ parts: [2], from: [0, 0, 20] }), step({ parts: [3], from: [9, 0, 0], says: "Press the charger into its pocket." })];
+    const list = [{ name: "Base" }, { name: "Stand" }, { name: "Puck light", bought: "Battery LED puck light, 71 mm" }, { name: "Charger", bought: "Apple MagSafe charger" }];
+    const walk = new Walk(steps, true);
+    render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version: null }, trouble: "", version: 3, names: list.map(({ name }) => name), walk, parts: { list } as unknown as Parts }} right={0} rests={false} onClose={vi.fn()} title="Lamp" filament={() => undefined} onAsk={vi.fn()} />);
+    expect(screen.getAllByText("Bought parts")).toHaveLength(1); // once, above both
+    expect(screen.getByRole("button", { name: /^3Puck light/ })).toHaveTextContent("3Puck light Bought part: Battery LED puck light, 71 mm");
+    expect(screen.getByRole("button", { name: /^4Press the charger/ })).toHaveTextContent("Bought part: Apple MagSafe charger");
+    expect(screen.getByRole("button", { name: /^2Stand/ })).not.toHaveTextContent("Bought");
+    expect(boughtIn(step({ do: "fasten", parts: [2] }), list)).toEqual([]); // fastening with it moves nothing
+    const { container } = render(<StepLine walk={walk} onDone={vi.fn()} bought={steps.map((one) => boughtIn(one, list).length > 0)} />);
+    expect([...container.querySelectorAll(".slide > em")].map((one) => one.hasAttribute("data-bought"))).toEqual([false, false, true, true]);
   });
 
   it("can be copied", async () => {

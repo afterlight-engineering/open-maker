@@ -6,7 +6,7 @@ import { Pop } from "../components/Pop";
 import type { Paint } from "../filaments/look";
 import { useEscape } from "../lib/keyboard";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
-import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
+import { boughtIn, roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
@@ -85,7 +85,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>
             <div className="tools">
-            {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} /> : cut ? (
+            {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} bought={steps.walk?.steps.map((step) => boughtIn(step, steps.parts.list).length > 0)} /> : cut ? (
               <div className="card bar" role="group" aria-label="Cut through">
                 {CUTS.map(([axis, says]) => (
                   <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} data-hint={cut.axis === axis ? "Press again for the other half" : undefined} onClick={() => setCut(cut.axis === axis ? { ...cut, turned: !cut.turned } : { ...cut, axis })}>

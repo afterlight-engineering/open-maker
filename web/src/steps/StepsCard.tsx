@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { Filament } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { useEscape } from "../lib/keyboard";
 import { fileName } from "../lib/words";
-import { asText, inWords, needsOf } from "./needs";
+import { asText, boughtIn, inWords, needsOf } from "./needs";
 import type { Said } from "./said";
 import { useWalk, type Steps } from "./useSteps";
 import type { Walk } from "./walk";
@@ -39,7 +39,7 @@ export function StepsCard({ steps, right, rests, onClose, title, filament, onAsk
       {said && walk ? (
         <>
           <Whose of={said.version} version={version} rests={rests} onAsk={onAsk} />
-          {list ? <Needs said={said} parts={steps.parts.list} title={title} version={version} filament={filament} /> : <List walk={walk} names={names} />}
+          {list ? <Needs said={said} parts={steps.parts.list} title={title} version={version} filament={filament} /> : <List walk={walk} names={names} parts={steps.parts.list} />}
         </>
       ) : <p className="whose" role="status">{trouble || "Looking how the parts go together"}</p>}
     </section>
@@ -55,23 +55,28 @@ function Whose({ of, version, rests, onAsk }: { of: number | null; version: numb
   return <div className="whose"><p>{says}</p><button type="button" className="quiet-press" disabled={rests} onClick={() => onAsk(message)}>{press}</button></div>;
 }
 
-function List({ walk, names }: { walk: Walk; names: string[] }) {
+function List({ walk, names, parts: list }: { walk: Walk; names: string[]; parts: { bought?: string | undefined }[] }) {
   const now = useWalk(walk, (one) => Math.ceil(one.at) - 1, 0);
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => void row.current?.scrollIntoView?.({ block: "nearest" }), [now]);
+  const bought = walk.steps.map((step) => boughtIn(step, list));
   return (
     <ol>
       {walk.steps.map(({ says, careful, needs, parts }, at) => (
-        <li key={at} ref={at === now ? row : undefined}>
-          <button type="button" aria-current={at === now ? "step" : undefined} onClick={() => walk.go(at + 1)}>
-            <b>{at + 1}</b>
-            <span>
-              {says || parts.map((part) => names[part]).join(", ")}
-              {careful ? <span className="careful"><Icon name="look" size="small" /> {careful}</span> : null}
-              {needs.length ? <small>{needs.map(inWords).join(" · ")}</small> : null}
-            </span>
-          </button>
-        </li>
+        <Fragment key={at}>
+          {bought[at]!.length && !bought[at - 1]?.length ? <li className="bought-run" aria-hidden="true"><Icon name="cart" size="small" /> Bought parts</li> : null}
+          <li ref={at === now ? row : undefined} data-bought={bought[at]!.length ? "" : undefined}>
+            <button type="button" aria-current={at === now ? "step" : undefined} onClick={() => walk.go(at + 1)}>
+              <b>{at + 1}</b>
+              <span>
+                {says || parts.map((part) => names[part]).join(", ")}
+                {bought[at]!.map((what) => <span key={what} className="bought"><Icon name="cart" size="small" /> Bought part: {what}</span>)}
+                {careful ? <span className="careful"><Icon name="look" size="small" /> {careful}</span> : null}
+                {needs.length ? <small>{needs.map(inWords).join(" · ")}</small> : null}
+              </span>
+            </button>
+          </li>
+        </Fragment>
       ))}
     </ol>
   );
