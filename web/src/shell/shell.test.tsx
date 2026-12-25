@@ -120,6 +120,18 @@ describe("the list at the left", () => {
     expect(window.onNew).toHaveBeenCalledOnce(); // the name leads home from every page
   });
 
+  it("comes beside the page when a narrow window gets wide", () => {
+    function Page() {
+      return <Window shell={useShell(false)} list={<p>The list</p>} designOpen={false} onNew={vi.fn()} onDesigns={vi.fn()} onSettings={vi.fn()}>The page</Window>;
+    }
+    across(1060);
+    render(<Page />);
+    expect(screen.getByRole("button", { name: "Show the list" })).toBeVisible();
+    across(1400); // full screen, for example
+    expect(screen.getByRole("button", { name: "Fold the list away" })).toBeVisible();
+    expect(screen.getByRole("separator", { name: "Width of the list" })).toBeInTheDocument();
+  });
+
   it("has Open Maker's icon beside the name, the same as in the tab", () => {
     render(<Window shell={shell} list={null} designOpen={false} onNew={vi.fn()} onDesigns={vi.fn()} onSettings={vi.fn()}>The page</Window>);
     const drawn = [...screen.getByRole("button", { name: "Open Maker" }).querySelectorAll("path")].map((path) => path.getAttribute("d"));
