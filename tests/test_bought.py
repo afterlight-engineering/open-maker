@@ -12,7 +12,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 import pytest
-from conftest import Ask, draws
+from conftest import Ask, draws, needs_links
 from test_designs import box_of
 from test_parts import runner  # noqa: F401 - a fixture
 
@@ -219,6 +219,8 @@ def test_a_bought_part_is_shown_and_never_printed_checked_or_measured(ask: Ask, 
     assert status == 200 and bent["data"]["mesh"]["parts"][-1].get("bought") == "Battery LED puck light, 71 mm"
 
 
+@draws
+@needs_links
 def test_a_link_in_place_of_what_is_bought_is_not_followed(maker: Maker, tmp_path: Path) -> None:
     drawn = maker.engine.draw(LAMP)
     design = maker.designs.new("Lamp")
