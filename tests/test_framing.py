@@ -141,12 +141,17 @@ def portrait_on_white(height: int = 400, width: int = 300) -> np.ndarray:
     return photo
 
 
-def test_at_first_a_portrait_lies_on_an_even_grey_and_its_coat_is_not_drawn_on_beyond_it() -> None:
-    seen = framed(portrait_on_white(), 125, 100, ASPECT)
+def test_at_first_a_portrait_lies_on_an_even_grey_and_its_coat_goes_on_beyond_it_as_we_did_by_hand() -> None:
+    photo = portrait_on_white()
+    photo[300:, 140:160] = 1.0  # a white shirt that reaches the bottom
+    seen = framed(photo, 125, 100, ASPECT)
     beside = frame(300, 400, ASPECT, FRAMING)[0] / frame(300, 400, ASPECT, FRAMING)[2] * -125  # how many columns lie beside the photo
     assert beside == pytest.approx(25)
-    assert np.allclose(seen[:, :24], 0.5) and np.allclose(seen[:, -24:], 0.5)  # beside it grey, at the coat as well
-    assert np.allclose(seen[:10, 50:75], 0.5) and seen[80:, 50:75].max() < 0.2  # the wall grey, the coat as it is
+    assert np.allclose(seen[:40, :24], 0.5) and np.allclose(seen[:40, -24:], 0.5)  # beside the wall grey
+    assert seen[70:, :24].max() < 0.2 and seen[70:, -24:].max() < 0.2  # beside the coat the coat goes on, and doesn't stop at the photo
+    assert np.allclose(seen[:10, 50:75], 0.5) and seen[80:, 50:58].max() < 0.2  # the wall grey, the coat as it is
+    assert seen[90:, 61:64].min() > 0.9  # the shirt reaches the bottom and stays white: from below nothing is background
+    assert max(seen[:, :24].max(), seen[:, -24:].max()) <= 0.5 + 1e-9  # where the shoulder meets the wall, the filled rows leave no light band
 
 
 def test_beside_a_photo_without_a_white_background_its_sides_go_on_as_they_are() -> None:

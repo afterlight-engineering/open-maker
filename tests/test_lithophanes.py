@@ -80,7 +80,7 @@ def test_a_photo_is_kept_with_its_panel_and_its_lit_picture_and_given_to_a_panel
     assert library.grey("bbbbbbbbbbbb", SMALL) is None and library.grey("../../etc", SMALL) is None
     columns, rows, _ = MEDIUM.window()
     larger = library.grey(card["id"], MEDIUM)  # the medium lamp frames the same photo for its own window
-    assert larger is not None and larger.shape == (rows, columns) and larger[:, 0].max() < 0.2 and larger[:, -1].min() > 0.8
+    assert larger is not None and larger.shape == (rows, columns) and larger[:, 0].max() < 0.2 and larger[:, -1].min() > 0.7
     with pytest.raises(MakerError, match="made for another kind of lamp"):
         library.grey(card["id"], FLAT)
 

@@ -147,18 +147,18 @@ def _smooth(line: np.ndarray) -> np.ndarray:
 
 
 def _grey_background(seen: np.ndarray, beyond: np.ndarray | None = None) -> np.ndarray:
-    """What is near white and reaches the edge of the window becomes an even mid-grey. A white collar inside stays white.
+    """What is near white and reaches the top or a side of the window becomes an even mid-grey. A white collar inside stays white.
 
-    ``beyond``: where the window goes past the photo, its sides filled. When the photo has such a background, all of that
-    is background as well, and grey, as when a photo is laid on a grey sheet: a coat at the edge of the photo is not drawn on
-    beyond it. A photo without one keeps its sides as they were filled.
+    Not from the bottom: there a portrait is the person, and a white shirt that reaches it is no background. Beyond a photo
+    its sides are filled first, so a coat at its edge goes on dark, as we did by hand, and only the background turns grey.
+    ``beyond``: where the window goes past the photo. There nothing stays lighter than the grey either, so the rows where a
+    shoulder meets the wall, which the filling blends, leave no light band.
     """
 
     step = max(1, max(seen.shape) // 160)
-    outside = np.zeros(seen.shape, dtype=bool) if beyond is None else np.broadcast_to(beyond, seen.shape)
-    near = (seen >= NEAR_WHITE)[::step, ::step] | outside[::step, ::step]
+    near = (seen >= NEAR_WHITE)[::step, ::step]
     reached = np.zeros_like(near)
-    reached[[0, -1], :], reached[:, [0, -1]] = near[[0, -1], :], near[:, [0, -1]]
+    reached[0, :], reached[:, [0, -1]] = near[0, :], near[:, [0, -1]]
     for _ in range(near.size):
         grown = reached.copy()
         grown[1:] |= reached[:-1]
@@ -169,8 +169,8 @@ def _grey_background(seen: np.ndarray, beyond: np.ndarray | None = None) -> np.n
         if (grown == reached).all():
             break
         reached = grown
-    if not (reached & ~outside[::step, ::step]).any():
-        return seen  # no background in the photo itself
+    if not reached.any():
+        return seen  # no background
     # One cell further, for the edge that the coarse cells cut through
     reached[1:] |= reached[:-1].copy()
     reached[:-1] |= reached[1:].copy()
@@ -179,7 +179,8 @@ def _grey_background(seen: np.ndarray, beyond: np.ndarray | None = None) -> np.n
     whole = np.repeat(np.repeat(reached, step, axis=0), step, axis=1)[: seen.shape[0], : seen.shape[1]].astype(np.float64)
     # There nothing stays lighter than the grey: the soft edge between the background and somebody's hair is partly
     # background, and left light it would shine round them as a bright rim. What is darker stays as it is
-    return np.where(outside, MID_GREY, np.where(whole > 0, np.minimum(seen, MID_GREY), seen))
+    dim = whole > 0 if beyond is None else (whole > 0) | np.broadcast_to(beyond, seen.shape)
+    return np.where(dim, np.minimum(seen, MID_GREY), seen)
 
 
 def _sampled(pixels: np.ndarray, across: np.ndarray, down: np.ndarray, wide: float = 1.0, high: float = 1.0) -> np.ndarray:
