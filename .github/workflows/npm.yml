@@ -1,8 +1,9 @@
 # Puts a new version of `npx open-maker` in front of npm, where one of us looks at it and approves it with a second factor.
 # Until then nobody gets it. So whoever got into this repository alone could still not publish anything.
 #
-# It is only for the small file in npm/, which hardly ever changes. Raise the number in npm/package.json, and once that is on
-# `main`, push a tag with the same number, such as npm-1.0.1. There is no password for npm here: npm knows this file by its name.
+# It is only for the small file in npm/, which has the same number as Open Maker. The line that publishes a version pushes the tag for
+# it, too, such as npm-0.1.6 (tools/release.py). There is no password for npm here: npm knows this file by its name. If nobody approves
+# it, nothing breaks: the one before brings the newest Open Maker as well.
 name: npm
 
 on:
@@ -41,4 +42,4 @@ jobs:
         run: |
           test "$TAG" = "npm-$(node -p 'require("./package.json").version')"
           git merge-base --is-ancestor HEAD origin/main
-      - run: npx --yes "$NPM" stage publish
+      - run: npx --yes "$NPM" stage publish --tag latest # said aloud, because npm once had higher numbers, 1.0.0 and 1.0.1

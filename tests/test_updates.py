@@ -638,6 +638,7 @@ def test_the_lines_fit_what_is_on_github(folder: Path, monkeypatch: pytest.Monke
     assert "gh repo create" in renamed and "rename" not in renamed
     assert later.startswith("git push") and "gh release create v0.1.1" in later and "gh repo" not in later
     assert "refs/heads/main" in renamed and "refs/heads" not in later  # `main` takes only pull requests by then, so only the tag goes there
+    assert later.endswith("refs/tags/v0.1.1:refs/tags/npm-0.1.1") and "npm" not in renamed  # npm hears of it last, when all of it is there
     monkeypatch.setattr(release, "on_main", lambda _root: False)
     assert commands("PUBLIC", "PRIVATE") == ""  # a version that nobody could find in `main`
     monkeypatch.setattr(release, "on_main", lambda _root: True)
@@ -733,12 +734,15 @@ def test_the_number_and_what_is_new_come_before_the_release(tmp_path: Path) -> N
     (tmp_path / "open_maker").mkdir()
     (tmp_path / "desktop").mkdir()
     (tmp_path / "open_maker/__init__.py").write_text('__version__ = "0.1.0"\n')
-    for name in ("package.json", "package-lock.json"):
-        (tmp_path / "desktop" / name).write_text((ROOT / "desktop" / name).read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "npm").mkdir()
+    for name in ("desktop/package.json", "desktop/package-lock.json", "npm/package.json"):
+        (tmp_path / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(SystemExit, match="never gives a number twice"):
+        release.set_number(tmp_path, "1.0.1")
     release.set_number(tmp_path, "7.8.9")
     assert (tmp_path / "open_maker/__init__.py").read_text() == '__version__ = "7.8.9"\n'
-    for name, times in (("package.json", 1), ("package-lock.json", 2)):  # nothing else in there moves
-        before, after = ((folder / "desktop" / name).read_text(encoding="utf-8").splitlines() for folder in (ROOT, tmp_path))
+    for name, times in (("desktop/package.json", 1), ("desktop/package-lock.json", 2), ("npm/package.json", 1)):  # nothing else in there moves
+        before, after = ((folder / name).read_text(encoding="utf-8").splitlines() for folder in (ROOT, tmp_path))
         assert [new.strip() for old, new in zip(before, after, strict=True) if old != new] == ['"version": "7.8.9",'] * times
     changes = tmp_path / "CHANGELOG.md"
     changes.write_text("# What changed\n\n## 0.2.0, May 2027\n\n- Round corners.\n\n## 0.1.0, December 2026\n\nThe first.\n")

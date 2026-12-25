@@ -5,7 +5,8 @@
 // README, and on Windows with the installer of the app. It is only run when our signature says that it is ours.
 //
 // Whatever is installed is started as it is. Open Maker brings its own updates, so this package has nothing to do with them,
-// never puts an older version over a newer one, and hardly ever changes. Its number is its own.
+// and never puts an older version over a newer one. It has the number of the Open Maker that came out with it, and brings the newest
+// all the same.
 //
 // It has no dependencies, and nothing of it runs while it is installed.
 
@@ -20,7 +21,7 @@ const FROM = "https://github.com/afterlight-engineering/open-maker/releases/late
 /** Who signs our releases. The same key stands in install.sh, and a test compares the two. */
 export const SIGNED_BY = "open-maker ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOnI+Ycu+5qiyi0is+69PuuVOXrZBGmRjp3PnmLp4NP0";
 
-const HELP = `Open Maker: design real things with your own AI, on your own Mac.
+const HELP = `Open Maker: design real things with your own AI, on your own computer.
 
   npx open-maker            brings it the first time, and starts it
   npx open-maker connect    lets Codex, Cursor and other agents use it

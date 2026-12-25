@@ -16,6 +16,7 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 <p align="center">
   <a href="https://afterlight.engineering/open-maker"><b>See it on our website</b></a> ·
   <a href="https://github.com/afterlight-engineering/open-maker/discussions">Discussions</a> ·
+  <a href="https://www.reddit.com/r/openmaker/">Reddit</a> ·
   <a href="https://x.com/openmakerapp">X</a> ·
   <a href="https://www.youtube.com/@openmakerapp">YouTube</a> ·
   <a href="https://afterlight.engineering">Afterlight Engineering</a>
@@ -23,13 +24,15 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 
 ## Get Open Maker
 
-**On a Mac,** paste this into the Terminal:
+**On a Mac or on Windows,** paste this into the Terminal, or on Windows into the Command Prompt:
 
 ```sh
 npx open-maker
 ```
 
-It installs Open Maker and opens it in your browser, and your Mac doesn't stop you. You need [Node](https://nodejs.org) for it. No Node? Then [use this line](docs/install.md#in-the-terminal).
+On a Mac it installs Open Maker and opens it in your browser, and your Mac doesn't stop you. On Windows it installs the app and opens that. When we tried it on Windows 11, the blue warning didn't come up. The same line starts it again later.
+
+You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal). On Windows, download the app below.
 
 **Or let your AI do it.** Paste this into Claude Code, Codex, Cursor or whatever agent you use:
 
@@ -39,7 +42,7 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 
 <sub>Are you the agent? The steps are in [AGENTS.md](AGENTS.md).</sub>
 
-**Or download the app.** It's the same Open Maker, in a window of its own. On Windows, take this one.
+**Or download the app.** It's the same Open Maker, in a window of its own.
 
 > [!WARNING]
 > **Your computer will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. That will come. For now, open it like this. You only have to do it once.
@@ -51,7 +54,7 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 > | **2** | Open **System Settings**, then **Privacy & Security**, and scroll down | Press **Run anyway** |
 > | **3** | Next to Open Maker, press **Open Anyway**, then **Open**. Your Mac may ask for your password | |
 >
-> Don't want to see that at all? On a Mac, `npx open-maker` from above works without it.
+> Don't want to see that at all? On a Mac, `npx open-maker` from above works without it. On Windows it did when we tried it.
 
 <p align="center">
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>
@@ -153,7 +156,7 @@ We're [Afterlight Engineering](https://afterlight.engineering), four founders in
 
 We think everyone should be able to say what they want and get it made. Open Maker is our way of giving that to everybody.
 
-[afterlight.engineering](https://afterlight.engineering) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
+[afterlight.engineering](https://afterlight.engineering) · [Reddit](https://www.reddit.com/r/openmaker/) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
 
 ## Licence
 

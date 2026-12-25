@@ -1,8 +1,8 @@
 {
   "name": "open-maker",
-  "version": "1.0.1",
-  "description": "Design real things with your own AI, on your own Mac. This brings Open Maker and starts it.",
-  "keywords": ["text-to-cad", "ai-cad", "cad", "3d-printing", "3d-modeling", "parametric-design", "build123d", "stl", "3mf", "step", "claude-code", "codex", "local-first", "macos"],
+  "version": "0.1.5",
+  "description": "Design real things with your own AI, on your own computer. This brings Open Maker and starts it.",
+  "keywords": ["text-to-cad", "ai-cad", "cad", "3d-printing", "3d-modeling", "parametric-design", "build123d", "stl", "3mf", "step", "claude-code", "codex", "local-first", "macos", "windows"],
   "homepage": "https://github.com/afterlight-engineering/open-maker#readme",
   "bugs": "https://github.com/afterlight-engineering/open-maker/issues",
   "repository": { "type": "git", "url": "git+https://github.com/afterlight-engineering/open-maker.git", "directory": "npm" },
