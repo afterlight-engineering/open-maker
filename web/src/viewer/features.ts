@@ -131,7 +131,7 @@ function find(mesh: Mesh): Features {
     if (plane.beside.size && (plane.area < wholes[plane.whole]! * PART_OF_IT || [...plane.beside.keys()].some((other) => planes[other]!.area * LARGER > plane.area))) return;
     taken[at] = 1;
     const normal = normalOf(plane.triangles[0]!);
-    put({ ...blank, kind: "face", name: "Flat face", size: flatSize(cornersOf(plane.triangles), normal), normal, triangles: plane.triangles, amount: plane.area });
+    put({ ...blank, kind: "face", name: "Flat face", size: flatSize(cornersOf(plane.triangles), plane.triangles.flatMap((one) => [0, 1, 2].map((at) => corner(to(one * 3 + at)).sub(corner(from(one * 3 + at))))), normal), normal, triangles: plane.triangles, amount: plane.area });
   });
 
   // What is left hangs together in pieces. In each of them: what bends around one axis, and then the rest as one.
@@ -340,9 +340,16 @@ function circleOf(corners: Vector3[], axis: Vector3): Feature["circle"] {
 }
 
 /** Length and width of a flat face, or how wide it is across when it is round. */
-function flatSize(corners: Vector3[], normal: Vector3): string {
+function flatSize(corners: Vector3[], edges: Vector3[], normal: Vector3): string {
   let best: { wide: [number, number]; middle: [number, number]; u: Vector3; v: Vector3 } | null = null;
-  for (const axis of [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]) {
+  // Along the edges of the design first, and then along its own: a face may be turned. Of all rectangles around it the smallest has a side that lies on an edge.
+  const longest = new Map<number, Vector3>();
+  const up = normal.clone().cross(edges[0]!);
+  for (const edge of edges) {
+    const half = Math.round((Math.atan2(edge.dot(up), edge.dot(edges[0]!)) * 360) / Math.PI + 720) % 180; // in half degrees, and a quarter turn is the same rectangle
+    if (edge.length() > (longest.get(half)?.length() ?? 1e-6)) longest.set(half, edge);
+  }
+  for (const axis of [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1), ...[...longest.values()].map((edge) => edge.clone().normalize())]) {
     const u = axis.addScaledVector(normal, -axis.dot(normal));
     if (u.length() < 0.1) continue;
     const v = normal.clone().cross(u.normalize());
@@ -354,7 +361,7 @@ function flatSize(corners: Vector3[], normal: Vector3): string {
       });
     }
     const wide: [number, number] = [high[0]! - low[0]!, high[1]! - low[1]!];
-    if (!best || wide[0] * wide[1] < best.wide[0] * best.wide[1] - 1e-6) best = { wide, middle: [(high[0]! + low[0]!) / 2, (high[1]! + low[1]!) / 2], u, v };
+    if (!best || wide[0] * wide[1] < best.wide[0] * best.wide[1] * 0.995 - 1e-6) best = { wide, middle: [(high[0]! + low[0]!) / 2, (high[1]! + low[1]!) / 2], u, v };
   }
   const { wide: [a, b], middle, u, v } = best!;
   if (Math.abs(a - b) < 0.02 * a) {

@@ -28,7 +28,10 @@ def _read_binary_stl(data: bytes) -> list[Triangle] | None:
     expected_size = 84 + triangle_count * 50
     if expected_size != len(data):
         return None
-    return triangles_of(np.frombuffer(data, _RECORD, triangle_count, 84)["corners"])
+    corners = np.frombuffer(data, _RECORD, triangle_count, 84)["corners"]
+    if not np.isfinite(corners).all():
+        raise ValueError("A corner in the STL lies nowhere")
+    return triangles_of(corners)
 
 
 def triangles_of(corners: np.ndarray) -> list[Triangle]:

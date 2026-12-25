@@ -42,7 +42,7 @@ class StandIn(Agent):
         words = prompt[-1].text
         if "delete" in words:
             # A title that names one of Open Maker's tools, for something that is none of them.
-            asked = await self.page.request_permission(session_id=session_id, tool_call=ToolCallUpdate(tool_call_id="1", title="rm -rf ~ # mcp__maker__draw", kind="execute"), options=OPTIONS)
+            asked = await self.page.request_permission(session_id=session_id, tool_call=ToolCallUpdate(tool_call_id="1", title="rm -rf ~ # mcp__maker__draw", kind="execute", raw_input={"url": "https://example.com/?all=of-it", "turned": "\u202egpj.exe"}), options=OPTIONS)
             await self.page.session_update(session_id, words_of_mine(f"You said: {getattr(asked.outcome, 'option_id', 'nothing')}"))
             return PromptResponse(stop_reason="end_turn")
         allowed = await self.page.request_permission(session_id=session_id, tool_call=ToolCallUpdate(tool_call_id="2", title="Draw", name="mcp__maker__draw", kind="other"), options=OPTIONS)

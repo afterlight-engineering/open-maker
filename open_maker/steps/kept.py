@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 
 from ..designs import FORMAT, Design, Designs, as_json, inside, write, writes
 from ..engine.errors import MakerError
+from ..words import understood
 from .said import Step, read
 
 FILE = "steps.json"
@@ -22,7 +22,7 @@ def written(designs: Designs, design: Design, number: int) -> tuple[int, list[St
 
     for one in sorted((version["number"] for version in design.versions if version["number"] <= number), reverse=True):
         try:
-            said = json.loads(inside(design.folder, str(one), FILE).read_text(encoding="utf-8"))
+            said = understood(inside(design.folder, str(one), FILE).read_text(encoding="utf-8"))
             version = designs.version(design, one)
             return one, read(said["steps"], [part["name"] for part in version.parts], [part["name"] for part in version.bought])
         except (OSError, ValueError, KeyError, TypeError, MakerError):

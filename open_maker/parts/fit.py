@@ -16,6 +16,7 @@ from . import rays
 REACH_MM = 3.0  # surfaces further from each other than this have nothing to do with each other
 SAME_PLACE_MM = 0.04  # less than this is how round things are drawn with straight lines
 TIGHT_MM, LOOSE_MM, BESIDE_MM = 0.175, 0.425, 1.5
+ENOUGH_MM2, HARDLY_MM2 = 4.0, 0.5  # with less of a side the number isn't certain, and with less than that there is no side
 # A part may say that it is meant to sit tighter (parts/named.py): the air on every side that this means, and in words.
 MEANT = {"press": (0.0, 0.125, "Press fit", "up to 0.1 mm"), "slide": (0.075, 0.225, "Slide fit", "0.1 to 0.2 mm")}
 
@@ -25,12 +26,14 @@ class Fit(NamedTuple):
     deep_mm: float  # how far they are inside each other
     air_mm: float | None  # at the sides. None if nothing holds them there
     nearest_mm: float | None  # None if no surface of the one has one of the other close by
+    little_mm: float | None = None  # the air at the sides where there is too little of them to be sure, as around a short, thin pin
 
 
 def between(one: np.ndarray, other: np.ndarray, way: np.ndarray) -> Fit:
     """``way``: the direction in which the one comes off the other."""
 
     sides: list[float] = []  # the air to the left and right of each axis, shared out
+    little: list[float] = []
     nearest, deep, overlap = [], [], 0.0
     for axis in range(3):
         lines = rays.shared(one, other, axis, REACH_MM)
@@ -60,17 +63,19 @@ def between(one: np.ndarray, other: np.ndarray, way: np.ndarray) -> Fit:
         nearest.extend(far.min(initial=np.inf, keepdims=True))
         # The first of the two is on the left once and on the right once, unless it is only held from one side.
         first, slides = whose[here][facing] == 0, np.abs(leaves[facing] @ way) < 0.5
-        left, right = (_tightest(far[some], lines.cell / slant[some]) for some in (slides & first, slides & ~first))
-        if left is not None and right is not None:
-            sides.append((left + right) / 2)
+        for least, found in ((ENOUGH_MM2, sides), (HARDLY_MM2, little)):
+            left, right = (_tightest(far[some], lines.cell / slant[some], least) for some in (slides & first, slides & ~first))
+            if left is not None and right is not None:
+                found.append((left + right) / 2)
+                break
     close = min(nearest, default=np.inf)
-    return Fit(overlap, min(deep, default=0.0), min(sides, default=None), 0.0 if overlap else float(close) if np.isfinite(close) else None)
+    return Fit(overlap, min(deep, default=0.0), min(sides, default=None), 0.0 if overlap else float(close) if np.isfinite(close) else None, min(little, default=None))
 
 
-def _tightest(air: np.ndarray, area: np.ndarray) -> float | None:
+def _tightest(air: np.ndarray, area: np.ndarray, least_mm2: float) -> float | None:
     """The air at the place where it is tightest, if that place is large enough to matter."""
 
-    if area.sum() < 4:
+    if area.sum() < least_mm2:
         return None
     order = np.argsort(air)
     air, reached = air[order], np.cumsum(area[order])
@@ -88,6 +93,8 @@ def says(fit: Fit, meant: str | None = None) -> tuple[bool, str]:
 
     if in_the_same_place(fit):
         return False, f"They are in the same place, by about {max(fit.deep_mm, 0.1):.1f} mm. Printed like this they don't go together."
+    if fit.air_mm is None and fit.little_mm is not None and fit.little_mm < TIGHT_MM:
+        return False, "They meet in a place too small to measure well, with hardly any air at its sides, like a thin pin in its hole. Look at it: 0.2 to 0.4 mm goes together well."
     if fit.air_mm is None or fit.air_mm > BESIDE_MM:
         return True, "They touch, and don't get in each other's way. Nothing holds them at the sides."
     air = f"{round(fit.air_mm / 0.05) * 0.05:.2g} mm of air"

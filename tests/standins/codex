@@ -13,6 +13,9 @@ if given[:2] == ["login", "status"]:
 if given == ["debug", "models"]:
     print(json.dumps({"models": [{"slug": "fast", "display_name": "Fast one", "description": "For small things.", "visibility": "list", "supported_reasoning_levels": [{"effort": "low"}, {"effort": "high"}]}, {"slug": "old", "display_name": "Old one", "description": "Legacy model.", "visibility": "list", "supported_reasoning_levels": [{"effort": "high"}]}, {"slug": "x", "display_name": "X", "visibility": "hide"}]}))
     sys.exit(0)
+if given == ["features", "list"]:
+    print("shell_tool  stable  true\nunified_exec  stable  true\nview_image  stable  true\napps  stable  true")
+    sys.exit(0)
 words = sys.stdin.read()
 config = dict(given[at + 1].split("=", 1) for at, one in enumerate(given) if one == "--config")
 with open(os.environ["STANDIN_NOTES"], "a", encoding="utf-8") as notes:

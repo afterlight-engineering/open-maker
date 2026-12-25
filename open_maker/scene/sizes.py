@@ -49,7 +49,7 @@ def stands(size: dict[str, Any], value: float) -> float:
     """Where in the round the design is with this value."""
 
     low, high = float(size["min"]), float(size["max"])
-    share = min(1.0, max(0.0, (value - low) / (high - low)))
+    share = min(1.0, max(0.0, (value - low) / (high - low))) if high > low else 0.0
     return share if goes_round(size) else math.acos(1 - 2 * share) / (2 * math.pi)
 
 

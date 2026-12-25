@@ -260,7 +260,7 @@ class Visitors:
             work.finish()
         if self.server.secret:  # it belongs to an app, and a browser would be refused
             return Answer(f"Open Maker runs as an app here. “{design.title}” is in its list, at the top. Tell the person to look there.")
-        address = f"{self.server.address}open/{design.id}"
+        address = self.server.way_in(f"open/{design.id}", once=True)
         if not webbrowser.open(address):
             return Answer(f"No browser could be opened. Give the person this address: {address}")
         return Answer(f"“{design.title}” is open in Open Maker's window, in their browser.")

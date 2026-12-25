@@ -28,6 +28,11 @@ def test_pieces_beside_each_other_are_fine_and_one_in_the_air_is_not() -> None:
     assert row([*box_of((0, 0, 0), (10, 10, 5)), *box_of((0, 0, 5.4), (10, 10, 9))])["status"] == "good"  # it is printed onto the first
 
 
+def test_a_shape_that_is_turned_inside_out_is_said_to_be_so() -> None:
+    inside_out = row([face[::-1] for face in box_of((0, 0, 0), (10, 10, 5))])
+    assert inside_out["status"] == "look" and "turned inside out" in inside_out["says"]
+
+
 def test_a_crumb_that_was_left_over_is_noticed() -> None:
     cup = [*box_of((0, 0, 0), (40, 40, 30)), *[face[::-1] for face in box_of((2, 2, 2), (38, 38, 28))]]
     assert row(cup)["says"].startswith("1 piece:")

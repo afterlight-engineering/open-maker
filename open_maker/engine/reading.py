@@ -15,7 +15,6 @@ libraries of others, in the box that 3D files are read in, too.
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import re
 import shutil
@@ -31,6 +30,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ..words import understood
 from . import box
 from .errors import MakerError
 from .photo import NotAPhoto, only_the_picture
@@ -89,7 +89,7 @@ def model(file: Path, kind: str) -> Shape:
         else:
             _run([*box._python(), *job], box.profile(root), root, MODEL_SECONDS)
         try:
-            said = json.loads(box.left(root / "answer"))
+            said = understood(box.left(root / "answer"))
             low, high = ([float(one) for one in said[name]] for name in ("low", "high"))
             corners = np.frombuffer(box.left(root / "corners"), dtype="<f4").reshape(-1, 3, 3) if said["drawn"] else None
             if len(low) != 3 or len(high) != 3 or (corners is not None and not np.isfinite(corners).all()):

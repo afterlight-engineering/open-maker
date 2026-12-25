@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import queue
+import secrets
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -30,6 +31,7 @@ from .plugins import Plugins
 from .scene import says as scenes
 from .spot import Picture, Spot
 from .steps import tool as steps_tool
+from .words import without_halves
 
 MAX_FAILURES = 3
 MAX_QUESTIONS = 5
@@ -153,6 +155,7 @@ class Turn:
 
     def __post_init__(self) -> None:
         self._stopped = threading.Event()
+        self._half = ""
         self._begun = time.monotonic()
         self.waits: dict[str, Any] | None = None  # the permission that the person is asked for right now
         self._on_stop: list[Callable[[], None]] = []
@@ -164,6 +167,10 @@ class Turn:
         self.events.put((kind, what))
 
     def text(self, piece: str) -> None:
+        piece, self._half = self._half + piece, ""
+        if "\ud800" <= piece[-1:] <= "\udbff":  # the first half of a smiley: the other one comes with the next piece
+            piece, self._half = piece[:-1], piece[-1]
+        piece = without_halves(piece)
         if piece and not self.questions:  # after its questions there is nothing left to say
             self.said.append(piece)
             self.tell("text", piece=piece)
@@ -222,7 +229,7 @@ class Turn:
 
         if not self.watched:
             return None
-        number, waiting = f"ask-{len(self.asks) + 1}", queue.SimpleQueue()
+        number, waiting = secrets.token_urlsafe(9), queue.SimpleQueue()  # never one that was there before: a late answer must not count for another question
         self.asks[number] = waiting
         self.waits = {"id": number, "wants": wants, "options": options}
         self.tell("permission", **self.waits)
@@ -244,6 +251,7 @@ class Turn:
     # The tools
 
     def use(self, name: Any, given: Any) -> Answer:
+        given = without_halves(given)
         with self._one_by_one:  # an agent may call two at once, but there is one design
             if self.stopped:
                 return Answer("Not done: the person pressed Stop.", failed=True)

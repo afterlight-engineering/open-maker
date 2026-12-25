@@ -1,4 +1,6 @@
-"""Small updates of the app for Windows, with a key made for the test and small stand-ins for the versions. Nothing here asks GitHub."""
+"""Small updates of the app for Windows, with a key made for the test and small stand-ins for the versions. Nothing here asks GitHub.
+
+On a Mac install.sh does this (test_updates.py). What only Windows can do is tried there alone, and the rest on a Mac, too."""
 
 from __future__ import annotations
 
@@ -12,20 +14,18 @@ import sys
 import tarfile
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
-
-if sys.platform != "win32":
-    pytest.skip("on a Mac install.sh does this (test_updates.py)", allow_module_level=True)
-
 from conftest import a_program
 
 from open_maker import update_windows as module
 from open_maker.settings import Settings
 from open_maker.system import ssh_keygen
 from open_maker.update_windows import Stopped, bring
-from open_maker.updates import NOT_FETCHED, Updates
+from open_maker.updates import A_DAY, NEVER, NEW_APP, NOT_FETCHED, SIX_HOURS, Updates
 
+PYTHON = sys.executable
 WHERE = Path(__file__).resolve().parents[1] / "desktop" / "windows" / "open_maker_where.py"
 # What each version is here. A broken one doesn't draw, and one that "ends" draws and then doesn't start.
 RUNS = """import json, os, sys
@@ -108,8 +108,17 @@ runpy.run_module(told[at + 1], run_name="__main__", alter_sys=True)
 
 
 @pytest.fixture
-def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> App:
+def anywhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> App:
+    """For what comes before a version is put in place."""
+
     return App(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def app(anywhere: App) -> App:
+    if sys.platform != "win32":
+        pytest.skip("only Windows can put a version in place like this")
+    return anywhere
 
 
 def test_a_new_version_is_put_beside_the_old_one_and_the_next_start_takes_it(app: App) -> None:
@@ -193,11 +202,148 @@ def test_a_new_app_with_a_newer_version_inside_goes_before_an_older_update(app: 
     assert app.start() == ([], "0.2.0")
 
 
-def test_a_version_with_other_libraries_asks_for_a_new_app(app: App) -> None:
-    app.release("0.1.1", libraries="others")
-    with pytest.raises(Stopped, match="needs a new app. Get it from https://github.com/.*Your designs stay"):
-        app.update()
-    assert app.there() == [] and app.start() == ([], "0.1.0")
+def test_a_version_with_other_libraries_asks_for_a_new_app(anywhere: App) -> None:
+    anywhere.release("0.1.1", libraries="others")
+    with pytest.raises(Stopped, match="needs a new app. Get it from https://github.com/.*Your designs stay") as stopped:
+        anywhere.update()
+    assert stopped.value.code == NEW_APP and anywhere.there() == [] and anywhere.start() == ([], "0.1.0")
+
+
+class Running:
+    """Open Maker as it runs in the app. The program that it starts to bring a version is the real one. It only believes that it
+    is on Windows and in this app, so a Mac can try it, too."""
+
+    def __init__(self, app: App, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("OPEN_MAKER_HOME", str(app.home))
+        monkeypatch.setattr("open_maker.updates.WINDOWS", True)
+        monkeypatch.setattr(sys, "executable", PYTHON)  # a_program asks for it
+        brings = a_program(app.out.parent / "brings", f"""from pathlib import Path
+from types import SimpleNamespace
+from open_maker import update_windows
+update_windows.sys = SimpleNamespace(platform="win32", executable={str(app.python)!r})
+bring, update_windows.ROOT = update_windows.bring, Path({str(app.inside)!r})
+update_windows.bring = lambda home: bring(home, update_windows.ROOT)
+raise SystemExit(update_windows.main())
+""")
+        monkeypatch.setattr(sys, "executable", str(brings))
+        self.app, self.tries, self.settings = app, 0, Settings(app.home.parent / "settings")
+        self.updates = Updates(self.settings, app.inside, idle=self._idle)
+
+    def _idle(self) -> bool:
+        self.tries += 1  # it asks once for each try
+        return True
+
+    def looks(self, after: float = 0) -> tuple[str, str | None]:
+        """It looks for a new version, brings it if it does that by itself, and then says how it stands, and with which one."""
+
+        self.updates.soon(after)
+        return self.stands()
+
+    def stands(self) -> tuple[str, str | None]:
+        until = time.monotonic() + 30
+        while (self.updates.looking or self.updates.working) and time.monotonic() < until:
+            time.sleep(0.02)
+        about = self.updates.describe()
+        return about["state"], about["version"]
+
+
+@pytest.fixture
+def running(anywhere: App, monkeypatch: pytest.MonkeyPatch) -> Running:
+    return Running(anywhere, monkeypatch)
+
+
+def test_the_page_hears_that_a_version_needs_a_new_app_and_it_is_not_tried_again(running: Running) -> None:
+    running.app.release("0.1.1", "New libraries", libraries="others")
+    assert running.looks() == ("new-app", "0.1.1") and running.tries == 1
+    about = running.updates.describe()
+    assert about["what"] == ["New libraries"] and about["says"] == ""  # the page has its own words for it
+    later = time.time() + 30 * A_DAY
+    with pytest.MonkeyPatch.context() as here:
+        here.setattr(time, "time", lambda: later)
+        assert running.looks() == ("new-app", "0.1.1") and running.tries == 1
+        looked = running.settings.get("looked")["at"]
+        later += SIX_HOURS / 2  # and it doesn't look more often than usual because of it
+        running.looks(SIX_HOURS)
+        assert running.settings.get("looked")["at"] == looked
+
+
+def test_an_even_newer_version_is_looked_at_again(running: Running) -> None:
+    running.app.release("0.1.1", libraries="others")
+    running.looks()
+    running.app.release("0.1.2", libraries="others")
+    assert running.looks() == ("new-app", "0.1.2") and running.tries == 2
+    running.app.release("0.1.3", broken=True)  # this one has our libraries, so it is tried like any other
+    assert running.looks() == ("failed", "0.1.3") and running.tries == 3
+    assert "did not work on this computer" in running.updates.describe()["says"]
+
+
+def test_with_the_new_app_nothing_is_said_any_more(running: Running) -> None:
+    running.app.release("0.1.1", libraries="others")
+    signed = (running.app.out / "latest").read_text(encoding="utf-8")
+    assert running.looks() == ("new-app", "0.1.1")
+    (running.app.inside / ".release").write_text(signed, encoding="utf-8")
+    after = Updates(running.settings, running.app.inside).describe()
+    assert (after["state"], after["version"]) == ("", None)
+
+
+def test_a_new_app_that_is_not_the_newest_looks_for_itself(running: Running) -> None:
+    running.app.release("0.1.1", libraries="others")
+    signed = (running.app.out / "latest").read_text(encoding="utf-8")
+    running.app.release("0.1.2", libraries="others")
+    assert running.looks() == ("new-app", "0.1.2")  # so said the old app
+    (running.app.inside / ".release").write_text(signed, encoding="utf-8")
+    assert running.updates.describe()["state"] == ""
+    running.looks()
+    assert running.tries == 2
+
+
+def test_switched_off_and_on_again_it_says_so_at_once(running: Running) -> None:
+    running.app.release("0.1.1", libraries="others")
+    running.looks()
+    running.updates.switch(False)
+    assert running.updates.describe()["version"] is None
+    running.updates.switch(True)
+    assert running.stands() == ("new-app", "0.1.1") and running.tries == 1
+
+
+def test_a_list_of_libraries_that_is_held_for_a_moment_is_waited_for(anywhere: App, monkeypatch: pytest.MonkeyPatch) -> None:
+    anywhere.release("0.1.1", broken=True)
+    reads, held = Path.read_text, [2]
+
+    def read(path: Path, *how: Any, **more: Any) -> str:
+        if path == anywhere.inside / "uv.lock" and held[0]:
+            held[0] -= 1
+            monkeypatch.setattr("open_maker.system.WINDOWS", True)  # only there somebody else can be in the way
+            raise PermissionError(13, "in use")
+        return reads(path, *how, **more)
+
+    monkeypatch.setattr(Path, "read_text", read)
+    with pytest.raises(Stopped, match="did not work on this computer"):  # so it came as far as trying it
+        anywhere.update()
+    assert held == [0]
+
+
+def test_a_list_of_libraries_that_cannot_be_read_is_no_reason_for_a_new_app(running: Running) -> None:
+    running.app.release("0.1.1", libraries="others")
+    lock = running.app.inside / "uv.lock"
+    lock.rename(lock.with_name("away"))
+    assert running.looks() == ("failed", "0.1.1") and "uv.lock" in running.updates.describe()["says"]
+    lock.with_name("away").rename(lock)
+    later = time.time() + A_DAY + 1
+    with pytest.MonkeyPatch.context() as here:
+        here.setattr(time, "time", lambda: later)
+        assert running.looks() == ("new-app", "0.1.1") and running.tries == 2
+
+
+def test_what_an_older_version_left_in_the_settings_does_no_harm(running: Running) -> None:
+    running.app.release("0.1.1", libraries="others")
+    old = {"number": running.app.number, "says": "Version 0.1.1 needs a new app.", "again": time.time() + A_DAY}
+    running.settings.set(update_failed=old)
+    assert running.looks() == ("failed", "0.1.1") and running.tries == 0
+    running.settings.set(update_failed={**old, "again": time.time() - 1})  # a day later
+    assert running.looks() == ("new-app", "0.1.1") and running.tries == 1
+    left = running.settings.get("update_failed")  # and what this one leaves can be read by an older one that somebody goes back to
+    assert left["number"] == running.app.number and left["says"] and left["again"] == NEVER
 
 
 def test_nothing_in_it_can_leave_its_folder(app: App, tmp_path: Path) -> None:

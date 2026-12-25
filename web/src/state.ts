@@ -17,7 +17,7 @@ export interface Now {
   drawing: boolean;
   /** What was changed by hand becomes a version. The design on the screen has it already. */
   settling: boolean;
-  checks: { number: number; rows: CheckRow[] } | null;
+  checks: { design: string; number: number; rows: CheckRow[] } | null;
   permission: Permission | null;
   trouble: string | null;
   /** How many scenes the AI has made since the page was opened. */
@@ -50,7 +50,7 @@ export function heard(now: Now, event: Heard): Now {
     case "version":
       return { ...saying({ versions: [...(answer.versions ?? []), event.version.number] }), design: event.design, version: event.version, checks: null };
     case "checked":
-      return { ...now, checks: { number: event.number, rows: event.rows } };
+      return { ...now, checks: now.design && { design: now.design.id, number: event.number, rows: event.rows } };
     case "questions":
       return saying({ questions: event.questions });
     case "trouble":
@@ -104,6 +104,9 @@ export function useMaker() {
   const change = useCallback((more: Partial<Now>) => setNow((before) => ({ ...before, ...more })), []);
   /** Which design is open: an answer about another one comes too late. */
   const open = useRef<string | null>(null);
+
+  /** Goes up whenever somebody opens another one or begins anew. Whatever was asked for before that comes too late as well. */
+  const turn = useRef(0);
 
   /** The designs whose AI this page hears word by word. Whoever leaves one and comes back has missed a part: then the page asks how far it is instead, until it is over. */
   const hearing = useRef(new Set<string>());
@@ -162,7 +165,7 @@ export function useMaker() {
     }
   }, [change]);
 
-  const saving = useRef<Promise<Version | null> | null>(null);
+  const saving = useRef<{ design: string; made: Promise<Version | null> } | null>(null);
   /**
    * What was changed by hand becomes a version, and here is the one to go on with: the same as before when nothing was changed, and
    * none when it could not be drawn. Whatever needs the design as it is on the screen asks this first.
@@ -170,25 +173,30 @@ export function useMaker() {
   const save = useCallback((): Promise<Version | null> => {
     const { version } = latest.current;
     const wants = version && toSave(version);
-    if (!wants) return saving.current ?? Promise.resolve(version);
-    return (saving.current ??= drawn(async () => {
+    if (version && saving.current?.design === version.design) return saving.current.made; // one of another design is not meant
+    if (!wants) return Promise.resolve(version);
+    const mine = { design: version.design, made: drawn(async () => {
       const made = await api.resize(version.design, version.number, wants);
       saved(version, made.version);
       return made;
-    }, "settling").finally(() => (saving.current = null)));
+    }, "settling").finally(() => void (saving.current === mine && (saving.current = null))) };
+    saving.current = mine;
+    return mine.made;
   }, [drawn]);
 
   useEffect(() => onTrouble((error) => change({ trouble: said(error) })), [change]);
 
   const start = useCallback(async (work: () => Promise<WholeDesign>) => {
+    const mine = ++turn.current;
     change({ drawing: true, trouble: null });
     try {
       await written();
       const whole = await work();
+      if (mine !== turn.current) return null; // they pressed another one meanwhile, and that one counts
       opened(whole);
       return whole.design;
     } catch (error) {
-      change({ drawing: false, trouble: said(error) });
+      if (mine === turn.current) change({ drawing: false, trouble: said(error) });
       return null;
     }
   }, [change, opened]);
@@ -321,6 +329,7 @@ export function useMaker() {
     clear: () => change({ trouble: null }),
     tell: (trouble: string) => change({ trouble }),
     begin: () => {
+      turn.current += 1;
       open.current = null;
       remember(null);
       change({ design: null, version: null, talk: [], working: false, drawing: false, checks: null, permission: null, trouble: null });
@@ -343,15 +352,17 @@ export function useMaker() {
       if (!version) return;
       try {
         const { rows } = await api.check(version.design, version.number);
-        change({ checks: { number: version.number, rows } });
+        if (open.current === version.design) change({ checks: { design: version.design, number: version.number, rows } });
       } catch (error) {
         change({ trouble: said(error) });
       }
     },
     rename: async (title: string) => {
-      if (!now.design) return;
+      const design = now.design?.id;
+      if (!design) return;
       try {
-        change(await api.rename(now.design.id, title));
+        const renamed = await api.rename(design, title);
+        if (open.current === design) change(renamed); // else the next message would go to this one, and not to the one on the screen
       } catch (error) {
         change({ trouble: said(error) });
       }

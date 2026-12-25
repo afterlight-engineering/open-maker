@@ -50,6 +50,7 @@ import re
 import secrets
 import shutil
 import threading
+import time
 import unicodedata
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Iterator
@@ -59,14 +60,17 @@ from pathlib import Path
 from typing import Any
 
 from .engine import Drawing
+from .engine.box import MAX_STL_BYTES
 from .engine.errors import MakerError
 from .engine.geometry import binary_stl, is_number, size_mm
 from .engine.stl import Triangle, read_stl_bytes
 from .filaments.filament import Filament, sound
 from .parts import named
 from .parts.named import Part
+from .paths import next_one
 from .roots import FIRST, Root, Walk, folders_in, is_design, walk, within
-from .system import FILES, patiently, words_in
+from .system import FILES, lock, patiently, put, take_away, words_in
+from .words import understood
 
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _KEY = re.compile(r"[0-9a-f]{12}\Z")
@@ -86,12 +90,9 @@ def write(path: Path, content: bytes | str) -> None:
     """All of it or nothing, so a full disk or a power cut never leaves half a file."""
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    beside = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
     try:
-        beside.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
-        patiently(lambda: os.replace(beside, path))
+        put(path, content if isinstance(content, bytes) else content.encode("utf-8"))
     except OSError as exc:
-        beside.unlink(missing_ok=True)
         raise MakerError(507, "not_saved", f"Open Maker could not save into {path.parent}. Is the disk full?") from exc
 
 
@@ -123,7 +124,7 @@ def _it_leads() -> MakerError:
 
 def _read(folder: Path, *way: str) -> dict[str, Any]:
     try:
-        value = json.loads(words_in(inside(folder, *way)))
+        value = understood(words_in(inside(folder, *way)))
     except Leads as exc:
         raise _it_leads() from exc
     except (OSError, ValueError) as exc:
@@ -158,7 +159,10 @@ class Version:
     @property
     def stl(self) -> bytes:
         try:
-            return inside(self.folder, "part.stl").read_bytes()
+            file = inside(self.folder, "part.stl")
+            if file.stat().st_size > MAX_STL_BYTES:  # nothing that was drawn here is as large, so it is from elsewhere. It would fill the memory
+                raise MakerError(422, "too_large", "This version's mesh is larger than Open Maker takes.")
+            return file.read_bytes()
         except Leads as exc:
             raise _it_leads() from exc
         except OSError as exc:
@@ -191,6 +195,7 @@ class Design:
     dressed: dict[str, Filament] = field(default_factory=dict)  # the parts that have one of their own, by name. ``by_hand``: the person chose it
     unsaved: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
+    seen: tuple[str, ...] = field(default=(), repr=False, compare=False)  # its files as this Open Maker read or wrote them last
 
     def same_as(self, other: Design) -> bool:
         """The same design and as far, and not a copy that somebody has worked on."""
@@ -211,9 +216,11 @@ def writes(method: Callable[..., Any]) -> Callable[..., Any]:
             self._stands_still()
         try:
             self._stands_still()
-            if given and isinstance(given[0], Design):
-                self._find_again(given[0])
-            return method(self, *given, **more)
+            with self._alone():
+                if given and isinstance(given[0], Design):
+                    self._find_again(given[0])
+                    self._catch_up(given[0])
+                return method(self, *given, **more)
         finally:
             self._gate.release()
 
@@ -242,6 +249,8 @@ class Designs:
         self._open: dict[str, Design] = {}
         self._lock = threading.Lock()
         self._gate = threading.RLock()  # held for each change, and for the whole of a move
+        self.one_at_a_time: Path | None = None  # a file that whoever changes a design holds: an app and the Terminal may both have an Open Maker running
+        self._holds = 0  # how often this one holds it, under the gate
         self._meshes: OrderedDict[tuple[str, int], list[Triangle]] = OrderedDict()
         self._sizes: dict[tuple[str, int, str], list[float] | None] = {}  # how large each one is in all, for the list
 
@@ -327,6 +336,42 @@ class Designs:
                 raise self._missing(design.id) or MakerError(404, "unknown_design", f"“{design.title}” is not in the folder of your designs any more.")
             design.folder = found
 
+    @contextlib.contextmanager
+    def _alone(self) -> Iterator[None]:
+        """No other Open Maker writes meanwhile. A change takes a moment, so nobody waits long."""
+
+        if self.one_at_a_time is None or self._holds:
+            yield
+            return
+        with self.one_at_a_time.open("ab") as file:
+            until = time.monotonic() + 20
+            while not lock(file.fileno(), alone=True):
+                if time.monotonic() > until:
+                    raise MakerError(409, "busy", "Another Open Maker is writing into your designs right now. Close it, or try again in a moment.")
+                time.sleep(0.02)
+            self._holds += 1
+            try:
+                yield
+            finally:
+                self._holds -= 1
+
+    def _catch_up(self, design: Design) -> None:
+        """What another Open Maker has saved in this design since it was read here. Without this its versions would be written over."""
+
+        if not design.lock.acquire(blocking=False):
+            return  # somebody here is at it, and has caught up
+        try:
+            there = _as_it_lies(design.folder)
+            if there == design.seen or not there[0]:
+                return
+            now_ = self._load(design.id, design.folder)
+            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "seen"):
+                setattr(design, what, getattr(now_, what))
+        except MakerError:
+            pass  # damaged there, and whole here: then what is here is written
+        finally:
+            design.lock.release()
+
     def gone(self, root: Root | None = None) -> bool:
         """It was here, and now it isn't: its drive is not plugged in, or it was deleted or renamed."""
 
@@ -359,7 +404,7 @@ class Designs:
 
     def mark_says(self, folder: Path) -> str | None:
         try:
-            said = json.loads(words_in(folder / self.MARK))["id"]
+            said = understood(words_in(folder / self.MARK))["id"]
         except (OSError, ValueError, KeyError, TypeError):
             return None
         return said if isinstance(said, str) and said else None
@@ -410,9 +455,9 @@ class Designs:
         for name, path in named.items():
             try:
                 design = self._read(name, path)
-            except MakerError:
+                last = design.versions[-1]["made_at"] if design.versions else design.made_at
+            except Exception:  # noqa: BLE001, S112 - its files may be from anybody, and one damaged design must not hide all the others
                 continue
-            last = design.versions[-1]["made_at"] if design.versions else design.made_at
             found.append({"id": design.id, "title": design.title, "versions": len(design.versions), "shown": design.shown, "changed_at": last, **self._where(path), "archived": design.archived, "size_mm": self._size_of(design), **({"colour": design.filament["hexes"][0]} if design.filament else {}), **({"dressed": {part: one["hexes"][0] for part, one in design.dressed.items()}} if design.dressed else {})})
         return sorted(found, key=lambda one: one["changed_at"], reverse=True)
 
@@ -443,6 +488,7 @@ class Designs:
         with self._lock:
             known = self._open.get(design_id)
         if known and is_design(known.folder) and (root := self.root_of(known.folder)) and not self.gone(root):
+            self._catch_up(known)
             return known  # the same one as before, also when somebody has put a copy of it somewhere else
         self.has_to_be_there()
         folder = self._named().get(design_id) or self._named(whole=True).get(design_id)
@@ -466,6 +512,7 @@ class Designs:
 
     @staticmethod
     def _load(design_id: str, folder: Path) -> Design:
+        seen = _as_it_lies(folder)
         kept = _read(folder, "design.json")
         if type(kept.get("format")) is not int or kept["format"] > FORMAT:
             raise MakerError(409, "newer_design", "This design was saved by a newer Open Maker. Update this one to open it.")
@@ -476,7 +523,7 @@ class Designs:
             ]
             # Only a number: this file may be from anybody, and what stands here goes to a program.
             sessions = {str(ai): session for ai, session in dict(kept.get("sessions", {})).items() if isinstance(session, str) and CONVERSATION.fullmatch(session)}
-            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions))
+            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), seen=seen)
         except (KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_design", "This design's files are damaged.") from exc
 
@@ -523,10 +570,12 @@ class Designs:
     def _dress(self, design: Design, dressed: dict[str, Filament]) -> None:
         design.dressed = dressed
         write(design.folder / "colours.json", as_json({"format": FORMAT, "parts": dressed}))
+        design.seen = _as_it_lies(design.folder)
 
     def _save(self, design: Design) -> None:
         kept = {what: value for what, value in design.describe().items() if what != "dressed"}
         write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions}))
+        design.seen = _as_it_lies(design.folder)
 
     def _size_of(self, design: Design) -> list[float] | None:
         last = next((one["made_at"] for one in design.versions if one["number"] == design.shown), None)
@@ -642,7 +691,7 @@ class Designs:
         while (parent / name).exists() or (parent / name).is_symlink():
             name = f"{inside.name[:70]}-{secrets.token_hex(2)}"
         self._does(lambda: os.rename(inside, parent / name))
-        shutil.rmtree(box, ignore_errors=True)
+        take_away(box, or_leave_it=True)
         self._tell(None, parent / name)
         back = self._id_of(parent / name)
         self._forget(back)
@@ -653,7 +702,7 @@ class Designs:
         """For good. Only when the person has said so twice."""
 
         box = self._box(key)
-        self._does(lambda: shutil.rmtree(box))
+        self._does(lambda: take_away(box))
 
     def _box(self, key: Any) -> Path:
         found = next((box for box in self._all_boxes() if box.name == key), None)
@@ -809,9 +858,10 @@ class Designs:
         self.has_to_be_there(found)
         folder = found.folder
         for name in path.split("/") if isinstance(path, str) and path else [] if path == "" else [""]:
-            folder = folder / name
-            if not name or name.startswith(".") or "\0" in name or folder.is_symlink() or not folder.is_dir() or is_design(folder):
+            step = next_one(folder, name)
+            if step is None or step.is_symlink() or not step.is_dir() or is_design(step):
                 raise MakerError(404, "unknown_folder", "This folder is not there any more.")
+            folder = step
         return folder
 
     def _one_inside(self, root: Any, path: Any) -> Path:
@@ -862,7 +912,7 @@ class Designs:
 
         with design.lock:
             last = max((one["number"] for one in design.versions), default=0)
-            number = next(one for one in itertools.count(last + 1) if not is_link(design.folder / str(one)))
+            number = next(one for one in itertools.count(last + 1) if not os.path.lexists(design.folder / str(one)))  # never into one that is there
             made_at = now()
             size, parts, bought = size_mm(drawn.triangles), named.kept(drawn.parts), named.kept(drawn.bought)
             folder = design.folder / str(number)
@@ -960,7 +1010,7 @@ class Designs:
 
     def talk(self, design: Design) -> list[dict[str, Any]]:
         try:
-            said = json.loads(words_in(inside(design.folder, "talk.json")))
+            said = understood(words_in(inside(design.folder, "talk.json")))
         except (OSError, ValueError):
             return []
         return [one for one in said if isinstance(one, dict)] if isinstance(said, list) else []
@@ -968,7 +1018,20 @@ class Designs:
     @writes
     def say(self, design: Design, *said: dict[str, Any]) -> None:
         with design.lock:
+            self._keep_a_damaged_talk(design.folder)
             write(design.folder / "talk.json", as_json([*self.talk(design), *said]))
+
+    def _keep_a_damaged_talk(self, folder: Path) -> None:
+        """It can't be read, so it would count as empty, and the next message would be all that is left. It is put aside for whoever wants to look."""
+
+        try:
+            understood(words_in(inside(folder, "talk.json")))
+        except (FileNotFoundError, Leads):
+            return
+        except ValueError:
+            patiently(lambda: os.replace(folder / "talk.json", folder / f"talk.damaged-{secrets.token_hex(3)}.json"))
+        except OSError as exc:  # perhaps it lies in a cloud, and can't be fetched right now
+            raise MakerError(507, "not_saved", "What was said in this design can't be read right now, so nothing was added to it. Try again.") from exc
 
     @writes
     def goes_on(self, design: Design, ai: str, session: str | None) -> None:
@@ -978,6 +1041,15 @@ class Designs:
             if design.sessions.get(ai) != session:
                 design.sessions = {name: kept for name, kept in design.sessions.items() if name != ai} | ({ai: session} if session else {})
                 self._save(design)
+
+
+def _as_it_lies(folder: Path) -> tuple[str, ...]:
+    def words(name: str) -> str:
+        with contextlib.suppress(OSError, ValueError):
+            return words_in(inside(folder, name))
+        return ""
+
+    return words("design.json"), words("colours.json")
 
 
 def _numbers(said: Any) -> dict[str, float]:
@@ -1036,7 +1108,7 @@ def _was_in(about: dict[str, Any]) -> str:
 def _as_people_sort(path: Path) -> list[Any]:
     """Folder 2 before folder 10."""
 
-    return [(1, int(one)) if one.isdigit() else (0, one.casefold()) for one in re.split(r"(\d+)", path.name)]
+    return [(1, int(one)) if one.isdecimal() else (0, one.casefold()) for one in re.split(r"(\d+)", path.name)]
 
 
 def _nowhere(_one: Path, _to: Path, _top: Path) -> bool:

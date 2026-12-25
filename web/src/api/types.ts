@@ -331,8 +331,8 @@ export interface Update {
   /** When it looked last, in seconds since 1970, and why it couldn't. */
   looked: { at: number; trouble: string } | null;
   looking: boolean;
-  /** `ready`: it is in place, and the next start takes it. `failed`: it did not work here so far, and `says` why. */
-  state: "" | "working" | "ready" | "failed" | "relaunching";
+  /** `ready`: it is in place, and the next start takes it. `failed`: it did not work here so far, and `says` why. `new-app`: on Windows, it needs a new app, which one gets by hand. */
+  state: "" | "working" | "ready" | "failed" | "new-app" | "relaunching";
   says: string;
 }
 

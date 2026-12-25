@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import threading
@@ -30,8 +31,33 @@ def path() -> str:
 def find(name: str) -> list[str] | None:
     """What starts it: the program, and on Windows sometimes what has to stand before everything else."""
 
-    found = shutil.which(name, path=path())
+    found = _which(name)
     return (_itself(Path(found)) if WINDOWS else [found]) if found else None
+
+
+def _which(name: str) -> str | None:
+    """Only in folders that the PATH names in full. Windows would look first where Open Maker was started, and there may lie anything."""
+
+    if os.path.dirname(name):
+        return shutil.which(name)
+    found = (shutil.which(os.path.join(folder, name)) for folder in path().split(os.pathsep) if os.path.isabs(folder))
+    return next((one for one in found if one), None)
+
+
+def split(command: str) -> list[str]:
+    """What somebody typed, in parts. In a path of Windows the backslash is no sign for the letter after it."""
+
+    if not WINDOWS:
+        return shlex.split(command)
+    reads = shlex.shlex(command, posix=True, punctuation_chars=False)
+    reads.whitespace_split, reads.escape, reads.commenters = True, "", ""
+    return list(reads)
+
+
+def join(command: list[str]) -> str:
+    """The way back, for somebody who types it in the Terminal."""
+
+    return subprocess.list2cmdline(command) if WINDOWS else shlex.join(command)
 
 
 _HERE = r"%(?:~dp0|dp0%)\\?"
@@ -64,7 +90,7 @@ def _node(beside: Path) -> str | None:
 
     if (beside / "node.exe").is_file():
         return str(beside / "node.exe")
-    found = shutil.which("node", path=path())
+    found = _which("node")
     return found if found and found.lower().endswith(".exe") else None
 
 

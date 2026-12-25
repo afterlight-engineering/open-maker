@@ -2,6 +2,7 @@ import { act, render, renderHook, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import tab from "../../index.html?raw";
 import type { AboutAI, Design, Health, Update } from "../api/types";
+import { App } from "../App";
 import { CommunityPage } from "./CommunityPage";
 import { DesignsPage } from "./DesignsPage";
 import { cornersOf, pictureOf } from "./picture";
@@ -47,7 +48,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the list at the left", () => {
   const shell = { folded: false, over: false, onFold: vi.fn() };
-  const list = { shell, place: "make" as const, health, designs, folders: FOLDERS, does, open: "tray-2", onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn(), relaunches: { ready: null, says: null, go: vi.fn() } };
+  const list = { shell, place: "make" as const, health, designs, folders: FOLDERS, does, open: "tray-2", onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn(), relaunches: { ready: null, needsApp: null, says: null, go: vi.fn() } };
 
   it("leads everywhere, and says where one is", async () => {
     render(<Sidebar {...list} />);
@@ -118,6 +119,18 @@ describe("the list at the left", () => {
     expect(screen.getByRole("button", { name: "Fold the list away" })).not.toHaveAttribute("data-news");
     await userEvent.click(screen.getByRole("button", { name: "Open Maker" }));
     expect(window.onNew).toHaveBeenCalledOnce(); // the name leads home from every page
+  });
+
+  it("comes beside the page when a narrow window gets wide", () => {
+    function Page() {
+      return <Window shell={useShell(false)} list={<p>The list</p>} designOpen={false} onNew={vi.fn()} onDesigns={vi.fn()} onSettings={vi.fn()}>The page</Window>;
+    }
+    across(1060);
+    render(<Page />);
+    expect(screen.getByRole("button", { name: "Show the list" })).toBeVisible();
+    across(1400); // full screen, for example
+    expect(screen.getByRole("button", { name: "Fold the list away" })).toBeVisible();
+    expect(screen.getByRole("separator", { name: "Width of the list" })).toBeInTheDocument();
   });
 
   it("has Open Maker's icon beside the name, the same as in the tab", () => {
@@ -308,6 +321,18 @@ describe("the settings", () => {
     expect(asked).toEqual([["/api/update", {}], ["/api/update", { relaunch: true }]]);
   });
 
+  it("say what to do when a version needs a new app, and lead there", () => {
+    const { container } = render(<Settings {...settings} section="updates" health={{ ...health, update: { ...update, version: "0.2.0", what: ["More designs"], state: "new-app" } }} />);
+    const tile = within(screen.getByRole("region", { name: "Version 0.2.0" }));
+    expect(tile.getByRole("heading")).toHaveTextContent("Version 0.2.0 needs a new app");
+    expect(tile.getByText("More designs")).toBeVisible();
+    expect(tile.getByText(/It installs itself over this one, and your designs and settings stay. Windows may show its blue warning once more/)).toBeVisible();
+    expect(tile.getByRole("link", { name: "Get the new app" })).toHaveAttribute("href", "https://github.com/afterlight-engineering/open-maker/releases/latest");
+    expect(tile.getByRole("link", { name: "Get the new app" })).toHaveAttribute("target", "_blank"); // the app gives it to the browser
+    expect(tile.queryByRole("button")).toBeNull(); // no try helps
+    expect(container).not.toHaveTextContent(/tries it again/);
+  });
+
   it("let one switch off the daily look for our designs, and say so", async () => {
     const asked = server({ "/api/ours": { on: false } });
     const { rerender } = render(<Settings {...settings} section="updates" />);
@@ -337,6 +362,8 @@ describe("the settings", () => {
     expect(screen.getByText("It tried 5 minutes ago. This computer is offline. It tries again in about ten minutes. The version that you have works as before.")).toBeVisible();
     rerender(looks({ on: false, looked: { at, trouble: "GitHub doesn't answer at the moment." } }));
     expect(screen.getByText(/at the moment. Press “Check now” to try again./)).toBeVisible();
+    rerender(looks({ on: false })); // what it knew was forgotten when somebody switched it off
+    expect(screen.getByRole("status")).toHaveTextContent(/^It only checks when you press “Check now”.$/);
     rerender(looks({ looked: { at, trouble: "" }, passed: "0.2.0" }));
     expect(screen.getByText("You went back from version 0.2.0")).toBeVisible();
   });
@@ -357,6 +384,30 @@ describe("the card for a new version", () => {
     rerender(<Card health={has("ready")} />);
     expect(card()).toHaveTextContent("Version 0.2.0 is ready");
     expect(card()).toHaveAttribute("data-hint", "More designs");
+  });
+
+  it("leads to the new app when the new version needs one, and starts nothing", async () => {
+    const asked = server({});
+    render(<Card health={has("new-app")} />);
+    expect(card()).toBeNull();
+    const link = screen.getByRole("link", { name: /Get the new app/ });
+    expect(link).toHaveTextContent("Version 0.2.0 needs it once");
+    expect(link).toHaveAttribute("data-hint", "More designs");
+    expect(link).toHaveAttribute("href", "https://github.com/afterlight-engineering/open-maker/releases/latest");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    link.addEventListener("click", (event) => event.preventDefault()); // jsdom goes nowhere
+    await userEvent.click(link);
+    expect(asked).toEqual([]);
+  });
+
+  it("leaves a mark on the button of the list while that is folded away", async () => {
+    for (const [state, says] of [["new-app", "There is a new app"], ["ready", "An update is ready"]] as const) {
+      server({ "/api/health": { ...has(state), ais: [] }, "/api/designs": { designs: [], roots: [], deleted_ones: 0, reading: false } });
+      const { unmount } = render(<App />);
+      expect(await screen.findByRole("button", { name: `Show the list. ${says}` })).toHaveAttribute("data-news");
+      unmount();
+    }
   });
 
   it("starts again with one click, and says that it waits for the AI", async () => {
