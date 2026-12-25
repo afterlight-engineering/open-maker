@@ -1,13 +1,16 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const KEY = "open-maker.typed";
 
+let before: (() => void) | null = null;
 /** The page, loaded anew: what it remembers comes from the storage alone. */
 async function page() {
   vi.resetModules();
-  const { useTyped } = await import("./typed");
+  if (before) window.removeEventListener("pagehide", before); // that page is gone, and with it what it had in mind
+  const { keepTyped, useTyped } = await import("./typed");
+  before = keepTyped;
   return function Field({ of, usual = "" }: { of: string; usual?: string }) {
     const [words, setWords] = useState(usual);
     useTyped(of, words, setWords, usual);
@@ -31,7 +34,11 @@ it("brings back what was typed, once, and only into its own field", async () => 
   expect(field()).toHaveValue("");
   other.rerender(<Field of="box:tray" />);
   expect(field()).toHaveValue("Make it wider");
-  other.unmount();
+  other.unmount(); // it goes without having been sent
+  const later = render(<Field of="box:tray" />);
+  expect(field()).toHaveValue("Make it wider");
+  fireEvent.change(field(), { target: { value: "" } }); // sent
+  later.unmount();
   render(<Field of="box:tray" />);
   expect(field()).toHaveValue("");
 });
@@ -50,4 +57,19 @@ it("keeps nothing that stood there by itself, was sent, or is long ago", async (
   Field = await page();
   render(<Field of="box:tray" />);
   expect(field()).toHaveValue("");
+});
+
+it("keeps the words of a field that goes in the moment in which it gets them back", async () => {
+  await page();
+  const { giveBack, useTyped } = await import("./typed");
+  giveBack("box:tray", "half a message");
+  renderHook(() => useTyped("box:tray", "", () => undefined)).unmount(); // the page is laid out anew before the field is drawn with its words
+  const set = vi.fn();
+  const { result, unmount } = renderHook(() => useTyped("box:tray", "", set));
+  expect(set).toHaveBeenCalledWith("half a message");
+  result.current(); // sent, and then it goes
+  unmount();
+  const later = vi.fn();
+  renderHook(() => useTyped("box:tray", "", later));
+  expect(later).not.toHaveBeenCalled();
 });

@@ -407,6 +407,24 @@ def test_it_does_not_look_when_switched_off_or_not_installed(ours: Ours, person:
     assert asked == [] and from_code.describe()["possible"] is False
 
 
+def test_switched_off_it_forgets_what_it_knew_and_switched_on_it_looks_at_once(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
+    person.installs(ours.release("0.1.0"))
+    updates, asked = looks(person, ours.release("0.2.0"), monkeypatch)
+    soon(updates)
+    updates.switch(False)
+    said = updates.describe()
+    assert (said["version"], said["looked"]) == (None, None)  # or the page would say that this is the newest version
+    for times in (4, 8):
+        updates.switch(True)
+        assert at_rest(updates)["version"] == "0.2.0" and len(asked) == times
+        updates.switch(False)
+        soon(updates, 0)  # somebody pressed the button in between, and that brings nothing by itself
+    updates.settings.set(newest=None)  # an older Open Maker forgot only this
+    assert updates.describe()["looked"] is None
+    updates.settings.set(looked={"at": time.time(), "trouble": "GitHub doesn't answer at the moment."})
+    assert updates.describe()["looked"]["trouble"]
+
+
 def test_a_list_that_we_did_not_sign_is_as_if_it_were_not_there(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
     person.installs(ours.release("0.1.0"))
     new = ours.release("0.2.0")

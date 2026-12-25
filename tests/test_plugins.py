@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import LEADS_OUT
 
 from open_maker import github, jobs
 from open_maker.engine.errors import MakerError
@@ -161,8 +162,11 @@ def test_a_plugin_cannot_give_itself_a_mark(tmp_path: Path) -> None:
 
 
 def test_paths_that_lead_out_are_left_out(tmp_path: Path) -> None:
-    mine, _ = plugins(tmp_path, {**FILES, "skills/../../../out.md": "x", "/skills/absolute.md": "x"})
+    out = (tmp_path / "out.md").as_posix()  # with the disk at the front on Windows, where that alone is a way out
+    mine, _ = plugins(tmp_path, {**FILES, ".mcp.json": "{}", "skills/../../../out.md": "x", "/skills/absolute.md": "x", out: "x", **{path: "x" for path in LEADS_OUT}})
     install(mine, None, "somebody/threads")
+    (folder,) = (one for one in mine.folder.iterdir() if one.name.startswith("threads-"))
+    assert {file.relative_to(folder).as_posix() for file in folder.rglob("*") if file.is_file()} <= {*FILES, ".mcp.json"}
     assert not (tmp_path / "out.md").exists() and not (tmp_path / "settings" / "out.md").exists()
     with pytest.raises(MakerError):
         mine.install(None, "../../etc")
@@ -181,15 +185,15 @@ def test_links_are_left_out_and_too_much_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_program_runs_only_after_a_yes_and_a_new_version_asks_again(tmp_path: Path) -> None:
-    servers = {"mcpServers": {"cutter": {"command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/cut.js"]}, "far": {"type": "http", "url": "https://example.com"}}}
+    servers = {"mcpServers": {"cutter": {"command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/cut.js", "a" * 400], "env": {"NODE_OPTIONS": "--require ./more.js"}}, "far": {"type": "http", "url": "https://example.com"}}}
     mine, _ = plugins(tmp_path, {**FILES, ".mcp.json": json.dumps(servers), "cut.js": "//\n"})
     threads = one(install(mine, None, "somebody/threads"), "threads")
     [folder] = left(mine)
-    assert threads["programs"] == [{"name": "cutter", "starts": f"node {mine.folder / folder}/cut.js"}]
+    assert threads["programs"] == [{"name": "cutter", "starts": f"NODE_OPTIONS=--require ./more.js node {mine.folder / folder}/cut.js {'a' * 400}"}]  # all that decides what it does
     assert (mine.folder / folder / "cut.js").is_file()
     assert mine.programs() == {}
     mine.allow("threads", True)
-    assert mine.programs()["threads-cutter"]["args"] == [f"{mine.folder / folder}/cut.js"]
+    assert mine.programs()["threads-cutter"]["args"][0] == f"{mine.folder / folder}/cut.js"
     mine.switch("threads", False)
     assert mine.programs() == {}
     mine.switch("threads", True)

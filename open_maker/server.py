@@ -9,9 +9,10 @@ from __future__ import annotations
 import contextlib
 import hmac
 import json
-import mimetypes
 import os
 import re
+import secrets
+import socket
 import subprocess
 import sys
 import threading
@@ -38,6 +39,7 @@ from .ours import OurDesigns
 from .parts import named
 from .parts import page as several
 from .parts import turn as parts
+from .paths import stays
 from .plugins import Plugins
 from .roots import FIRST, Roots
 from .scene import says as scenes
@@ -46,11 +48,17 @@ from .settings import Settings
 from .steps import page as steps
 from .turn import BY_HAND, OVER, Turn, changed, describe, may_run, set_by_hand
 from .updates import SIX_HOURS, Updates
+from .words import understood
 
 API = 1  # goes up only when an older page or app could not work with this server any more
 PRINT_PAGE = "https://afterlight.engineering/custom"  # where "Have it printed" leads. Empty, and there is no button
 APP_HEADER = "X-Afterlight-App"
+WORD = "word="  # in an address, for a browser that isn't known yet
+KNOWN_SECONDS = 365 * 24 * 3600
+_MAY_OPEN = re.compile(r"/(open/[a-z0-9-]+)?\Z")  # where one may arrive with a word
 PAGE = Path(__file__).with_name("page")
+# Said here, and not asked of the system: on Windows another program may have changed what it says of .js, and the page stayed empty.
+KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".txt": "text/plain; charset=utf-8"}
 MAX_BODY, MAX_MESSAGE = 7_500_000, 4_000
 STOP_SECONDS = 15
 _SHAPE_FILE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\.(stl|3mf|step|py|stands)\Z")
@@ -82,6 +90,7 @@ class Maker:
         self.given = designs is not None
         where = designs or (Path(kept["folder"]) if kept else usual())
         self.designs = Designs(where, self.settings.mark_key(), kept.get("mark") if kept.get("folder") == str(where) else None)
+        self.designs.one_at_a_time = self.settings.folder / "writing.lock"
         self.moving = Moving(self.engine, self.designs)
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
@@ -464,6 +473,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         if self.close_connection:
             self.send_header("Connection", "close")
+        if self.welcome and self.server.key:
+            self.send_header("Set-Cookie", f"{self.server.cookie}; Path=/; Max-Age={KNOWN_SECONDS}; HttpOnly; SameSite=Strict")
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         for name, value in {**SAFE, "Cache-Control": "no-store", **{name.replace("_", "-"): value for name, value in more.items()}}.items():
@@ -474,9 +485,15 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status: int, payload: dict[str, Any]) -> None:
         self._send(status, "application/json; charset=utf-8", json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
 
-    def _from_here(self) -> None:
-        """Only this computer, under its own name, and no other website that is open in the same browser."""
+    welcome = False  # this browser gets the cookie with the answer, and is known from then on
 
+    def _from_here(self, word: str = "") -> None:
+        """Only this computer, under its own name, no other website that is open in the same browser, and no other user of this computer.
+
+        An app shows its secret with every request. A browser is let in once with a word, and is known by a cookie after that.
+        """
+
+        self.welcome = False
         if self.server.secret and self.path != "/tools" and not hmac.compare_digest(self.headers.get(APP_HEADER) or "", self.server.secret):
             raise MakerError(403, "not_from_the_app", "This Open Maker belongs to an app and answers only to it.")
         names = {f"{name}:{self.server.server_port}" for name in (("127.0.0.1",) if self.server.secret else ("127.0.0.1", "localhost"))}
@@ -485,13 +502,38 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if (origin is not None and origin.lower() not in {f"http://{name}" for name in names}) or self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             raise MakerError(403, "not_from_here", "Only Open Maker's own page may ask for this.")
+        taken = bool(word) and self.server.takes(word)  # before anything else: a word for one time is used up, also by a browser that is known
+        if self.server.secret or self.path == "/tools" or self._is_known():
+            return
+        self.welcome = taken or self.server.waits_for_its_page()
+        if not self.welcome:
+            raise MakerError(403, "not_known", "This browser isn't known to Open Maker yet. Open the address that stands in the Terminal, or start Open Maker again.")
+
+    def _is_known(self) -> bool:
+        shown = (one.strip().encode("utf-8", "replace") for one in (self.headers.get("Cookie") or "").split(";"))
+        return any(hmac.compare_digest(one, self.server.cookie.encode("ascii")) for one in shown)
 
     def do_GET(self) -> None:  # noqa: N802
+        path, _, asked = self.path.partition("?")
+        word = asked.removeprefix(WORD) if asked.startswith(WORD) else ""
         try:
-            self._from_here()
-            self._get(unquote(self.path.split("?", 1)[0]))
+            self._from_here(word)
+            if word:  # away with it, so that it isn't kept among the pages that were visited
+                return self._send(303, "text/plain; charset=utf-8", b"", Location=path if _MAY_OPEN.match(path) else "/")
+            self._get(unquote(path))
         except MakerError as exc:
+            if exc.code == "not_known" and not path.startswith("/api/"):
+                return self._send(exc.status, "text/html; charset=utf-8", STRANGER)
             self._json(exc.status, error_payload(exc))
+        except ConnectionError:
+            self.close_connection = True
+        except Exception as exc:
+            self._went_wrong(path, exc)
+
+    def _went_wrong(self, path: str, exc: Exception) -> None:
+        self.close_connection = True  # nobody knows how far it was read. What is left of it must not count as the next request
+        print(f"[open-maker] {path}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        self._json(500, error_payload(MakerError(500, "went_wrong", "Something went wrong in Open Maker. The Terminal shows what.")))
 
     def _get(self, path: str) -> None:
         maker = self.server.maker
@@ -535,18 +577,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def _page(self, path: str) -> None:
         root = PAGE.resolve()
-        file = (root / path.lstrip("/")).resolve()
+        wanted = path.lstrip("/")
+        file = (root / wanted).resolve() if stays(wanted) else root  # looked at first: on Windows a path may name another computer
         if not file.is_relative_to(root) or not file.is_file():
             file = root / "index.html"
         if not file.is_file():
             raise MakerError(404, "no_page", "The page was not built. See CONTRIBUTING.md.")
         if file.name == "index.html":  # somebody is here
+            self.welcome = True  # so that the cookie lasts as long as somebody comes back
             self.server.maker.updates.soon()
             self.server.maker.ours.soon()
             if self.server.maker.engine.why_not() is None:
                 self.server.maker.engine.soon()  # the drawing library is loaded while they read
         lasts = "public, max-age=31536000, immutable" if "assets" in file.parts else "no-cache"
-        self._send(200, mimetypes.guess_type(file.name)[0] or "application/octet-stream", file.read_bytes(), Cache_Control=lasts)
+        self._send(200, KINDS.get(file.suffix, "application/octet-stream"), file.read_bytes(), Cache_Control=lasts)
 
     def _body(self) -> dict[str, Any]:
         if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
@@ -556,7 +600,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             raise MakerError(413, "too_large", "That is more than Open Maker takes at once.")
         try:
-            given = json.loads(self.rfile.read(int(length)))
+            given = understood(self.rfile.read(int(length)))
         except ValueError as exc:
             raise MakerError(400, "not_json", "That was not readable.") from exc
         if not isinstance(given, dict):
@@ -596,11 +640,10 @@ class Handler(BaseHTTPRequestHandler):
         except MakerError as exc:
             self.close_connection = True  # what was refused may not have been read to its end, and nothing may follow it
             self._json(exc.status, error_payload(exc))
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
             self.close_connection = True
         except Exception as exc:
-            print(f"[open-maker] {path}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
-            self._json(500, error_payload(MakerError(500, "went_wrong", "Something went wrong in Open Maker. The Terminal shows what.")))
+            self._went_wrong(path, exc)
 
     def _stream(self, events: Iterator[tuple[str, dict[str, Any]]]) -> None:
         self.close_connection = True
@@ -612,14 +655,24 @@ class Handler(BaseHTTPRequestHandler):
             for kind, what in events:
                 self.wfile.write(f"event: {kind}\ndata: {json.dumps(what, separators=(',', ':'), ensure_ascii=False)}\n\n".encode())
                 self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
             pass
         finally:
             events.close()  # type: ignore[attr-defined]
 
 
+# For a browser that nobody let in: a bookmark in another one, or another user of this computer.
+STRANGER = b"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Open Maker</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;max-width:32em;margin:18vh auto;padding:0 1.2em;color:#232321;background:#f3f1ea}@media(prefers-color-scheme:dark){body{color:#f7f8fc;background:#060b18}}</style>
+<h1>This browser isn't known yet</h1>
+<p>Open Maker answers only to you, and not to other users of this computer. It has to let each browser in once.</p>
+<p><b>Open the address that stands in the Terminal.</b> Or start Open Maker again: then it opens its page by itself. Your designs are as they were.</p></html>"""
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # On Windows this would let a second program listen at the same address, also one of another user.
+    allow_reuse_address = sys.platform != "win32"
     request_queue_size = 128  # so many may knock at once. With the usual five, a busy Mac turned some away, and a window came up without its styles
 
     def __init__(self, port: int, maker: Maker, secret: str = "") -> None:
@@ -627,11 +680,55 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.again = False  # after it has ended: start once more, with the version that was just installed
         self.secret = secret  # set when an app started it: then every request has to carry it
+        self.key, self.new = ("", False) if secret else maker.settings.page_key()
+        self._word, self._once, self._page_until, self._words = secrets.token_urlsafe(16), set[str](), 0.0, threading.Lock()
         maker.door.address = f"http://127.0.0.1:{self.server_port}/tools"
 
     @property
     def address(self) -> str:
         return f"http://127.0.0.1:{self.server_port}/"
+
+    def server_bind(self) -> None:
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    @property
+    def cookie(self) -> str:
+        return f"open-maker-{self.server_port}={self.key}"
+
+    def way_in(self, path: str = "", once: bool = False) -> str:
+        """An address with a word that lets a browser in. ``once``: every user of this computer can see with which address a browser is
+        started, so that word counts a single time."""
+
+        if self.secret:
+            return self.address + path
+        word = secrets.token_urlsafe(16) if once else self._word
+        if once:
+            self._once.add(word)
+        return f"{self.address}{path}?{WORD}{word}"
+
+    def takes(self, word: str) -> bool:
+        with self._words:
+            if word in self._once:
+                self._once.remove(word)
+                return True
+        return hmac.compare_digest(word.encode("utf-8", "replace"), self._word.encode("ascii"))
+
+    def expects_its_page(self) -> None:
+        """Until 0.1.5 no browser had to be known. When such a version was brought up to date, its page is still open and loads itself anew.
+        For that one time it is let in without a word: when the version before this one has no words yet (paths.py came with them)."""
+
+        before = (self.maker.updates.home or Path("nowhere")) / "previous" / "open_maker"
+        if self.new and before.is_dir() and not (before / "paths.py").is_file():
+            self._page_until = time.monotonic() + 120
+
+    def waits_for_its_page(self) -> bool:
+        now_ = time.monotonic()
+        if now_ >= self._page_until:
+            return False
+        self._page_until = min(self._page_until, now_ + 10)  # it asks for several things at once
+        return True
 
     def start_again(self) -> None:
         """As soon as nobody is in the middle of something."""
@@ -656,3 +753,4 @@ class Server(ThreadingHTTPServer):
         until = time.monotonic() + 6
         while self.maker.turns and time.monotonic() < until:
             time.sleep(0.05)
+        self.maker.ais.end_all()

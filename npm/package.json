@@ -1,6 +1,6 @@
 {
   "name": "open-maker",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Design real things with your own AI, on your own computer. This brings Open Maker and starts it.",
   "keywords": ["text-to-cad", "ai-cad", "cad", "3d-printing", "3d-modeling", "parametric-design", "build123d", "stl", "3mf", "step", "claude-code", "codex", "local-first", "macos", "windows"],
   "homepage": "https://github.com/afterlight-engineering/open-maker#readme",
