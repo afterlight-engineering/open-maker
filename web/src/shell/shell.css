@@ -59,16 +59,16 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .last-row { display: flex; align-items: center; gap: var(--x4); }
 .last-row > button:first-child { flex: 1; }
 .list .last-row > .look { flex: none; width: auto; }
-/* a new version waits for a new start: a quiet card, darker than the list by a tone */
+/* a new version waits for a new start, or needs a new app: a quiet card, darker than the list by a tone */
 .list .end .relaunch { height: auto; margin-bottom: var(--x8); padding: var(--x8) var(--x12); border-radius: var(--r-tile); background: var(--deep); }
 .relaunch > span { display: grid; line-height: 1.4; }
 .relaunch b { font-weight: 500; }
 .relaunch small { overflow: hidden; color: var(--soft); font-size: var(--text-small); text-overflow: ellipsis; white-space: nowrap; }
 .relaunch svg { flex: none; }
-.list .end .relaunch:hover:enabled { background: var(--on); }
+.list .end .relaunch:hover:not(:disabled) { background: var(--on); }
 .list .end .relaunch:disabled { opacity: 1; cursor: default; } /* it says what it waits for, and that has to be read */
 .relaunch:disabled svg { opacity: 0.35; }
-@media (prefers-reduced-motion: no-preference) { .relaunch svg { transition: translate 0.16s; } .relaunch:hover:enabled svg { translate: 2px; } }
+@media (prefers-reduced-motion: no-preference) { .relaunch svg { transition: translate 0.16s; } .relaunch:hover:not(:disabled) svg { translate: 2px; } }
 .state { flex: none; color: var(--soft); font-size: var(--text-tiny); }
 .state[data-new] { color: #3f57d6; font-weight: 500; }
 .soon { flex: none; padding: 0 var(--x6); border-radius: var(--r); background: var(--deep); color: var(--soft); font-size: var(--text-tiny); font-weight: 500; letter-spacing: 0; line-height: 1.5; white-space: nowrap; }

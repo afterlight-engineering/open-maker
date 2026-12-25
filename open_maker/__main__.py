@@ -48,6 +48,8 @@ def main() -> int:
     if given.stop_with_parent and len(secret) < 16:
         raise SystemExit("With --stop-with-parent the first line of standard input has to be a secret of 16 letters or more.")
     server = _listen(given.port, maker, secret)
+    if given.no_browser and given.port:
+        server.expects_its_page()
     mcp_server.let_in(server)
     maker.updates.runs()
     maker.updates.tidy_soon()
@@ -56,11 +58,11 @@ def main() -> int:
     if given.stop_with_parent:
         threading.Thread(target=_end_with_parent, args=(server,), daemon=True).start()
     if given.ready_json:
-        print(json.dumps({"ready": True, "url": server.address, "version": __version__, "api": API}), flush=True)
+        print(json.dumps({"ready": True, "url": server.way_in(), "version": __version__, "api": API}), flush=True)
     else:
-        print(f"\n  Open Maker {__version__} is running at {server.address}\n  Your designs: {maker.designs.folder}\n  Stop it with Ctrl+C.\n", flush=True)
+        print(f"\n  Open Maker {__version__} is running at {server.way_in()}\n  Your designs: {maker.designs.folder}\n  Stop it with Ctrl+C.\n", flush=True)
     if not given.no_browser:
-        threading.Timer(0.3, webbrowser.open, [server.address]).start()
+        threading.Timer(0.3, webbrowser.open, [server.way_in(once=True)]).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -103,7 +105,7 @@ def _try() -> int:
         direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy: it is this computer
         try:
             for path in ("", "api/health"):
-                direct.open(server.address + path, timeout=30).close()
+                direct.open(urllib.request.Request(server.address + path, headers={"Cookie": server.cookie}), timeout=30).close()
             server.maker.designs.add(server.maker.designs.new("Trial"), server.maker.engine.draw(TRIAL), "Trial")
         except (MakerError, OSError) as exc:
             print(f"{exc} {getattr(exc, 'traceback', None) or ''}", file=sys.stderr)

@@ -83,7 +83,7 @@ def test_a_design_from_outside_is_in_the_folder_the_list_and_the_talk(use: Use, 
     assert not failed and "your_answer" not in said  # the first drawing may be explained, a change gets one sentence
     assert not use("check", design=design)[1]
     said, failed = use("open_window", design=design)
-    assert not failed and browser.read_text() == f"{server.address}open/{design}\n"
+    assert not failed and browser.read_text().startswith(f"{server.address}open/{design}?word=")
     whole = ask(f"/api/designs/{design}")[1]["data"]
     assert whole["busy"] is False and whole["design"]["title"] == "Pen tray" and whole["version"]["sizes"]["width"] == 60
     assert whole["talk"][0]["text"] == "A tray for my pens" and "Codex" in whole["talk"][1]["text"] and whole["talk"][1]["versions"] == [1, 2]
@@ -257,7 +257,7 @@ def test_it_starts_open_maker_and_the_next_agent_uses_the_same(agents: Callable[
     assert design in cursor.use("list_designs")
     assert len(list((tmp_path / "settings").glob("running-*.json"))) == 1
     codex.use("open_window", design=design)
-    assert (tmp_path / "opened").read_text().endswith(f"/open/{design}\n")
+    assert f"/open/{design}?word=" in (tmp_path / "opened").read_text()
     assert codex.leave() == 0  # and the window stays
     assert (tmp_path / "designs" / design / "1/part.stl").is_file()
     assert "Codex" in (tmp_path / "designs" / design / "talk.json").read_text()

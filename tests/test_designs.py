@@ -370,13 +370,16 @@ def test_after_a_refusal_the_connection_is_closed(server) -> None:  # noqa: ANN0
     connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
     connection.request("POST", "/api/ai", "{}", {"Content-Type": "text/plain"})
     answer = connection.getresponse()
+    assert answer.status == 403 and answer.getheader("Connection") == "close"
+    connection.request("POST", "/api/ai", "{}", {"Content-Type": "text/plain", "Cookie": server.cookie})
+    answer = connection.getresponse()
     assert answer.status == 415 and answer.getheader("Connection") == "close"
 
 
 def test_the_page_may_call_nobody_else(server) -> None:  # noqa: ANN001
     import urllib.request
 
-    with urllib.request.urlopen(server.address) as page:
+    with urllib.request.urlopen(urllib.request.Request(server.address, headers={"Cookie": server.cookie})) as page:
         rules = page.headers["Content-Security-Policy"]
     assert "default-src 'none'" in rules and "connect-src 'self'" in rules and "http" not in rules
 

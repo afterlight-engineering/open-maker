@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import http.client
-import json
 import re
 import socket
 import ssl
@@ -13,10 +12,11 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from itertools import chain, zip_longest
-from pathlib import PurePosixPath
 from typing import Any
 
 from .engine.errors import MakerError
+from .paths import stays
+from .words import understood
 
 MAX_FILES, MAX_BYTES = 400, 4_000_000
 A_LINK = "120000"  # how git marks a file that only points at another one
@@ -100,7 +100,7 @@ def tree(repo: str, commit: str, get: Get) -> Tree:
 
     listed = _answer(get(f"https://api.github.com/repos/{repo}/git/trees/{_a_commit(commit)}?recursive=1")).get("tree")
     files = listed if isinstance(listed, list) else []
-    return {one["path"]: one for one in files if one.get("type") == "blob" and one.get("mode") != A_LINK and inside(one["path"])}
+    return {one["path"]: one for one in files if one.get("type") == "blob" and one.get("mode") != A_LINK and stays(one["path"])}
 
 
 def take(repo: str, commit: str, files: Tree, paths: list[str], get: Get, step: Callable[[int, int], None], comparing: Callable[[], None]) -> dict[str, bytes]:
@@ -127,12 +127,6 @@ def fingerprint(content: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(content) + content, usedforsecurity=False).hexdigest()
 
 
-def inside(path: str) -> bool:
-    """Written plainly, and it stays where it belongs."""
-
-    return bool(path) and not path.startswith("/") and "\\" not in path and "\0" not in path and PurePosixPath(path).as_posix() == path and ".." not in PurePosixPath(path).parts
-
-
 def _a_commit(given: Any) -> str:
     if not isinstance(given, str) or not _COMMIT.match(given):
         raise MakerError(502, "not_fetched", "GitHub did not say which commit this is.")
@@ -141,7 +135,7 @@ def _a_commit(given: Any) -> str:
 
 def _answer(content: bytes) -> dict[str, Any]:
     try:
-        says = json.loads(content)
+        says = understood(content)
     except ValueError:
         says = None
     if not isinstance(says, dict):

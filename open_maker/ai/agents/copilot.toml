@@ -1,6 +1,6 @@
 name = "Copilot CLI"
 program = "copilot"
 # It may use Open Maker's tools without a question, and sees none of its own.
-start = ["--acp", "--stdio", "--allow-tool=maker", "--available-tools=maker-ask,maker-draw,maker-resize,maker-look,maker-check,maker-read_plugin"]
+start = ["--acp", "--stdio", "--allow-tool=maker", "--available-tools=maker-ask,maker-draw,maker-resize,maker-look,maker-check,maker-read_plugin,maker-list_files,maker-read_file,maker-filaments,maker-in_use,maker-steps"]
 get = "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli"
 sign_in = "copilot login"

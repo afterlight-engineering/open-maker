@@ -6,8 +6,8 @@ It fetches our signed list and the version that it names, puts it beside the one
 something. Only then does the next start take it. Python and the libraries belong to the app, so a version that wants others
 is left alone: that one needs a new app.
 
-It ends with 0 when the newest version is in place, with 75 when it is worth another try soon, and with 1 otherwise. Its last line
-says why. What lies where, and who takes which version, stands in `desktop/windows/open_maker_where.py`.
+It ends with 0 when the newest version is in place, with 75 when it is worth another try soon, with 76 when it needs a new app, and
+with 1 otherwise. Its last line says why. What lies where, and who takes which version, stands in `desktop/windows/open_maker_where.py`.
 """
 
 from __future__ import annotations
@@ -28,8 +28,8 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 from .plugins import fetch
-from .system import patiently
-from .updates import NOT_FETCHED, PAGE, ROOT, read_list, signed_list, where_from, why_not
+from .system import patiently, words_in
+from .updates import NEW_APP, NOT_FETCHED, PAGE, ROOT, read_list, signed_list, where_from, why_not
 
 LIBRARIES = ("uv.lock", ".python-version")
 MOST_BYTES, MOST_FILES = 200_000_000, 20_000
@@ -89,9 +89,9 @@ def _bring(home: Path, root: Path, get: Callable[[str], bytes]) -> str:
     if new.exists():  # an attempt that broke off
         patiently(lambda: shutil.rmtree(new))
     unpack(packed, new)
-    if any(_words(new / name) != _words(root / name) for name in LIBRARIES):
+    if any(words_in(new / name) != words_in(root / name) for name in LIBRARIES):  # one that can't be read is not another one
         shutil.rmtree(new, ignore_errors=True)
-        raise Stopped(f"Version {version} needs a new app. Get it from {PAGE}, and install it over this one. Your designs stay.")
+        raise Stopped(f"Version {version} needs a new app. Get it from {PAGE}, and install it over this one. Your designs stay.", NEW_APP)
     # The box may not store what Python compiles. By what is in a file, as in the app.
     compileall.compile_dir(new / "open_maker", quiet=2, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
     (new / ".release").write_text(text, encoding="utf-8", newline="\n")

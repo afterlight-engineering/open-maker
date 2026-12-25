@@ -49,20 +49,22 @@ class ClaudeCode:
 
         self.folder.mkdir(parents=True, exist_ok=True)
         opening = json.dumps({"type": "control_request", "request_id": "models", "request": {"subtype": "initialize"}}) + "\n"
-        return from_claude_code(self.known.says("--print", *SPOKEN, *self._settings(), "--disable-slash-commands", "--tools", "", "--strict-mcp-config", told=opening, folder=self.folder))
+        return from_claude_code(self.known.says("--print", *SPOKEN, *self._settings(self.with_settings), "--disable-slash-commands", "--tools", "", "--strict-mcp-config", told=opening, folder=self.folder))
 
     def work(self, turn: Turn, how: How) -> None:
         session = turn.session(self.id)
         if session and not CONVERSATION.fullmatch(session):
             session = None  # designs.py has looked at it already. But this is where it would be taken for an option, or for the title of another conversation
         while not turn.stopped:
+            theirs = self.with_settings  # as this try begins: another design may find it out in the same moment
             try:
-                ended = self._run(turn, session, how)
+                ended = self._run(turn, session, how, theirs)
             except SignedOut as said:
-                if self.with_settings:
+                if theirs:
                     self.with_settings = False
                     raise MakerError(409, "not_signed_in", f"{self.known.how_to_sign_in()} It says: {said}") from None
                 self.with_settings = True  # the sign-in may come from the person's settings
+                turn.line("Claude Code could not sign in as usual, so it uses your Claude Code settings now, until Open Maker starts again. Your messages go to the account or gateway that they name, and it may be charged.", "done")
                 continue
             if ended == GONE and session:
                 turn.goes_on(self.id, None)  # that conversation is gone, so it is told everything anew
@@ -70,12 +72,14 @@ class ClaudeCode:
             else:
                 return
 
-    def _settings(self) -> tuple[str, ...]:
-        """Without the person's own settings, unless their sign-in comes from them. Their hooks never."""
+    @staticmethod
+    def _settings(theirs: bool) -> tuple[str, ...]:
+        """Without the person's own settings, unless their sign-in comes from them. Their hooks never, and never the settings of a folder:
+        those could name another address, and the sign-in would go there."""
 
-        return ("--settings", '{"disableAllHooks": true}') if self.with_settings else ("--setting-sources", "")
+        return ("--setting-sources", "user", "--settings", '{"disableAllHooks": true}') if theirs else ("--setting-sources", "")
 
-    def _command(self, session: str | None, servers: Path, told: Path, how: How) -> list[str]:
+    def _command(self, session: str | None, servers: Path, told: Path, how: How, theirs: bool) -> list[str]:
         program = self.known.command()
         if program is None:
             raise MakerError(409, "missing", "Claude Code is not on this computer.")
@@ -83,7 +87,7 @@ class ClaudeCode:
         command = [
             *program, "--print", *SPOKEN, "--include-partial-messages",
             "--system-prompt-file", str(told),
-            *self._settings(),
+            *self._settings(theirs),
             "--disable-slash-commands",
             "--tools", "",  # none of its own tools for files, programs and the web
             "--mcp-config", str(servers), "--strict-mcp-config",
@@ -92,7 +96,7 @@ class ClaudeCode:
         ]  # fmt: skip
         return [*command, *(["--model", how.model] if how.model else []), *(["--effort", how.thinking] if how.thinking else []), *([f"--resume={session}"] if session else [])]  # as one word
 
-    def _run(self, turn: Turn, session: str | None, how: How) -> str:
+    def _run(self, turn: Turn, session: str | None, how: How, theirs: bool) -> str:
         """``DONE``, or ``GONE`` when the conversation to go on with does not exist any more. Raises ``SignedOut``."""
 
         word = self.door.open(turn)
@@ -102,7 +106,7 @@ class ClaudeCode:
         says = json.dumps({"type": "user", "message": {"role": "user", "content": _content(turn, whole=session is None)}}).encode() + b"\n"
         finished = False
         try:
-            with programs.Running(turn, self._command(session, servers, told, how), self.folder, says) as running:
+            with programs.Running(turn, self._command(session, servers, told, how, theirs), self.folder, says) as running:
                 for said in running:
                     if said.get("type") == "stream_event":
                         turn.text(_text(said.get("event")))

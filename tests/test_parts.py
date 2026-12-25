@@ -352,6 +352,26 @@ def test_a_drawer_that_lies_on_its_rail_is_not_too_tight() -> None:
     assert found.air_mm == pytest.approx(0.3, abs=0.01) and fit.says(found)[0]
 
 
+def test_a_part_of_several_solids_that_overlap_is_measured_like_one_that_was_fused() -> None:
+    # The middle of the bar is in both of its halves. What sticks into it there was not seen, and the parts were said to fit.
+    whole, halves = box_of((0, 0, 0), (60, 20, 10)), [*box_of((0, 0, 0), (40, 20, 10)), *box_of((20, 0, 0), (60, 20, 10))]
+    peg = np.array(box_of((25, 5, 5), (35, 15, 25)))
+    one, two = (fit.between(np.array(bar), peg, np.array([0, 0, -1])) for bar in (whole, halves))
+    assert one.overlap_mm3 == pytest.approx(500, rel=0.05) and two.overlap_mm3 == pytest.approx(one.overlap_mm3, rel=0.01)
+    assert not fit.says(two)[0] and "in the same place" in fit.says(two)[1]
+
+
+@pytest.mark.parametrize(("air", "good"), [(0.0, False), (0.1, False), (0.3, True)])
+def test_a_pin_too_thin_to_measure_well_is_not_said_to_be_held_by_nothing(air: float, good: bool) -> None:
+    # A pin of 1.2 × 1.2 mm, 1.5 mm deep in its hole: less than 4 mm² on each two sides.
+    a, b, deep = 10 - 0.6 - air, 10 + 0.6 + air, 5 - 1.5
+    plate = [*without(box_of((0, 0, 0), (20, 20, 5)), 5), *ring(5, (0, 0, 20, 20), (a, a, b, b)), *turned_over(without(box_of((a, a, deep), (b, b, 5)), 5))]
+    pin = box_of((9.4, 9.4, deep), (10.6, 10.6, 15))
+    found = fit.between(np.array(plate), np.array(pin), np.array([0, 0, -1]))
+    assert is_closed(plate) and found.air_mm is None and fit.says(found)[0] is good
+    assert good or "too small to measure well" in fit.says(found)[1]
+
+
 def test_a_part_that_was_left_in_the_air_is_noticed() -> None:
     parts = (Part("Box", tray((0, 0, 0), (40, 40, 30))), Part("Lid", box_of((60, 0, 10), (100, 40, 13))))
     assert "touches no other part" in of_a_kind(look.rows(parts, measure(parts)), "air-2")["says"]

@@ -295,3 +295,10 @@ class AIs:
     def close(self) -> None:
         for turn in list(self._testing.values()):
             turn.stop()
+
+    def end_all(self) -> None:
+        """What still runs when Open Maker ends: an agent that was only asked for its models."""
+
+        for ai in self.all.values():
+            if hasattr(ai, "end_all"):
+                ai.end_all()
