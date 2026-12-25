@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Tree } from "../explorer/Tree";
 import type { Folders } from "../explorer/useFolders";
 import { same, type Where } from "../explorer/where";
@@ -17,10 +17,12 @@ interface DesignMenuProps {
   /** It is on the screen, so it needn't be opened. */
   here?: boolean;
   onRename: () => void;
+  /** On a phone this is the one menu, and what has no room in the bar stands here first. Without a `press` it can't be done right now. */
+  more?: { sign: ReactElement; says: string; press: (() => void) | undefined }[] | undefined;
 }
 
 /** Everything one can do with a design: the same on its tile, on its line in the list, and beside its name when it is open. */
-export function DesignMenu({ one, folders, does, here = false, onRename }: DesignMenuProps) {
+export function DesignMenu({ one, folders, does, here = false, onRename, more }: DesignMenuProps) {
   return (
     <More says={`More for ${one.title}`}>
       {(close) => (
@@ -28,12 +30,14 @@ export function DesignMenu({ one, folders, does, here = false, onRename }: Desig
           const then = (work: () => void) => () => { close(); work(); };
           return (
             <>
+              {more?.map(({ sign, says, press }) => <Row key={says} sign={sign} says={says} off={!press} onPress={then(() => press?.())} />)}
+              {more ? <hr /> : null}
               {here ? null : <Row sign="open" says="Open" onPress={then(() => does.open(one))} />}
               <Row sign="rename" says="Rename" onPress={onRename} />{/* the field for the name takes the focus, and that closes this */}
               <Row sign="twice" says="Duplicate" onPress={then(() => does.duplicate(one))} />
               <Row sign="folder" says="Move to a folder" more onPress={() => go("move")} />
               <Row sign="out" says={`Show in ${FILES}`} onPress={then(() => does.show(one))} />
-              {one.shown ? <Row sign="save" says="Download" more onPress={() => go("save")} /> : null}
+              {one.shown && !more ? <Row sign="save" says="Download" more onPress={() => go("save")} /> : null}
               <Row sign="archive" says={one.archived ? "Bring back" : "Archive"} onPress={then(() => does.archive([one], !one.archived))} />
               <Row sign="delete" says="Delete" apart onPress={then(() => does.delete([one]))} />
             </>
@@ -94,8 +98,8 @@ function Views({ first, ones, folders, does, close }: { first?: (go: (view: View
   );
 }
 
-export function Row({ sign, says, more = false, apart = false, onPress }: { sign?: SignName; says: string; more?: boolean; apart?: boolean; onPress: () => void }) {
-  return <button type="button" className={apart ? "apart" : undefined} onClick={onPress}>{sign ? <Sign name={sign} /> : null} <b>{says}</b>{more ? <span><Sign name="into" size="small" /></span> : null}</button>;
+export function Row({ sign, says, more = false, apart = false, off = false, onPress }: { sign?: SignName | ReactElement; says: string; more?: boolean; apart?: boolean; off?: boolean; onPress: () => void }) {
+  return <button type="button" className={apart ? "apart" : undefined} disabled={off} onClick={onPress}>{typeof sign === "string" ? <Sign name={sign} /> : sign} <b>{says}</b>{more ? <span><Sign name="into" size="small" /></span> : null}</button>;
 }
 
 function Field({ label, onName }: { label: string; onName: (name: string) => Promise<void> }) {

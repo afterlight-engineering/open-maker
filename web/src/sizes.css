@@ -247,3 +247,8 @@
     --entry: 40px;
   }
 }
+
+/* A phone, or a tablet that is held upright (small.css). What one types in has 16, or an iPhone comes closer with each tap. */
+@media (max-width: 699px), (max-width: 1023px) and (pointer: coarse) {
+  :root { --text-box: 16px; --entry: 44px; }
+}

@@ -12,6 +12,7 @@ import "./viewer/tools.css";
 import "./start/start.css";
 import "./atwork/atwork.css";
 import "./themes/themes.css";
+import "./small.css";
 import { watchTheComputer } from "./start/look";
 
 watchTheComputer();
