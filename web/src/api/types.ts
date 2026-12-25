@@ -377,6 +377,8 @@ export interface Health extends Limits {
   /** A plugin is being fetched or removed. */
   plugins_busy?: boolean;
   examples: OurDesign[];
+  /** Our product lines, which come with Open Maker, with or without internet. They stand among our designs, first. */
+  lines?: ProductLine[];
   /** Our designs come from our server when the page is opened for the first time. */
   examples_state: "here" | "coming" | "missing";
   /** It looks for new ones of ours each day. */
@@ -393,6 +395,9 @@ export interface OurDesign {
   /** A product line: every option of it was printed, fitted and sold. Its tile says so. */
   kind?: "product line";
 }
+
+/** A product line of ours, which comes with Open Maker. It opens from its own program, in `open_maker/lines`. */
+export type ProductLine = OurDesign;
 
 export interface Permission {
   id: string;

@@ -42,6 +42,7 @@ from .parts import named
 from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
+from .product_lines import ProductLines
 from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
@@ -59,6 +60,7 @@ STOP_SECONDS = 15
 _SHAPE_FILE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\.(stl|3mf|step|py|stands)\Z")
 _ONE_VERSION = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\Z")
 _OUR_PICTURE = re.compile(r"/api/ours/([a-z0-9-]+)/([a-z]+)\Z")
+_LINE_PICTURE = re.compile(r"/api/lines/([a-z0-9-]+)/([a-z]+)\Z")
 _ONE_DESIGN = re.compile(r"/api/designs/([a-z0-9-]+)\Z")
 _LITHOPHANE = re.compile(r"/api/lithophanes/([0-9a-f]{12})(\.png|/photo)\Z")
 _CHOICE_PICTURE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)/choices/([A-Za-z][A-Za-z0-9_]{0,63})/(\d{1,2})\.png\Z")
@@ -97,6 +99,7 @@ class Maker:
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
         self.ours = OurDesigns(self.settings)
+        self.lines = ProductLines()
         self.door = ToolDoor()
         self.ais = AIs(self.settings, self.plugins, self.door, self.engine)
         self.turns: dict[str, Turn] = {}  # one for each design that an AI is working on
@@ -112,7 +115,7 @@ class Maker:
         return {
             "version": __version__, "source": SOURCE, "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
-            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
+            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "print_page": PRINT_PAGE or None, "lines": self.lines.all(), "examples": [one for one in self.ours.all() if one["name"] not in self.lines.names()], "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
         }  # fmt: skip
 
     def whole(self, design: Design) -> dict[str, Any]:
@@ -310,6 +313,16 @@ class Maker:
             design = self.designs.new(title, *_folder(given))
             self.designs.add(design, drawn, "A design of ours to start from")
             dress(self.filaments, design, next((one["colour"] for one in self.ours.all() if one["name"] == given["name"]), ""))
+            return self.whole(design)
+        if path == "/api/lines":
+            title, program, colour = self.lines.program(given.get("name"))
+            untouched = self.designs.untouched(program)
+            if untouched:
+                return self.whole(untouched)
+            design = self.designs.new(title, *_folder(given))
+            version = self.designs.add(design, self.engine.draw(program, None), "A product line of ours to start from")
+            as_the_program_says(self.filaments, design, version.parts)  # the colours its program gives its parts, and those it locks
+            dress(self.filaments, design, colour)  # and, if its line says one, the colour of the rest
             return self.whole(design)
         if path in ("/api/resize", "/api/unsaved"):
             design = self.designs.open(given.get("design"))
@@ -580,6 +593,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data={"plugins": maker.plugins.all()}))
         elif found := _OUR_PICTURE.match(path):
             self._send(200, "image/webp", maker.ours.picture(found[1], found[2]), Cache_Control="private, max-age=31536000, immutable")  # its address holds what is in it
+        elif found := _LINE_PICTURE.match(path):
+            self._send(200, "image/webp", maker.lines.picture(found[1], found[2]), Cache_Control="private, max-age=31536000, immutable")
         elif found := _LITHOPHANE.match(path):
             self._send(200, "image/png", maker.lithophanes.picture(found[1])) if found[2] == ".png" else self._send(200, *maker.lithophanes.photo(found[1]))
         elif found := brought.ADDRESS.match(path):
