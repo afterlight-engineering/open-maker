@@ -41,6 +41,18 @@ curl -fsSL https://github.com/afterlight-engineering/open-maker/archive/refs/hea
 
 This is the first version for Windows, and a beta. We tried it with Windows 11. It should run on Windows 10 from version 1809 on, but nobody has tried that. It needs an ordinary (x64) processor and 2 GB of free space, and you don't have to be the administrator.
 
+There are two ways to get it, and both give you the same app.
+
+**With [Node](https://nodejs.org),** paste this into PowerShell:
+
+```powershell
+npx open-maker
+```
+
+It downloads the app, about 220 MB, checks our signature, installs it and opens it. When we tried it on Windows 11, it took about four minutes, and the blue warning from below didn't come up. The same line starts Open Maker again later, and so does the Start menu. For the check it needs the OpenSSH client that belongs to Windows. If that's missing, it says so and installs nothing. `connect`, `update`, `back` and `remove` are only for Macs.
+
+**Without Node,** download it yourself:
+
 1. Download `Open-Maker.exe` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest) and open it.
 2. Windows says that it protected your PC, because the file has no Microsoft signature yet. Press *More info*, then *Run anyway*. You only have to do this once.
 

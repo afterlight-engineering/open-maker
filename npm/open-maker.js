@@ -21,7 +21,7 @@ const FROM = "https://github.com/afterlight-engineering/open-maker/releases/late
 /** Who signs our releases. The same key stands in install.sh, and a test compares the two. */
 export const SIGNED_BY = "open-maker ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOnI+Ycu+5qiyi0is+69PuuVOXrZBGmRjp3PnmLp4NP0";
 
-const HELP = `Open Maker: design real things with your own AI, on your own Mac.
+const HELP = `Open Maker: design real things with your own AI, on your own computer.
 
   npx open-maker            brings it the first time, and starts it
   npx open-maker connect    lets Codex, Cursor and other agents use it
