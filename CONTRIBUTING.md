@@ -20,6 +20,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 | `open_maker/steps` | How a design in several parts is put together, one step after the other, and what one needs for it. See [docs/steps.md](docs/steps.md) | How anything is drawn |
 | `open_maker/box` | The one file that runs a design's program. Put nothing beside it | Everything else |
 | `open_maker/box_reading` | The programs that read somebody's PDF or 3D file, in a box of their own (`engine/reading.py`) | Everything else |
+| `open_maker/relief.py` | A lithophane: a photo's brightness made into a closed panel. See [docs/lithophanes.md](docs/lithophanes.md) | The box, the page |
 | `open_maker/ai` | One small file for each way to an AI, and one with the facts for each agent in `agents`. All get the same instructions and tools | The page |
 | `open_maker/connect.py`, `mcp_server.py` | The other way round: an agent that somebody sits in uses Open Maker's tools. Where each agent keeps its settings stands in one table | How anything is drawn |
 | `open_maker/turn.py` | One message: the tools an AI has here, and the limits it can't change | Which AI it is |

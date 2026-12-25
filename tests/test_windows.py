@@ -525,6 +525,15 @@ def test_a_large_photo_gets_small_and_one_that_was_turned_stands_upright(tmp_pat
 
 
 @draws
+def test_a_photo_gives_its_brightness_for_a_lithophane_turned_upright(tmp_path: Path) -> None:
+    turned = Image.Exif()
+    turned[0x0112] = 6  # what is at the left in the file belongs to the top
+    halves(120, 80, (0, 0, 0), (255, 255, 255)).save(tmp_path / "a.jpg", quality=97, exif=turned)
+    grey = reading.grey(tmp_path / "a.jpg", "jpg", 20, 30, 80 / 120)
+    assert grey.shape == (30, 20) and grey[3, 10] < 0.1 and grey[26, 10] > 0.9
+
+
+@draws
 def test_what_is_clear_stays_clear_and_is_white_in_a_photo(tmp_path: Path) -> None:
     halves(120, 80, (*RED, 255), (0, 0, 0, 0), "RGBA").save(tmp_path / "a.png")
     media_type, content = reading.photo(tmp_path / "a.png", "png")

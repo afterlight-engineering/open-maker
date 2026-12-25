@@ -146,6 +146,81 @@ def photo(file: Path, kind: str) -> tuple[str, bytes]:
         raise Unreadable("This picture could not be read. It may be damaged.")
 
 
+def grey(file: Path, kind: str, columns: int, rows: int, aspect: float) -> np.ndarray:
+    """How bright a photo is, as ``rows`` by ``columns`` numbers from 0 (black) to 1 (white), the top row first.
+
+    The middle of the photo is taken, as wide as ``aspect`` (width by height) says. A turned photo is turned first. The box
+    only makes the photo smaller and writes it as a BMP, a plain list of pixels, which is read here without any library.
+    """
+
+    if not (0 < columns <= GREY_MOST and 0 < rows <= GREY_MOST and 0.05 < aspect < 20):
+        raise Unreadable("A grid of that size can’t be made from a photo.")
+    if box.WINDOWS and kind == "heic":
+        raise Unreadable("An iPhone’s HEIC pictures can’t be read on Windows for now. Save it as a JPEG and add that one.")
+    with _job(file, kind) as (root, copy):
+        if box.WINDOWS:
+            side = 2 * max(columns, rows)
+            script = shutil.copy(SCRIPTS / "photo.py", root / "photo.py")
+            _run_on_windows([str(script), str(copy), kind, str(side), str(root), "bmp"], root, PICTURE_SECONDS)
+        else:
+            locked = _apples(SIPS, root) + (f"\n{_HEIC}" if kind == "heic" else "")
+            asked = _run([SIPS, "-g", "pixelWidth", "-g", "pixelHeight", str(copy)], locked, root, PICTURE_SECONDS)
+            sides = [int(one) for one in re.findall(r"pixel(?:Width|Height): (\d+)", asked)]
+            if len(sides) != 2 or min(sides) < 1:
+                raise Unreadable("This picture could not be read. It may be damaged.")
+            # Large enough that the middle covers the grid, whichever way the camera turned it. sips turns it after this.
+            wanted = max(_long_side(width, height, columns, rows, aspect) for width, height in (sides, sides[::-1]))
+            side = str(max(1, min(max(sides) - 1, wanted, GREY_MOST * 4)))  # always a change of size: see photo()
+            _run([SIPS, "-Z", side, "-s", "format", "bmp", str(copy), "--out", str(root / "made.bmp")], locked, root, PICTURE_SECONDS)
+        pixels = _bmp(_left(root / "made.bmp"))
+    if pixels is None:
+        raise Unreadable("This picture could not be read. It may be damaged.")
+    return _middle(pixels, columns, rows, aspect)
+
+
+GREY_MOST = 2000  # columns or rows: a lithophane of 600 mm at 0.3 mm
+
+
+def _long_side(width: int, height: int, columns: int, rows: int, aspect: float) -> int:
+    crop_width, crop_height = (height * aspect, height) if width / height > aspect else (width, width / aspect)
+    return int(max(width, height) * max(columns / crop_width, rows / crop_height)) + 2
+
+
+def _bmp(content: bytes) -> np.ndarray | None:
+    """The brightness of an uncompressed BMP of 24 or 32 bits, the top row first, or None when it isn't one."""
+
+    if len(content) < 54 or content[:2] != b"BM":
+        return None
+    start, width, height = int.from_bytes(content[10:14], "little"), int.from_bytes(content[18:22], "little", signed=True), int.from_bytes(content[22:26], "little", signed=True)
+    bits, packed = int.from_bytes(content[28:30], "little"), int.from_bytes(content[30:34], "little")
+    if bits not in (24, 32) or packed not in (0, 3) or not 0 < width <= 4 * GREY_MOST or not 0 < abs(height) <= 4 * GREY_MOST:
+        return None
+    stride = (bits * width + 31) // 32 * 4
+    if start < 54 or start + stride * abs(height) > len(content):
+        return None
+    rows = np.frombuffer(content, np.uint8, stride * abs(height), start).reshape(abs(height), stride)[:, : width * bits // 8]
+    blue, green, red = (rows.reshape(abs(height), width, bits // 8)[..., channel].astype(np.float64) for channel in range(3))
+    seen = (red * 0.299 + green * 0.587 + blue * 0.114) / 255  # as Pillow and most programs make grey of colour
+    return seen if height < 0 else seen[::-1]
+
+
+def _middle(pixels: np.ndarray, columns: int, rows: int, aspect: float) -> np.ndarray:
+    """The middle of the picture, as wide as ``aspect`` says, sampled at ``columns`` by ``rows`` points between its edges."""
+
+    height, width = pixels.shape
+    crop_width, crop_height = (height * aspect, height) if width / height > aspect else (width, width / aspect)
+    # Pixel centres lie at half a pixel; the outermost points of the grid sit on the edges of the middle.
+    across = (width - crop_width) / 2 + np.linspace(0, crop_width, columns) - 0.5
+    down = (height - crop_height) / 2 + np.linspace(0, crop_height, rows) - 0.5
+    x, y = np.clip(across, 0, width - 1), np.clip(down, 0, height - 1)
+    left, top = np.minimum(x.astype(int), width - 2 if width > 1 else 0), np.minimum(y.astype(int), height - 2 if height > 1 else 0)
+    right, bottom = np.minimum(left + 1, width - 1), np.minimum(top + 1, height - 1)
+    dx, dy = (x - left)[None, :], (y - top)[:, None]
+    upper = pixels[top][:, left] * (1 - dx) + pixels[top][:, right] * dx
+    lower = pixels[bottom][:, left] * (1 - dx) + pixels[bottom][:, right] * dx
+    return np.clip(upper * (1 - dy) + lower * dy, 0, 1)
+
+
 def _page_on_windows(root: Path, copy: Path, number: int) -> Page:
     script, words, picture, answer = shutil.copy(SCRIPTS / "pdf.py", root / "pdf.py"), root / "words.txt", root / "page.jpg", root / "answer"
     _run_on_windows([str(script), str(copy), str(number), str(words), str(picture), str(answer)], root, PAGE_SECONDS)
