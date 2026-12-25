@@ -26,7 +26,7 @@ from urllib.parse import quote, unquote
 from . import SOURCE, __version__, brought, files, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
-from .designs import Design, Designs, Version, now
+from .designs import Design, Designs, Version, is_link, now
 from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
@@ -112,7 +112,8 @@ class Maker:
     def whole(self, design: Design) -> dict[str, Any]:
         """A design as the page opens it."""
 
-        shown = describe(self.designs, design, self.designs.version(design, design.shown)) if design.shown else None
+        version = self.designs.shown(design)
+        shown = describe(self.designs, design, version) if version else None
         turn = self.turns.get(design.id)  # before the talk is read: at its end a turn is kept there first
         talk = [*self.designs.talk(design), *(turn.so_far() if turn else [])]
         return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "permission": turn.waits if turn else None}
@@ -121,7 +122,7 @@ class Maker:
         """The exact shape. It is made when somebody wants it for the first time, and then it lies beside the STL."""
 
         file = version.folder / "part.step"
-        if file.is_file():
+        if file.is_file() and not is_link(file):
             return file.read_bytes()
         name = files.file_name(design.title, version.number, "step").removesuffix(".step")
         step = self.engine.step(may_run(version).code, version.sizes, name)

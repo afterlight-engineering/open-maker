@@ -30,6 +30,8 @@
 **Safer**
 
 - Whatever a design's program leaves behind in the locked box, Open Maker no longer follows a link in it that leads out. On Windows it was like that already.
+- A conversation with Claude Code goes on only when its number really is one. Whatever else stands in the file of a design is left out, also when the design is from somebody else.
+- Open Maker reads and writes a design only in its own folder. If a link in there leads somewhere else, it isn't followed, and that version says so. You can keep your own designs behind a link, such as on another disk.
 - OpenCode and Cursor get their rules here also when you type in their command yourself.
 
 **What we build on**

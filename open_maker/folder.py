@@ -31,7 +31,7 @@ from typing import Any
 
 from .designs import Designs, write
 from .engine.errors import MakerError
-from .roots import FIRST
+from .roots import FIRST, is_design
 from .settings import Settings
 from .system import LINUX, NO_WINDOW, OWN_TRASH, OWN_WINDOW, SYSTEM_NAME, WINDOWS, lock, may_not_look, patiently
 
@@ -481,18 +481,21 @@ def _drop_mark(folder: Path, made: bool) -> None:
             folder.rmdir()
 
 
-def _all(folder: Path, inside: Path = Path()) -> Iterator[tuple[Path, str]]:
+def _all(folder: Path, inside: Path = Path(), of_a_design: bool = False) -> Iterator[tuple[Path, str]]:
     """Everything in it, folders before what is in them. A link is a thing of its own, wherever it leads. One that can't be looked into is an error, and not empty."""
 
+    of_a_design = of_a_design or is_design(folder / inside)
     for path in sorted((folder / inside).iterdir()):
         relative = inside / path.name
         if _of_macos(path):
             continue
         if path.is_symlink():
             yield relative, "link"
+        elif of_a_design and path.is_junction():
+            continue  # copied, what it leads to would belong to the design. It stays where it is
         elif path.is_dir():
             yield relative, "folder"
-            yield from _all(folder, relative)
+            yield from _all(folder, relative, of_a_design)
         elif path.is_file():
             yield relative, "file"
         else:

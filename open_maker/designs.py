@@ -37,6 +37,7 @@ else's design can be looked at, but its program is not run: a Mac's locked box i
 from __future__ import annotations
 
 import contextlib
+import errno
 import functools
 import hashlib
 import hmac
@@ -66,6 +67,7 @@ from .system import FILES, patiently, words_in
 
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _KEY = re.compile(r"[0-9a-f]{12}\Z")
+CONVERSATION = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")  # how Claude Code numbers them. To be used with fullmatch
 _NOT_IN_A_NAME = re.compile(r'[/\\:*?"<>|\x00-\x1f]')  # on a Mac, on Windows, or on a drive that both read
 FORMAT = 1
 MAX_TITLE = 80
@@ -94,9 +96,33 @@ def as_json(value: Any) -> str:
     return json.dumps(value, indent=1, ensure_ascii=False) + "\n"
 
 
-def _read(path: Path) -> dict[str, Any]:
+class Leads(OSError):
+    """A link in the folder of a design."""
+
+
+def is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()  # Windows has both
+
+
+def inside(folder: Path, *way: str) -> Path:
+    """Something in a design's folder, and never through a link. The folder may be from anybody, a link in it could lead to a secret, and what is read here goes to an AI."""
+
+    for name in way:
+        folder = folder / name
+        if is_link(folder) or folder.name != name:
+            raise Leads(errno.ELOOP, "a link in the folder of a design", str(folder))
+    return folder
+
+
+def _it_leads() -> MakerError:
+    return MakerError(409, "a_link", "This version can't be read, because there is a link in its folder that leads somewhere else. Open Maker doesn't follow it. The other versions of this design still open.")
+
+
+def _read(folder: Path, *way: str) -> dict[str, Any]:
     try:
-        value = json.loads(words_in(path))
+        value = json.loads(words_in(inside(folder, *way)))
+    except Leads as exc:
+        raise _it_leads() from exc
     except (OSError, ValueError) as exc:
         raise MakerError(404, "unknown_design", "This design is not here, or its files are damaged.") from exc
     if not isinstance(value, dict):
@@ -127,7 +153,12 @@ class Version:
 
     @property
     def stl(self) -> bytes:
-        return (self.folder / "part.stl").read_bytes()
+        try:
+            return inside(self.folder, "part.stl").read_bytes()
+        except Leads as exc:
+            raise _it_leads() from exc
+        except OSError as exc:
+            raise MakerError(404, "unknown_version", "This version's mesh is damaged.") from exc
 
 
 @dataclass
@@ -421,7 +452,7 @@ class Designs:
 
     @staticmethod
     def _load(design_id: str, folder: Path) -> Design:
-        kept = _read(folder / "design.json")
+        kept = _read(folder, "design.json")
         if type(kept.get("format")) is not int or kept["format"] > FORMAT:
             raise MakerError(409, "newer_design", "This design was saved by a newer Open Maker. Update this one to open it.")
         try:
@@ -429,7 +460,8 @@ class Designs:
                 {"number": int(one["number"]), "why": str(one.get("why", "")), "made_at": str(one.get("made_at", ""))}
                 for one in kept.get("versions", [])
             ]
-            sessions = {str(ai): str(session) for ai, session in dict(kept.get("sessions", {})).items()}
+            # Only a number: this file may be from anybody, and what stands here goes to a program.
+            sessions = {str(ai): session for ai, session in dict(kept.get("sessions", {})).items() if isinstance(session, str) and CONVERSATION.fullmatch(session)}
             return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions))
         except (KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_design", "This design's files are damaged.") from exc
@@ -478,7 +510,7 @@ class Designs:
         key = (design.id, design.shown, last)
         if key not in self._sizes:
             try:
-                size = _read(design.folder / str(design.shown) / "version.json").get("size_mm")
+                size = _read(design.folder, str(design.shown), "version.json").get("size_mm")
             except MakerError:
                 size = None
             self._sizes[key] = size if isinstance(size, list) and len(size) == 3 and all(type(one) in (int, float) for one in size) else None
@@ -506,7 +538,7 @@ class Designs:
             try:
                 beside.mkdir()
                 for one in twin.versions:
-                    shutil.copytree(design.folder / str(one["number"]), beside / str(one["number"]), symlinks=True)
+                    shutil.copytree(inside(design.folder, str(one["number"])), beside / str(one["number"]), ignore=_links)
                 twin.folder = beside
                 self._save(twin)
                 if twin.dressed:
@@ -804,7 +836,8 @@ class Designs:
         """``bent``: its joints as somebody left them. ``saves``: the version whose changes by hand it holds, so that they wait no longer."""
 
         with design.lock:
-            number = max((one["number"] for one in design.versions), default=0) + 1
+            last = max((one["number"] for one in design.versions), default=0)
+            number = next(one for one in itertools.count(last + 1) if not is_link(design.folder / str(one)))
             made_at = now()
             size, parts = size_mm(drawn.triangles), named.kept(drawn.parts)
             folder = design.folder / str(number)
@@ -824,7 +857,7 @@ class Designs:
         """Beside this version's STL, wherever the design is by now: drawing it took a while."""
 
         folder = design.folder / str(number)
-        if folder.is_dir():
+        if folder.is_dir() and not is_link(folder):
             write(folder / name, content)
 
     @writes
@@ -835,16 +868,32 @@ class Designs:
         if type(number) is not int or not any(one["number"] == number for one in design.versions):
             raise MakerError(404, "unknown_version", "This design has no such version.")
         folder = design.folder / str(number)
-        about = _read(folder / "version.json")
+        about = _read(design.folder, str(number), "version.json")
         try:
-            code = (folder / "part.py").read_text(encoding="utf-8")
+            code = inside(folder, "part.py").read_text(encoding="utf-8")
+            inside(folder, "part.stl")  # so that it is known before somebody sees the design
             return Version(
                 number, code, dict(about["schema"]), {str(name): float(value) for name, value in dict(about["sizes"]).items()}, [float(side) for side in about["size_mm"]],
                 [str(note) for note in about.get("notes", [])], str(about.get("made_at", "")), str(about.get("why", "")),
                 hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts")), _numbers(about.get("bent")),
             )  # fmt: skip
+        except Leads as exc:
+            raise _it_leads() from exc
         except (OSError, KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_version", "This version's files are damaged.") from exc
+
+    def shown(self, design: Design) -> Version | None:
+        """The version that is shown. If a link is in its folder, the newest one without, so that the design still opens."""
+
+        try:
+            return self.version(design, design.shown) if design.shown else None
+        except MakerError as exc:
+            if exc.code != "a_link":
+                raise
+            for one in sorted((one["number"] for one in design.versions if one["number"] != design.shown), reverse=True):
+                with contextlib.suppress(MakerError):
+                    return self.show(design, one)
+            raise
 
     def show(self, design: Design, number: Any) -> Version:
         version = self.version(design, number)
@@ -884,7 +933,7 @@ class Designs:
 
     def talk(self, design: Design) -> list[dict[str, Any]]:
         try:
-            said = json.loads(words_in(design.folder / "talk.json"))
+            said = json.loads(words_in(inside(design.folder, "talk.json")))
         except (OSError, ValueError):
             return []
         return [one for one in said if isinstance(one, dict)] if isinstance(said, list) else []
@@ -916,11 +965,15 @@ def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, d
     return {number: one for number, one in found.items() if one["sizes"] or one["bent"]}
 
 
+def _links(folder: str, names: list[str]) -> list[str]:
+    return [name for name in names if is_link(Path(folder, name))]
+
+
 def _dressed(folder: Path) -> dict[str, Filament]:
     """If the file is damaged, all of it is in the colour of the design."""
 
     try:
-        said = _read(folder / "colours.json").get("parts")
+        said = _read(folder, "colours.json").get("parts")
     except MakerError:
         return {}
     found = {str(part): (sound(one), one) for part, one in said.items()} if isinstance(said, dict) else {}
