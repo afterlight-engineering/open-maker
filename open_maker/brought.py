@@ -108,13 +108,15 @@ class Item:
     def kept(place: Path) -> Item | None:
         """As it was saved. The folder may come from somewhere else, so nothing in it is taken at its word."""
 
+        if any(is_link(one) for one in (place.parent, place, place / ".about.json")):
+            return None
         try:
             about = json.loads((place / ".about.json").read_text(encoding="utf-8"))
             given = {name: value for name, value in about.items() if name in Item.__dataclass_fields__ and isinstance(value, str)}
             item = Item(**{**given, "id": place.name, "place": place, "seen": given.get("seen", "") if given.get("seen") in PICTURES else ""})
         except (OSError, ValueError, TypeError, AttributeError):
             return None
-        links = any(is_link(one) for one in (place.parent, place, place / ".about.json", place / ".picture", place / "part.py", place / item.file))
+        links = any(is_link(one) for one in (place / ".picture", place / "part.py", place / item.file))
         whole = _ID.match(item.id) and item.kind in (*WORDS, "other") and item.kind != "folder" and (not item.file or plain(item.file) == item.file)
         return item if whole and not links else None
 

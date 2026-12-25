@@ -96,8 +96,12 @@ def as_json(value: Any) -> str:
     return json.dumps(value, indent=1, ensure_ascii=False) + "\n"
 
 
+class Leads(OSError):
+    """A link in the folder of a design."""
+
+
 def is_link(path: Path) -> bool:
-    return path.is_symlink() or path.is_junction()
+    return path.is_symlink() or path.is_junction()  # Windows has both
 
 
 def inside(folder: Path, *way: str) -> Path:
@@ -105,14 +109,20 @@ def inside(folder: Path, *way: str) -> Path:
 
     for name in way:
         folder = folder / name
-        if is_link(folder):
-            raise OSError(errno.ELOOP, "a link in the folder of a design", str(folder))
+        if is_link(folder) or folder.name != name:
+            raise Leads(errno.ELOOP, "a link in the folder of a design", str(folder))
     return folder
+
+
+def _it_leads() -> MakerError:
+    return MakerError(409, "a_link", "This version can't be read, because there is a link in its folder that leads somewhere else. Open Maker doesn't follow it. The other versions of this design still open.")
 
 
 def _read(folder: Path, *way: str) -> dict[str, Any]:
     try:
         value = json.loads(words_in(inside(folder, *way)))
+    except Leads as exc:
+        raise _it_leads() from exc
     except (OSError, ValueError) as exc:
         raise MakerError(404, "unknown_design", "This design is not here, or its files are damaged.") from exc
     if not isinstance(value, dict):
@@ -145,6 +155,8 @@ class Version:
     def stl(self) -> bytes:
         try:
             return inside(self.folder, "part.stl").read_bytes()
+        except Leads as exc:
+            raise _it_leads() from exc
         except OSError as exc:
             raise MakerError(404, "unknown_version", "This version's mesh is damaged.") from exc
 
@@ -526,7 +538,7 @@ class Designs:
             try:
                 beside.mkdir()
                 for one in twin.versions:
-                    shutil.copytree(inside(design.folder, str(one["number"])), beside / str(one["number"]), symlinks=True)
+                    shutil.copytree(inside(design.folder, str(one["number"])), beside / str(one["number"]), ignore=_links)
                 twin.folder = beside
                 self._save(twin)
                 if twin.dressed:
@@ -864,8 +876,23 @@ class Designs:
                 [str(note) for note in about.get("notes", [])], str(about.get("made_at", "")), str(about.get("why", "")),
                 hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts")), _numbers(about.get("bent")),
             )  # fmt: skip
+        except Leads as exc:
+            raise _it_leads() from exc
         except (OSError, KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_version", "This version's files are damaged.") from exc
+
+    def shown(self, design: Design) -> Version | None:
+        """The version that is shown. If a link is in its folder, the newest one without, so that the design still opens."""
+
+        try:
+            return self.version(design, design.shown) if design.shown else None
+        except MakerError as exc:
+            if exc.code != "a_link":
+                raise
+            for one in sorted((one["number"] for one in design.versions if one["number"] != design.shown), reverse=True):
+                with contextlib.suppress(MakerError):
+                    return self.show(design, one)
+            raise
 
     def show(self, design: Design, number: Any) -> Version:
         version = self.version(design, number)
@@ -935,6 +962,10 @@ def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, d
     numbers = {str(one["number"]) for one in versions}
     found = {number: {"sizes": _numbers(one.get("sizes")), "bent": _numbers(one.get("bent"))} for number, one in said.items() if number in numbers and isinstance(one, dict)} if isinstance(said, dict) else {}
     return {number: one for number, one in found.items() if one["sizes"] or one["bent"]}
+
+
+def _links(folder: str, names: list[str]) -> list[str]:
+    return [name for name in names if is_link(Path(folder, name))]
 
 
 def _dressed(folder: Path) -> dict[str, Filament]:

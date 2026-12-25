@@ -13,7 +13,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
-from conftest import TRAY, Ask, draws, needs_links
+from conftest import TRAY, Ask, draws, lead, needs_links
 
 from open_maker import checks
 from open_maker.designs import Designs, inside
@@ -22,6 +22,7 @@ from open_maker.engine.native import Native
 from open_maker.engine.program import validate_source
 from open_maker.engine.stl import read_stl_bytes
 from open_maker.files import file_name
+from open_maker.folder import _copy
 from open_maker.server import Maker
 from open_maker.spot import spot
 
@@ -212,7 +213,7 @@ def test_a_design_is_only_found_inside_its_folder(maker: Maker, tmp_path: Path) 
 @needs_links
 @draws
 @pytest.mark.parametrize("linked", [False, True])
-@pytest.mark.parametrize("what", ["1/part.py", "1/version.json", "1/part.stl", "1/part.step", "1", "talk.json", "design.json"])
+@pytest.mark.parametrize("what", ["1/part.py", "1/version.json", "1/part.stl", "1/part.step", "talk.json", "design.json"])
 def test_nothing_in_a_design_is_read_through_a_link(ask: Ask, maker: Maker, tmp_path: Path, what: str, linked: bool) -> None:
     """The folder may be from anybody, and what is read there goes to an AI. Not linked, all of it is read: so this would be noticed."""
 
@@ -226,9 +227,9 @@ def test_nothing_in_a_design_is_read_through_a_link(ask: Ask, maker: Maker, tmp_
         file.write_text(json.dumps({**json.loads(file.read_text(encoding="utf-8")), name: "dear diary"}), encoding="utf-8")
     if linked:
         (design.folder / what).rename(tmp_path / "private")
-        (design.folder / what).symlink_to(tmp_path / "private", target_is_directory=what == "1")
+        (design.folder / what).symlink_to(tmp_path / "private")
 
-    ways = {"1/part.py": "1.py", "1/version.json": "1", "1/part.stl": "1.stl", "1/part.step": "1.step", "1": "1.py"}
+    ways = {"1/part.py": "1.py", "1/version.json": "1", "1/part.stl": "1.stl", "1/part.step": "1.step"}
     if what in ways:
         said = str(ask(f"/api/designs/{design.id}/{ways[what]}")[1])
     elif what == "talk.json":
@@ -238,7 +239,49 @@ def test_nothing_in_a_design_is_read_through_a_link(ask: Ask, maker: Maker, tmp_
     assert ("dear diary" in said) is not linked
 
 
-@needs_links
+@draws
+def test_a_version_that_leads_elsewhere_says_so_and_the_others_open(ask: Ask, maker: Maker, tmp_path: Path) -> None:
+    design = maker.designs.new("Theirs")
+    drawn = maker.engine.draw(TRAY)
+    for why in ("First", "Second"):
+        maker.designs.add(design, drawn, why)
+    (design.folder / "2" / "part.py").write_text("# dear diary", encoding="utf-8")
+    (design.folder / "2").rename(tmp_path / "private")
+    lead(design.folder / "2", tmp_path / "private")
+    for way in ("2", "2.py", "2.stl", "2.3mf", "2.step"):
+        status, said = ask(f"/api/designs/{design.id}/{way}")
+        assert status == 409 and "there is a link in its folder" in said["error"]["message"] and "dear diary" not in str(said)
+    status, said = ask(f"/api/designs/{design.id}")
+    assert status == 200 and said["data"]["version"]["number"] == 1 and said["data"]["design"]["shown"] == 1
+
+    (design.folder / "1").rename(tmp_path / "first")
+    lead(design.folder / "1", tmp_path / "first")
+    status, said = ask(f"/api/designs/{design.id}")
+    assert status == 409 and "there is a link in its folder" in said["error"]["message"]
+
+
+@draws
+def test_ones_own_folder_may_lie_behind_a_link(tmp_path: Path) -> None:
+    """On another disk, or in a cloud. Only what lies in a design is looked at."""
+
+    (tmp_path / "other disk").mkdir()
+    lead(tmp_path / "designs", tmp_path / "other disk")
+    maker = Maker(tmp_path / "designs", tmp_path / "settings")
+    maker.ours.soon = lambda: None
+    try:
+        design = maker.designs.new("Mine")
+        for why in ("First", "Second"):
+            maker.designs.add(design, maker.engine.draw(TRAY), why)
+        maker.designs.say(design, {"who": "you", "text": "A tray"})
+        twin = maker.designs.duplicate(design)
+        later = Maker(tmp_path / "designs", tmp_path / "settings").designs
+        assert {one["id"] for one in later.all()} == {design.id, twin.id}
+        assert later.version(later.open(design.id), 2).code == later.version(later.open(twin.id), 1).code == TRAY
+        assert later.talk(later.open(design.id))[0]["text"] == "A tray" and maker.whole(design)["version"]["number"] == 2
+    finally:
+        maker.engine.close()
+
+
 @draws
 def test_nothing_is_written_or_copied_through_a_link(maker: Maker, tmp_path: Path) -> None:
     theirs, drawn = tmp_path / "private", maker.engine.draw(TRAY)
@@ -246,24 +289,38 @@ def test_nothing_is_written_or_copied_through_a_link(maker: Maker, tmp_path: Pat
     (theirs / "part.py").write_text("precious", encoding="utf-8")
     design = maker.designs.new("Theirs")
     maker.designs.add(design, drawn, "First")
-    (design.folder / "2").symlink_to(theirs, target_is_directory=True)
+    lead(design.folder / "2", theirs)
     assert maker.designs.add(design, drawn, "Second").number == 3
     maker.designs.keep_with(design, 2, "part.step", "ISO")
     (design.folder / "1").rename(tmp_path / "first")
-    (design.folder / "1").symlink_to(theirs, target_is_directory=True)
+    lead(design.folder / "1", theirs)
     with pytest.raises(MakerError):
         maker.designs.duplicate(design)
+    lead(design.folder / "3" / "more", theirs)  # and deeper in, where nothing of ours lies
+    design.versions = [one for one in design.versions if one["number"] == 3]
+    twin = maker.designs.duplicate(design)
+    assert not (twin.folder / "3" / "more").exists() and maker.designs.version(twin, 3).code == TRAY
     assert [one.name for one in theirs.iterdir()] == ["part.py"] and (theirs / "part.py").read_text(encoding="utf-8") == "precious"
-    assert [one.name for one in maker.designs.folder.iterdir() if not one.name.startswith(".")] == [design.id]
+    assert {one.name for one in maker.designs.folder.iterdir() if not one.name.startswith(".")} == {design.id, twin.id}
 
 
-@needs_links
+def test_a_design_that_moves_to_another_disk_takes_along_nothing_that_it_only_leads_to(tmp_path: Path) -> None:
+    (tmp_path / "private").mkdir()
+    (tmp_path / "private" / "part.py").write_text("dear diary", encoding="utf-8")
+    (tmp_path / "old" / "theirs" / "1").mkdir(parents=True)
+    (tmp_path / "old" / "theirs" / "design.json").write_text("{}", encoding="utf-8")
+    lead(tmp_path / "old" / "theirs" / "2", tmp_path / "private")
+    _copy(tmp_path / "old", tmp_path / "new")
+    assert (tmp_path / "new" / "theirs" / "1").is_dir()
+    there = tmp_path / "new" / "theirs" / "2"
+    assert there.is_symlink() or not there.exists()  # a link stays one, and a junction is left out
+
+
 def test_a_way_into_a_design_stops_at_a_link(tmp_path: Path) -> None:
     (tmp_path / "real" / "1").mkdir(parents=True)
     assert inside(tmp_path, "real", "1", "part.py") == tmp_path / "real" / "1" / "part.py"  # it need not be there
-    (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
-    (tmp_path / "real" / "nowhere").symlink_to(tmp_path / "not there")
-    for way in (("link",), ("link", "1"), ("real", "nowhere")):
+    lead(tmp_path / "link", tmp_path / "real")
+    for way in (("link",), ("link", "1"), ("real/1",), ("real", "1/part.py")):
         with pytest.raises(OSError, match="a link"):
             inside(tmp_path, *way)
 
