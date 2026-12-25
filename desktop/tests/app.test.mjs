@@ -49,6 +49,12 @@ test("one window shows Open Maker's own page, and everything opens in it", async
   await until("Open Maker's end", () => !left(trial));
 });
 
+test("the page can show something in 3D, also without a graphics card", { skip: process.platform !== "linux" }, async () => {
+  const { app, page } = await start(); // GitHub's computers have none
+  assert.ok(await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2"))));
+  await app.close();
+});
+
 test("Open Maker answers this app and nobody else, and the page finds what it kept", async () => {
   const { app, page, trial } = await start();
   const address = page.url();
