@@ -34,7 +34,7 @@ const withoutServer = (base = "/") => ({
     const found = await this.resolve(source, importer, { ...options, skipSelf: true });
     return found && (INSTEAD.get(found.id) ?? found);
   },
-  transformIndexHtml: { order: "pre", handler: (html) => elsewhere(html.replace("/src/main.tsx", "/src/try/main.tsx"), base) },
+  transformIndexHtml: { order: "pre", handler: (html) => elsewhere(html.replace("/src/main.tsx", "/src/try/main.tsx").replace('<script src="/first.js"></script>', `$&<script vite-ignore src="${base}old.js"></script>`), base) },
   transform: (code, id) => (id === here("src/Guard.tsx") ? elsewhere(code, base) : null),
   generateBundle() {
     for (const file of readdirSync(here("try"))) this.emitFile({ type: "asset", fileName: file, source: readFileSync(here(`try/${file}`)) });

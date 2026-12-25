@@ -29,16 +29,47 @@ export const said = (error: unknown) => (error instanceof Error ? error.message 
 /** For `Guard.tsx`: which design is open stands in the address alone. */
 export const forget = () => null;
 
-const GONE = "This didn’t come. Are you still online? Then try it again.";
-const AGAIN = 700;
+const [AT_ONCE, LATER] = [700, 3000];
 /** So many shapes stay at hand. */
 const KEEP = 12;
 
-async function got(file: string): Promise<Response> {
-  const once = () => fetch(import.meta.env.BASE_URL + file).then((answer) => (answer.ok ? answer : Promise.reject(new Trouble(GONE))));
-  return once()
-    .catch(() => new Promise((go) => window.setTimeout(go, AGAIN)).then(once))
-    .catch(() => Promise.reject(new Trouble(GONE)));
+let late = 0;
+const hearing = new Set<() => void>();
+const isLate = (more: number) => {
+  late += more;
+  for (const tell of hearing) tell();
+};
+/** Whether something doesn't come, for whoever tells people. */
+export const lost = {
+  listen: (tell: () => void) => {
+    hearing.add(tell);
+    return () => void hearing.delete(tell);
+  },
+  now: () => late > 0,
+};
+
+const aWhile = (time: number) => new Promise<void>((go) => {
+  const on = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("online", on);
+    go();
+  };
+  const timer = window.setTimeout(on, time);
+  window.addEventListener("online", on);
+});
+
+/** A file of ours, all of it. While the connection is lost it is tried again and again, so whatever waits for it goes on by itself. */
+async function got(file: string): Promise<ArrayBuffer> {
+  for (let tries = 1; ; tries++) {
+    const answer = await fetch(import.meta.env.BASE_URL + file).catch(() => null);
+    const content = answer?.ok ? await answer.arrayBuffer().catch(() => null) : null;
+    const gone = answer !== null && answer.status >= 400 && answer.status < 500;
+    if (tries > 2 && (content || gone)) isLate(-1);
+    if (content) return content;
+    if (gone) throw new Trouble("This isn’t here any more. Load the page again.");
+    if (tries === 2) isLate(1);
+    await aWhile(tries === 1 ? AT_ONCE : LATER);
+  }
 }
 
 let listed: Promise<Trial[]> | null = null;
@@ -46,7 +77,7 @@ let listed: Promise<Trial[]> | null = null;
 /** Our designs, in the order of the shelf. */
 export function trials(): Promise<Trial[]> {
   listed ??= got("designs.json")
-    .then((answer) => answer.json() as Promise<{ designs: Trial[] }>)
+    .then((text) => JSON.parse(new TextDecoder().decode(text)) as { designs: Trial[] })
     .then(({ designs }) => designs.map((one) => ({ ...one, pictures: { day: import.meta.env.BASE_URL + one.pictures.day, night: import.meta.env.BASE_URL + one.pictures.night, shade: import.meta.env.BASE_URL + one.pictures.shade } })));
   listed.catch(() => (listed = null));
   return listed;

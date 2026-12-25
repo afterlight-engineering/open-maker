@@ -17,8 +17,12 @@
 .of-this { margin: var(--x24) 0 0; font-size: var(--text-small); }
 .of-this a { margin: 0 var(--x8); color: var(--soft); }
 
-.own-ideas { position: absolute; z-index: 6; inset: calc(100% + var(--x8)) 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--x8) var(--x12); padding: var(--x16) var(--x24); box-shadow: var(--float); }
-.own-ideas p { flex: 1 0 100%; margin: 0; }
+/* between the box and the designs, so it covers neither */
+.for-own-ideas { z-index: 6; width: min(100%, clamp(640px, 39cqw, 900px)); }
+.for-own-ideas:not(:empty) ~ .pieces { margin-top: var(--x12); }
+.own-ideas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x8) var(--x12); margin-top: var(--x8); padding: var(--x16) var(--x24); box-shadow: var(--float); }
+.own-ideas p { flex: 1 0 calc(100% - 44px - var(--x12)); width: 0; margin: 0; }
+.own-ideas .icon-button { align-self: flex-start; width: 44px; height: 44px; margin: calc(-1 * var(--x8)) calc(-1 * var(--x16)) 0 0; }
 .own-ideas a { display: inline-flex; align-items: center; min-height: var(--row); padding: 0 var(--x16); border-radius: var(--press); background: var(--deep); color: var(--body); font-weight: 500; text-decoration: none; }
 .own-ideas a.strong { background: var(--ink); color: var(--paper); }
 

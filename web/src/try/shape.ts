@@ -1,8 +1,8 @@
 import type { Mesh } from "../api/types";
 
 /** Reads what `packed` in `tools/try_out.py` wrote. How it lies in there is said there. */
-export async function readShape(packed: Response): Promise<Mesh> {
-  const all = await new Response(packed.body!.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
+export async function readShape(packed: ArrayBuffer): Promise<Mesh> {
+  const all = await new Response(new Response(packed).body!.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
   const [x, y, z, grid] = new Float32Array(all, 0, 4);
   const low = [x!, y!, z!];
   const [corners, triangles] = new Uint32Array(all, 16, 2) as unknown as [number, number];

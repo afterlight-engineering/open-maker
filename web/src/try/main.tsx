@@ -18,7 +18,8 @@ import { App } from "./App";
 
 watchTheComputer();
 
-createRoot(document.getElementById("root")!).render(
+// try/old.js has said that this browser is too old.
+if (!("old" in document.documentElement.dataset)) createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Guard>
       <App />

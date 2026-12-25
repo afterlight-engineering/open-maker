@@ -16,7 +16,7 @@ import { Beta, Sign } from "../shell/signs";
 import { asOne, piecesOf } from "../tryit/pieces";
 import { Stage } from "../viewer/Stage";
 import type { Room } from "../viewer/View";
-import { api, nearest, said, trials, type Trial } from "./client";
+import { api, lost, nearest, said, trials, type Trial } from "./client";
 import { stl } from "./shape";
 import { Start } from "./Start";
 
@@ -27,6 +27,7 @@ const listen = (tell: () => void) => {
   window.addEventListener("hashchange", tell);
   return () => window.removeEventListener("hashchange", tell);
 };
+const LOST = "This hasn’t come yet. Are you online? It loads by itself as soon as you are.";
 const go = (name: string) => void (window.location.hash = name);
 
 /** The window of the app without a server behind it. Which design is open stands in the address, so the browser's own Back leads to the shelf. */
@@ -35,6 +36,7 @@ export function App() {
   const [ours, setOurs] = useState<Trial[]>([]);
   const [version, setVersion] = useState<Version | null>(null);
   const [trouble, setTrouble] = useState("");
+  const waits = useSyncExternalStore(lost.listen, lost.now) ? LOST : "";
   const keyboard = useKeyboard(useSmall());
   const one = ours.find(({ name }) => name === open);
   useEffect(() => {
@@ -50,10 +52,10 @@ export function App() {
       setTrouble("");
     };
   }, [one]);
-  if (one) return <Opened key={one.name} one={one} version={version?.design === one.name ? version : null} keyboard={keyboard} trouble={trouble} onClear={() => setTrouble("")} />;
+  if (one) return <Opened key={one.name} one={one} version={version?.design === one.name ? version : null} keyboard={keyboard} trouble={trouble} waits={waits} onClear={() => setTrouble("")} />;
   return (
     <Frame bar={<Beta />}>
-      <main className="maker frame"><Start trials={ours} trouble={trouble} onOpen={go} /></main>
+      <main className="maker frame"><Start trials={ours} trouble={trouble || (ours.length ? "" : waits)} onOpen={go} /></main>
     </Frame>
   );
 }
@@ -75,7 +77,7 @@ function Frame({ bar, design = false, children }: { bar: ReactNode; design?: boo
 const plain = (name: string, hex: string): Filament => ({ id: "", maker: "", line: "", name, hexes: [hex], finish: "", material: "" });
 
 /** One design, what one sets for it at the left, and the file of what one sees. */
-function Opened({ one, version, keyboard, trouble, onClear }: { one: Trial; version: Version | null; keyboard: number; trouble: string; onClear: () => void }) {
+function Opened({ one, version, keyboard, trouble, waits, onClear }: { one: Trial; version: Version | null; keyboard: number; trouble: string; waits: string; onClear: () => void }) {
   const [design, setDesign] = useState<Design>(() => ({ id: one.name, title: one.title, made_at: "", shown: 1, versions: [], filament: plain(one.colour, COLOURS.find(([, name]) => name === one.colour)?.[0] ?? COLOURS[0]![0]) }));
   const [folded, setFolded] = useState(false);
   const small = useSmall();
@@ -129,7 +131,7 @@ function Opened({ one, version, keyboard, trouble, onClear }: { one: Trial; vers
         <div className="view">
           <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={false} area={null} onArea={undefined} facings={NO_FACINGS} rests={false} seen={seen} unsaved={folded ? reset : null} colouring={(part) => <Colour {...colours} part={part} filament={undefined} hex={(colour.parts?.[part] ?? colour).hexes[0]!} onPaint={(to) => paint(to, part)} />} onAsk={nothing} forSteps={{ title: one.title, filament: (part) => design.dressed?.[part] ?? design.filament, onAsk: nothing }} />
           <div className="told" style={{ left: room.left }} aria-live="polite">
-            {trouble ? <p className="card news red">{trouble} <IconButton icon="close" label="Close" onClick={onClear} /></p> : null}
+            {trouble ? <p className="card news red">{trouble} <IconButton icon="close" label="Close" onClick={onClear} /></p> : waits ? <p className="card news">{waits}</p> : null}
           </div>
         </div>
         <div className="over">
