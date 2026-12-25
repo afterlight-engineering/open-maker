@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Mesh } from "three";
 import type { AreaSelection, BuiltRevision, Limits } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
@@ -8,6 +8,7 @@ import { useEscape } from "../lib/keyboard";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { boughtIn, roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
+import { useMoving } from "../live/live";
 import { lightIt, useLightIt } from "./lightIt";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
@@ -48,7 +49,9 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
   // The parts as they are on the screen: a choice that picks parts, the lamp or a side, brings its parts before it is saved
-  const now = seen ?? built;
+  const shown = useMoving(built?.of ?? null);
+  const onScreen = shown ? ("mesh" in shown.stand ? shown.stand.mesh : shown.stand.to) : null;
+  const now = useMemo(() => (built && onScreen?.parts?.length ? { ...built, mesh: onScreen } : (seen ?? built)), [built, onScreen, seen]);
   const names = (one: BuiltRevision | null) => (one?.mesh.parts ?? []).map((part) => part.name).join("\n");
   const lamp = now?.mesh.parts?.some((part) => part.relief) ?? false; // it has a lithophane
   const lightOn = useLightIt(built?.kind ?? null); // white plastic, as printed, until somebody lights it, with a lamp or without
