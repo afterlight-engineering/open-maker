@@ -76,8 +76,8 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
   const [order, setOrder] = useState<Order>(() => (kept(ORDER) as Order) in ORDERS ? (kept(ORDER) as Order) : "changed");
   const [asList, setAsList] = useState(() => kept(VIEW) === "list");
   const [picked, setPicked] = useState<string[]>([]);
-  useEffect(() => keep(ORDER, order), [order]);
-  useEffect(() => keep(VIEW, asList ? "list" : "icons"), [asList]);
+  useEffect(() => void keep(ORDER, order), [order]);
+  useEffect(() => void keep(VIEW, asList ? "list" : "icons"), [asList]);
 
   const live = useMemo(() => designs?.filter((one) => !one.archived) ?? [], [designs]);
   const byName = useMemo(() => [...live].sort(ORDERS.name[1]), [live]);

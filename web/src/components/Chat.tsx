@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
 import type { AreaSelection, Design, Health, Permission, Question, Said } from "../api/types";
 import { Sent } from "../bring";
 import { useTyped } from "../lib/typed";
 import { Thumb } from "../shell/Thumb";
 import type { Maker } from "../state";
+import { Row, type Waits } from "../waits";
 import { Box } from "./Box";
 import { Icon, IconButton } from "./Icon";
 import { RichText } from "./RichText";
@@ -25,6 +26,8 @@ interface ChatProps {
   onSpot: (spot: null) => void;
   onSettings: () => void;
   onSend: (message: string) => Promise<boolean>;
+  /** What was written while the AI is at work. */
+  waits: Waits;
   onStop: () => void;
   onAnswer: (option: string | null) => void;
   onShow: (version: number) => void;
@@ -32,17 +35,26 @@ interface ChatProps {
 }
 
 /** What one says in words. It is a conversation and nothing else: no slider, no colour, no tool. */
-export function Chat({ health, does, design, talk, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, onStop, onAnswer, onShow, onFold }: ChatProps) {
+export function Chat({ health, does, design, talk, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold }: ChatProps) {
   const list = useRef<HTMLDivElement>(null);
   const follows = useRef(true); // it stays at the end, but nobody who reads further up is pulled away
   const last = talk.at(-1);
-  const long = talk.length;
+  const long = talk.length + waits.ones.length;
+  const [back, setBack] = useState<{ text: string } | null>(null);
   useLayoutEffect(() => {
     follows.current = true;
   }, [long, design?.id]);
-  useLayoutEffect(() => {
+  const was = useRef(0);
+  /** Only who scrolls up leaves the end. A picture that has just come makes the talk longer, and nobody has moved. */
+  const scrolled = ({ currentTarget: box }: UIEvent<HTMLElement>) => {
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < 40) follows.current = true;
+    else if (box.scrollTop < was.current) follows.current = false;
+    was.current = box.scrollTop;
+  };
+  const toTheEnd = () => {
     if (follows.current) list.current?.scrollTo?.({ top: list.current.scrollHeight });
-  }, [last, permission, long, working, design]);
+  };
+  useLayoutEffect(toTheEnd, [last, permission, long, working, design]);
 
   return (
     <section className="card chat" aria-label="Chat" data-quiet={talk.length === 0 || undefined}>
@@ -50,7 +62,7 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
         <b>Chat</b>
         <IconButton icon="fold" label="Fold the chat away" onClick={onFold} />
       </div>
-      <div className="talk" ref={list} aria-live="polite" onScroll={({ currentTarget: box }) => { follows.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40; }}>
+      <div className="talk" ref={list} aria-live="polite" onLoadCapture={() => window.requestAnimationFrame(toTheEnd)} onScroll={scrolled}>
         {talk.length === 0 ? (
           <div className="empty">
             <p>Move a slider, or say what should change.</p>
@@ -76,8 +88,10 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
             </div>
           </div>
         ) : null}
+        <Row {...waits} onChange={(key) => setBack({ text: waits.onChange(key) })} />
       </div>
-      <Box of={design?.id ?? "new"} health={health} does={does} working={working} placeholder={spot ? "What should change here?" : "What should change?"} spot={spot} onSpot={onSpot} onSettings={onSettings} onSend={onSend} onStop={onStop} />
+      {waits.elsewhere ? <p className="under-box">A message waits for “{waits.elsewhere.title}”. It goes when you <button type="button" className="link" onClick={waits.elsewhere.open}>open it</button>.</p> : null}
+      <Box of={design?.id ?? "new"} health={health} does={does} working={working} back={back} placeholder={spot ? "What should change here?" : "What should change?"} spot={spot} onSpot={onSpot} onSettings={onSettings} onSend={onSend} onWait={waits.onAdd} onStop={onStop} />
     </section>
   );
 }

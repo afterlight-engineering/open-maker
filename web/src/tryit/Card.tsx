@@ -25,6 +25,8 @@ interface CardProps {
 
 const HEARD: Record<Lies, string> = { home: "", moved: "It has moved.", fallen: "It fell over." };
 
+const byFinger = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
+
 /** What came of a push, and what would help. */
 export function Card({ says, help, weighs, offers, on, onThing, onTurn, lies, fresh, onUp, onAsk, onDone }: CardProps) {
   // The button that opened it is gone. Whoever is writing somewhere else goes on writing.
@@ -45,7 +47,7 @@ export function Card({ says, help, weighs, offers, on, onThing, onTurn, lies, fr
         </div>
       ) : null}
       <div>
-        {lies !== "home" ? <button type="button" className="done" onClick={onUp}>{lies === "fallen" ? "Stand it up" : "Put it back"}</button> : <p>{fresh ? "Take it anywhere, and push or pull." : ""}</p>}
+        {lies !== "home" ? <button type="button" className="done" onClick={onUp}>{lies === "fallen" ? "Stand it up" : "Put it back"}</button> : <p>{fresh ? (byFinger() ? "See if it tips over: push it with your finger." : "See if it tips over: hold it with the mouse and push.") : ""}</p>}
         <span>
           {offers.map((kind) => <button key={kind} type="button" className="text-button" aria-pressed={kind === on} data-hint="Its weight counts, and it falls along" onClick={() => onThing(kind === on ? null : kind)}>{MENU[kind]}</button>)}
           {onTurn ? <button type="button" className="text-button" data-hint="Stand it on another side" onClick={onTurn}>Turn it over</button> : null}

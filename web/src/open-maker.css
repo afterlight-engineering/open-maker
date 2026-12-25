@@ -39,6 +39,7 @@ fieldset { min-width: 0; padding: 0; border: 0; }
 /* what one presses */
 .icon-button { display: grid; flex: none; place-items: center; width: var(--tool); height: var(--tool); border-radius: var(--r); color: var(--body); }
 .text-button { display: flex; align-items: center; gap: var(--x4); height: var(--tool); padding: 0 var(--x8); border-radius: var(--r); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.text-button.with-sign { gap: var(--x6); }
 :is(.icon-button, .text-button):hover:not(:disabled) { background: var(--over); }
 :is(.icon-button, .text-button):is([aria-pressed="true"], [aria-expanded="true"][aria-haspopup]) { background: var(--on); }
 .strong, .done { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: var(--x4); height: var(--press); padding: 0 var(--x16); border-radius: var(--r); font-weight: 500; text-decoration: none; white-space: nowrap; }
@@ -234,6 +235,7 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .pick + .pick { flex-shrink: 1; } /* where it is narrow, only the model's name gives way */
 .go { display: grid; flex: none; place-items: center; width: var(--press); height: var(--press); margin-left: var(--x4); border-radius: 50%; background: var(--forest); color: var(--on-forest); }
 .go:hover:enabled { background: var(--olive); }
+.go[data-beside]:not(:hover) { background: var(--deep); color: var(--ink); } /* Stop, while Send stands beside it */
 .go:disabled { background: var(--deep); color: #75776e; opacity: 1; }
 .square { width: calc(var(--icon) - var(--x8)); height: calc(var(--icon) - var(--x8)); border-radius: 2px; background: currentColor; }
 .along { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x6); padding: var(--x8) var(--x8) 0; font-size: var(--text-small); }
@@ -267,6 +269,8 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .bar p { padding: 0 var(--x12); }
 .bar input[type="range"] { width: 10.7em; margin: 0 var(--x12); }
 .bar .done { height: var(--tool); margin-left: var(--x2); }
+/* with little room the words stay, and their signs go */
+@container (max-width: 490px) { .bar .with-sign > .icon { display: none; } }
 /* with less room the words of what one is doing take two lines */
 @container (max-width: 780px) {
   .foot-row[data-doing] .bar { height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); }

@@ -57,6 +57,8 @@ If you add or change a library, please run `uv run python tools/third_party.py` 
 
 Everything is checked in your pull request, and it can be merged once **All checks** is green. That takes a few minutes. After the merge nothing runs a second time, so your branch has to contain the newest `main`: if it doesn't, press *Update branch* on the page of your pull request.
 
+It goes onto `main` as one single commit, and the title and the text of your pull request become what people read there later. So several people who work together send a pull request each, and everybody is the author of their own.
+
 You only wait for what your change can break. `tools/what_changed.sh` decides that:
 
 - **Always:** ruff, the Python tests that don't draw anything, and your commits. You can check your commits yourself with `python3 tools/commits.py origin/main`. No AI may be named as an author, and our name has to be complete: Afterlight Engineering or Afterlight Studio.
@@ -77,7 +79,7 @@ Once a week we run all of it on `main`, because GitHub's computers change even w
 - **Does it respect people's privacy?** We don't collect statistics, and nothing is sent unless someone clicks something that says so.
 - **No weapons, and no parts of weapons,** neither as an example nor as a plugin.
 
-Did an AI help you? That's fine, it helped us too. Say so in the pull request, read every line yourself, and take responsibility for it. That's also why we don't name an AI as the author of a commit.
+Did an AI help you? That's fine, it helped us too. Say so in the pull request, read every line yourself, and take responsibility for it. That's also why we don't name an AI as the author of a commit, nor at the end of a pull request, where some programs write it by themselves.
 
 ## Making a release
 

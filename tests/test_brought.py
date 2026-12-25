@@ -341,6 +341,21 @@ def test_a_design_from_elsewhere_can_t_point_out_of_its_folder(maker: Maker, tmp
     assert maker.brought.of(design) == []
 
 
+def test_a_design_from_elsewhere_sends_the_page_pictures_and_nothing_else(maker: Maker) -> None:
+    design = maker.designs.new("Foreign")
+    for number, (seen, sides) in enumerate({"text/html": "4 3", "text/javascript": "4 3", "image/svg+xml": "4 3", "image/png": "0 -7"}.items()):
+        place = design.folder / "files" / f"{number:012x}"
+        place.mkdir(parents=True)
+        (place / ".picture").write_bytes(b"<script>")
+        (place / ".about.json").write_text(json.dumps({"name": str(number), "kind": "picture", "seen": seen, "sides": sides}), encoding="utf-8")
+    items = maker.brought.of(design)
+    assert [item.card()["picture"] for item in items] == [False, False, False, True] and "sides" not in items[3].card()
+    for item in items[:3]:
+        with pytest.raises(MakerError, match="no picture of this"):
+            maker.brought.get(design.id, item.id)
+    assert maker.brought.get(design.id, items[3].id) == ("image/png", b"<script>")
+
+
 @draws
 def test_a_design_of_theirs_goes_along_with_its_picture_sizes_and_program(maker: Maker) -> None:
     design = maker.designs.new("Tray for clips")
@@ -395,6 +410,8 @@ def test_photos_go_along_without_place_and_camera(ask: Ask, send: Send, claude: 
     subprocess.run(["/usr/bin/sips", "-s", "format", "heic", str(tmp_path / "b.jpg"), "--out", str(tmp_path / "c.heic")], check=True, capture_output=True)
     cards = [send(name, (tmp_path / file).read_bytes())[1] for name, file in {"desk.png": "photo.png", "IMG_1.jpg": "b.jpg", "IMG_2.HEIC": "c.heic", "wrong.txt": "a.jpg"}.items()]
     assert [(card["kind"], card["trouble"]) for card in cards] == [("picture", "")] * 4
+    wide, high = cards[0]["sides"]
+    assert [card["sides"] for card in cards[1:]] == [[high, wide], [high, wide], [wide, high]]  # the second one was held upright
     for card, kind in zip(cards, (b"\x89PNG", b"\xff\xd8", b"\xff\xd8", b"\xff\xd8"), strict=True):
         content = _get(ask, f"/api/files/{card['id']}/picture")
         assert content.startswith(kind) and b"taken at home" not in content and b"Home Camera" not in content
