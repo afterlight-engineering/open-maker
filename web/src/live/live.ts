@@ -283,6 +283,13 @@ export function useMoving(version: Version | null): Shown | null {
   return { sizes: all(), size_mm: stand.size_mm, stand };
 }
 
+/** The sizes of the last drawing of this version as fine as a version: what its server keeps, so pictures of it come without drawing again. */
+export function useFinely(version: Version): Sizes {
+  useSyncExternalStore(listen, () => turn);
+  const fine = belongs(version) ? moving!.drawn.filter((one) => !one.rough) : [];
+  return (fine.find((one) => same(one.sizes, all())) ?? fine[0])?.sizes ?? version.sizes; // the sizes on the screen, or the last ones until they are drawn
+}
+
 /** The version with the sizes that are on the screen, for whoever points at a spot on it. `null` until it is drawn as finely as a version. */
 export function useSeen(built: BuiltRevision | null): BuiltRevision | null {
   const shown = useMoving(built?.of ?? null);

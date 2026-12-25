@@ -1,5 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { Version } from "../api/types";
+import { picturesOf } from "./Adjust";
 import { Choices, linesOf } from "./Choices";
 
 const SIDES = ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"];
@@ -66,5 +68,25 @@ describe("a choice", () => {
   it("puts the choices under no heading first", () => {
     expect(linesOf(SIDES, GROUPS)).toEqual([{ heading: null, ats: [0] }, { heading: "Holders", ats: [1, 2] }, { heading: "Phone stands", ats: [3, 4, 5] }]);
     expect(linesOf(["A", "B", "C", "D"], undefined)).toEqual([{ heading: null, ats: [0, 1, 2, 3] }]);
+  });
+
+  it("that picks parts has a small picture of what each choice brings, and an empty tile for one that brings nothing", () => {
+    render(<Choices label="Beside it" choices={["Nothing", "A cup", "A peg"]} value={1} pictureOf={(at) => `/pictures/${at}.png`} onChoose={() => undefined} />);
+    const all = screen.getByRole("radiogroup", { name: "Beside it" }); // three, and still tiles: a row of buttons has no room for pictures
+    const tiles = within(all).getAllByRole("radio");
+    expect(tiles.map((one) => one.textContent)).toEqual(["Nothing", "A cup", "A peg"]);
+    expect(tiles.map((one) => one.querySelector("img")?.getAttribute("src"))).toEqual(["/pictures/0.png", "/pictures/1.png", "/pictures/2.png"]);
+    fireEvent.error(tiles[0]!.querySelector("img")!); // nothing came back for it
+    expect(tiles[0]!.querySelector(".picture")).toBeEmptyDOMElement();
+    expect(tiles[1]!.querySelector("img")).not.toBeNull();
+  });
+
+  it("draws its pictures again with the sizes that aren't saved yet, but never with the choices that only pick parts", () => {
+    const version = {
+      design: "lamp-1", number: 3, sizes: { size: 0, side: 1, words: "Hi" },
+      schema: { size: { label: "Size", value: 0, choices: ["Small", "Large"] }, side: { label: "Side", value: 1, choices: ["None", "Pens"], picks: true }, words: { label: "Words", value: "Hi", text: true } },
+    } as unknown as Version;
+    expect(picturesOf(version, version.sizes)("side")(1)).toBe("/api/designs/lamp-1/3/choices/side/1.png");
+    expect(picturesOf(version, { size: 1, side: 0, words: "Hi there" })("side")(0)).toBe("/api/designs/lamp-1/3/choices/side/0.png?size=1&words=Hi+there");
   });
 });

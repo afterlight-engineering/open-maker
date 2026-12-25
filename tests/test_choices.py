@@ -219,3 +219,55 @@ def test_the_engine_keeps_the_whole_drawing_and_shows_the_picked_parts(monkeypat
     assert engine.draw(STAND, {"side": 0}).parts == () and given == [{"wide": 40.0}]
     engine.draw(STAND, {"wide": 30})
     assert given == [{"wide": 40.0}, {"wide": 30.0}]
+
+
+def kept_by_hand(engine: Native, monkeypatch: pytest.MonkeyPatch, folder: Path) -> list[dict[str, float]]:
+    """The engine draws the stand without a box: what each drawing was asked, in a list that grows."""
+
+    class Box:
+        stl = folder / "part.stl"
+
+        def draw(self, _code: str, params: dict[str, float], *_: Any) -> dict[str, Any]:
+            given.append(params)
+            return {"ok": True, "left_sharp": 0, "parts": said}
+
+    shapes = [box_of((0, 0, 0), (40, 20, 5)), box_of((30, 0, 0), (35, 5, 10)), box_of((30, 0, 0), (34, 4, 12))]
+    Box.stl.write_bytes(binary_stl([triangle for shape in shapes for triangle in shape]))
+    said = [{"name": "Base", "triangles": 12}, {"name": "Cup", "triangles": 12, "when": {"side": 1}}, {"name": "Peg", "triangles": 12, "when": {"side": 2}}]
+    given: list[dict[str, float]] = []
+    monkeypatch.setattr(engine._boxes, "one", lambda: contextlib.nullcontext(Box()))
+    return given
+
+
+def test_each_choice_has_a_small_picture_of_what_it_brings_from_the_kept_drawing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    engine = Native()
+    given = kept_by_hand(engine, monkeypatch, tmp_path)
+    engine.draw(STAND)
+    cup, peg = engine.picture_of_choice(STAND, {}, "side", 1), engine.picture_of_choice(STAND, {"side": 2}, "side", 2)
+    assert cup is not None and peg is not None and cup.startswith(b"\x89PNG") and cup != peg
+    assert engine.picture_of_choice(STAND, {}, "side", 0) is None  # Nothing brings nothing
+    assert engine.picture_of_choice(STAND, {}, "side", 1) is cup and given == [{"wide": 40.0}]  # kept, and drawn once
+    assert engine.picture_of_choice(STAND, {"wide": 30}, "side", 1) is not None and given == [{"wide": 40.0}, {"wide": 30.0}]  # another width draws again
+    for choice, at in (("side", 3), ("wide", 0), ("nothing", 0)):
+        with pytest.raises(MakerError) as caught:
+            engine.picture_of_choice(STAND, {}, choice, at)
+        assert caught.value.status == 404
+
+
+def test_the_page_asks_for_a_picture_with_the_sizes_it_holds(ask: Ask, maker: Maker, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    given = kept_by_hand(maker.engine, monkeypatch, tmp_path)
+    design = maker.designs.new("Stand")
+    version = maker.designs.add(design, maker.engine.draw(STAND), "First")
+    status, cup = ask(f"/api/designs/{design.id}/1/choices/side/1.png")
+    assert status == 200 and cup == maker.engine.picture_of_choice(STAND, {}, "side", 1) and given == [{"wide": 40.0}]
+    assert ask(f"/api/designs/{design.id}/1/choices/side/0.png") == (204, b"")
+    status, wider = ask(f"/api/designs/{design.id}/1/choices/side/1.png?wide=30")  # moved on the page, not saved yet
+    assert status == 200 and wider.startswith(b"\x89PNG") and given[-1] == {"wide": 30.0}
+    assert ask(f"/api/designs/{design.id}/1/choices/side/7.png")[0] == 404
+    for asked, says in (("wide=thin", "needs a number"), ("side=1", "no size called side"), ("tall=3", "no size called tall")):
+        status, said = ask(f"/api/designs/{design.id}/1/choices/side/1.png?{asked}")
+        assert status == 422 and says in said["error"]["message"]
+    status, said = ask(f"/api/designs/{design.id}/1/choices/side/1.png?wide=99")
+    assert status == 422  # as far as the slider goes, and no further
+    (version.folder / "part.py").write_text(STAND + "\n# changed outside of Open Maker\n", encoding="utf-8")
+    assert ask(f"/api/designs/{design.id}/1/choices/side/1.png")[0] == 403

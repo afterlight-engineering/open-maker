@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from . import Drawing, Rough, never
 from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
+from .picture import View, busiest_png
 from .program import finishes, params_for, photos, pickers, safe_traceback, source, validate_source, wording
 from .solid import proven, proven_each
 from .stl import Triangle, triangles_of
@@ -28,6 +30,10 @@ Photos = Callable[[str, relief.Lithophane], np.ndarray | None]
 # Parts with words on them from the program's finish(name, shape, p): each for its drawing, its name and its words. A
 # stand that was shown with a name before is shown with it again at once. As many as two drawings can show at once.
 FINISHED = 2 * 12
+PICTURES = 64  # small pictures of choices, as many as a few designs with a dozen choices each
+TILE = 160  # pixels, twice what the page shows, for sharp screens
+#: From where a choice may be seen: the one of them that shows the most, as its open side faces whoever sits in front of it.
+CORNERS = [View(f"corner {turn}", turn, 22) for turn in (-35, 35, 145, 215)]
 
 
 class Native:
@@ -41,6 +47,8 @@ class Native:
         self._finished: dict[tuple[Any, ...], tuple[Any, tuple[str, ...]] | None] = {}
         self._panels: dict[tuple[str, str], list[Triangle]] = {}
         self.photos: Photos | None = None  # set by whoever keeps the photos: the engine knows no folders
+        self._pictures: dict[tuple[Any, ...], bytes | None] = {}
+        self._picturing = threading.Lock()  # the page asks for all pictures at once, and the drawing for them is drawn once
 
     def close(self) -> None:
         self._live.close()
@@ -105,6 +113,7 @@ class Native:
         if key not in self._panels:
             self._panels = {**dict(list(self._panels.items())[1 - KEPT :]), key: triangles_of(relief.triangles(grey, shape))}
         return part._replace(triangles=self._panels[key], seam=shape.seam())
+
     def _with_words(self, key: Any, code: str, given: dict[str, Any], drawn: list[Any], shapes: list[bytes], schema: dict[str, Any], values: dict[str, Any], stopped: Callable[[], bool]) -> list[Any]:
         """The drawing with the words on each part that these choices show, and on no other. ``finish`` only runs for those it hasn't done before."""
 
@@ -129,6 +138,26 @@ class Native:
             self._finished = {**dict(list(self._finished.items())[max(0, len(self._finished) + len(new) - FINISHED) :]), **{mine[at]: one for at, one in done.items()}}
         finished = {at: known[mine[at]] for at in wanted}
         return [(about, part._replace(triangles=finished[at][0]), finished[at][1]) if finished.get(at) else (about, part, notes) for at, (about, part, notes) in enumerate(drawn)]
+
+    def picture_of_choice(self, program: Any, sizes: Any, choice: str, at: int) -> bytes | None:
+        """From the drawing that the pickers keep, so it draws only when that isn't kept any more."""
+
+        code, schema, values = _asked(program, sizes)
+        picks, words = _withheld(code, schema)
+        if choice not in picks or "choices" not in schema[choice] or not 0 <= at < len(schema[choice]["choices"]):
+            raise MakerError(404, "no_such_choice", "This design has no such choice.")
+        key = (code, tuple(sorted(_without(values, picks | words).items())))
+        with self._picturing:
+            if (key, choice, at) in self._pictures:
+                return self._pictures[(key, choice, at)]
+            if key not in self._kept:
+                self.draw(program, {**values, **dict.fromkeys(words | set(photos(schema)), "")})  # the picture needs no words and no photo
+            drawn, _sharp, _shapes = self._kept[key]
+            brings = [part for about, part, _notes in drawn if at in (about.get("when") or {}).get(choice, ()) and all(int(values[name]) in ones for name, ones in about["when"].items() if name not in picks)]
+            triangles = [triangle for part in brings for triangle in part.triangles]
+            picture = busiest_png(triangles, tile=TILE, views=CORNERS) if triangles else None
+            self._pictures = {**dict(list(self._pictures.items())[1 - PICTURES :]), (key, choice, at): picture}
+            return picture
 
     def step(self, program: Any, sizes: Any, name: str) -> bytes:
         code, schema, values = _asked(program, sizes)

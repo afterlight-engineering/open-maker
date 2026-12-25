@@ -20,7 +20,7 @@ from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 from . import SOURCE, __version__, brought, files, relief, spot
 from .ai import AIs
@@ -61,6 +61,7 @@ _ONE_VERSION = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\Z")
 _OUR_PICTURE = re.compile(r"/api/ours/([a-z0-9-]+)/([a-z]+)\Z")
 _ONE_DESIGN = re.compile(r"/api/designs/([a-z0-9-]+)\Z")
 _LITHOPHANE = re.compile(r"/api/lithophanes/([0-9a-f]{12})(\.png|/photo)\Z")
+_CHOICE_PICTURE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)/choices/([A-Za-z][A-Za-z0-9_]{0,63})/(\d{1,2})\.png\Z")
 SAFE = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -476,6 +477,21 @@ def _in_finder(folder: Path) -> None:
         os.startfile(folder)  # noqa: S606 - a folder of the designs, in the Explorer
 
 
+def _held(version: Version, query: str) -> dict[str, float | str]:
+    """The sizes that the page holds and hasn't saved yet, as its address carries them: words for a text, numbers for the rest."""
+
+    held: dict[str, float | str] = {}
+    for name, said in parse_qsl(query, keep_blank_values=True):
+        spec = version.schema.get(name)
+        if spec is None or "picks" in spec:
+            raise MakerError(422, "validation_error", f"This design has no size called {name[:64]} that changes its parts.")
+        try:
+            held[name] = said if "text" in spec else float(said)
+        except ValueError:
+            raise MakerError(422, "validation_error", f"{name[:64]} needs a number.") from None
+    return held
+
+
 def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], dict[str, float]]:
     """The sizes and the joints that somebody set, as long as this version has them."""
 
@@ -562,6 +578,12 @@ class Handler(BaseHTTPRequestHandler):
             name = files.file_name(design.title, version.number, found[3])
             whose = {"Open_Maker_Parts": quote(json.dumps([[part["name"], part["triangles"]] for part in version.parts]))} if found[3] == "stands" and version.parts else {}  # so that the small picture knows which colour goes where
             self._send(200, kind, content, **whose, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
+        elif found := _CHOICE_PICTURE.match(path):
+            design = maker.designs.open(found[1])
+            version = may_run(maker.designs.version(design, int(found[2])))
+            held = _held(version, urlsplit(self.path).query)
+            picture = maker.engine.picture_of_choice(version.code, {**version.sizes, **held}, found[3], int(found[4]))
+            self._send(200, "image/png", picture, Cache_Control="private, max-age=3600") if picture else self._send(204, "image/png", b"")  # its address names the version and the sizes that are not saved yet, so it stays what it is
         elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
         elif path.startswith("/api/") or path == "/tools":

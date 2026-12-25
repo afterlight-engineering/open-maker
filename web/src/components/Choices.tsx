@@ -8,6 +8,8 @@ interface ChoicesProps {
   /** The number of the one that is chosen. */
   value: number;
   disabled?: boolean;
+  /** Where a small picture of what each choice brings is, for a choice that picks parts. */
+  pictureOf?: ((at: number) => string) | undefined;
   onChoose: (value: number) => void;
 }
 
@@ -16,11 +18,12 @@ const FEW = 3;
 
 /**
  * A size that is one of a few things, like Small or Medium: a button for each, side by side, and the chosen one stands out.
- * More of them, or some under headings, all stand in view at once, each heading above its own, so one sees every choice without opening anything.
+ * More of them, some under headings, or ones with pictures all stand in view at once as tiles, each heading above its own, so one sees
+ * every choice without opening anything.
  */
-export function Choices({ label, choices, groups, value, disabled = false, onChoose }: ChoicesProps) {
+export function Choices({ label, choices, groups, value, disabled = false, pictureOf, onChoose }: ChoicesProps) {
   const named = useId();
-  if (choices.length > FEW || groups) return <Tiles named={named} label={label} choices={choices} groups={groups} value={value} disabled={disabled} onChoose={onChoose} />;
+  if (choices.length > FEW || groups || pictureOf) return <Tiles named={named} label={label} choices={choices} groups={groups} value={value} disabled={disabled} pictureOf={pictureOf} onChoose={onChoose} />;
   return (
     <div className="size-choice">
       <span className="name" id={named}>{label}</span>
@@ -43,7 +46,7 @@ export function linesOf(choices: string[], groups: Record<string, number[]> | un
 }
 
 /** One stop for the Tab key: the arrows go from one choice to the next, and Enter or Space chooses, as buttons do. */
-function Tiles({ named, label, choices, groups, value, disabled, onChoose }: Required<Omit<ChoicesProps, "groups">> & { named: string; groups: ChoicesProps["groups"] }) {
+function Tiles({ named, label, choices, groups, value, disabled, pictureOf, onChoose }: Required<Omit<ChoicesProps, "groups" | "pictureOf">> & Pick<ChoicesProps, "groups" | "pictureOf"> & { named: string }) {
   const all = useRef<HTMLDivElement>(null);
   const [here, setHere] = useState<number | null>(null); // where the keys are, while they are in it: the one stop for Tab
   const lines = linesOf(choices, groups);
@@ -63,10 +66,11 @@ function Tiles({ named, label, choices, groups, value, disabled, onChoose }: Req
         {lines.map(({ heading, ats }) => (
           <div key={heading ?? ""} role="group" aria-label={heading ?? undefined}>
             {heading ? <p className="heading" aria-hidden="true">{heading}</p> : null}
-            <div className="tiles">
+            <div className={pictureOf ? "tiles pictured" : "tiles"}>
               {ats.map((at) => (
                 <button key={at} type="button" role="radio" data-at={at} aria-checked={at === value} tabIndex={at === (here ?? value) ? 0 : -1} disabled={disabled} onFocus={() => setHere(at)} onClick={() => at !== value && onChoose(at)}>
-                  {choices[at]}
+                  {pictureOf ? <Picture key={pictureOf(at)} src={pictureOf(at)} /> : null}
+                  <span>{choices[at]}</span>
                 </button>
               ))}
             </div>
@@ -75,4 +79,10 @@ function Tiles({ named, label, choices, groups, value, disabled, onChoose }: Req
       </div>
     </div>
   );
+}
+
+/** What the choice brings, seen from the side it is on. One that brings nothing, such as None, has an empty tile. */
+function Picture({ src }: { src: string }) {
+  const [none, setNone] = useState(false);
+  return <span className="picture" aria-hidden="true">{none ? null : <img src={src} alt="" draggable={false} onError={() => setNone(true)} />}</span>;
 }

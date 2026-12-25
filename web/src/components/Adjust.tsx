@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import type { CheckRow, Size, Version } from "../api/types";
+import type { CheckRow, Size, SizeValue, Version } from "../api/types";
 import { measures, unitOf } from "../lib/words";
-import { goAway, madeByHand, useSizes } from "../live/live";
+import { goAway, madeByHand, useFinely, useSizes } from "../live/live";
 import type { Takes } from "../bring/api";
 import { Checks } from "./Checks";
 import { Choices } from "./Choices";
@@ -35,6 +35,16 @@ interface AdjustProps {
   takes?: Takes | undefined;
 }
 
+/**
+ * Where the small picture of each choice that picks parts is: of the parts it brings, at the sizes last drawn finely. Those that
+ * aren't saved yet go along, so the pictures follow a size such as Small or Large at once, and not while a hand is still moving it.
+ */
+export function picturesOf(version: Version, finely: Record<string, SizeValue>) {
+  const held = Object.entries(finely).filter(([name, value]) => !version.schema[name]?.picks && value !== version.sizes[name]);
+  const asked = held.length ? `?${new URLSearchParams(held.map(([name, value]) => [name, String(value)]))}` : "";
+  return (name: string) => (at: number) => `/api/designs/${version.design}/${version.number}/choices/${name}/${at}.png${asked}`;
+}
+
 /** What one sets by hand. */
 export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold, takes }: AdjustProps) {
   const held = useSizes(version);
@@ -42,6 +52,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
   const sizes = Object.entries(version.schema);
   const busy = rests !== null;
   const moving = held.sizes !== version.sizes;
+  const pictured = picturesOf(version, useFinely(version));
   return (
     <section className="card adjust" aria-label="Adjust" data-rests={busy || undefined}>
       <div className="head">
@@ -60,7 +71,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
               ) : size.text ? (
                 <TextSize label={size.label} value={String(held.sizes[name] ?? size.value)} longest={size.longest ?? 40} disabled={busy || saving || !version.ours} onWrite={(value) => held.choose(name, value)} />
               ) : size.choices ? (
-                <Choices label={size.label} choices={size.choices} groups={size.groups} value={Number(held.sizes[name] ?? size.value)} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />
+                <Choices label={size.label} choices={size.choices} groups={size.groups} pictureOf={size.picks && version.ours ? pictured(name) : undefined} value={Number(held.sizes[name] ?? size.value)} disabled={busy || saving || !version.ours} onChoose={(value) => held.choose(name, value)} />
               ) : (
                 <SizeSlider label={size.label} unit={unitOf(size.label)} size={numeric(size)} value={Number(held.sizes[name] ?? size.value)} disabled={busy || saving || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
               )}

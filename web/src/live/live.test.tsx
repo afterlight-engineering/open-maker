@@ -384,19 +384,45 @@ describe("a choice", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is a button for each, and a press asks once for the real shape, with no guess in between", async () => {
+  it("is a tile for each, and a press asks once for the real shape, with no guess in between", async () => {
     const { container } = render(<><Adjust {...nothing} version={at(1)} /><Sees version={at(1)} /></>);
     expect(screen.queryByRole("slider", { name: "Beside it, slider" })).toBeNull();
-    expect(screen.getByRole("button", { name: "A cup" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "A cup" })).toHaveAttribute("aria-checked", "true"); // it picks parts, so it is a tile with a picture
     fireEvent.pointerEnter(container.querySelectorAll(".one-size")[1]!);
     await act(async () => vi.advanceTimersByTime(500));
     expect(asked.every((one) => one.sizes.side === 1)).toBe(true); // a hand near it draws no other choice ahead, only the slider's sizes
     asked = [];
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "A peg" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("radio", { name: "A peg" })); });
     expect(asked).toEqual([{ sizes: { wide: 40, side: 2 }, fine: true }]);
     expect(written).toEqual([{ side: 2 }]);
-    expect(screen.getByRole("button", { name: "A peg" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "A peg" })).toHaveAttribute("aria-checked", "true");
     expect(seen).toMatchObject({ size_mm: [50, 20, 10], stand: { stretch: [1, 1, 1] } }); // the one there is, as it is
+  });
+
+  it("draws the pictures of its choices again once another size is drawn finely, and not while a hand is on it", async () => {
+    const answers: (() => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn((path: string, { body }: { body: string }) => new Promise((done) => {
+      if (path !== "/api/moving") return done({ json: async () => ({ ok: true, data: { slopes: {} } }) });
+      const { sizes } = JSON.parse(body) as { sizes: Record<string, number> };
+      answers.push(() => done({ json: async () => ({ ok: true, data: { mesh: block(sizes.wide! + 10, 20, 10), size_mm: [sizes.wide! + 10, 20, 10] } }) }));
+    })));
+    render(<Adjust {...nothing} version={at(1)} />);
+    const picture = () => screen.getByRole("radio", { name: "A peg" }).querySelector("img")?.getAttribute("src");
+    expect(picture()).toBe("/api/designs/stand-1/1/choices/side/2.png");
+    const slider = screen.getByRole("slider", { name: "Width, slider" });
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: 55 } });
+    await act(async () => answers.shift()!()); // a rough one, while the hand is still on it
+    expect(picture()).toBe("/api/designs/stand-1/1/choices/side/2.png");
+    await act(async () => { fireEvent.pointerUp(slider); });
+    await act(async () => vi.advanceTimersByTime(1000));
+    await act(async () => answers.shift()!()); // as finely as a version
+    expect(picture()).toBe("/api/designs/stand-1/1/choices/side/2.png?wide=55");
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: 40 } }); // back to the saved width, which is drawn already
+    await act(async () => { fireEvent.pointerUp(slider); });
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(picture()).toBe("/api/designs/stand-1/1/choices/side/2.png");
   });
 
   it("is never stretched or blended into another one", () => {

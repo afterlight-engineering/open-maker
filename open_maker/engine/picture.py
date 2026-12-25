@@ -43,6 +43,13 @@ def sheet_png(triangles: Sequence[Triangle], *, tile: int = 520, views: Sequence
     return _png(np.concatenate(rows, axis=0))
 
 
+def busiest_png(triangles: Sequence[Triangle], *, tile: int, views: Sequence[View]) -> bytes:
+    """The one of ``views`` in which the most goes on: where light and shade change most, as at a hollow, a slot or a ledge."""
+
+    mesh = _Mesh(triangles)
+    return _png(max((_draw(mesh, view, tile) for view in views), key=lambda seen: float(np.abs(np.diff(seen, axis=0)).sum() + np.abs(np.diff(seen, axis=1)).sum())))
+
+
 def stacked_png(rows: Sequence[tuple[Sequence[Triangle], Sequence[View]]], *, tile: int = 520) -> bytes:
     """Several meshes under each other, each in a row of its own and as large as it fits. All rows have as many views."""
 
