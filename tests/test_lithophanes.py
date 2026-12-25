@@ -166,7 +166,7 @@ def test_a_photo_is_added_from_the_page_and_its_panel_is_drawn(ask: Ask, maker: 
     assert ask("/api/lithophanes/look", {**which, "id": one["id"], "framing": {"zoom": 9}})[0] == 422
 
 
-def test_our_sample_comes_with_open_maker_goes_into_any_panel_and_stays_away_once_taken_away(library: Lithophanes) -> None:
+def test_our_sample_comes_with_open_maker_goes_into_any_panel_and_stays_out_of_the_list_once_taken_away(library: Lithophanes) -> None:
     assert lithophanes.SAMPLE_PHOTO.stat().st_size < 400_000  # a photo of ours, small enough to come along
     assert library.cards() == []  # nothing asked for a panel yet
     sample = next(card for card in library.cards(SMALL) if card["id"] == SAMPLE)
@@ -175,7 +175,9 @@ def test_our_sample_comes_with_open_maker_goes_into_any_panel_and_stays_away_onc
     grey = library.grey(SAMPLE, FLAT)
     assert grey is not None and grey.shape == FLAT.window()[1::-1]
     library.remove(SAMPLE)
-    assert [card for card in library.cards(SMALL) if card["id"] == SAMPLE] == [] and library.grey(SAMPLE, SMALL) is None
+    assert [card for card in library.cards(SMALL) if card["id"] == SAMPLE] == [] and not (library.folder / SAMPLE).exists()
+    again = library.grey(SAMPLE, SMALL)  # a design that starts with it, like our lamp, still draws: it comes with Open Maker
+    assert again is not None and again.shape == SMALL.window()[1::-1] and library.cards(SMALL) == []
 
 
 def test_a_photo_may_start_with_our_sample() -> None:

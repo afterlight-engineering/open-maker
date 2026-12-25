@@ -17,10 +17,12 @@ import hashlib
 import json
 import lzma
 import sys
+import tempfile
 from pathlib import Path
 
 from open_maker import checks
 from open_maker.engine.native import Native
+from open_maker.lithophanes import Lithophanes
 from open_maker.moving import slopes
 from open_maker.ours import KINDS, kind_of, read_list
 from open_maker.parts import look, named
@@ -31,6 +33,8 @@ def main() -> int:
     source, target = Path(sys.argv[1]).expanduser(), Path(sys.argv[2]).expanduser()
     target.mkdir(parents=True, exist_ok=True)
     engine, listed, in_parts, wrong = Native(), [], [], 0
+    held = tempfile.TemporaryDirectory()
+    engine.photos = Lithophanes(Path(held.name), None).grey  # type: ignore[arg-type]  # so a design may start with our sample lithophane; nothing is added to it
     try:
         for line in (source / "order.txt").read_text(encoding="utf-8").splitlines():
             name, colour = line.split()
@@ -56,6 +60,7 @@ def main() -> int:
             print(f"{name}: {len(drawn.triangles)} triangles")
     finally:
         engine.close()
+        held.cleanup()
     text = json.dumps({"format": 1, "by": "Afterlight Engineering", "designs": listed, **({"in_parts": in_parts} if in_parts else {})}, indent=1).encode("utf-8")
     read_list(text)
     (target / "list.json").write_bytes(text)

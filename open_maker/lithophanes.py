@@ -317,6 +317,10 @@ class Lithophanes:
             return None
         if id_ == SAMPLE:
             self._sample(shape)
+            if _about(self.folder / SAMPLE) is None:  # taken out of the list, it still comes with Open Maker: a design that starts with it draws
+                with contextlib.suppress(reading.Unreadable):
+                    return framed(reading.whole_grey(SAMPLE_PHOTO, "jpg"), *shape.window())
+                return None
         place = self.folder / id_
         about = _about(place)
         if about is None:
