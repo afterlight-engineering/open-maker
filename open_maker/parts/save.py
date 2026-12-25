@@ -29,6 +29,7 @@ _RELATED = (
     '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
     f'<Relationship Target="{_MESHES}" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'
 )
+_SEAM = ' paint_seam="4"'  # where Bambu Studio and OrcaSlicer put the seam: painted, as they write it
 
 
 def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] = BED_MM, filament: Filament | None = None, dressed: Mapping[str, Filament] | None = None, settings: Mapping[str, Any] | None = None) -> bytes:
@@ -38,7 +39,8 @@ def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] 
     most parts first. What doesn't fit on a plate goes on the next one of the same filament. Bambu Studio and OrcaSlicer show
     the plates on their grid, and other slicers see the parts beside each other.
 
-    It is written as Bambu Studio writes a project, which OrcaSlicer reads as well: each part on the slot of its filament. When
+    It is written as Bambu Studio writes a project, which OrcaSlicer reads as well: each part on the slot of its filament, and
+    the seam painted where the part says (the end of a lithophane that goes into its slot). When
     the design says how it is printed (``settings``: its ``PRINT``, and ``print`` of
     its parts), the printer and the slots come along with those settings (printing.py). Other slicers read the shapes and the
     colours of the materials.
@@ -68,7 +70,8 @@ def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] 
         points, corners = mesh["vertices"], mesh["indices"]
         half = max(points[2::3]) / 2  # Bambu Studio keeps the middle of an object where its item puts it
         vertices = "".join(f'<vertex x="{points[one]:.5f}" y="{points[one + 1]:.5f}" z="{points[one + 2] - half:.5f}"/>' for one in range(0, len(points), 3))
-        faces = "".join(f'<triangle v1="{corners[first]}" v2="{corners[first + 1]}" v3="{corners[first + 2]}"/>' for first in range(0, len(corners), 3))
+        seam = 3 * parts[at].seam
+        faces = "".join(f'<triangle v1="{corners[first]}" v2="{corners[first + 1]}" v3="{corners[first + 2]}"{_SEAM if first < seam else ""}/>' for first in range(0, len(corners), 3))
         meshes.append(f'<object id="{mesh_id}" p:UUID="{_uuid(title, mesh_id)}" type="model"{painted[number]}><mesh><vertices>{vertices}</vertices><triangles>{faces}</triangles></mesh></object>')
         objects.append(f'<object id="{object_id}" p:UUID="{_uuid(title, object_id)}" type="model" name="{_quoted(name)}"><components><component p:path="{_MESHES}" objectid="{mesh_id}" p:UUID="{_uuid(title, -mesh_id)}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/></components></object>')
         items.append(f'<item objectid="{object_id}" p:UUID="{_uuid(title, -object_id)}" transform="1 0 0 0 1 0 0 0 1 {x:.3f} {y:.3f} {half:.3f}"/>')

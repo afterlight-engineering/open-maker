@@ -120,7 +120,7 @@ def test_a_pick_that_shows_a_part_with_its_own_colour_dresses_it_and_the_3mf_has
     assert status == 200 and [one["name"] for one in said["data"]["version"]["mesh"]["parts"]] == ["Base", "Cup", "Panel"]
     panel = said["data"]["design"]["dressed"]["Panel"]
     assert panel["name"] == nearest(Wish("#ffffff", "#ffffff")).filament["name"] and "by_hand" not in panel
-    model = zipfile.ZipFile(io.BytesIO(ask(f"/api/designs/{design.id}/2.3mf")[1])).read("3D/3dmodel.model").decode()
+    model = zipfile.ZipFile(io.BytesIO(ask(f"/api/designs/{design.id}/2.3mf")[1])).read("3D/Objects/object_1.model").decode()
     assert panel["hexes"][0].upper() in model.upper()
 
     other = maker.designs.new("Lamp by hand")

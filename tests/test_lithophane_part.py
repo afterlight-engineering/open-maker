@@ -6,17 +6,15 @@ Chosen, the photo's panel takes the place of the part's shape everywhere a versi
 from __future__ import annotations
 
 import contextlib
-import io
 import json
-import zipfile
 from pathlib import Path
 from typing import Any
-from xml.etree import ElementTree
 
 import numpy as np
 import pytest
 from conftest import Ask, draws
 from test_designs import box_of
+from test_parts import meshes
 
 from open_maker import relief
 from open_maker.engine.errors import MakerError
@@ -177,8 +175,8 @@ def test_the_photos_panel_is_what_is_shown_checked_and_saved(ask: Ask, maker: Ma
     assert [(one["name"], one["triangles"], one.get("seam")) for one in shown["mesh"]["parts"]][1] == ("Panel", panel, shape.seam())
     version = maker.designs.version(design, 1)  # read again from its files
     assert version.sizes["photo"] == PHOTO and [one["seam"] for one in version.parts] == [0, shape.seam()]
-    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(ask(f"/api/designs/{design.id}/1.3mf")[1])).read("3D/3dmodel.model"))
-    objects = model.findall(".//m:object", SPACES)
-    assert [one.get("name") for one in objects] == ["Base", "Panel"] and len(objects[1].findall(".//m:triangle", SPACES)) == panel
+    objects = meshes(ask(f"/api/designs/{design.id}/1.3mf")[1])
+    assert [name for name, _, _ in objects] == ["Base", "Panel"] and len(triangles := objects[1][1].findall(".//m:triangle", SPACES)) == panel
+    assert [one.get("paint_seam") for one in triangles[: shape.seam() + 1]] == ["4"] * shape.seam() + [None]  # the slicer puts the seam into the slot
     rows = {row["id"]: row for row in ask("/api/check", {"design": design.id, "number": 1})[1]["data"]["rows"]}
     assert rows["solid-2"]["says"] == f"None of its {panel * 3 // 2:,} edges is open." and rows["fits-2"]["says"].startswith("40 × 3 × 30 mm")
