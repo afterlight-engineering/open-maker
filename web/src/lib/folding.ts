@@ -35,13 +35,23 @@ export function news(seen: Seen, now: { design: string | null; version: Version 
   };
 }
 
-export function useFolding(now: Parameters<typeof news>[1]) {
-  const [folded, setFolded] = useState<{ adjust: Folded; chat: Folded }>({ adjust: null, chat: null });
+type Both = Record<"adjust" | "chat", Folded>;
+
+/** Where there is room for one of them, the one that was just opened takes the place of the other. */
+export const alone = (is: Both, next: Both): Both => (next.adjust === false && next.chat === false ? { ...next, [is.adjust === false ? "adjust" : "chat"]: true } : next);
+
+/** `one`: there is room for one of them only. */
+export function useFolding(now: Parameters<typeof news>[1], one = false) {
+  const [folded, setFolded] = useState<Both>({ adjust: null, chat: null });
+  const fold = (to: Both | ((is: Both) => Both)) => setFolded((is) => {
+    const next = typeof to === "function" ? to(is) : to;
+    return one ? alone(is, next) : next;
+  });
   const [seen, setSeen] = useState<Seen>({ design: now.design, sizes: sizesOf(now.version), began: null, asks: false });
   const next = news(seen, now);
   if (Object.keys(seen).some((key) => seen[key as keyof Seen] !== next.seen[key as keyof Seen])) {
     setSeen(next.seen);
     if (next.adjust || next.chat) setFolded({ adjust: next.adjust ? null : folded.adjust, chat: next.chat ? null : folded.chat });
   }
-  return [folded, setFolded] as const;
+  return [folded, fold] as const;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { api } from "./api/client";
 import type { AreaSelection, BuiltRevision } from "./api/types";
@@ -12,17 +12,19 @@ import { useColours } from "./filaments/useColours";
 import { useFolders } from "./explorer/useFolders";
 import { FIRST, nameOf, same, type Where } from "./explorer/where";
 import { Chat } from "./components/Chat";
-import { Icon, IconButton } from "./components/Icon";
+import { Icon, IconButton, Sun } from "./components/Icon";
 import { Pop } from "./components/Pop";
 import { Printed } from "./components/Printed";
 import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
 import { Program } from "./components/Program";
+import { Sheet } from "./components/Sheet";
 import { Start } from "./components/Start";
 import { YourAI } from "./components/YourAI";
 import { keys } from "./bring/context";
 import { useStepKeys } from "./lib/keyboard";
 import { NO_TRAIL, walk } from "./lib/trail";
 import { size } from "./lib/sizes";
+import { HALF, highOf, roomInSmall, shareOf, useKeyboard, useSmall } from "./lib/small";
 import { useFollow, useWidths } from "./lib/widths";
 import { ago, ideasIn } from "./lib/words";
 import { useChanges, useSeen } from "./live/live";
@@ -33,6 +35,7 @@ import { said, useMaker } from "./state";
 import { useFolding } from "./lib/folding";
 import { useInUse } from "./inuse/useInUse";
 import { Stage } from "./viewer/Stage";
+import type { Room } from "./viewer/View";
 import { useWaits } from "./waits";
 
 type Open = "program" | "help" | null;
@@ -53,7 +56,10 @@ export function App() {
   const [panel, setPanel] = useState<Open>(null);
   const [place, setPlace] = useState<Place>("make");
   const [part, setPart] = useState<Section | null>(null); // of the settings, while they are open
-  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null });
+  const small = useSmall();
+  const keyboard = useKeyboard(small);
+  const [share, setShare] = useState(HALF); // of the sheet
+  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null }, small !== null);
   const [picking, setPicking] = useState(false);
   const [spot, setSpot] = useState<AreaSelection | null>(null);
   /** "Will it print?" is open. It goes up each time somebody types the command, so that it comes into view again. */
@@ -85,7 +91,7 @@ export function App() {
   const width = useWidth();
   const columns = width >= COLUMNS;
   const adjust = version !== null && !(folded.adjust ?? width < ROOMY);
-  const chat = !(folded.chat ?? width < HARDLY);
+  const chat = !(folded.chat ?? (small !== null || width < HARDLY)) && !(small && adjust);
   const { widths, onLayoutChanged } = useWidths("open-maker.columns", { adjust: size("--side"), chat: size("--chat") });
   const [adjustPanel, chatPanel] = [useRef<PanelImperativeHandle>(null), useRef<PanelImperativeHandle>(null)];
   const adjustWidth = Math.max(columns ? widths.adjust : size("--side"), size("--adjust-least")); // also when it was drawn narrower by an older Open Maker
@@ -95,7 +101,8 @@ export function App() {
   const [beside, across] = [adjustWidth, columns ? widths.chat : size("--chat")];
   const [gap, air] = [size("--gap"), size("--x24")];
   const briefly = roomToPick(picking, width);
-  const room = { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
+  const high = highOf(share, keyboard);
+  const room: Room = small ? roomInSmall(small, adjust || chat, high, keyboard) : { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
 
   const settings = (section?: Section) => {
     void maker.refresh();
@@ -126,6 +133,7 @@ export function App() {
   const { does, line, hush } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename, onSave: maker.save });
   const listed = designs?.find((one) => one.id === design?.id);
   const named = useRef<HTMLInputElement>(null);
+  const [versions, printed] = [useRef<HTMLButtonElement>(null), useRef<HTMLButtonElement>(null)]; // on a phone the menu presses them
   useNotices(designs, open);
   const folder = (stayed: boolean) => {
     if (stayed) maker.begin(); // the open one is still in the old folder
@@ -229,6 +237,15 @@ export function App() {
       onFold={() => setFolded({ ...folded, chat: true })}
     />
   ) : null;
+  const sheet = (which: "adjust" | "chat" | null) => setFolded({ adjust: which !== "adjust", chat: which !== "chat" });
+  /** What the bar has no room for on a phone. */
+  const others: ComponentProps<typeof DesignMenu>["more"] = version ? [
+    { sign: <Icon name="undo" />, says: "Undo", press: undo },
+    { sign: <Icon name="redo" />, says: "Redo", press: redo },
+    { sign: <Icon name="picture" />, says: `Version ${version.number}`, press: () => versions.current?.click() },
+    ...(health?.print_page ? [{ sign: <Sun />, says: "Have it printed", press: () => printed.current?.click() }] : []),
+    { sign: <Icon name="plus" />, says: "New design", press: () => begin() },
+  ] : undefined;
   const inUse = useInUse(design?.title ?? "", version, colour, room, maker.save, now.scenes);
   const viewing = (
     <div className="view">
@@ -246,6 +263,7 @@ export function App() {
     <Window
       shell={shell}
       under={part !== null}
+      small={small !== null}
       designOpen={place === "make" && making}
       busy={busy}
       news={relaunches.ready ? "An update is ready" : undefined}
@@ -257,14 +275,14 @@ export function App() {
       bar={making && place === "make" ? (
         <>
           {design ? <Title key={design.id} title={design.title} field={named} onRename={maker.rename} /> : null}
-          {listed ? <DesignMenu one={listed} folders={folders} does={does} here onRename={() => { named.current?.focus(); named.current?.select(); }} /> : null}
+          {listed ? <DesignMenu one={listed} folders={folders} does={does} here onRename={() => { named.current?.focus(); named.current?.select(); }} more={small ? others : undefined} /> : null}
           <i className="space" />
           {version && design ? (
             <>
               <IconButton icon="undo" label="Undo" data-more="Takes back your last step" data-hotkey={keys("Z")} disabled={!undo} onClick={undo} />
               <IconButton icon="redo" label="Redo" data-more="Puts it there again" data-hotkey={keys("Z", true)} disabled={!redo} onClick={redo} />
-              <div className="group">
-                <Pop className="text-button" listClass="versions-menu" label={`Version ${version.number}`} hint="All versions" button={<>Version {version.number} <Icon name="down" size="small" /></>}>
+              <div className="group in-menu">
+                <Pop opener={versions} className="text-button" listClass="versions-menu" label={`Version ${version.number}`} hint="All versions" button={<>Version {version.number} <Icon name="down" size="small" /></>}>
                   {(close) => [...design.versions].reverse().map((one) => (
                     <button key={one.number} type="button" aria-current={one.number === version.number} disabled={now.working || now.settling} onClick={() => { close(); void maker.show(one.number); }}>
                       <b>Version {one.number}</b>
@@ -287,7 +305,7 @@ export function App() {
                   }}
                 </Pop>
               </div>
-              {health?.print_page ? <div className="group"><Printed key={version.design} version={version} title={design.title} page={health.print_page} onOpen={() => void maker.save()} wait={wait} /></div> : null}
+              {health?.print_page ? <div className="group in-menu"><Printed opener={printed} key={version.design} version={version} title={design.title} page={health.print_page} onOpen={() => void maker.save()} wait={wait} /></div> : null}
             </>
           ) : null}
         </>
@@ -300,11 +318,13 @@ export function App() {
       {line}
       {health?.designs.note ? <p className="card news note" role="status">{health.designs.note} <IconButton icon="close" label="Close" onClick={() => void api.noted().then(maker.refresh)} /></p> : null}
       {place === "community" ? <CommunityPage examples={health?.examples ?? []} onExample={example} onClose={back} /> : null}
-      <main className={`maker${making ? "" : " frame"}`} data-settling={now.settling || undefined} inert={place !== "make" || gone}>
+      <main className={`maker${making ? "" : " frame"}`} data-sheet={(small && making && (adjust || chat)) || undefined} style={small === "below" && (adjust || chat) ? ({ "--covered": `${high + keyboard}px` } as CSSProperties) : undefined} data-settling={now.settling || undefined} inert={place !== "make" || gone}>
         {making ? (
           <>
             {viewing}
-            {columns ? (
+            {small ? (
+              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} working={now.working} high={high} onOpen={sheet} onHigh={(high) => { const to = shareOf(high, keyboard); if (to) setShare(to); else sheet(null); }}>{adjusting}{chatting}</Sheet></div>
+            ) : columns ? (
               <Group orientation="horizontal" className="columns" onLayoutChanged={onLayoutChanged}>
                 {adjusting ? <Panel key="adjust" id="adjust" panelRef={adjustPanel} defaultSize={adjustWidth} minSize={size("--adjust-least")} maxSize={size("--side-most")} groupResizeBehavior="preserve-pixel-size"><div className="side left">{adjusting}</div></Panel> : null}
                 {adjusting ? <Separator key="adjust-edge" className="edge" aria-label="Width of Adjust" /> : null}
@@ -315,8 +335,8 @@ export function App() {
             ) : (
               <div className="over">{adjusting}{chatting}</div>
             )}
-            {version && !adjust ? <button type="button" className="card pill left" onClick={() => setFolded({ ...folded, adjust: false })}><Icon name="adjust" /> Adjust</button> : null}
-            {chat ? null : <button type="button" className="card pill right" onClick={() => setFolded({ ...folded, chat: false })}>{now.working ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <Icon name="talk" />} Chat</button>}
+            {version && !adjust && !small ? <button type="button" className="card pill left" onClick={() => setFolded({ ...folded, adjust: false })}><Icon name="adjust" /> Adjust</button> : null}
+            {chat || small ? null : <button type="button" className="card pill right" onClick={() => setFolded({ ...folded, chat: false })}>{now.working ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <Icon name="talk" />} Chat</button>}
           </>
         ) : (
           <>

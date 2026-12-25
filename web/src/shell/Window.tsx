@@ -24,6 +24,8 @@ interface WindowProps {
   news?: string | undefined;
   /** A sheet lies over it. What goes on in here goes on, but nothing can be pressed. */
   under?: boolean;
+  /** On a phone: in a design the first button leads back to all of them, and the list comes from there. */
+  small?: boolean;
   onNew: () => void;
   onDesigns: () => void;
   onSettings: () => void;
@@ -33,7 +35,7 @@ interface WindowProps {
 }
 
 /** The one window: a bar and a list on the ground, and one card in the middle. The border between them can be moved, and is remembered. */
-export function Window({ shell: { folded, over, onFold }, bar, list, children, designOpen, busy = false, news, under = false, onNew, onDesigns, onSettings, onUpdates, onRelaunch }: WindowProps) {
+export function Window({ shell: { folded, over, onFold }, bar, list, children, designOpen, busy = false, news, under = false, small = false, onNew, onDesigns, onSettings, onUpdates, onRelaunch }: WindowProps) {
   const least = size("--side-least"); // narrower, and a line of the list would be cut off. Drawn further than that, the list folds away
   const { widths, onLayoutChanged } = useWidths("open-maker.widths", { list: size("--side") });
   const kept = useRef(widths.list);
@@ -96,7 +98,7 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   return (
     <div className="window" data-app={APP} data-design={designOpen || undefined} data-busy={busy || undefined} inert={under}>
       <header className="strip">
-        <button type="button" className="icon-button" data-news={(folded && news) || undefined} aria-label={button} data-hint={button} data-hotkey={keys("B")} aria-expanded={!folded} onPointerDown={(event) => event.stopPropagation()} onClick={onFold}><Sign name="list" /></button>
+        {small && designOpen ? <button type="button" className="icon-button" aria-label="Back to my projects" onClick={onDesigns}><Sign name="back" /></button> : <button type="button" className="icon-button" data-news={(folded && news) || undefined} aria-label={button} data-hint={button} data-hotkey={keys("B")} aria-expanded={!folded} onPointerDown={(event) => event.stopPropagation()} onClick={onFold}><Sign name="list" /></button>}
         <button type="button" className="text-button brand" data-hint="A new design" onClick={onNew}><OpenMaker /> <b>Open Maker</b></button>
         {designOpen ? null : <Beta />}
         {bar}

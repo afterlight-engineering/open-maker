@@ -1,0 +1,105 @@
+/* A phone, or a tablet that is held upright (lib/small.ts says when that is). The design has the upper part of the screen, and Adjust and the chat come
+   as one sheet from below. All of it stands in here, so a computer never meets it.
+   `--covered`: so much is under the sheet, or under the two words that open it. `--keys`: under the keyboard. */
+@media (max-width: 699px), (max-width: 1023px) and (pointer: coarse) {
+  :root { --foot: env(safe-area-inset-bottom, 0px); }
+  html { overscroll-behavior: none; } /* a finger that draws the sheet down doesn't load the page anew */
+  .window { top: var(--pan, 0); bottom: auto; height: calc(100dvh - var(--keys, 0px)); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  .room { padding-bottom: calc(var(--gap) + var(--foot)); }
+
+  /* the bar over a design: back, its name, everything else, Download */
+  .strip { padding: 0 var(--x4); }
+  .window[data-design] :is(.brand, .slash, .strip > .space, .strip > .icon-button:not(:first-child), .in-menu > button) { display: none; }
+  .window[data-design] .title { flex: 1; width: 0; min-width: 0; }
+  .strip .group { position: static; }
+  .strip .group > .pop { top: calc(var(--bar) + var(--x4)); right: var(--x8); width: min(calc(1.2 * var(--menu)), 100% - 2 * var(--x8)); max-height: calc(100dvh - var(--bar) - 3 * var(--x24)); overflow-y: auto; }
+
+  /* the sheet. Away, only its head is there */
+  .over { padding: 0; }
+  .from-below { --knob: var(--paper); position: absolute; right: var(--x8); bottom: calc(var(--x8) + var(--foot)); left: var(--x8); display: flex; flex-direction: column; box-shadow: var(--float); }
+  .from-below > .its-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--x4); padding: var(--x4); touch-action: none; }
+  .from-below .choice { flex: 1; padding: 0; background: none; }
+  .from-below .choice > button { height: var(--tool); }
+  .from-below:not([data-open]) .choice > button { color: var(--ink); }
+  .from-below .choice > button[aria-pressed="true"] { background: var(--on); box-shadow: none; }
+  .from-below[data-open] { right: 0; bottom: 0; left: 0; height: min(var(--high), 100%); border-radius: var(--r-card) var(--r-card) 0 0; }
+  .from-below[data-open] > .its-head { position: relative; padding: calc(var(--x8) + var(--x4)) var(--x8) var(--x4); cursor: grab; }
+  .from-below[data-open] > .its-head::before { content: ""; position: absolute; top: var(--x6); left: 50%; width: 36px; height: var(--x4); border-radius: var(--x2); background: var(--groove); translate: -50%; }
+  .from-below > :is(.adjust, .chat) { flex: 1; min-height: 0; border-radius: 0; background: none; box-shadow: none; }
+  .from-below :is(.chat > .head, .adjust > .head:not(:has(.unsaved, .dots)), .adjust > .head > :is(b, .icon-button)) { display: none; }
+  .from-below .adjust > .head { height: auto; min-height: var(--press-small); padding: 0 var(--x16); }
+  .from-below .adjust > .body { padding: var(--x4) var(--x16) calc(var(--x16) + var(--foot)); overscroll-behavior: contain; }
+  .from-below .talk { overscroll-behavior: contain; }
+  .from-below .chat .box { margin-bottom: calc(var(--x8) + var(--foot)); }
+
+  /* over it the design is alone. What one does with it comes back when the sheet is away */
+  .maker { --covered: calc(var(--tool) + 2 * var(--x4) + var(--x8) + var(--foot)); }
+  .maker[data-sheet] .foot { display: none; }
+  .foot { bottom: calc(var(--covered) + var(--x8)); padding: 0 var(--x8); }
+  .foot .bar { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
+  /* the signs in one row, and the words in the next */
+  @container (max-width: 460px) {
+    .foot [role="toolbar"]:has(> .with-sign ~ .with-sign ~ .with-sign)::before { content: ""; order: 1; flex-basis: 100%; }
+    .foot [role="toolbar"] > .with-sign { order: 2; }
+  }
+  .told { bottom: calc(var(--covered) + var(--tool) + 3 * var(--x8)); }
+  .maker[data-sheet] .told { bottom: calc(var(--covered) + var(--x8)); }
+  .at-work { bottom: calc(var(--covered) + var(--x16)); }
+  .maker:not([data-sheet]) .at-work { bottom: calc(var(--covered) + var(--tool) + 3 * var(--x8)); }
+  .stage > :is(.parts, .parts-pill), .stage > :is(.parts, .parts-pill)[data-below] { top: calc(var(--bar) + env(safe-area-inset-top, 0px)); }
+  .stage > .parts, .stage > .parts[data-below] { left: var(--x8) !important; width: min(1.3 * var(--menu), 100% - 2 * var(--x8)); max-height: calc(100% - var(--bar) - var(--covered) - 2 * var(--tool) - 4 * var(--x8)); }
+  .maker[data-sheet] .stage > .parts { max-height: calc(100% - var(--bar) - var(--covered) - var(--x8)); }
+
+  /* the steps lie where the sheet was, and the line stands over them */
+  .stage > .steps, .stage > .steps[data-below] { top: auto; right: 0 !important; bottom: 0; left: 0; width: auto; height: 44%; max-height: none; padding-bottom: var(--foot); border-radius: var(--r-card) var(--r-card) 0 0; }
+  .stage:has(> .steps) > .foot { bottom: calc(44% + var(--x8)); }
+  .step-line > .done { display: none; } /* the list has a cross, close by */
+  .maker:has(.stage > .steps) .from-below { display: none; }
+
+  /* what a finger presses */
+  input[type="range"] { touch-action: none; } /* on a slider it moves the slider, and never the page */
+  :is(input:not([type="range"], [type="checkbox"], [type="radio"]), textarea) { font-size: 16px; }
+  .bar input[type="range"] { min-height: 44px; }
+  .choice > button, .filaments .choice > button, .files-bar .choice > button { height: var(--tool); min-width: 44px; }
+  .colours > div { margin: 0 calc(-1 * var(--x12)); }
+  .colours label { flex: 1; width: auto; height: 44px; }
+  .parts li > .colours > div { flex-wrap: wrap; }
+  .parts li > .colours label { flex: 1 0 25%; }
+  .filaments [role="radiogroup"] { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+  .filaments [role="radio"] { height: 44px; }
+  :is(.adjust, .parts, .your-ai, .how) .link, .settings summary, .talk summary { min-height: 44px; }
+  :is(.settings, .talk) summary { line-height: 44px; }
+  .your-ai .link { min-width: 44px; justify-content: center; }
+  :is(.parts .its-name, .save-menu .only-one > *, .steps > ol button) { align-content: center; min-height: 44px; }
+  .pop.floating kbd { display: none; } /* there are no keys to press */
+
+  /* The list over a page: with little height all of it scrolls. */
+  .list[data-over] { overflow-y: auto; overscroll-behavior: contain; }
+  .list[data-over] > .last { flex: none; overflow: visible; }
+
+  /* the pages */
+  .start { padding: var(--x24) var(--x16); }
+  .box .pick > .kind + span { display: none; } /* whose AI it is says its sign, and the model needs the room */
+  @media (max-width: 699px) { /* the folder and "New" in one row, and how it is shown in the next */
+    .files-bar > .icon-button:disabled { display: none; }
+    .files-bar > h2 { flex: 1 1 0; }
+    .files-bar > .drops-down:last-child { order: 1; }
+    .files-bar > :is(.search, .choice, .drops-down:not(:last-child)) { order: 2; }
+  }
+  .tiles .more-of > .icon-button { background: none; }
+
+  /* Held sideways there is no room below: the sheet comes from the right, as high as the window. */
+  @media (orientation: landscape) and (max-height: 499px) {
+    .maker { --covered: var(--foot); }
+    .from-below { top: 0; right: var(--gap); bottom: auto; left: auto; width: auto; }
+    .from-below[data-open] { top: 0; right: var(--gap); bottom: calc(var(--x8) + var(--foot)); left: auto; width: min(var(--chat), 48%); height: auto; border-radius: var(--r-card); }
+    .from-below[data-open] > .its-head { padding: var(--x4); cursor: auto; }
+    .from-below[data-open] > .its-head::before { display: none; }
+    .from-below > .its-head > .icon-button .icon { rotate: -90deg; }
+    .stage > .parts, .stage > .parts[data-below] { max-height: calc(100% - var(--bar) - var(--covered) - var(--tool) - 4 * var(--x8)); overflow-y: auto; overscroll-behavior: contain; }
+    .stage > .parts > :is(ul, .fit) { flex: none; overflow: visible; }
+    .maker[data-sheet] .stage > .parts { max-height: calc(100% - var(--bar) - var(--covered) - var(--x8)); }
+    .stage > .steps, .stage > .steps[data-below] { top: calc(var(--bar) + var(--x4)); right: var(--gap) !important; bottom: calc(var(--x8) + var(--foot)); left: auto; width: var(--side); height: auto; border-radius: var(--r-card); }
+    .stage:has(> .steps) > .foot { bottom: calc(var(--foot) + var(--x8)); }
+  }
+}
