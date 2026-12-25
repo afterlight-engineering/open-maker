@@ -113,8 +113,9 @@ def framed(pixels: np.ndarray, columns: int, rows: int, aspect: float, framing: 
     framing = framing_of(framing or {})
     height, width = pixels.shape
     left, top, wide, high = frame(width, height, aspect, framing)
-    across, down = left + np.linspace(0, wide, columns) - 0.5, top + np.linspace(0, high, rows) - 0.5
-    seen = _sampled(pixels, across, down)
+    # Each point is the middle of its own share of the frame, as a photo made smaller is (the maker of our lamps does so)
+    across, down = left + (np.arange(columns) + 0.5) * wide / columns - 0.5, top + (np.arange(rows) + 0.5) * high / rows - 0.5
+    seen = _sampled(pixels, across, down, wide / columns, high / rows)
     if framing["fill"]:
         seen = _filled(pixels, across, down, seen)
     seen = np.clip((seen - framing["low"]) / (framing["high"] - framing["low"]), 0, 1)
@@ -172,17 +173,42 @@ def _grey_background(seen: np.ndarray) -> np.ndarray:
     return seen * (1 - weight) + MID_GREY * weight
 
 
-def _sampled(pixels: np.ndarray, across: np.ndarray, down: np.ndarray) -> np.ndarray:
-    """Between the pixels, in a straight line both ways. Pixel centres lie at half a pixel; outside, the outermost one counts."""
+def _sampled(pixels: np.ndarray, across: np.ndarray, down: np.ndarray, wide: float = 1.0, high: float = 1.0) -> np.ndarray:
+    """The photo at these points, ``wide`` by ``high`` pixels apart. Pixel centres lie at whole numbers; outside, the
+    outermost one counts.
+
+    Each point takes in all the pixels of its share, weighed as Lanczos does (three lobes, as wide as the points lie apart
+    when they lie further apart than the pixels), and not only the four nearest: those alone would leave out most of a
+    larger photo, and a fine pattern, a checked shirt, would come out as specks and jagged lines. The maker of our lamps
+    makes its photos smaller with Lanczos as well, so that the same photo gives the same panel.
+    """
 
     height, width = pixels.shape
-    x, y = np.clip(across, 0, width - 1), np.clip(down, 0, height - 1)
-    left, top = np.minimum(x.astype(int), max(width - 2, 0)), np.minimum(y.astype(int), max(height - 2, 0))
-    right, bottom = np.minimum(left + 1, width - 1), np.minimum(top + 1, height - 1)
-    dx, dy = (x - left)[None, :], (y - top)[:, None]
-    upper = pixels[top][:, left] * (1 - dx) + pixels[top][:, right] * dx
-    lower = pixels[bottom][:, left] * (1 - dx) + pixels[bottom][:, right] * dx
-    return np.clip(upper * (1 - dy) + lower * dy, 0, 1)
+    rows, rows_weights = _taps(down, high, height)
+    columns, columns_weights = _taps(across, wide, width)
+    upright = np.zeros((len(down), width))
+    for row, weight in zip(rows.T, rows_weights.T, strict=True):
+        upright += pixels[row] * weight[:, None]
+    seen = np.zeros((len(down), len(across)))
+    for column, weight in zip(columns.T, columns_weights.T, strict=True):
+        seen += upright[:, column] * weight[None, :]
+    return np.clip(seen, 0, 1)  # Lanczos goes a little beyond at a hard edge
+
+
+LOBES = 3
+
+
+def _taps(at: np.ndarray, apart: float, size: int) -> tuple[np.ndarray, np.ndarray]:
+    """For each point, the pixels it takes in and how much each counts, their sum 1."""
+
+    scale = max(1.0, apart)
+    reach = LOBES * scale
+    first = np.floor(at - reach).astype(int) + 1
+    taken = first[:, None] + np.arange(int(math.ceil(2 * reach)) + 1)[None, :]
+    away = (taken - at[:, None]) / scale
+    weight = np.where(np.abs(away) < LOBES, np.sinc(away) * np.sinc(away / LOBES), 0.0)
+    weight /= weight.sum(axis=1, keepdims=True)
+    return np.clip(taken, 0, size - 1), weight
 
 
 def lit(grey: np.ndarray, shape: relief.Lithophane) -> np.ndarray:

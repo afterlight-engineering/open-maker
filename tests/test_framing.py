@@ -29,7 +29,8 @@ def test_at_first_it_is_the_middle_as_wide_as_the_window() -> None:
     assert framing_of({}) == FRAMING
     assert frame(400, 300, ASPECT, FRAMING) == pytest.approx((12.5, 0, 375, 300))
     seen = framed(ramp(), 50, 40, ASPECT)
-    assert seen.shape == (40, 50) and seen[0, 0] == pytest.approx(12 / 399, abs=0.002) and seen[0, -1] == pytest.approx(387 / 399, abs=0.002)
+    # each point is the middle of its share: the first 12.5 + 3.75 pixels in, the last as far from the right
+    assert seen.shape == (40, 50) and seen[0, 0] == pytest.approx(15.75 / 399, abs=0.002) and seen[0, -1] == pytest.approx(383.25 / 399, abs=0.002)
 
 
 def test_the_frame_moves_and_zooms_and_stays_on_the_photo() -> None:
@@ -109,3 +110,19 @@ def test_the_soft_edge_of_a_white_background_goes_grey_as_well() -> None:
     assert np.allclose(seen[101:104, 200:400], 0.5) and np.allclose(seen[200:300, 161:164], 0.5)
     assert np.allclose(seen[409:412, 200:400], 0.5) and np.allclose(seen[200:300, 477:480], 0.5)
     assert np.allclose(seen[150:350, 200:400], 0.2)
+
+
+def test_a_photo_made_smaller_takes_in_all_its_pixels_so_a_fine_pattern_is_no_specks() -> None:
+    checks = (np.indices((900, 1200)).sum(axis=0) % 2).astype(np.float64)  # a checked shirt, one pixel each, seen far smaller
+    seen = framed(checks, 160, 120, 1200 / 900, {"fill": False, "grey": False})
+    assert np.allclose(seen, 0.5, atol=0.02)  # its grey, and not some points black and some white
+
+    stripes = np.zeros((600, 800))
+    stripes[:, 400:] = 1.0  # a hard edge stays where it is and stays sharp, without rings past black and white
+    seen = framed(stripes, 200, 150, 800 / 600, {"fill": False, "grey": False})
+    assert seen.min() >= 0 and seen.max() <= 1 and seen[:, 97].max() < 0.05 and seen[:, 102].min() > 0.95
+
+
+def test_a_photo_just_as_large_as_the_panel_is_taken_as_it_is() -> None:
+    photo = np.random.default_rng(3).random((40, 50))
+    assert np.allclose(framed(photo, 50, 40, 50 / 40, {"fill": False, "grey": False}), photo)
