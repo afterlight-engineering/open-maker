@@ -48,6 +48,7 @@ PRIVATE = f"{REPO}-private"  # where everybody works on it. The public one gets 
 ROOT = Path(__file__).resolve().parents[1]
 NUMBER = Path("open_maker/__init__.py")  # the one place where the number of the version stands
 VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
+USED_UP = ("1.0.0", "1.0.1")  # npm had them in December 2026, when its package still had numbers of its own. It never gives one twice
 MAC, WINDOWS = "Open-Maker.dmg", "Open-Maker.exe"  # the apps under names that never change. The buttons in the README lead there
 CALLED = {MAC: "Open-Maker-{}-mac-arm64.dmg", WINDOWS: "Open-Maker-{}-windows-x64.exe"}  # and what each is called in a release
 SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)
@@ -235,7 +236,8 @@ def publishing(version: str, root: Path, here: str, private: str) -> list[tuple[
     if here == "PUBLIC":
         if not on_main(root):
             return [(f"This is not what `main` on GitHub has, or GitHub could not be asked, so no line stands here. A version is made of `main` as everybody sees it. Look at that first, and then: uv run python tools/release.py {version} --lines",)]
-        return [(f"This publishes version {version}, for everybody who has Open Maker:", f"git push https://github.com/{REPO}.git refs/tags/v{version}", put_up)]
+        npm = f"git push https://github.com/{REPO}.git refs/tags/v{version}:refs/tags/npm-{version}"  # last, so that npm hears of nothing that isn't there
+        return [(f"This publishes version {version}, for everybody who has Open Maker, and hands its number to npm. There you approve it, on npmjs.com:", f"git push https://github.com/{REPO}.git refs/tags/v{version}", put_up, npm)]
     if "?" in (here, private):
         return [(f"GitHub could not be asked what is there already, so no line stands here. Look whether you are online and signed in (gh auth status), and then: uv run python tools/release.py {version} --lines",)]
     if here and private:
@@ -301,8 +303,13 @@ def unlocked(key: Path) -> Iterator[dict[str, str]]:
 
 
 def set_number(root: Path, version: str) -> None:
+    if version in USED_UP:
+        raise SystemExit(f"npm has had {version} already, and it never gives a number twice. Take 1.0.2 or 1.1.0.")
     file = root / NUMBER
     file.write_text(re.sub(r'__version__ = "[^"]*"', f'__version__ = "{version}"', file.read_text(encoding="utf-8")), encoding="utf-8")
+    starter = root / "npm" / "package.json"  # `npx open-maker`
+    if starter.is_file():
+        starter.write_text(re.sub(r'(?m)^(  "version": )"[^"]*"', rf'\1"{version}"', starter.read_text(encoding="utf-8")), encoding="utf-8")
     app = root / "desktop" / "package.json"
     if app.is_file():
         about = json.loads(app.read_text(encoding="utf-8"))

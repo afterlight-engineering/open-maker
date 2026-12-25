@@ -5,7 +5,8 @@
 // README, and on Windows with the installer of the app. It is only run when our signature says that it is ours.
 //
 // Whatever is installed is started as it is. Open Maker brings its own updates, so this package has nothing to do with them,
-// never puts an older version over a newer one, and hardly ever changes. Its number is its own.
+// and never puts an older version over a newer one. It has the number of the Open Maker that came out with it, and brings the newest
+// all the same.
 //
 // It has no dependencies, and nothing of it runs while it is installed.
 

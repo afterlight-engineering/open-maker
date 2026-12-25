@@ -22,6 +22,6 @@ The first time, this command downloads Open Maker into the folder `.open-maker` 
 
 Just one small file that downloads Open Maker and starts it. Open Maker itself comes from [our releases on GitHub](https://github.com/afterlight-engineering/open-maker/releases), and this file checks our signature before it runs anything. It has no dependencies, and npm runs nothing while installing it.
 
-Open Maker updates itself, so this package hardly ever changes. Its version number is its own. You'll find your version of Open Maker in its settings.
+This package has the same number as the Open Maker that came out with it, but it always brings the newest one. After that, Open Maker updates itself. You'll find your version in its settings.
 
 [The code, the full README and everything it can't do yet](https://github.com/afterlight-engineering/open-maker) · Licence: [AGPL-3.0](https://github.com/afterlight-engineering/open-maker/blob/main/LICENSE). It's open source and free to use. [Your designs are yours](https://github.com/afterlight-engineering/open-maker/blob/main/PERMISSIONS.md), and you can sell them.
