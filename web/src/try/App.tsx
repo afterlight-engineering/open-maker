@@ -93,7 +93,7 @@ function Opened({ one, version, trouble, onClear }: { one: Trial; version: Versi
   const reset = changes.unsaved ? <span className="unsaved"><button type="button" className="done" data-hint="Back to how it began" onClick={changes.reset}>Reset</button></span> : null;
   const save = () => {
     const mesh = asOne(piecesOf(seen!.mesh, (seen!.mesh.parts ?? []).map(({ name, bends }) => (bends ? (bent[name] ?? bends.at) : 0))));
-    const address = URL.createObjectURL(stl(mesh));
+    const address = URL.createObjectURL(new Blob([stl(mesh)], { type: "model/stl" }));
     Object.assign(document.createElement("a"), { href: address, download: `${one.title.replace(/[^A-Za-z0-9]+/g, "-")}.stl` }).click();
     window.setTimeout(() => URL.revokeObjectURL(address), 1000);
   };

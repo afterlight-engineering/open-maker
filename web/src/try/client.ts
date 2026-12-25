@@ -72,7 +72,7 @@ const kept = new Map<string, Promise<Mesh>>();
 function mesh(file: string): Promise<Mesh> {
   const before = kept.get(file);
   if (before) return before;
-  const comes = got(`shapes/${file}`).then((answer) => answer.blob()).then(readShape);
+  const comes = got(`shapes/${file}`).then(readShape);
   kept.set(file, comes);
   comes.catch(() => kept.delete(file));
   if (kept.size > KEEP) kept.delete(kept.keys().next().value!);

@@ -70,6 +70,8 @@ def _drawn(one: dict[str, Any], source: Path, window: Path, shapes: Path) -> dic
     try:
         first = engine.draw(program)
         usual = {size: first.sizes[size] for size in stops}
+        if any(value not in stops[size] for size, value in usual.items()):
+            raise SystemExit(f"{name} begins with {usual}, and no slider stops there.")
         for number, values in enumerate(itertools.product(*stops.values()), 1):
             sizes = dict(zip(stops, values, strict=True))
             begins = sizes == usual
