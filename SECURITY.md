@@ -15,7 +15,7 @@ Only the newest version gets mends while this is an alpha.
 
 **Nobody outside this project has checked the box yet.** What stands here is what we built and tested ourselves. If you know this field, we would be glad if you looked.
 
-Before the first drawing Open Maker tries the box. If something gets through, it draws nothing. [`tests/test_box.py`](tests/test_box.py) tries sixteen ways out of the Mac's from the inside, twenty-nine out of the one for Windows, and 35 out of the one for Linux.
+Before the first drawing Open Maker tries the box. If something gets through, it draws nothing. [`tests/test_box.py`](tests/test_box.py) tries eighteen ways out of the Mac's from the inside, twenty-nine out of the one for Windows, and 35 out of the one for Linux.
 
 **Files that you bring.** A photo, a PDF or a 3D file can be made to attack whatever reads it. So Open Maker doesn't read them itself. Each is read in a locked box of its own, and only plain things come out of it: a new picture without place, time and camera, the words of a page, or corners in millimetres. This is in [`engine/reading.py`](open_maker/engine/reading.py). On Windows and Linux PDFium and Pillow read PDFs and photos, in the same box as a design's program. On a Mac macOS's own programs do that, in a box without network that sees that one file and the system's libraries. An iPhone's HEIC is the one exception: macOS unpacks it in a service of its own, and the box may ask that one service.
 

@@ -234,8 +234,7 @@ def _apples(program: str, root: Path, more: str = "") -> list[str]:
 def _limits() -> None:
     box._limits()
     if not box.LINUX:  # there each thread counts, and numpy needs some. The filter of its box refuses to start anything
-        _soft, hard = resource.getrlimit(resource.RLIMIT_NPROC)
-        resource.setrlimit(resource.RLIMIT_NPROC, (0, hard))  # it starts nothing
+        resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))  # it starts nothing, and can't change that
 
 
 def _run(command: list[str], root: Path, seconds: float) -> str:

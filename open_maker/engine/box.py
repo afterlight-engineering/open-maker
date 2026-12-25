@@ -37,7 +37,7 @@ from .errors import MakerError
 WINDOWS, LINUX = sys.platform == "win32", sys.platform.startswith("linux")
 if WINDOWS:
     from . import box_windows as walls
-else:
+if sys.platform != "win32":  # written out, so that the check of the kinds of values understands it
     import resource
 
 WALL_SECONDS = 60.0 if hosted.on() else 30.0  # how long a person waits before a drawing is stopped. A server may have fewer cores
@@ -251,9 +251,12 @@ def locked(root: Path, job: list[str]) -> list[str]:
 
 
 def _limits() -> None:
-    for limit, wanted in ((resource.RLIMIT_CPU, CPU_SECONDS), (resource.RLIMIT_FSIZE, MAX_STL_BYTES), (resource.RLIMIT_CORE, 0)):
+    # The hard ones as well, or the program in the box could raise its limits again. For computing it is a little higher: at the first one
+    # the program is told, and Open Maker sees why it ended.
+    for limit, wanted, more in ((resource.RLIMIT_CPU, CPU_SECONDS, 5), (resource.RLIMIT_FSIZE, MAX_STL_BYTES, 0), (resource.RLIMIT_CORE, 0, 0)):
         _soft, hard = resource.getrlimit(limit)
-        resource.setrlimit(limit, (wanted if hard == resource.RLIM_INFINITY else min(wanted, hard), hard))
+        most = sys.maxsize if hard == resource.RLIM_INFINITY else hard
+        resource.setrlimit(limit, (min(wanted, most), min(wanted + more, most)))
 
 
 def left(path: Path) -> bytes:
