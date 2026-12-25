@@ -11,7 +11,7 @@ Open Maker works with an AI you already have. You choose it right where you type
 | **Gemini CLI** | It isn't in the list yet | When we tried, it told us that Google no longer supports it for personal accounts |
 | **Any other agent** that speaks the protocol | You give Open Maker the command that starts it | |
 | **A model on your own computer** | Set it up in OpenCode and choose OpenCode here. Small models often can't manage it | Not yet |
-| **Your own Anthropic API key** | Open Maker sends your messages to Claude with it, and Anthropic bills you | Only with a stand-in, not with a real key yet |
+| **Your own Anthropic API key** | Open Maker sends your messages to Claude with it, and Anthropic bills you | Yes, the test cube and a change of colours. Not a whole new design yet |
 | **Afterlight Studio's AI, with credits** | We're planning this for people who don't have an AI of their own | |
 
 **An account for a chat website isn't enough on its own.** Open Maker needs a program on your computer that it can start, or an API key.
