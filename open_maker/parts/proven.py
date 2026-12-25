@@ -24,7 +24,7 @@ def each_part(stl_path: Path, said: Any) -> list[tuple[dict[str, Any], Part, tup
     counts = [one.get("triangles") for one in said if isinstance(one, dict)] if isinstance(said, list) else []
     about = read(said, sum(count for count in counts if type(count) is int), ALL)
     each = proven_each(stl_path, [(one["name"], one["triangles"]) for one in about])
-    return [(one, Part(one["name"], built.triangles, one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group")), built.notes) for one, built in zip(about, each, strict=True)]
+    return [(one, Part(one["name"], built.triangles, one["lies_on"], one["opens"], one["on"], one["bends"], printing=one.get("printing"), group=one.get("group"), fit=one.get("fit")), built.notes) for one, built in zip(about, each, strict=True)]
 
 
 def shown(drawn: Sequence[tuple[dict[str, Any], Part, tuple[str, ...]]], schema: Mapping[str, Mapping[str, Any]], sizes: Mapping[str, float]) -> tuple[Built, tuple[Part, ...]]:

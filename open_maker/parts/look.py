@@ -37,7 +37,7 @@ def together(parts: Sequence[Part], measured: Measured) -> list[Row]:
 
     found = []
     for (one, other), its_fit in measured.fits.items():
-        good, sentence = fit.says(its_fit)
+        good, sentence = fit.says(its_fit, _meant(parts[one], parts[other]))
         if its_fit.nearest_mm is not None and its_fit.nearest_mm > 0.5 and its_fit.air_mm is None:
             continue  # near each other, and no more
         found.append(_row(f"fit-{one + 1}-{other + 1}", in_words([parts[one].name, parts[other].name]), good, sentence))
@@ -51,6 +51,12 @@ def together(parts: Sequence[Part], measured: Measured) -> list[Row]:
         if bends and part.bends:
             found.append(_row(f"bends-{at + 1}", f"{part.bends['label']} bends", False, f"Bent by {bends[2]:g} degrees, “{bends[0]}” runs into “{bends[1]}”. Let it bend less far, or make room."))
     return found
+
+
+def _meant(one: Part, other: Part) -> str | None:
+    """The fit that the one asks for in the part that carries it, or the other way round."""
+
+    return one.fit if one.on == other.name else other.fit if other.on == one.name else None
 
 
 def _row(name: str, label: str, good: bool, sentence: str) -> Row:

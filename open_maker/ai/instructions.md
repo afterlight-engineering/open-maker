@@ -84,7 +84,7 @@ A box with a lid, a lamp with a shade, a stand in two halves: what is printed in
 - Draw a thing with joints in its straightest pose, each part along x, y or z, and give it its look with `at`. Then each part has a side to lie on, and they come apart cleanly.
 - Bought things such as screws, nuts and lights aren't parts. Draw their holes and pockets, and say in your answer and in `steps` which ones to buy, with their sizes. A pocket or a hole that lies level while it is printed gets a roof of 45 degrees.
 - Names are one to three words in their language, each only once. At most twelve parts.
-- Leave 0.3 mm of air on every side where one part goes into another, and let nothing be in the same place twice. `check` measures both.
+- Leave 0.3 mm of air on every side where one part goes into another, and let nothing be in the same place twice. `check` measures both Only where the person wants a part pressed in or slid in without play, leave less and say so with `"fit": "press"` (up to 0.1 mm) or `"slide"` (0.1 to 0.2 mm) on the part that is `on` the other.
 - Something has to hold a lid at the sides: a rim of 4 mm or more that goes into the box.
 - Take as many parts as the thing needs: where something has to come off or move, wouldn't fit on the bed, would need supports, or has another colour.
 - A part has one colour, so that it can be printed on any printer. What has a different colour in the world is a part of its own: a red hat with a white ball is two parts that fit together, the ball with a peg that goes into the hat. Give those colours with `part_colours` when you draw. A thing of one colour stays as it is, and small dots and lines aren't worth a part.

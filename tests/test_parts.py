@@ -138,8 +138,8 @@ def test_the_shapes_of_these_tests_are_closed() -> None:
 def test_what_comes_out_of_the_box_is_read_with_care() -> None:
     said = [{"name": " Box\n", "triangles": 2}, {"name": "Lid", "triangles": 1, "lies_on": "up", "opens": {"up": 40}}]
     assert named.read(said, 3) == [
-        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "when": None, "group": None, "printing": None},
-        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "when": None, "group": None, "printing": None},
+        {"name": "Box", "triangles": 2, "lies_on": "bottom", "opens": None, "on": None, "bends": None, "when": None, "group": None, "fit": None, "printing": None},
+        {"name": "Lid", "triangles": 1, "lies_on": "top", "opens": {"to": "up", "by": 40.0}, "on": None, "bends": None, "when": None, "group": None, "fit": None, "printing": None},
     ]
 
 
@@ -377,6 +377,35 @@ def test_a_joint_that_goes_too_far_says_what_runs_into_what() -> None:
 def test_the_air_around_a_lid(air: float, good: bool, says: str) -> None:
     row = of_a_kind(look.together(parts := box_and_lid(air), measure(parts)), "fit-1-2")
     assert row["label"] == "Box and Lid" and (row["status"] == "good") is good and says in row["says"]
+
+
+@pytest.mark.parametrize(
+    ("meant", "air", "good", "says"),
+    [
+        ("press", 0.05, True, "Press fit, as it is meant: 0.05 mm of air on every side."),
+        ("press", 0.0, True, "Press fit, as it is meant"),
+        ("press", 0.3, False, "Loose for a press fit: 0.3 mm of air on every side. A press fit has up to 0.1 mm."),
+        ("slide", 0.15, True, "Slide fit, as it is meant: 0.15 mm of air on every side."),
+        ("slide", 0.05, False, "Too tight for a slide fit: 0.05 mm of air on every side. A slide fit has 0.1 to 0.2 mm."),
+        ("slide", 0.3, False, "Loose for a slide fit"),
+        ("press", -0.3, False, "in the same place, by about 0.3 mm"),  # inside each other is never meant
+    ],
+)
+def test_a_part_may_ask_for_a_tighter_fit_in_the_part_that_carries_it(meant: str, air: float, good: bool, says: str) -> None:
+    box, lid = box_and_lid(air)
+    row = of_a_kind(look.together(parts := (box, lid._replace(on="Box", fit=meant)), measure(parts)), "fit-1-2")
+    assert (row["status"] == "good") is good and says in row["says"]
+    row = of_a_kind(look.together(parts := (box._replace(fit=meant), lid), measure(parts)), "fit-1-2")
+    assert air < 0 or "as it is meant" not in row["says"]  # only between a part and the one that carries it
+
+
+def test_a_fit_is_press_or_slide() -> None:
+    found = named.read([{"name": "Box", "triangles": 2}, {"name": "Lid", "triangles": 1, "on": "Box", "fit": "press"}], 3)
+    assert found[1]["fit"] == "press"
+    parts = named.divided(found, box_and_lid()[0].triangles[:3])
+    assert named.kept(parts)[1]["fit"] == "press" and "fit" not in named.kept(parts)[0] and named.again(named.kept(parts))[1]["fit"] == "press"
+    with pytest.raises(MakerError, match="fit is “press”"):
+        named.read([{"name": "Box", "triangles": 2}, {"name": "Lid", "triangles": 1, "fit": "tight"}], 3)
 
 
 def test_a_drawer_that_lies_on_its_rail_is_not_too_tight() -> None:
