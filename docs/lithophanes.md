@@ -38,7 +38,7 @@ The photo is chosen like a size, with a new kind in `PARAMS`:
 "photo": {"label": "Photo", "lithophane": "Lithophane"}  # which part it goes into
 ```
 
-It is kept like a text that only picks: the number of one of My lithophanes (twelve letters of 0-9 and a-f), or "" for none. `build(p)` never gets it. Two photos may not go into the same part, and the part has to say its `relief`.
+It is kept like a text that only picks: the number of one of My lithophanes (twelve letters of 0-9 and a-f), or "" for none. `build(p)` never gets it. Two photos may not go into the same part, a design has at most two (Open Maker makes each panel itself, up to a million triangles), and the part has to say its `relief`.
 
 **Our sample.** Open Maker comes with one lithophane of its own, so that a lamp can be tried before anybody adds a photo: two dogs, a photo of ours (Afterlight Engineering's) that we print in our lamps, under Open Maker's licence like the rest of it (`open_maker/samples/lithophane.jpg`, 1600 pixels wide, without what the camera wrote into it). It comes into *My lithophanes* the first time a panel asks for the list, as `5a3b1e000001`, says `"sample": true`, stands after the person's own, goes into a panel of any kind and is framed as a photo one adds. Taken away, it stays away. A photo in `PARAMS` may start with it: `"start": "sample"`, so a new design opens with a lithophane in it, lit.
 

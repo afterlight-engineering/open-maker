@@ -21,6 +21,7 @@ _CHOICE_KEYS = {"value", "choices", "label"}  # and "picks": True for a choice t
 MOST_CHOICES, LONGEST_CHOICE = 12, 40
 LONGEST_TEXT = 80  # a name on a stand, a line on a sign: never a letter
 PHOTO = re.compile(r"[0-9a-f]{12}\Z")  # one of My lithophanes. No photo is ""
+MOST_PHOTOS = 2  # each one a panel that Open Maker makes itself, outside the box, so this keeps its memory in bounds
 SAMPLE = "5a3b1e000001"  # our sample lithophane, a photo of ours that comes with Open Maker (`open_maker/samples`)
 _PARAM_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 _PATH = re.compile(r'''(?:"(?:~|/)[^"]*"|'(?:~|/)[^']*'|(?:~|/)[^\s:]+)''')
@@ -334,6 +335,8 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
     into = [size["lithophane"].casefold() for size in schema.values() if "lithophane" in size]
     if len(into) != len(set(into)):
         _refuse("Two photos in PARAMS go into the same part. Each part takes one photo.")
+    if len(into) > MOST_PHOTOS:
+        _refuse(f"PARAMS has {len(into)} photos. A design takes at most {MOST_PHOTOS}: each makes a panel of up to a million triangles.")
     for name, size in schema.items():
         for other in {other for when in [*size.get("only", {}).values(), *size.get("shown_with", [])] for other in when}:
             if "text" in schema.get(other, {"text": True}):

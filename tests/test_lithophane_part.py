@@ -86,6 +86,7 @@ def test_a_photo_is_one_of_my_lithophanes_and_nothing_else(photo: str) -> None:
         ('{"label": "Photo", "lithophane": "Panel", "sized_by": "tall"}', "which is no choice"),
         ('{"label": "Photo", "lithophane": "Panel", "sized_by": "wide"}', "which is no choice"),  # a slider
         ('{"label": "Photo", "lithophane": "Panel", "sized_by": 3}', "the name of the choice"),
+        ('{"label": "Photo", "lithophane": "Panel"}, "two": {"label": "Two", "lithophane": "B"}, "three": {"label": "Three", "lithophane": "C"}', "at most 2"),  # each a panel in memory
     ],
 )
 def test_a_photo_that_says_too_little_or_too_much_is_refused(photo: str, says: str) -> None:
