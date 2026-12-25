@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// `npx open-maker`: brings Open Maker to this Mac the first time, and starts it from then on.
+// `npx open-maker`: brings Open Maker to this computer the first time, and starts it from then on.
 //
 // Open Maker itself is not in this package. It comes from our releases on GitHub, with the same installer as the line in the
-// README. That installer is only run when our signature says that it is ours, and then checks for itself what it fetches.
+// README, and on Windows with the installer of the app. It is only run when our signature says that it is ours.
 //
 // Whatever is installed is started as it is. Open Maker brings its own updates, so this package has nothing to do with them,
 // never puts an older version over a newer one, and hardly ever changes. Its number is its own.
@@ -13,7 +13,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FROM = "https://github.com/afterlight-engineering/open-maker/releases/latest/download";
@@ -38,8 +38,8 @@ class Stop extends Error {}
 /** Without what npm and npx add for their own programs. What Open Maker starts, such as your AI, finds your settings. */
 function surroundings() {
   const kept = Object.entries(process.env).filter(([name]) => !/^npm_/i.test(name) && name !== "INIT_CWD");
-  const path = (process.env.PATH ?? "").split(":").filter((folder) => !/\/node_modules\/\.bin$|\/node-gyp-bin$/.test(folder));
-  return { ...Object.fromEntries(kept), PATH: path.join(":") };
+  const path = (process.env.PATH ?? "").split(delimiter).filter((folder) => !/[\\/]node_modules[\\/]\.bin$|[\\/]node-gyp-bin$/.test(folder));
+  return { ...Object.fromEntries(kept.filter(([name]) => name.toUpperCase() !== "PATH")), PATH: path.join(delimiter) };
 }
 
 /** Runs a program to its end. Ctrl+C reaches it by itself, and this one waits until it has ended properly. `stopped`: somebody told it to end. */
@@ -63,42 +63,101 @@ function run(program, words, { input, ...options } = {}) {
   });
 }
 
-async function fetched(name, folder, what) {
+/** `large`: with a line that shows how far it is, and as long as something comes. */
+async function fetched(name, folder, what, curl, large = false) {
   const file = join(folder, name);
   const from = process.env.OPEN_MAKER_FROM || FROM;
-  const { code, stopped } = await run("/usr/bin/curl", ["-fsSL", "--retry", "2", "--connect-timeout", "20", "--max-time", "120", `${from}/${name}`, "-o", file], { stdio: "ignore" });
+  const how = large ? ["-fL", "--progress-bar", "--speed-limit", "1000", "--speed-time", "30"] : ["-fsSL", "--max-time", "120"];
+  const { code, stopped } = await run(curl, [...how, "--retry", "2", "--connect-timeout", "20", `${from}/${name}`, "-o", file], { stdio: large ? ["ignore", "ignore", "inherit"] : "ignore" });
   if (stopped) throw new Stop("Stopped. Nothing was installed.");
   if (code === 22) throw new Stop("GitHub has no release of Open Maker right now. Nothing was installed.");
   if (code) throw new Stop(`${what} could not be fetched. Are you online? Nothing was installed.`);
-  return readFileSync(file);
+  return file;
+}
+
+/** The installer of our newest release, once our signature and its checksum say that it is ours. */
+async function installer(which, folder, signedBy, { curl, keygen, large }) {
+  const list = readFileSync(await fetched("latest", folder, "The list of versions", curl));
+  await fetched("latest.sig", folder, "The signature of the list", curl);
+  writeFileSync(join(folder, "signers"), `${signedBy}\n`);
+  const signed = await run(keygen, ["-Y", "verify", "-f", join(folder, "signers"), "-I", "open-maker", "-n", "open-maker-release", "-s", join(folder, "latest.sig")], { input: list, stdio: ["pipe", "ignore", "ignore"] });
+  if (signed.code === 1) throw new Stop("The ssh-keygen of this system is too old to check our signature, so nothing was installed."); // it doesn't know the question. A wrong signature is 255
+  if (signed.code !== 0) throw new Stop("What lies on GitHub is not signed by us, so nothing of it was run. If you used an old copy of this package, try: npx open-maker@latest");
+  const [, sha256, name] = list.toString("utf8").split("\n").map((line) => line.split(" ")).find(([kind, , name]) => kind === "file" && which.test(name)) ?? [];
+  if (!name) throw new Stop("The newest version has no installer for this computer. Nothing was installed.");
+  const file = await fetched(name, folder, "The installer", curl, large);
+  if (createHash("sha256").update(readFileSync(file)).digest("hex") !== sha256) throw new Stop("The installer is not the one that we signed, so it was not run.");
+  return file;
+}
+
+/** `does` gets a folder of its own, which is gone afterwards. */
+async function meanwhile(does) {
+  const folder = mkdtempSync(join(tmpdir(), "open-maker-"));
+  try {
+    return await does(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); // the one that was made just now
+  }
 }
 
 async function install(signedBy) {
   say("Open Maker isn't on this Mac yet. It comes now, into the folder .open-maker in your home folder. This takes a minute or two.");
-  const folder = mkdtempSync(join(tmpdir(), "open-maker-"));
-  try {
-    const list = await fetched("latest", folder, "The list of versions");
-    await fetched("latest.sig", folder, "The signature of the list");
-    writeFileSync(join(folder, "signers"), `${signedBy}\n`);
-    const signed = await run("/usr/bin/ssh-keygen", ["-Y", "verify", "-f", join(folder, "signers"), "-I", "open-maker", "-n", "open-maker-release", "-s", join(folder, "latest.sig")], { input: list, stdio: ["pipe", "ignore", "ignore"] });
-    if (signed.code !== 0) throw new Stop("What lies on GitHub is not signed by us, so nothing of it was run. If you used an old copy of this package, try: npx open-maker@latest");
-    const installer = await fetched("install.sh", folder, "The installer");
-    const named = list.toString("utf8").split("\n").map((line) => line.split(" ")).find(([kind, , name]) => kind === "file" && name === "install.sh");
-    if (createHash("sha256").update(installer).digest("hex") !== named?.[1]) throw new Stop("The installer is not the one that we signed, so it was not run.");
-    const { code, stopped } = await run("/bin/sh", [join(folder, "install.sh"), "--quiet"], { stdio: ["ignore", 2, 2] });
+  await meanwhile(async (folder) => {
+    const file = await installer(/^install\.sh$/, folder, signedBy, { curl: "/usr/bin/curl", keygen: "/usr/bin/ssh-keygen" });
+    const { code, stopped } = await run("/bin/sh", [file, "--quiet"], { stdio: ["ignore", 2, 2] });
     if (stopped && code !== 0) throw new Stop("Stopped. Start it again when you like: what was fetched already is kept.");
     if (code) throw new Stop("Open Maker was not installed. What stands above says why.");
-  } finally {
-    rmSync(folder, { recursive: true, force: true }); // the one that was made a few lines above
-  }
+  });
   say("Next time, start it the same way: npx open-maker");
 }
 
 const FOR_WINDOWS = "https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe";
+const ofWindows = (...names) => join(process.env.SystemRoot || "C:\\Windows", "System32", ...names);
 
-export async function main(words, { platform = process.platform, user = process.getuid?.(), signedBy = SIGNED_BY } = {}) {
+/** On Windows, Open Maker is an app with an installer of its own. This brings it, looks at it the way it does on a Mac, and starts it. */
+async function onWindows(words, arch, signedBy) {
+  if (words.length) {
+    say("On Windows this command brings Open Maker and starts it, and nothing else: npx open-maker\nNew versions come by themselves. To remove it, use Installed apps in the settings of Windows.");
+    return ["--help", "-h"].includes(words[0]) ? 0 : 1;
+  }
+  const app = join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "Programs", "open-maker-app", "Open Maker.exe");
+  if (existsSync(app)) {
+    const starts = await new Promise((done) => {
+      const child = spawn(app, [], { env: surroundings(), detached: true, stdio: "ignore" }); // it goes on when this window is closed
+      child.on("error", () => done(false));
+      child.on("spawn", () => { child.unref(); done(true); });
+    });
+    say(starts ? "Open Maker is starting." : "Open Maker is installed, but Windows didn't start it. Try it from the Start menu.");
+    return starts ? 0 : 1;
+  }
+  if (arch !== "x64") throw new Stop("Open Maker needs Windows on an ordinary (x64) processor. Nothing was installed.");
+  const [curl, keygen] = [ofWindows("curl.exe"), ofWindows("OpenSSH", "ssh-keygen.exe")];
+  if (!existsSync(keygen)) throw new Stop("Windows has no ssh-keygen here, and this command needs it to check our signature. So nothing was installed. It belongs to “OpenSSH Client”, one of the optional features in the settings of Windows.");
+  say("Open Maker isn't on this PC yet. It comes now, as an app, about 220 MB. It has no signature that Microsoft knows, so this command compares our own.");
+  await meanwhile(async (folder) => {
+    const file = await installer(/^Open-Maker-[0-9a-z.]+-windows-x64\.exe$/, folder, signedBy, { curl, keygen, large: true });
+    say("It is the one that we signed. Installing it.");
+    const { code } = await run(file, [], { stdio: "ignore" });
+    if (code !== 0) throw new Stop(`Open Maker was not installed. If Windows stopped it, this command doesn't go around that. The app is also here:\n${FOR_WINDOWS}`);
+  });
+  say("Open Maker is installed and opens now. Next time you find it in the Start menu, or start it with: npx open-maker");
+  return 0;
+}
+
+export async function main(words, options) {
+  try {
+    return await does(words, options);
+  } catch (error) {
+    if (!(error instanceof Stop)) throw error;
+    say(error.message);
+    return 1;
+  }
+}
+
+async function does(words, { platform = process.platform, arch = process.arch, user = process.getuid?.(), signedBy = SIGNED_BY } = {}) {
+  if (platform === "win32") return onWindows(words, arch, signedBy);
   if (platform !== "darwin") {
-    say(platform === "win32" ? `This command is for Macs. For Windows, Open Maker is an app, in its first version. Download it here:\n${FOR_WINDOWS}` : "Open Maker works on Macs and on Windows.\nIt runs programs that an AI wrote, and only does that inside a locked box. For this system it has none yet.");
+    say("Open Maker works on Macs and on Windows.\nIt runs programs that an AI wrote, and only does that inside a locked box. For this system it has none yet.");
     return 1;
   }
   if (user === 0) {
@@ -116,13 +175,7 @@ export async function main(words, { platform = process.platform, user = process.
       say("Open Maker isn't on this Mac yet. This brings it: npx open-maker");
       return 1;
     }
-    try {
-      await install(signedBy);
-    } catch (error) {
-      if (!(error instanceof Stop)) throw error;
-      say(error.message);
-      return 1;
-    }
+    await install(signedBy);
   }
   const { code, signal } = await run(maker, words, { stdio: "inherit" });
   if (signal) process.kill(process.pid, signal); // ends the way it ended, so that a shell knows
