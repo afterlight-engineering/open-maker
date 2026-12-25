@@ -168,6 +168,8 @@ def test_what_a_part_needs_comes_from_how_it_lies_on_the_bed_and_a_plain_one_nee
     assert printing.wanted(box_of((0, 0, 0), (10, 10, 40))) == {"brim": 8.0}  # taller than it is wide
     bumps = [*box_of((0, 0, 0), (100, 4, 100)), *[face for at in range(0, 100, 10) for face in box_of((at, -1, 50), (at + 5, 0, 50.5))]]
     assert printing.wanted(bumps) == {}  # a panel with small overhangs on its face, like a lithophane: no supports
+    inside_out = [(c, b, a) for a, b, c in table]  # as a file of somebody else's may be. Its 3MF is still written
+    assert set(printing.wanted(inside_out)) <= {"supports", "brim"}
     assert printing.slicer({"supports": "tree"}) == {"enable_support": "1", "support_type": "tree(auto)"}
     assert printing.slicer({"supports": "none"}) == {"enable_support": "0"}
 

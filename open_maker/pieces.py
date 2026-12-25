@@ -72,6 +72,8 @@ def carried_mm2(triangles: Sequence[Triangle], steepest: float) -> float:
     if lines is None or len(volumes) > CROWD:
         return 0.0
     each = [rays.through(corners[of_face == body], lines) for body in range(len(volumes)) if volumes[body] > 0]
+    if not each:  # inside out, as a file of somebody else's may be: nothing is solid, so nothing carries anything
+        return 0.0
     line, begin, end, into = (np.concatenate(some) for some in zip(*[(one.line, one.begin, one.end, one.into) for one in each], strict=True))
     order = np.lexsort((begin, line))
     line, begin, end, into = line[order], begin[order], end[order], into[order]
