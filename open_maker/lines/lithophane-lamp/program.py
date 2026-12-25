@@ -53,7 +53,8 @@ PARAMS = {
     "right": {"label": "Right side", "choices": ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"], "value": 0, "picks": True,
               "groups": {"Holders": [1, 2], "Phone stands": [3, 4, 5]},
               "only": {"Pens": {"lamp": 1}, "Cards and pens": {"lamp": 1}, "Phone": {"lamp": 1}, "MagSafe": {"lamp": 1}, "MagSafe big": {"lamp": 1, "size": 0}}},
-    "name": {"label": "Name on the phone stand (/ starts a 2nd line)", "text": "", "max": 40},
+    "name": {"label": "Name on the phone stand (/ starts a 2nd line)", "text": "", "max": 40,
+             "only": [{"lamp": 1, "left": [3, 4, 5]}, {"lamp": 1, "right": [3, 4, 5]}]},  # shown with a phone stand on either side
 }
 WHITE = "white"  # the lithophane is white PLA+, and so is the rest until a colour is chosen. The lamps we sell are Numakers PLA+ Simply Silver
 LOCKED = "Light comes through white PLA+ only, so the photo shows when the lamp is on."

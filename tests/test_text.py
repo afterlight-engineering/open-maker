@@ -42,6 +42,31 @@ def test_a_text_is_words_with_a_longest_length() -> None:
     assert validate_source(program('{"t": {"label": "Sign", "text": ""}}'))["t"]["longest"] == 40  # without max
 
 
+SIDES = '{"left": {"label": "Left", "choices": ["None", "Pens", "Phone"], "value": 0, "picks": True}, "right": {"label": "Right", "choices": ["None", "Pens", "Phone"], "value": 0, "picks": True}, "name": {"label": "Name", "text": "", "only": ONLY}}'
+
+
+def test_a_text_may_be_shown_only_with_other_sizes_on_any_one_of_them() -> None:
+    either = validate_source(program(SIDES.replace("ONLY", '[{"left": 2}, {"right": [2]}]')))
+    assert either["name"]["shown_with"] == [{"left": [2.0]}, {"right": [2.0]}]
+    assert validate_source(program(SIDES.replace("ONLY", '{"left": [1, 2]}')))["name"]["shown_with"] == [{"left": [1.0, 2.0]}]
+    assert params_for(either, {"left": 0, "right": 0, "name": "Ada"})["name"] == "Ada"  # hidden, it keeps its words
+
+
+@pytest.mark.parametrize(
+    ("only", "says"),
+    [
+        ("[]", "names the sizes it is shown with"),
+        ('{"left": "phone"}', "names the sizes it is shown with"),
+        ('[{"left": 2}, {}]', "names the sizes it is shown with"),
+        ('{"name": 1}', "names the sizes it is shown with"),
+        ('{"top": 1}', "which is no slider or choice"),
+    ],
+)
+def test_a_text_shown_only_with_sizes_that_make_no_sense_is_refused(only: str, says: str) -> None:
+    with pytest.raises(MakerError, match=says):
+        validate_source(program(SIDES.replace("ONLY", only)))
+
+
 @pytest.mark.parametrize(
     ("params", "says"),
     [
@@ -53,6 +78,7 @@ def test_a_text_is_words_with_a_longest_length() -> None:
         ('{"t": {"label": "T", "text": "", "max": 4.5}}', "from 1 to 80"),
         ('{"t": {"label": "", "text": ""}}', "1 to 80 characters"),
         ('{"t": {"label": "T", "text": "", "min": 0}}', "is a text"),
+        ('{"t": {"label": "T", "text": "", "only": {"t": 1}}}', "names the sizes it is shown with"),
     ],
 )
 def test_a_text_that_makes_no_sense_is_refused_in_plain_words(params: str, says: str) -> None:

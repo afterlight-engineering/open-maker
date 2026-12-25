@@ -63,6 +63,12 @@ export function onlyNone(size: Size, sizes: Record<string, unknown>): boolean {
   return size.choices.every((_, at) => at === 0 || !offered(at));
 }
 
+/** A text that is shown only with other sizes, like a name only with a phone stand on either side, while none of them hold. */
+export function notShownYet(size: Size, sizes: Record<string, unknown>): boolean {
+  if (!size.shown_with) return false;
+  return !size.shown_with.some((when) => Object.entries(when).every(([other, ones]) => ones.includes(Number(sizes[other]))));
+}
+
 /** What one sets by hand. */
 export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold, takes, painted }: AdjustProps) {
   const held = useSizes(version);
@@ -122,7 +128,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
                 />,
               )
             : null}
-          {others.filter(([, size]) => !onlyNone(size, held.sizes)).map(([name, size]) => place(name, control(name, size)))}
+          {others.filter(([, size]) => !onlyNone(size, held.sizes) && !notShownYet(size, held.sizes)).map(([name, size]) => place(name, control(name, size)))}
         </div>
         {version.ours ? null : <p className="hint">This design’s program was not written in this Open Maker, so it isn’t run here. You can look at the design and save its files.</p>}
         {colour}

@@ -23,7 +23,8 @@ def test_the_lithophane_lamp_comes_with_open_maker() -> None:
     assert lines.picture("lithophane-lamp", "night")[:4] == b"RIFF"
     title, program, colour = lines.program("lithophane-lamp")
     assert title == "Lithophane desk lamp" and colour == "White" and program == (HERE / "lithophane-lamp" / "program.py").read_text(encoding="utf-8")  # white, till a colour is chosen
-    validate_source(program)  # a program for the box like every other, with only build123d and math
+    schema = validate_source(program)  # a program for the box like every other, with only build123d and math
+    assert schema["name"]["shown_with"] == [{"lamp": [1.0], side: [3.0, 4.0, 5.0]} for side in ("left", "right")]  # the name, with a phone stand on either side
     assert (HERE / "lithophane-lamp" / "night.webp").stat().st_size < 200_000
 
 

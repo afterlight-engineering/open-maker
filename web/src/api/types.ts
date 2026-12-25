@@ -37,6 +37,9 @@ export interface Size {
   /** Of a choice: those offered only while other sizes are so, by their number, `{"5": {"size": [0]}}`. One that isn't offered moves
    * to the nearest one before it (`offered` in program.py, `offeredAt` here). */
   only?: Record<string, Record<string, number[]>>;
+  /** Of a text: shown only while any one of these holds, each with other sizes that all have to be so, like a name only with a
+   * phone stand on either side, `[{"left": [3, 4, 5]}, {"right": [3, 4, 5]}]`. Hidden, it keeps its words. */
+  shown_with?: Record<string, number[]>[];
 }
 
 export interface Version {

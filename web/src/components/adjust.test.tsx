@@ -134,6 +134,21 @@ describe("the panel", () => {
     expect(within(screen.getByRole("radiogroup", { name: "Left side" })).getByRole("radio", { name: "Pens" })).toBeVisible();
   });
 
+  it("shows a name only while a phone stand stands on either side, and keeps its words while it is hidden", () => {
+    const pick = (label: string, choices: string[]) => ({ value: 0, min: 0, max: choices.length - 1, step: 1, label, choices, picks: true }) as Size;
+    const name = { value: "Zoob", min: 0, max: 0, step: 0, label: "Name on the phone stand", text: true, longest: 40, shown_with: [{ left: [2] }, { right: [2] }] } as unknown as Size;
+    const schema = { left: pick("Left side", ["None", "Pens", "Phone"]), right: pick("Right side", ["None", "Pens", "Phone"]), name };
+    const at = (left: number, right: number, number: number) => <Whole {...nothing} version={{ ...nothing.version, number, schema, sizes: { left, right, name: "Zoob" } }} />;
+    const { rerender } = render(at(0, 1, 1));
+    expect(screen.queryByRole("textbox", { name: "Name on the phone stand" })).toBeNull();
+    rerender(at(0, 2, 2));
+    expect(screen.getByRole("textbox", { name: "Name on the phone stand" })).toHaveValue("Zoob");
+    rerender(at(2, 0, 3));
+    expect(screen.getByRole("textbox", { name: "Name on the phone stand" })).toBeVisible();
+    rerender(at(1, 1, 4));
+    expect(screen.queryByRole("textbox", { name: "Name on the phone stand" })).toBeNull();
+  });
+
   it("has My lithophanes for a photo, and no field of words", async () => {
     vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: [] });
     const photo = { value: "", label: "Photo", text: true, longest: 12, picks: true, lithophane: "Panel" } as unknown as Size;

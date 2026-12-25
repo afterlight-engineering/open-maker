@@ -335,7 +335,7 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
     if len(into) != len(set(into)):
         _refuse("Two photos in PARAMS go into the same part. Each part takes one photo.")
     for name, size in schema.items():
-        for other in {other for when in size.get("only", {}).values() for other in when}:
+        for other in {other for when in [*size.get("only", {}).values(), *size.get("shown_with", [])] for other in when}:
             if "text" in schema.get(other, {"text": True}):
                 _refuse(f"PARAMS.{name}.only names {other}, which is no slider or choice in PARAMS.")
         sized_by = schema.get(size.get("sized_by", ""), {}) if "sized_by" in size else None
@@ -347,18 +347,47 @@ def _param_schema(raw: Any) -> dict[str, dict[str, Any]]:
 def _text(name: str, item: dict[str, Any]) -> dict[str, Any]:
     """``{"label": "Name on the stand", "text": "", "max": 40}``: a field of words. ``build(p)`` gets the words."""
 
-    if not {"label", "text"} <= set(item) <= {"label", "text", "max"}:
-        _refuse(f"PARAMS.{name} is a text: it needs label and text, and may say max.")
+    if not {"label", "text"} <= set(item) <= {"label", "text", "max", "only"}:
+        _refuse(f"PARAMS.{name} is a text: it needs label and text, and may say max and only.")
     longest, label = item.get("max", 40), item["label"]
     if type(longest) is not int or not 1 <= longest <= LONGEST_TEXT:
         _refuse(f"PARAMS.{name}.max is how many characters it takes, from 1 to {LONGEST_TEXT}.")
     if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
         _refuse(f"PARAMS.{name}.label must be 1 to 80 characters.")
-    spec = {"value": item["text"], "label": label.strip(), "text": True, "longest": longest}
+    spec = {"value": item["text"], "label": label.strip(), "text": True, "longest": longest, **({"shown_with": _shown_with(name, item["only"])} if "only" in item else {})}
     wrong = text_fault(spec, item["text"])
     if wrong:
         _refuse(f"PARAMS.{name}.text is the words it starts with. {wrong}")
     return spec
+
+
+def _shown_with(name: str, said: Any) -> list[dict[str, list[float]]]:
+    """``{"left": [3, 4, 5]}``: a text that is shown only while other sizes are so, like a name only with a phone stand. A list of
+    them, ``[{"left": [3, 4, 5]}, {"right": [3, 4, 5]}]``, shows it while any one of them holds: a stand on either side.
+
+    Kept as that list. Hidden, it keeps its words, and ``build(p)`` and ``finish`` still get them, so a program draws them only
+    where they go. Whether those sizes are there is looked at in :func:`_param_schema`.
+    """
+
+    wrong = f"PARAMS.{name}.only names the sizes it is shown with, like {{\"left\": [3, 4, 5]}}, or a list of those for any one of them."
+    whens = said if isinstance(said, list) else [said]
+    if not 1 <= len(whens) <= MOST_CHOICES:
+        _refuse(wrong)
+    return [_sizes_when(name, when, wrong) for when in whens]
+
+
+def _sizes_when(name: str, when: Any, wrong: str) -> dict[str, list[float]]:
+    """``{"size": 0, "left": [3, 4]}``: other sizes, each one number or a list of them, all of which have to hold."""
+
+    if not isinstance(when, dict) or not when:
+        _refuse(wrong)
+    sizes: dict[str, list[float]] = {}
+    for other, values in when.items():
+        listed = values if isinstance(values, list) else [values]
+        if not isinstance(other, str) or other == name or not 1 <= len(listed) <= MOST_CHOICES or not all(is_number(one) for one in listed):
+            _refuse(wrong)
+        sizes[other] = [float(one) for one in listed]
+    return sizes
 
 
 def _photo(name: str, item: dict[str, Any]) -> dict[str, Any]:
@@ -422,15 +451,9 @@ def _only(name: str, said: Any, choices: list[str]) -> dict[str, dict[str, list[
     only: dict[str, dict[str, list[float]]] = {}
     for choice, when in said.items():
         at = choices.index(choice.strip()) if isinstance(choice, str) and choice.strip() in choices else 0
-        if at == 0 or not isinstance(when, dict) or not when:
+        if at == 0:
             _refuse(wrong)
-        sizes: dict[str, list[float]] = {}
-        for other, values in when.items():
-            listed = values if isinstance(values, list) else [values]
-            if not isinstance(other, str) or other == name or not 1 <= len(listed) <= MOST_CHOICES or not all(is_number(one) for one in listed):
-                _refuse(wrong)
-            sizes[other] = [float(one) for one in listed]
-        only[str(at)] = sizes
+        only[str(at)] = _sizes_when(name, when, wrong)
     return only
 
 
