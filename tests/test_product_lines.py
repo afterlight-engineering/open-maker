@@ -18,11 +18,11 @@ from open_maker.server import Maker
 def test_the_lithophane_lamp_comes_with_open_maker() -> None:
     lines = ProductLines()
     [lamp] = [one for one in lines.all() if one["name"] == "lithophane-lamp"]
-    assert lamp["title"] == "Lithophane lamp" and lamp["kind"] == "product line"
+    assert lamp["title"] == "Lithophane desk lamp" and lamp["kind"] == "product line"
     assert all(lamp["pictures"][kind].startswith(f"/api/lines/lithophane-lamp/{kind}?") for kind in ("day", "night", "shade"))
     assert lines.picture("lithophane-lamp", "night")[:4] == b"RIFF"
     title, program, colour = lines.program("lithophane-lamp")
-    assert title == "Lithophane lamp" and colour == "" and program == (HERE / "lithophane-lamp" / "program.py").read_text(encoding="utf-8")  # in the colours its program gives
+    assert title == "Lithophane desk lamp" and colour == "White" and program == (HERE / "lithophane-lamp" / "program.py").read_text(encoding="utf-8")  # white, till a colour is chosen
     validate_source(program)  # a program for the box like every other, with only build123d and math
     assert (HERE / "lithophane-lamp" / "night.webp").stat().st_size < 200_000
 
@@ -81,5 +81,7 @@ def test_the_lithophane_lamp_opens_as_its_program_draws_it_with_the_colours_it_g
     opened = ask("/api/lines", {"name": "lithophane-lamp"})[1]["data"]
     design = maker.designs.open(opened["design"]["id"])
     version = maker.designs.version(design, 1)
-    assert opened["design"]["title"] == "Lithophane lamp" and version.code == maker.lines.program("lithophane-lamp")[1]
+    assert opened["design"]["title"] == "Lithophane desk lamp" and version.code == maker.lines.program("lithophane-lamp")[1]
     assert all(design.dressed.get(part["name"], {}).get("locked") for part in version.parts if part.get("locked"))  # a part that its program locks, like a lithophane in white, keeps that
+    assert [part["name"] for part in version.parts] == ["Lithophane"]  # it starts plain and alone: the lamp and its sides come when chosen
+    assert "white" in design.filament["name"].casefold()  # and they come in white, till a colour is chosen

@@ -1,10 +1,12 @@
-"""Lithophane lamp with a puck light, and holders or phone stands on either side
+"""Lithophane desk lamp
 
-A curved photo lithophane stands in a slot in front of a battery LED puck light (71.1 mm across, 25.4 mm thick, bought).
-The puck drops into a cradle at the arc's centre, so every point of the picture is the same distance from the light.
+A customisable photo lamp: your photo as a lithophane, with a lamp and attachments around it.
+It is built up one step at a time: first the lithophane alone, plain until one of My lithophanes is chosen for it, then the
+curved lamp around it, then what stands on either side. A curved photo lithophane stands in a slot in front of a battery LED
+puck light (71.1 mm across, 25.4 mm thick, bought). The puck drops into a cradle at the arc's centre, so every point of the
+picture is the same distance from the light.
 On each side, as seen from behind the lamp, a pen holder, a card and pen holder, or a phone stand pushes onto two pegs.
-Small: picture 115 x 90 mm. Medium: 152 x 119 mm. Without a photo the lithophane is plain; with one of My lithophanes
-in Photo, Open Maker puts that photo's panel in the slot.
+Small: picture 115 x 90 mm. Medium: 152 x 119 mm.
 A name can be engraved on the front of every phone stand, the side the visitor sees; a / starts a second line.
 The name is cut in finish(name, shape, p), so only the stands that are shown get it.
 The puck light is shown where it sits, and is bought, not printed.
@@ -38,18 +40,22 @@ TITLES = {"pens": "Pen holder", "cards": "Card and pen holder", "phone": "Phone 
 # What the list calls each one inside its folder, "Left side" or "Right side". The medium lamp has one MagSafe stand for every phone
 LABELS = {**TITLES, "universal": "MagSafe stand"}
 
-# The lithophane comes first, and its size: the lamp is made around it. MagSafe big is only for the small lamp: the medium one
-# has a single MagSafe stand for every phone, and a pick of MagSafe big moves to it there
+# Built up one step at a time: first the lithophane alone, plain until a photo is chosen, and its size. Then the lamp around it,
+# and then, with a lamp, what stands at each side. MagSafe big is only for the small lamp: the medium one has a single MagSafe
+# stand for every phone, and a pick of MagSafe big moves to it there
 PARAMS = {
-    "photo": {"label": "Lithophane", "lithophane": "Lithophane", "sized_by": "size", "start": "sample"},
+    "photo": {"label": "Lithophane", "lithophane": "Lithophane", "sized_by": "size"},
     "size": {"label": "Size", "choices": ["Small", "Medium"], "value": 0},
-    "left": {"label": "Left side", "choices": ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"], "value": 4, "picks": True,
-             "groups": {"Holders": [1, 2], "Phone stands": [3, 4, 5]}, "only": {"MagSafe big": {"size": 0}}},
-    "right": {"label": "Right side", "choices": ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"], "value": 1, "picks": True,
-              "groups": {"Holders": [1, 2], "Phone stands": [3, 4, 5]}, "only": {"MagSafe big": {"size": 0}}},
+    "lamp": {"label": "Lamp", "choices": ["None", "Curved lamp"], "value": 0, "picks": True},
+    "left": {"label": "Left side", "choices": ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"], "value": 0, "picks": True,
+             "groups": {"Holders": [1, 2], "Phone stands": [3, 4, 5]},
+             "only": {"Pens": {"lamp": 1}, "Cards and pens": {"lamp": 1}, "Phone": {"lamp": 1}, "MagSafe": {"lamp": 1}, "MagSafe big": {"lamp": 1, "size": 0}}},
+    "right": {"label": "Right side", "choices": ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"], "value": 0, "picks": True,
+              "groups": {"Holders": [1, 2], "Phone stands": [3, 4, 5]},
+              "only": {"Pens": {"lamp": 1}, "Cards and pens": {"lamp": 1}, "Phone": {"lamp": 1}, "MagSafe": {"lamp": 1}, "MagSafe big": {"lamp": 1, "size": 0}}},
     "name": {"label": "Name on the phone stand (/ starts a 2nd line)", "text": "", "max": 40},
 }
-SILVER, WHITE = "#8B97A3", "white"  # the filaments of the printed lamps: Numakers PLA+ Simply Silver, and white for the lithophane
+WHITE = "white"  # the lithophane is white PLA+, and so is the rest until a colour is chosen. The lamps we sell are Numakers PLA+ Simply Silver
 LOCKED = "Light comes through white PLA+ only, so the photo shows when the lamp is on."
 # How the lamps we sell are printed (projects/lithophane/_scripts/build.py). PRINT: the lamp base and all that says nothing else.
 # 4 walls keep a lit lamp opaque, 7 bottom layers, the seam at the back, the outer wall slower for a clean face.
@@ -605,14 +611,15 @@ def build(p):
     # With a photo, Open Maker puts the photo's panel in the place of this plain band: the same arc, height and slot
     relief = {"style": "curved", "inner_radius": g["inner_radius"], "arc": g["arc_degrees"], "height": g["height"],
               "thick": g["thickness"], "thin": 0.8, "z": s["slot_floor_z"]}
-    parts = {"Lamp base": None,
+    parts = {"Lamp base": None,  # drawn last, but first in the list
              "Lithophane": {"shape": litho, "relief": relief, "on": "Lamp base", "opens": {"up": 40}, "fit": "slide", "group": "Lamp", "colour": WHITE,
                             "locked": LOCKED, "print": LITHO_PRINT}}
     # The puck stands on edge in its cradle, its lens towards the picture
     puck = Pos(0, 0, s["zc"]) * Cylinder(PUCK["diameter"] / 2, PUCK["thickness"], rotation=(90, 0, 0))
     puck -= Pos(0, -PUCK["thickness"] / 2, s["zc"]) * Cylinder(PUCK["lens"] / 2, 1.6, rotation=(90, 0, 0))
     # It drops into its cradle from above, once the lamp is put together
-    parts["Puck light"] = {"shape": puck, "bought": "Battery LED puck light, 71 mm", "colour": "#f4f4f2", "on": "Lamp base", "opens": {"up": 40}, "group": "Lamp"}
+    parts["Puck light"] = {"shape": puck, "bought": "Battery LED puck light, 71 mm", "colour": "#f4f4f2", "on": "Lamp base", "opens": {"up": 40}, "group": "Lamp",
+                           "when": {"lamp": 1}}
     bodies = pegs(s, PEG["fit"], 0.0)
     n = side_line(s)[3]  # the side parts go onto their pegs at right angles to the slanted side walls
     # Left and right as seen from behind the lamp. The builder's +X is that person's left
@@ -622,18 +629,18 @@ def build(p):
             name = f"{side.capitalize()}: {TITLES[kind]}"
             shape = mirror(part, Plane.YZ) if mirrored else part
             way = {"along": [-n.X if mirrored else n.X, n.Y, 0.0], "by": 40}
-            parts[name] = {"shape": shape, "on": "Lamp base", "opens": way, "when": {side: SHOWN_BY[kind]},
-                           "fit": "press", "group": f"{side.capitalize()} side", "label": LABELS[kind], "colour": SILVER, "print": SIDE_PRINT}
+            parts[name] = {"shape": shape, "on": "Lamp base", "opens": way, "when": {"lamp": 1, side: SHOWN_BY[kind]},
+                           "fit": "press", "group": f"{side.capitalize()} side", "label": LABELS[kind], "colour": WHITE, "print": SIDE_PRINT}
             if charger is not None:  # bought: it presses into its pocket once the stand is on
                 (x, y, z) = charger[1]
                 parts[f"{side.capitalize()}: MagSafe charger{', big phones' if kind == 'big' else ''}"] = {
                     "shape": mirror(charger[0], Plane.YZ) if mirrored else charger[0], "bought": "Apple MagSafe charger",
-                    "on": name, "opens": {"along": [-x if mirrored else x, y, z], "by": 30}, "when": {side: SHOWN_BY[kind]},
+                    "on": name, "opens": {"along": [-x if mirrored else x, y, z], "by": 30}, "when": {"lamp": 1, side: SHOWN_BY[kind]},
                     "group": f"{side.capitalize()} side", "label": "MagSafe charger", "colour": "#ededed"}  # white, as it is
             if spacer is not None:
                 parts[f"{side.capitalize()}: Phone spacer"] = {"shape": mirror(spacer, Plane.YZ) if mirrored else spacer, "on": name,
-                                                               "opens": {"up": 30}, "when": {side: SHOWN_BY[kind]},
-                                                               "group": f"{side.capitalize()} side", "label": "Phone spacer", "colour": SILVER}
+                                                               "opens": {"up": 30}, "when": {"lamp": 1, side: SHOWN_BY[kind]},
+                                                               "group": f"{side.capitalize()} side", "label": "Phone spacer", "colour": WHITE}
     # The side parts are cut by the lamp before its rounding: where they touch it, nothing is rounded anyway
     holed = rounded(base, f"lamp{size}")
     # The lamp is the same on both sides, so it is its right half and that half mirrored. The kernel rounds the left
@@ -643,7 +650,7 @@ def build(p):
     holes = pegs(s, PEG["clearance"], 0.4)
     for h in holes + [mirror(h, Plane.YZ) for h in holes]:
         holed -= h
-    parts["Lamp base"] = {"shape": holed, "group": "Lamp", "colour": SILVER}
+    parts["Lamp base"] = {"shape": holed, "group": "Lamp", "colour": WHITE, "when": {"lamp": 1}}
     return parts
 
 
