@@ -18,7 +18,7 @@ from ..engine.errors import MakerError, envelope
 from ..files import file_name
 from . import bed, look, save
 from .measure import measured
-from .named import Part, of
+from .named import Part, measured_as, of
 
 ASKED = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)/parts(?:/(\d+)\.stl|(\.zip))?\Z")
 
@@ -50,7 +50,7 @@ def saved_as(name: str) -> dict[str, str]:
 
 def _about(design: str, version: Version, parts: tuple[Part, ...]) -> dict[str, Any]:
     found = measured(design, version.number, parts)
-    on_it = bed.laid(parts, BED_MM)
+    on_it = bed.laid([part._replace(triangles=measured_as(part)) for part in parts], BED_MM)  # how large each is, no more
     return {
         "parts": [{"move": list(step.move), "begins": step.begins, "ends": step.ends, "opens": opens[0] if opens else None} for step, opens in zip(found.steps, found.opens, strict=True)],
         "together": look.together(parts, found),

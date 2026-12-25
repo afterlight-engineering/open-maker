@@ -6,6 +6,8 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
+import numpy as np
+
 from .. import relief
 from ..engine.errors import MakerError
 from ..engine.geometry import is_number, size_mm, viewer_mesh
@@ -403,3 +405,19 @@ def of(about: Sequence[dict[str, Any]], triangles: Sequence[Triangle]) -> tuple[
 
 def _odd(message: str) -> MakerError:
     return MakerError(422, "bad_parts", message)
+
+
+STAND_IN_ABOVE = 20_000  # triangles: a photo's panel has up to a million, the plain one a few hundred
+
+
+def measured_as(part: Part) -> Sequence[Triangle] | Any:
+    """What stands for a part where it is measured how the parts move and go together: the part itself, or for a photo's
+    panel the plain panel at its full thickness (``relief.envelope``). The photo lies inside that, so every way in and every
+    fit is the same, and a million triangles are not looked at again and again. Only if the panel is still where it was drawn."""
+
+    if not part.relief or len(part.triangles) <= STAND_IN_ABOVE:
+        return part.triangles
+    plain = relief.envelope(relief.lithophane(part.relief))
+    low, high = plain.reshape(-1, 3).min(axis=0) - 0.5, plain.reshape(-1, 3).max(axis=0) + 0.5
+    some = np.asarray(part.triangles[:: max(1, len(part.triangles) // 2000)], dtype=np.float64).reshape(-1, 3)
+    return plain if bool(((some >= low) & (some <= high)).all()) else part.triangles

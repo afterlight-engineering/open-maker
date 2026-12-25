@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from . import apart, fit, rays
-from .named import Part, vector
+from .named import Part, measured_as, vector
 
 IN_MEMORY = 8
 HANGS_MM = 1.0
@@ -28,7 +28,7 @@ class Measured(NamedTuple):
 def measure(parts: Sequence[Part], known: Measured | None = None) -> Measured:
     """``known``: what was found out about the first of these parts already. Only what the others have to do with them is looked at then."""
 
-    corners = [np.asarray(part.triangles, dtype=np.float64) for part in parts]
+    corners = [np.asarray(measured_as(part), dtype=np.float64) for part in parts]
     before = len(known.corners) if known else 0
     how: apart.Pairs = {**known.how} if known else {}
     how |= {(one, other): apart.standing(corners[one], corners[other]) for one in range(len(corners)) for other in range(max(one + 1, before), len(corners))}

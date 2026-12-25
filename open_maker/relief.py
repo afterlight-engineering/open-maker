@@ -161,6 +161,25 @@ def triangles(grey: np.ndarray, shape: Lithophane) -> np.ndarray:
     return mesh
 
 
+def envelope(shape: Lithophane, pieces: int = 48) -> np.ndarray:
+    """The plain panel at its full thickness, in few triangles: every photo's panel lies inside it. What measures how the
+    parts go together takes this, for a photo's panel has a million triangles and moves no differently."""
+
+    along = np.linspace(0.0, shape.across, pieces + 1 if shape.style == "curved" else 2)
+    ends = np.array([0.0, shape.height])
+    front = _surface(shape, along, ends, np.full((2, len(along)), shape.thick))
+    back = _surface(shape, along, ends, np.zeros((2, len(along))))
+    count = 2 * len(along)
+    points = np.concatenate((front.reshape(-1, 3), back.reshape(-1, 3)))
+    face, rear = np.arange(count).reshape(2, -1), count + np.arange(count).reshape(2, -1)
+    corners = np.concatenate((_quads(face), _quads(rear)[:, ::-1], _strip(rear[0], face[0]), _strip(face[1], rear[1]),
+                              _quads(np.stack((rear[:, 0], face[:, 0]), axis=1)), _quads(np.stack((face[:, -1], rear[:, -1]), axis=1))))
+    mesh = points[corners]
+    if np.einsum("ij,ij->i", mesh[:, 0], np.cross(mesh[:, 1], mesh[:, 2])).sum() < 0:
+        mesh = mesh[:, ::-1]
+    return mesh
+
+
 def _surface(shape: Lithophane, along: np.ndarray, up: np.ndarray, thickness: np.ndarray) -> np.ndarray:
     """Points at ``thickness`` in front of the smooth back. Column 0 is on the left, seen from -Y, which is -X."""
 

@@ -10,7 +10,7 @@ from . import fit
 from .apart import at_first, posed, pulled
 from .bed import in_words, laid, lying, says
 from .measure import Measured, in_the_air
-from .named import Part
+from .named import Part, measured_as
 
 Row = dict[str, str]
 
@@ -20,7 +20,7 @@ def rows(parts: Sequence[Part], measured: Measured, bed: tuple[float, float, flo
     for at, part in enumerate(parts, 1):
         for row in checks.look(lying(part), bed, _leaning(part)):
             found.append({**row, "id": f"{row['id']}-{at}", "label": f"{part.name}: {row['label'].lower()}", "says": _of_a_part(row["says"])})
-    on_it = laid(parts, bed)
+    on_it = laid([part._replace(triangles=measured_as(part)) for part in parts], bed)  # how large each is, no more
     if not on_it.too_large:  # that was said of the part already. And to print in two goes is nothing to mend
         found.append(_row("bed", "On the bed", True, says(on_it, bed)))
     return found + together(parts, measured)
