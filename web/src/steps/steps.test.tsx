@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Box3, Vector3 } from "three";
 import type { BuiltRevision, Filament } from "../api/types";
 import type { Parts } from "../parts";
-import { asText, boughtIn, needsOf } from "./needs";
+import { asText, boughtIn, calledInWords, needsOf } from "./needs";
 import type { Said, Step } from "./said";
 import { StepLine } from "./StepLine";
 import { StepsCard } from "./StepsCard";
@@ -234,6 +234,17 @@ describe("the list", () => {
     expect(screen.getByRole("button", { name: /Post, Knob/ })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Let my AI write it" }));
     expect(onAsk).toHaveBeenCalledOnce();
+  });
+
+  it("calls a part by its short label, with its group beside it, and keeps the name for what was written", () => {
+    const steps = [step({ parts: [0] }), step({ parts: [1, 2], from: [0, 0, 9] }), step({ parts: [3], from: [9, 0, 0], says: "Slide in Left: MagSafe stand." })];
+    const list = [{ name: "Lamp base", group: "Lamp" }, { name: "Left: Phone spacer", label: "Phone spacer", group: "Left side" }, { name: "Right: Phone spacer", label: "Phone spacer", group: "Right side" }, { name: "Left: MagSafe stand, any phone", label: "MagSafe stand", group: "Left side" }];
+    render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version: null }, trouble: "", version: 3, names: list.map(({ name }) => name), walk: new Walk(steps, true), parts: { list } as unknown as Parts }} right={0} rests={false} onClose={vi.fn()} title="Lamp" filament={() => undefined} onAsk={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /^1/ })).toHaveTextContent(/^1Lamp base$/); // no label, so its own name and no group
+    expect(screen.getByRole("button", { name: /^2/ })).toHaveTextContent("2Phone spacer Left side, Phone spacer Right side");
+    expect(screen.getByRole("button", { name: /^3/ })).toHaveTextContent("3Slide in Left: MagSafe stand.");
+    expect(needsOf([step({})], list, () => undefined)).toEqual([["To print", ["Lamp base", "Phone spacer (Left side)", "Phone spacer (Right side)", "MagSafe stand (Left side)"]]]);
+    expect(calledInWords({ name: "Puck light", label: "Puck light" })).toBe("Puck light");
   });
 
   it("marks what is bought: under a heading, with a cart and what it is, and as a ring on the line", () => {

@@ -3,7 +3,7 @@ import type { Filament } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { useEscape } from "../lib/keyboard";
 import { fileName } from "../lib/words";
-import { asText, boughtIn, inWords, needsOf } from "./needs";
+import { asText, boughtIn, called, inWords, needsOf } from "./needs";
 import type { Said } from "./said";
 import { useWalk, type Steps } from "./useSteps";
 import type { Walk } from "./walk";
@@ -27,7 +27,7 @@ export interface StepsCardProps extends ForSteps {
 /** At the right of the design: the steps, or what one needs for them. */
 export function StepsCard({ steps, right, rests, onClose, title, filament, onAsk }: StepsCardProps) {
   const [list, setList] = useState(false);
-  const { said, trouble, version, names, walk } = steps;
+  const { said, trouble, version, walk } = steps;
   useEscape(onClose);
   return (
     <section className="card steps" aria-label="How to put it together" data-below={!right || undefined} style={{ right: right || undefined }}>
@@ -39,7 +39,7 @@ export function StepsCard({ steps, right, rests, onClose, title, filament, onAsk
       {said && walk ? (
         <>
           <Whose of={said.version} version={version} rests={rests} onAsk={onAsk} />
-          {list ? <Needs said={said} parts={steps.parts.list} title={title} version={version} filament={filament} /> : <List walk={walk} names={names} parts={steps.parts.list} />}
+          {list ? <Needs said={said} parts={steps.parts.list} title={title} version={version} filament={filament} /> : <List walk={walk} parts={steps.parts.list} />}
         </>
       ) : <p className="whose" role="status">{trouble || "Looking how the parts go together"}</p>}
     </section>
@@ -55,7 +55,7 @@ function Whose({ of, version, rests, onAsk }: { of: number | null; version: numb
   return <div className="whose"><p>{says}</p><button type="button" className="quiet-press" disabled={rests} onClick={() => onAsk(message)}>{press}</button></div>;
 }
 
-function List({ walk, names, parts: list }: { walk: Walk; names: string[]; parts: { bought?: string | undefined }[] }) {
+function List({ walk, parts: list }: { walk: Walk; parts: { name: string; label?: string | undefined; group?: string | undefined; bought?: string | undefined }[] }) {
   const now = useWalk(walk, (one) => Math.ceil(one.at) - 1, 0);
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => void row.current?.scrollIntoView?.({ block: "nearest" }), [now]);
@@ -69,7 +69,10 @@ function List({ walk, names, parts: list }: { walk: Walk; names: string[]; parts
             <button type="button" aria-current={at === now ? "step" : undefined} onClick={() => walk.go(at + 1)}>
               <b>{at + 1}</b>
               <span>
-                {says || parts.map((part) => names[part]).join(", ")}
+                {says || parts.map((part, at) => {
+                  const { name, side } = list[part] ? called(list[part]) : { name: "", side: "" };
+                  return <Fragment key={part}>{at ? ", " : ""}{name}{side ? <span className="side"> {side}</span> : null}</Fragment>;
+                })}
                 {bought[at]!.map((what) => <span key={what} className="bought"><Icon name="cart" size="small" /> Bought part: {what}</span>)}
                 {careful ? <span className="careful"><Icon name="look" size="small" /> {careful}</span> : null}
                 {needs.length ? <small>{needs.map(inWords).join(" · ")}</small> : null}

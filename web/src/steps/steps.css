@@ -17,6 +17,7 @@
 .steps .careful { position: relative; margin-top: var(--x4); padding-left: calc(var(--icon-small) + var(--x6)); font-size: var(--text-small); }
 .steps .careful > .icon { position: absolute; top: var(--x2); left: 0; color: var(--soft); } /* a tip, and nothing is wrong: so not in red */
 .steps small { display: block; margin-top: var(--x4); }
+.steps .side { color: var(--soft); font-size: var(--text-small); } /* the group of a part with a short label: which side its stand is on */
 .steps .bought { position: relative; margin-top: var(--x4); padding-left: calc(var(--icon-small) + var(--x6)); color: var(--olive); font-size: var(--text-small); }
 .steps .bought > .icon { position: absolute; top: var(--x2); left: 0; }
 .steps > ol > .bought-run { display: flex; align-items: center; gap: var(--x6); padding: var(--x8) var(--x8) var(--x2); color: var(--soft); font-size: var(--text-small); }
