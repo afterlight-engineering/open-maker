@@ -3,6 +3,7 @@ import { bring, type Takes } from "../bring/api";
 import { kindOf, megabytes } from "../bring/useBrought";
 import { litPicture, lithophanes, type Lithophane, type Whose } from "../lithophanes/api";
 import { said } from "../state";
+import { LithophaneEditor } from "./LithophaneEditor";
 
 interface PhotoChoiceProps {
   label: string;
@@ -15,13 +16,15 @@ interface PhotoChoiceProps {
   onChoose: (id: string) => void;
 }
 
-/** A photo for a lithophane: one of My lithophanes, each as it looks lit, or a new one. What is chosen is drawn at once. */
+/** A photo for a lithophane: one of My lithophanes, each as it looks lit, or a new one, which is framed first. What is chosen
+ * is drawn at once. */
 export function PhotoChoice({ label, value, whose, takes, disabled = false, onChoose }: PhotoChoiceProps) {
   const named = useId();
   const input = useRef<HTMLInputElement>(null);
   const [all, setAll] = useState<Lithophane[] | null>(null);
   const [note, setNote] = useState("");
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<{ one: Lithophane; fresh: boolean } | null>(null);
   const { design, number, photo } = whose;
   useEffect(() => {
     let here = true;
@@ -44,7 +47,7 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, onCh
       if (card.trouble) return setNote(card.trouble);
       const added = await lithophanes.add({ design, number, photo }, card.id);
       setAll(added.lithophanes);
-      onChoose(added.lithophane.id);
+      setEditing({ one: added.lithophane, fresh: true });
     } catch (error) {
       setNote(said(error));
     } finally {
@@ -55,6 +58,12 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, onCh
     event.preventDefault();
     event.stopPropagation(); // it goes here, not to the message
     if (!disabled) void add(event.dataTransfer.files[0]);
+  };
+  const chosen = all?.find((one) => one.id === value && one.fits);
+  const kept = (one: Lithophane, now: Lithophane[]) => {
+    setAll(now);
+    setEditing(null);
+    onChoose(one.id);
   };
   const shown = [...(all ?? [])].sort((one, other) => Number(other.fits) - Number(one.fits)); // those for another lamp after the others
   return (
@@ -74,6 +83,10 @@ export function PhotoChoice({ label, value, whose, takes, disabled = false, onCh
           <span>{adding ? "Adding…" : "Add a photo"}</span>
         </button>
       </div>
+      {chosen && !editing ? (
+        <button type="button" className="quiet-press" disabled={disabled} onClick={() => setEditing({ one: chosen, fresh: false })}>Make a lithophane</button>
+      ) : null}
+      {editing ? <LithophaneEditor key={editing.one.id} one={editing.one} whose={{ design, number, photo }} fresh={editing.fresh} onKept={kept} onClose={() => setEditing(null)} /> : null}
       <input ref={input} type="file" accept="image/*,.heic,.heif" hidden onChange={(event) => { void add(event.target.files?.[0]); event.target.value = ""; }} />
       {note ? <p className="hint" role="status">{note}</p> : null}
     </div>

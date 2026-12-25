@@ -12,6 +12,7 @@ the panel it was made for (``geometry``, the sizes of lithophane-geometry.v1), s
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import io
 import json
@@ -66,14 +67,111 @@ def _shape_of(geometry: dict[str, Any]) -> relief.Lithophane:
     return relief.lithophane({"style": geometry.get("style"), **sizes, "height": geometry.get("height"), "thick": geometry.get("thickness"), "thin": geometry.get("min_thickness", 0.8)})
 
 
-def framed(pixels: np.ndarray, columns: int, rows: int, aspect: float) -> np.ndarray:
-    """The photo in the panel's window, ``rows`` by ``columns``: its middle, as wide as the window."""
+# How the photo sits in the panel's window, as the person framed it in "Make a lithophane". Nothing else is changed in a photo.
+FRAMING: dict[str, Any] = {
+    "x": 0.5,  # the middle of the frame, from the photo's left (0) to its right (1)
+    "y": 0.5,  # and from its top to its bottom
+    "zoom": 1.0,  # 1: the frame is as large as it can be. 4 at most
+    "fill": False,  # the frame takes all of the photo, and its background is drawn on at the sides
+    "grey": False,  # a near-white background, all round the photo, becomes an even mid-grey: white is the thinnest and glares
+    "low": 0.0,  # what is this dark or darker becomes black
+    "high": 1.0,  # and this light or lighter white
+}
+MOST_ZOOM = 4.0
+NEAR_WHITE = 0.85  # this light or lighter may be background
+MID_GREY = 0.5
+
+
+def framing_of(said: Any) -> dict[str, Any]:
+    """The framing as it is kept, all of it, checked. What isn't said is as at first."""
+
+    if not isinstance(said, dict) or set(said) - set(FRAMING):
+        raise _refused("A framing says x, y, zoom, fill, grey, low and high.")
+    found = {**FRAMING, **said}
+    if not all(type(found[name]) is bool for name in ("fill", "grey")):
+        raise _refused("fill and grey are true or false.")
+    numbers = [found[name] for name in ("x", "y", "zoom", "low", "high")]
+    if not all(type(one) in (int, float) and math.isfinite(one) for one in numbers):
+        raise _refused("x, y, zoom, low and high are numbers.")
+    if not (0 <= found["x"] <= 1 and 0 <= found["y"] <= 1 and 1 <= found["zoom"] <= MOST_ZOOM and 0 <= found["low"] < found["high"] <= 1 and found["high"] - found["low"] >= 0.05):
+        raise _refused(f"x and y go from 0 to 1, zoom from 1 to {MOST_ZOOM:g}, and low lies below high, both from 0 to 1.")
+    return {name: float(value) if type(value) is int else value for name, value in found.items()}
+
+
+def frame(width: int, height: int, aspect: float, framing: dict[str, Any]) -> tuple[float, float, float, float]:
+    """Where the frame lies on the photo, in pixels: left, top, width and height. Without ``fill`` it stays on the photo."""
+
+    wide = (max if framing["fill"] else min)(width, height * aspect) / framing["zoom"]
+    high = wide / aspect
+    middle, centre = framing["x"] * width, framing["y"] * height
+    if not framing["fill"]:
+        middle, centre = min(max(middle, wide / 2), width - wide / 2), min(max(centre, high / 2), height - high / 2)
+    return middle - wide / 2, centre - high / 2, wide, high
+
+
+def framed(pixels: np.ndarray, columns: int, rows: int, aspect: float, framing: dict[str, Any] | None = None) -> np.ndarray:
+    """The photo in the panel's window, ``rows`` by ``columns``, as it is framed: at first its middle, as wide as the window."""
+
+    framing = framing_of(framing or {})
+    height, width = pixels.shape
+    left, top, wide, high = frame(width, height, aspect, framing)
+    across, down = left + np.linspace(0, wide, columns) - 0.5, top + np.linspace(0, high, rows) - 0.5
+    seen = _sampled(pixels, across, down)
+    if framing["fill"]:
+        seen = _filled(pixels, across, down, seen)
+    seen = np.clip((seen - framing["low"]) / (framing["high"] - framing["low"]), 0, 1)
+    return _grey_background(seen) if framing["grey"] else seen
+
+
+def _filled(pixels: np.ndarray, across: np.ndarray, down: np.ndarray, seen: np.ndarray) -> np.ndarray:
+    """Beyond the photo, its background drawn on: each row goes on as its outermost strip is on average, and each column."""
 
     height, width = pixels.shape
-    frame_width = min(width, height * aspect)
-    across = (width - frame_width) / 2 + np.linspace(0, frame_width, columns) - 0.5
-    down = (height - frame_width / aspect) / 2 + np.linspace(0, frame_width / aspect, rows) - 0.5
-    return _sampled(pixels, across, down)
+    band = max(1, round(0.03 * max(width, height)))
+    y, x = np.clip(down, 0, height - 1), np.clip(across, 0, width - 1)
+    rows, columns = np.arange(height), np.arange(width)
+    on_left, on_right = (np.interp(y, rows, _smooth(pixels[:, :band].mean(axis=1))), np.interp(y, rows, _smooth(pixels[:, -band:].mean(axis=1))))
+    on_top, on_bottom = (np.interp(x, columns, _smooth(pixels[:band].mean(axis=0))), np.interp(x, columns, _smooth(pixels[-band:].mean(axis=0))))
+    left, right = (across < -0.5)[None, :], (across > width - 0.5)[None, :]
+    above, below = (down < -0.5)[:, None], (down > height - 0.5)[:, None]
+    sideways = np.where(left, on_left[:, None], on_right[:, None])
+    upwards = np.where(above, on_top[None, :], on_bottom[None, :])
+    beside, over = left | right, above | below
+    return np.where(beside & over, (sideways + upwards) / 2, np.where(beside, sideways, np.where(over, upwards, seen)))
+
+
+def _smooth(line: np.ndarray) -> np.ndarray:
+    reach = max(1, len(line) // 40)
+    padded = np.pad(line, reach, mode="edge")
+    return np.convolve(padded, np.ones(2 * reach + 1) / (2 * reach + 1), mode="valid")
+
+
+def _grey_background(seen: np.ndarray) -> np.ndarray:
+    """What is near white and reaches the edge of the window becomes an even mid-grey. A white collar inside stays white."""
+
+    step = max(1, max(seen.shape) // 160)
+    near = seen[::step, ::step] >= NEAR_WHITE
+    reached = np.zeros_like(near)
+    reached[[0, -1], :], reached[:, [0, -1]] = near[[0, -1], :], near[:, [0, -1]]
+    for _ in range(near.size):
+        grown = reached.copy()
+        grown[1:] |= reached[:-1]
+        grown[:-1] |= reached[1:]
+        grown[:, 1:] |= reached[:, :-1]
+        grown[:, :-1] |= reached[:, 1:]
+        grown &= near
+        if (grown == reached).all():
+            break
+        reached = grown
+    # One cell further, for the edge that the coarse cells cut through. What is dark there stays as it is (how_white)
+    reached[1:] |= reached[:-1].copy()
+    reached[:-1] |= reached[1:].copy()
+    reached[:, 1:] |= reached[:, :-1].copy()
+    reached[:, :-1] |= reached[:, 1:].copy()
+    whole = np.repeat(np.repeat(reached, step, axis=0), step, axis=1)[: seen.shape[0], : seen.shape[1]].astype(np.float64)
+    how_white = np.clip((seen - (NEAR_WHITE - 0.1)) / 0.1, 0, 1)  # softly, so that the edge of the background is no line
+    weight = whole * how_white
+    return seen * (1 - weight) + MID_GREY * weight
 
 
 def _sampled(pixels: np.ndarray, across: np.ndarray, down: np.ndarray) -> np.ndarray:
@@ -134,7 +232,7 @@ class Lithophanes:
             kept = io.BytesIO()
             np.save(kept, pixels.astype(np.float32), allow_pickle=False)
             write(place / "grey.npy", kept.getvalue())
-            about = {"name": " ".join(Path(name).stem.split())[:LONGEST_NAME] or "Photo", "made_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "geometry": geometry_of(shape), "framing": {}}
+            about = {"name": " ".join(Path(name).stem.split())[:LONGEST_NAME] or "Photo", "made_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "geometry": geometry_of(shape), "framing": dict(FRAMING)}
             write(place / "lit.png", lit_png(framed(pixels, *shape.window()), shape))
             write(place / "about.json", as_json(about))  # last: a folder without it is no lithophane
         except BaseException:
@@ -168,7 +266,60 @@ class Lithophanes:
         if not fits(about["geometry"], shape):
             raise MakerError(422, "another_lamp", "This lithophane was made for another lamp. Choose one made for this one, or add the photo again here.")
         pixels = self._pixels(place)
-        return None if pixels is None else framed(pixels, *shape.window())
+        return None if pixels is None else framed(pixels, *shape.window(), about["framing"])
+
+    def look(self, id_: str, framing: Any, shape: relief.Lithophane) -> dict[str, Any]:
+        """What it would look like lit in this panel, framed so, and where the frame lies on the photo, from 0 to 1. Nothing is kept."""
+
+        place, framing = self._fitting(id_, shape), framing_of(framing)
+        pixels = self._pixels(place)
+        if pixels is None:
+            raise MakerError(404, "no_lithophane", "This lithophane is not here.")
+        columns, rows, aspect = shape.window()
+        height, width = pixels.shape
+        left, top, wide, high = frame(width, height, aspect, framing)
+        return {"lit": "data:image/png;base64," + base64.b64encode(lit_png(framed(pixels, columns, rows, aspect, framing), shape)).decode("ascii"), "framing": framing, "aspect": aspect, "frame": {"left": left / width, "top": top / height, "width": wide / width, "height": high / height}}
+
+    def change(self, id_: str, framing: Any, shape: relief.Lithophane, *, anew: bool) -> dict[str, Any]:
+        """Framed so from now on. ``anew``: as another lithophane beside it, so that the versions that have this one keep it as it was."""
+
+        place, framing = self._fitting(id_, shape), framing_of(framing)
+        about = _about(place)
+        pixels = self._pixels(place)
+        if about is None or pixels is None:
+            raise MakerError(404, "no_lithophane", "This lithophane is not here.")
+        if anew:
+            if len(self._places()) >= MOST:
+                raise MakerError(409, "too_many", f"My lithophanes hold {MOST} photos. Take one away first.")
+            copy = self.folder / secrets.token_hex(6)
+            try:
+                shutil.copytree(place, copy, ignore=shutil.ignore_patterns("about.json", ".*"))
+            except OSError as exc:
+                shutil.rmtree(copy, ignore_errors=True)
+                raise MakerError(507, "not_kept", "It could not be kept. Is the disk full?") from exc
+            place, about = copy, {**about, "made_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        about = {**about, "framing": framing}
+        made_for = _shape_of(about["geometry"])
+        write(place / "lit.png", lit_png(framed(pixels, *made_for.window(), framing), made_for))
+        write(place / "about.json", as_json(about))
+        return {"id": place.name, **about, "fits": True, "says": ""}
+
+    def photo(self, id_: str) -> tuple[str, bytes]:
+        """The photo itself, to frame it."""
+
+        place = self._place(id_)
+        for kind, media in (("jpg", "image/jpeg"), ("png", "image/png")):
+            with contextlib.suppress(OSError):
+                if not is_link(place / f"photo.{kind}"):
+                    return media, (place / f"photo.{kind}").read_bytes()
+        raise MakerError(404, "no_lithophane", "This lithophane is not here.")
+
+    def _fitting(self, id_: Any, shape: relief.Lithophane) -> Path:
+        place = self._place(id_)
+        about = _about(place)
+        if about is None or not fits(about["geometry"], shape):
+            raise MakerError(422, "another_lamp", "This lithophane was made for another lamp. Choose one made for this one, or add the photo again here.")
+        return place
 
     def _pixels(self, place: Path) -> np.ndarray | None:
         try:
@@ -218,10 +369,18 @@ def _about(place: Path) -> dict[str, Any] | None:
         _shape_of(geometry)
     except (OSError, ValueError, KeyError, TypeError, MakerError):
         return None
-    name, made_at, framing = about.get("name"), about.get("made_at"), about.get("framing", {})
-    if not isinstance(name, str) or not isinstance(made_at, str) or not isinstance(framing, dict):
+    name, made_at = about.get("name"), about.get("made_at")
+    try:
+        framing = framing_of(about.get("framing", {}))
+    except MakerError:
+        framing = dict(FRAMING)  # framed in a way this Open Maker doesn't know: as at first
+    if not isinstance(name, str) or not isinstance(made_at, str):
         return None
     numbers = {key: value for key, value in geometry.items() if key not in ("schema", "units", "style")}
     if not all(isinstance(value, int | float) and math.isfinite(value) for value in numbers.values()):
         return None
     return {"name": name[:LONGEST_NAME], "made_at": made_at[:40], "geometry": geometry, "framing": framing}
+
+
+def _refused(message: str) -> MakerError:
+    return MakerError(422, "framing_refused", message)

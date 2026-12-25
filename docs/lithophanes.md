@@ -55,6 +55,17 @@ They lie beside the settings, so that the next design can take the same one (`op
 - **Lit** is how light comes through: it fades in the plastic, `exp(-1.6 × (thickness - thin))`, so thin is bright, and the picture is encoded for a screen as the maker of our lamps does it. It is tinted the warm white of a lamp.
 - The photo is only read in the box, once. Framing it is done on its grey numbers.
 
+## Make a lithophane
+
+A photo that is added is framed first, and the chosen one can be framed again with **Make a lithophane**. There are four things to do, and the panel is seen lit as they change (`/api/lithophanes/look`, nothing kept):
+
+- **The frame**: the panel's window over the photo, moved by dragging it or with the arrow keys, and zoomed. It stays on the photo.
+- **Fill the sides**: the frame takes all of the photo, a portrait too, and beyond the photo its background goes on: each row as its outermost strip is on average, and each column. That is what we did by hand for our lamps, instead of cutting off the top of the head.
+- **Grey background**: what is near white (0.85 or lighter) and reaches the edge of the window becomes an even mid-grey. White is the thinnest a panel gets, and glares. A white collar inside the photo stays white.
+- **Levels**: what is this dark becomes black, and this light white.
+
+Its framing is kept with it (`framing` in `about.json`: `x`, `y`, `zoom`, `fill`, `grey`, `low`, `high`), and its lit picture made anew. A photo that was just added is kept as it is framed. One that a version may have already is kept as another lithophane beside it, so that the version stays as it was.
+
 | File | What |
 | --- | --- |
 | `open_maker/engine/reading.py` | `grey`: the photo's brightness, out of the box |
@@ -63,6 +74,8 @@ They lie beside the settings, so that the next design can take the same one (`op
 | `open_maker/engine/native.py` | `_with_photos`: the photo's panel in place of the part's shape |
 | `open_maker/lithophanes.py` | My lithophanes: kept, listed for a panel, lit, and given to the engine |
 | `web/src/components/PhotoChoice.tsx` | The photo in Adjust |
+| `web/src/components/LithophaneEditor.tsx` | Make a lithophane |
+| `tests/test_framing.py` | Framed, filled, grey and levelled in numbers, seen lit, kept |
 | `tests/test_lithophanes.py`, `web/src/components/photo.test.tsx` | Kept with their panel, listed with those for another lamp, added like any picture |
 | `tests/test_lithophane_part.py` | The photo in PARAMS, `relief` on a part, the panel in its place without the box, shown, checked and saved |
 | `tests/test_relief.py`, `tests/test_windows.py` | Closed, thick and thin, upright and not mirrored, in the place of the plain band, as big as on our lamps, the seam's end first, refused in plain words |

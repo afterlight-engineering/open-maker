@@ -97,3 +97,16 @@
 .size-photo .photo:disabled img { opacity: 0.45; filter: grayscale(1); }
 .size-photo .photo em { position: absolute; right: 0; bottom: 0; left: 0; padding: var(--x2) var(--x4); background: var(--paper); color: var(--soft); font-size: var(--text-small); font-style: normal; font-weight: 400; line-height: 1.2; }
 .size-photo .photo.add { border: 1px dashed var(--rule); background: none; }
+
+/* Make a lithophane */
+.litho-editor { display: grid; gap: var(--x8); padding: var(--x8); border-radius: var(--r-tile); background: var(--tile); }
+.litho-editor .on-photo { position: relative; width: 100%; overflow: hidden; border-radius: var(--r); background: var(--groove); touch-action: none; }
+.litho-editor .on-photo > img { position: absolute; user-select: none; -webkit-user-select: none; }
+.litho-editor .litho-frame { position: absolute; box-shadow: 0 0 0 2px var(--cobalt), 0 0 0 999px rgb(0 0 0 / 45%); cursor: grab; }
+.litho-editor .litho-frame:focus-visible { outline: 3px solid var(--paper); }
+.litho-range { display: grid; grid-template-columns: 6ch minmax(0, 1fr); align-items: center; gap: var(--x8); font-size: var(--text-small); }
+.litho-check { display: flex; align-items: center; gap: var(--x6); font-size: var(--text-small); }
+.litho-levels { display: grid; gap: var(--x4); margin: 0; padding: 0; border: 0; }
+.litho-levels legend { padding: 0; font-size: var(--text-small); font-weight: 500; }
+.litho-editor .lit { display: grid; place-items: center; aspect-ratio: 1.275; overflow: hidden; border-radius: var(--r); background: #1e1a14; }
+.litho-editor .lit img { width: 100%; height: 100%; object-fit: contain; }

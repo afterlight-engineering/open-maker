@@ -71,7 +71,7 @@ def library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lithophanes:
 
 def test_a_photo_is_kept_with_its_panel_and_its_lit_picture_and_given_to_a_panel_that_fits(library: Lithophanes) -> None:
     card = library.add("aaaaaaaaaaaa", SMALL)
-    assert card["name"] == "Grandma at the sea" and card["geometry"] == geometry_of(SMALL) and card["fits"] and card["framing"] == {}
+    assert card["name"] == "Grandma at the sea" and card["geometry"] == geometry_of(SMALL) and card["fits"] and card["framing"] == lithophanes.FRAMING
     place = library.folder / card["id"]
     assert sorted(one.name for one in place.iterdir()) == ["about.json", "grey.npy", "lit.png", "photo.png"]
     assert library.picture(card["id"]).startswith(b"\x89PNG")
@@ -143,3 +143,10 @@ def test_a_photo_is_added_from_the_page_and_its_panel_is_drawn(ask: Ask, maker: 
     panel = next(part for part in version.parts if part["name"] == "Panel")
     assert version.sizes["photo"] == one["id"] and panel["seam"] == FLAT.seam() and panel["triangles"] > 10_000
     assert ask("/api/lithophanes", which)[1]["data"]["lithophanes"][0]["fits"]
+
+    looked = ask("/api/lithophanes/look", {**which, "id": one["id"], "framing": {"zoom": 2}})[1]["data"]
+    assert looked["lit"].startswith("data:image/png;base64,") and looked["framing"]["zoom"] == 2.0
+    assert ask(f"/api/lithophanes/{one['id']}/photo")[1][:4] in (b"\x89PNG", b"\xff\xd8\xff\xe0", b"\xff\xd8\xff\xe1", b"\xff\xd8\xff\xdb")
+    again = ask("/api/lithophanes/change", {**which, "id": one["id"], "framing": {"grey": True}, "anew": True})[1]["data"]
+    assert again["lithophane"]["id"] != one["id"] and len(again["lithophanes"]) == 2
+    assert ask("/api/lithophanes/look", {**which, "id": one["id"], "framing": {"zoom": 9}})[0] == 422

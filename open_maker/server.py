@@ -60,7 +60,7 @@ _SHAPE_FILE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\.(stl|3mf|step|py|sta
 _ONE_VERSION = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\Z")
 _OUR_PICTURE = re.compile(r"/api/ours/([a-z0-9-]+)/([a-z]+)\Z")
 _ONE_DESIGN = re.compile(r"/api/designs/([a-z0-9-]+)\Z")
-_LITHOPHANE = re.compile(r"/api/lithophanes/([0-9a-f]{12})\.png\Z")
+_LITHOPHANE = re.compile(r"/api/lithophanes/([0-9a-f]{12})(\.png|/photo)\Z")
 SAFE = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -286,6 +286,11 @@ class Maker:
         if path == "/api/lithophanes/add":
             shape = self._panel(given)
             return {"lithophane": self.lithophanes.add(str(given.get("file")), shape), "lithophanes": self.lithophanes.cards(shape)}
+        if path == "/api/lithophanes/look":
+            return self.lithophanes.look(given.get("id"), given.get("framing"), self._panel(given))
+        if path == "/api/lithophanes/change":
+            shape = self._panel(given)
+            return {"lithophane": self.lithophanes.change(given.get("id"), given.get("framing"), shape, anew=given.get("anew") is True), "lithophanes": self.lithophanes.cards(shape)}
         if path == "/api/lithophanes/remove":
             self.lithophanes.remove(given.get("id"))
             return {"lithophanes": self.lithophanes.cards(self._panel(given))}
@@ -533,7 +538,7 @@ class Handler(BaseHTTPRequestHandler):
         elif found := _OUR_PICTURE.match(path):
             self._send(200, "image/webp", maker.ours.picture(found[1], found[2]), Cache_Control="private, max-age=31536000, immutable")  # its address holds what is in it
         elif found := _LITHOPHANE.match(path):
-            self._send(200, "image/png", maker.lithophanes.picture(found[1]))
+            self._send(200, "image/png", maker.lithophanes.picture(found[1])) if found[2] == ".png" else self._send(200, *maker.lithophanes.photo(found[1]))
         elif found := brought.ADDRESS.match(path):
             got = maker.brought.get(found["design"], found["id"])
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)
