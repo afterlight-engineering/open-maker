@@ -7,7 +7,6 @@ They are kept beside the version (``moves-<size>.json``), so the next time it pl
 from __future__ import annotations
 
 import contextlib
-import json
 import math
 import threading
 import time
@@ -20,6 +19,7 @@ from ..designs import Designs, Version, as_json, inside
 from ..engine import Engine
 from ..engine.errors import MakerError
 from ..turn import may_run
+from ..words import understood
 from . import ways
 from .sizes import goes_round, movers, places, stands, value_at
 
@@ -200,7 +200,7 @@ def _file(play: Play) -> str:
 
 def _kept(version: Version, play: Play) -> dict[str, Any] | None:
     try:
-        said = json.loads(inside(version.folder, _file(play)).read_text(encoding="utf-8"))
+        said = understood(inside(version.folder, _file(play)).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return said if isinstance(said, dict) and said.get("format") == FORMAT and said.get("sizes") == version.sizes else None

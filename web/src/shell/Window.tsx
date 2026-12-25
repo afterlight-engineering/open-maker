@@ -50,14 +50,18 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   useEffect(() => {
     if (!beside) stood.current = false;
   }, [beside]);
+  const there = useRef(false);
   useEffect(() => {
     const it = panel.current;
+    // Beside the page it comes with the width it should have (`defaultSize`). The package doesn't know it yet, and would stop the page if it were told one.
+    if (!beside || !there.current) gone.current = folded;
+    there.current = beside;
     if (!it || gone.current === folded) return;
     gone.current = folded;
     goes.current = { away: folded, until: performance.now() + 3000 };
     if (folded) it.collapse();
     else it.resize(Math.max(kept.current, least));
-  }, [folded, least]);
+  }, [beside, folded, least]);
   const drawn = (width: number) => {
     const away = width < 1;
     if (!away) stood.current = true;

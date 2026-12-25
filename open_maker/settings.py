@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -12,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from .designs import as_json
-from .system import patiently, words_in
+from .system import patiently, put, words_in
+
+_KEY = re.compile(rb"[0-9a-f]{64}\Z")  # as they were made from the first version on
 
 
 def usual_folder() -> Path:
@@ -72,20 +75,22 @@ class Settings:
     def mark_key(self) -> bytes:
         """What the programs that this Open Maker wrote are marked with (designs.py)."""
 
-        file = self.folder / "mark.key"
-        if not file.is_file():
+        return self._key("mark.key").encode("ascii")
+
+    def page_key(self) -> tuple[str, bool]:
+        """What a browser shows that was let in once, and whether it was made just now (server.py)."""
+
+        new = not (self.folder / "page.key").is_file()
+        return self._key("page.key"), new
+
+    def _key(self, name: str) -> str:
+        """Made when it isn't there, or when something else stands in it, such as nothing: a cookie without a key would let everybody in."""
+
+        file = self.folder / name
+        if not file.is_file() or not _KEY.match(file.read_bytes().strip()):
             private(file, secrets.token_hex(32))
-        return file.read_text(encoding="utf-8").strip().encode("ascii")
+        return file.read_text(encoding="utf-8").strip()
 
 
 def private(path: Path, text: str) -> None:
-    beside = path.with_name(f".{path.name}.{secrets.token_hex(4)}")
-    try:
-        with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8", newline="") as file:  # as it is: Windows would write its own line ends
-            file.write(text)
-            file.flush()
-            os.fsync(file.fileno())  # or after a power cut the new name could stand for an empty file
-        patiently(lambda: os.replace(beside, path))
-    except OSError:
-        beside.unlink(missing_ok=True)
-        raise
+    put(path, text.encode("utf-8"), 0o600)
