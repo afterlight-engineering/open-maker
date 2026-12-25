@@ -309,6 +309,21 @@ def test_nothing_is_written_or_copied_through_a_link(maker: Maker, tmp_path: Pat
     assert {one.name for one in maker.designs.folder.iterdir() if not one.name.startswith(".")} == {design.id, twin.id}
 
 
+@needs_links
+def test_what_is_written_takes_the_place_of_a_link(maker: Maker, tmp_path: Path) -> None:
+    design = maker.designs.new("Theirs")
+    for name in ("talk.json", "design.json", Designs.SCENE):
+        (design.folder / name).unlink(missing_ok=True)
+        (tmp_path / name).write_text("precious", encoding="utf-8")
+        (design.folder / name).symlink_to(tmp_path / name)
+    maker.designs.say(design, {"who": "you", "text": "Wider"})
+    maker.designs.rename(design, "Another name", by_hand=True)
+    maker.designs.keep_scene(design, {"format": 1})
+    for name in ("talk.json", "design.json", Designs.SCENE):
+        assert (tmp_path / name).read_text(encoding="utf-8") == "precious"
+        assert not (design.folder / name).is_symlink() and "precious" not in (design.folder / name).read_text(encoding="utf-8")
+
+
 def test_a_design_that_moves_to_another_disk_takes_along_nothing_that_it_only_leads_to(tmp_path: Path) -> None:
     (tmp_path / "private").mkdir()
     (tmp_path / "private" / "part.py").write_text("dear diary", encoding="utf-8")
