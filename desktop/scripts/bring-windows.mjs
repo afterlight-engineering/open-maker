@@ -91,7 +91,7 @@ else
     mkdirSync(dirname(join(OUT, "app", file)), { recursive: true });
     cpSync(join(ROOT, file), join(OUT, "app", file));
   }
-for (const one of ["LICENSE.md", "THIRD_PARTY.md", "third_party"]) cpSync(join(from, one), join(OUT, one), { recursive: true });
+for (const one of ["LICENSE", "PERMISSIONS.md", "THIRD_PARTY.md", "third_party"]) cpSync(join(from, one), join(OUT, one), { recursive: true });
 
 if (release) {
   writeFileSync(join(OUT, "app", ".release"), release.list);

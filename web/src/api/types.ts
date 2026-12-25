@@ -332,6 +332,8 @@ export interface FolderPlan {
 
 export interface Health extends Limits {
   version: string;
+  /** Where the source code of exactly this version lies. Settings, About shows it. */
+  source: string;
   draws: boolean;
   why_not: string | null;
   designs_folder: string;

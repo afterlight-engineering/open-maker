@@ -11,11 +11,12 @@
 
 Tell [Open Maker](https://afterlight.engineering/open-maker) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
-The code is open, and it runs on your own computer with Claude Code, Codex, Cursor or OpenCode.
+It's open source, and it runs on your own computer with Claude Code, Codex, Cursor or OpenCode.
 
 <p align="center">
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"><img src="docs/brand/download-for-windows.svg" height="46" alt="Download for Windows"></a>
+  <br><sub><a href="https://github.com/afterlight-engineering/open-maker/releases/latest">Every version, with its source code</a></sub>
 </p>
 
 <p align="center"><sub>The first time, your computer asks if you trust it. Here's what to press <a href="docs/install.md#as-an-app">on a Mac</a> and <a href="docs/install.md#on-windows">on Windows</a>.<br>It's a beta, so some things can still go wrong. <a href="https://github.com/afterlight-engineering/open-maker/issues/new/choose">Tell us</a> when they do, and new versions come by themselves.</sub></p>
@@ -86,7 +87,7 @@ Some things that came out of it:
 | Share it with a link, use it on your phone | ✅ | Later |
 | Which AI | Claude | Claude Code, Codex, Cursor, OpenCode |
 | Runs on your own computer | No | ✅ |
-| Read the code and change it | No | ✅ |
+| Open source: read it, change it, pass it on | No | ✅ |
 | Price | Paid Claude plan | Free, you bring your own AI |
 
 ## Where we're going
@@ -133,6 +134,10 @@ We think everyone should be able to say what they want and get it made. Open Mak
 
 Everything you design is yours. Sell it, print it, do what you want with it.
 
-Open Maker is free to use, at home and at work, and you can read, change and share the code. The one thing you can't do is turn it into a product that competes with ours. [The exact words](LICENSE.md)
+Open Maker is open source, under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0). Use it at home and at work, read it, change it, pass it on and even sell it. If you pass it on, or let others use a changed version over a network, they must be able to get its source code under the same licence. You may use all earlier versions under this licence, too.
+
+[Two permissions come on top](PERMISSIONS.md), and the first says that your designs are yours. [Our name and our logo](TRADEMARKS.md) aren't part of the licence. Does your company need other terms? [Talk to us](https://afterlight.engineering/contact).
+
+<sub>Copyright 2026 Opus Aether Private Limited, trading as Afterlight Engineering, and the people who contributed to Open Maker. It comes without any warranty.</sub>
 
 <sub>Anthropic didn't make Open Maker and has nothing to do with it. We compared the two on 24 December 2026. [Questions](docs/questions.md) · [What it can't do yet](docs/limits.md) · [What we build on](THIRD_PARTY.md)</sub>

@@ -21,8 +21,9 @@ TEXTS = ROOT / "web" / "public" / "licences.txt"
 KNOWN = {  # looked up by hand, where a package does not say it in a way that can be read
     "agent-client-protocol": "Apache-2.0",
     "ocpsvg": "Apache-2.0",
-    "cadquery-ocp-novtk": "Apache-2.0; holds Open CASCADE Technology (LGPL-2.1 with exception), FreeImage (FreeImage Public License, or GPL), LibRaw (LGPL-2.1 or CDDL-1.0) and others",
+    "cadquery-ocp-novtk": "Apache-2.0; holds Open CASCADE Technology (LGPL-2.1 with exception), FreeImage (FreeImage Public License, or GPL-2.0 or GPL-3.0), LibRaw (LGPL-2.1 or CDDL-1.0) and others, and on Windows two runtime files by Microsoft",
     "webgl-constants": "MIT",
+    "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; holds OpenBLAS (BSD-3-Clause) and libgfortran (GPL-3.0 with the runtime exception), and on Windows a runtime file by Microsoft",
     "scipy": "BSD-3-Clause; holds libgfortran and libgcc (GPL-3.0 with the runtime exception) and libquadmath (LGPL-2.1)",
 }
 ONLY_ON_WINDOWS = {  # by hand, too: this list is written and compared on computers that don't fetch them
@@ -106,6 +107,9 @@ def main() -> None:
         "The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (LGPL-2.1 with the Open CASCADE exception). It comes inside the package cadquery-ocp-novtk: in the Terminal from PyPI, and in the apps already packed. "
         "Open Maker doesn't change it. It is a file of its own, so you may replace it with a version of yours.\n\n"
         f"{table(python_packages())}\n\nBesides these: [Python](https://www.python.org) (PSF License) and [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0).\n\n"
+        "## How they go together with our licence\n\nOpen Maker is under the [AGPL-3.0](LICENSE). Nearly all of these libraries may be used with it as they are. For two things there is a permission in [PERMISSIONS.md](PERMISSIONS.md):\n\n"
+        "- **Microsoft's own files** on Windows, such as `msvcp140.dll` and `vcomp140.dll`, which cadquery-ocp-novtk, numpy, Python and Electron bring. They aren't open source.\n"
+        "- **FreeImage,** which we take under its own licence. Its makers also offer it under the GPL-3.0, which goes together with the AGPL-3.0. LibRaw does so under the LGPL-2.1.\n\n"
         "## Inside the packages and the apps\n\nThese lie inside the packages above, or come with the apps. Their own packages often leave out the texts of the licences, so we keep them in [`third_party`](third_party), and both apps bring them along. "
         "The names lead to the source code, where we know it of exactly this version. If one of these addresses stops working, write to hello@afterlight.engineering, and we send you the source code of the parts under the LGPL.\n\n"
         f"{in_the_apps.table()}\n\n"

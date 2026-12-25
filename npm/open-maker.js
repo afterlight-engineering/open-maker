@@ -94,9 +94,11 @@ async function install(signedBy) {
   say("Next time, start it the same way: npx open-maker");
 }
 
+const FOR_WINDOWS = "https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe";
+
 export async function main(words, { platform = process.platform, user = process.getuid?.(), signedBy = SIGNED_BY } = {}) {
   if (platform !== "darwin") {
-    say("Open Maker works on Macs today. Windows is next.\nIt runs programs that an AI wrote, and only does that inside a locked box. So far it has one for the Mac.");
+    say(platform === "win32" ? `This command is for Macs. For Windows, Open Maker is an app, in its first version. Download it here:\n${FOR_WINDOWS}` : "Open Maker works on Macs and on Windows.\nIt runs programs that an AI wrote, and only does that inside a locked box. For this system it has none yet.");
     return 1;
   }
   if (user === 0) {

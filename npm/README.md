@@ -6,7 +6,7 @@
 npx open-maker
 ```
 
-**Open Maker works on Macs today. Windows is next.** You'll need macOS 12 or newer, 2 GB of free space, and an AI on your computer, such as Claude Code. No AI yet? Open any design on the start page and play with its sliders.
+**This command is for Macs. For Windows there is [an app](https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe), as a beta.** You'll need macOS 12 or newer, 2 GB of free space, and an AI on your computer, such as Claude Code. No AI yet? Open any design on the start page and play with its sliders.
 
 The first time, this command downloads Open Maker into the folder `.open-maker` in your home folder and opens it in your browser. After that, the same command just starts it. It never asks for your password.
 
@@ -24,4 +24,4 @@ Just one small file that downloads Open Maker and starts it. Open Maker itself c
 
 Open Maker updates itself, so this package hardly ever changes. Its version number is its own. You'll find your version of Open Maker in its settings.
 
-[The code, the full README and everything it can't do yet](https://github.com/afterlight-engineering/open-maker) · Licence: [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0). It's free to use, but you can't turn it into a product that competes with ours. Your designs are yours, and you can sell them.
+[The code, the full README and everything it can't do yet](https://github.com/afterlight-engineering/open-maker) · Licence: [AGPL-3.0](https://github.com/afterlight-engineering/open-maker/blob/main/LICENSE). It's open source and free to use. [Your designs are yours](https://github.com/afterlight-engineering/open-maker/blob/main/PERMISSIONS.md), and you can sell them.

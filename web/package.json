@@ -1,7 +1,7 @@
 {
   "name": "open-maker-page",
   "private": true,
-  "license": "SEE LICENSE IN ../LICENSE.md",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -452,7 +452,7 @@ void app.whenReady().then(() => {
   if (ONLY_TRY) return onlyTry();
   menus();
   void lookAtUpdate();
-  app.setAboutPanelOptions({ applicationName: "Open Maker", applicationVersion: PREVIEW ? `Preview of ${PREVIEW}` : app.getVersion(), version: "", copyright: "By Afterlight Engineering. Free, with open code." });
+  app.setAboutPanelOptions({ applicationName: "Open Maker", applicationVersion: PREVIEW ? `Preview of ${PREVIEW}` : app.getVersion(), version: "", copyright: "By Afterlight Engineering. Open source, under the AGPL-3.0, without any warranty." });
   setUpPage();
   openWindow();
   void sayHowItWent();

@@ -17,7 +17,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [anytree](https://pypi.org/project/anytree/) | 2.13.0 | Apache-2.0 |
 | [asttokens](https://pypi.org/project/asttokens/) | 3.0.2 | Apache 2.0 |
 | [build123d](https://pypi.org/project/build123d/) | 0.11.1 | Apache Software License |
-| [cadquery-ocp-novtk](https://pypi.org/project/cadquery-ocp-novtk/) | 7.9.3.1.1 | Apache-2.0; holds Open CASCADE Technology (LGPL-2.1 with exception), FreeImage (FreeImage Public License, or GPL), LibRaw (LGPL-2.1 or CDDL-1.0) and others |
+| [cadquery-ocp-novtk](https://pypi.org/project/cadquery-ocp-novtk/) | 7.9.3.1.1 | Apache-2.0; holds Open CASCADE Technology (LGPL-2.1 with exception), FreeImage (FreeImage Public License, or GPL-2.0 or GPL-3.0), LibRaw (LGPL-2.1 or CDDL-1.0) and others, and on Windows two runtime files by Microsoft |
 | [cadquery-ocp-proxy](https://pypi.org/project/cadquery-ocp-proxy/) | 7.9.3.1.1 | Apache Software License |
 | [certifi](https://pypi.org/project/certifi/) | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) |
 | [charset-normalizer](https://pypi.org/project/charset-normalizer/) | 3.5.3 | MIT |
@@ -37,7 +37,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [lib3mf](https://pypi.org/project/lib3mf/) | 2.5.0 | BSD License |
 | [matplotlib-inline](https://pypi.org/project/matplotlib-inline/) | 0.2.2 | BSD-3-Clause |
 | [mpmath](https://pypi.org/project/mpmath/) | 1.3.0 | BSD License |
-| [numpy](https://pypi.org/project/numpy/) | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| [numpy](https://pypi.org/project/numpy/) | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; holds OpenBLAS (BSD-3-Clause) and libgfortran (GPL-3.0 with the runtime exception), and on Windows a runtime file by Microsoft |
 | [ocp-gordon](https://pypi.org/project/ocp-gordon/) | 0.2.2 | Apache-2.0 |
 | [ocpsvg](https://pypi.org/project/ocpsvg/) | 0.6.0 | Apache-2.0 |
 | [opentelemetry-api](https://pypi.org/project/opentelemetry-api/) | 1.46.2 | Apache-2.0 |
@@ -71,6 +71,13 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [webcolors](https://pypi.org/project/webcolors/) | 24.8.0 | BSD License |
 
 Besides these: [Python](https://www.python.org) (PSF License) and [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0).
+
+## How they go together with our licence
+
+Open Maker is under the [AGPL-3.0](LICENSE). Nearly all of these libraries may be used with it as they are. For two things there is a permission in [PERMISSIONS.md](PERMISSIONS.md):
+
+- **Microsoft's own files** on Windows, such as `msvcp140.dll` and `vcomp140.dll`, which cadquery-ocp-novtk, numpy, Python and Electron bring. They aren't open source.
+- **FreeImage,** which we take under its own licence. Its makers also offer it under the GPL-3.0, which goes together with the AGPL-3.0. LibRaw does so under the LGPL-2.1.
 
 ## Inside the packages and the apps
 

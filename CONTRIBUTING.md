@@ -87,4 +87,9 @@ Once that's on `main`, the release itself is one command: `uv run python tools/r
 
 ## Your rights and ours
 
-By sending a change you say that it is yours to give. You agree that everybody gets it here under the [LICENSE.md](LICENSE.md), and that Opus Aether Private Limited, trading as Afterlight Engineering, may also use it in its own service and apps, and include it in the licences that it sells to businesses. You keep your rights to it.
+By sending a change you say that it is yours to give, and you agree to two things:
+
+1. **Everybody gets it under Open Maker's own terms:** the [AGPL-3.0](LICENSE), with [the permissions that come on top](PERMISSIONS.md).
+2. **We may also use it and pass it on under other terms.** “We” is Opus Aether Private Limited, trading as Afterlight Engineering. That covers our own apps and our web version, licences for companies that can't use the AGPL, and another open licence later. You give us this right for good, for the whole world and free of charge, together with any patents of yours that your change needs, and we may pass it on to others.
+
+Your change stays yours. You keep your copyright and may use it elsewhere in any way you like. What people have received under the AGPL stays under the AGPL, whatever we do.

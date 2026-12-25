@@ -2,6 +2,14 @@
 
 ## 0.1.5, December 2026
 
+**Open Maker is open source now**
+
+- Its licence is the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0). Until now it was PolyForm Shield, which didn't allow a product that competes with ours. Now you may build one, if you give its source code to the people who use it, under the same licence.
+- This holds for every earlier version, too. Whoever has one of them under PolyForm Shield may also stay with that.
+- What you design is yours, as before, and you may sell it. That stands in [PERMISSIONS.md](PERMISSIONS.md) now.
+- [Our name and our logo](TRADEMARKS.md) aren't part of the licence. A version of your own needs its own.
+- *About*, in the settings, leads to the source code of the version that you have.
+
 **Better**
 
 - **With your own Anthropic key, *Stop* stops.** Until now it could happen that nothing moved any more, and the design stayed "still working" until you started Open Maker again.
@@ -146,4 +154,4 @@ Design real things with your own AI, on your own computer: say what you want, se
 
 **Something broke or came out odd?** Open an [issue](https://github.com/afterlight-engineering/open-maker/issues/new/choose), with the design's program (*View code* in Adjust).
 
-**Licence:** [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0). Free to use, also at work, except for a product that competes with ours. What you design is yours to sell, and the licence says so at its end.
+**Licence:** [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0). Free to use, also at work, except for a product that competes with ours. What you design is yours to sell, and the licence says so at its end. Since 0.1.5 you may also use this version under the AGPL-3.0.
