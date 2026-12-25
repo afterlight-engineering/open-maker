@@ -610,6 +610,7 @@ def test_an_ai_knows_what_is_planned_from_the_readme() -> None:
     plans = re.findall(r"^\| \*\*(.+?)\*\* \| (.+?) \|", listed, re.M)
     told = INSTRUCTIONS.read_text(encoding="utf-8").split("you know no dates. ", 1)[1].split(".\n", 1)[0].split("; ")
     assert len(plans) > 5 and [one.split(" (")[0] for one in told] == [name for name, _ in plans]
+    assert ("other places are planned" in INSTRUCTIONS.read_text(encoding="utf-8")) == ("Any scene" in dict(plans))  # once they are there, it has to offer them
     for (name, says), one in zip(plans, told, strict=True):
         assert {*re.findall(r"\w+", one.lower())} <= {*re.findall(r"\w+", f"{name} {says}".lower())}, name
 
