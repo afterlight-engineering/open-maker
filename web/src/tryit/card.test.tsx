@@ -1,9 +1,11 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import type { BuiltRevision, Mesh } from "../api/types";
 import { size } from "../lib/sizes";
 import { massOf } from "./mass";
 import { asOne, piecesOf } from "./pieces";
+import type { SceneProps } from "./Scene";
 import { cornersAs, placed, spreadAs, waysToStand } from "./skin";
 import { both, box, cone, cup, lamp, phoneStand, washer } from "./testing/shapes";
 import { thingsFor, type Kind } from "./things";
@@ -202,5 +204,53 @@ describe("the card", () => {
     await start();
     expect(card()).toHaveTextContent(/With a mug on it, it slides away before it tips/);
     expect(screen.queryByRole("button", { name: "Pens" })).toBeNull();
+  });
+
+  it("says on its button and on its card what it is for, with the mouse or with a finger", async () => {
+    render(<Bar of={built(block(20))} />);
+    expect(screen.getByRole("button", { name: "Push it" })).toHaveAttribute("data-hint", "See if it tips over");
+    await start();
+    expect(card()).toHaveTextContent("See if it tips over: hold it with the mouse and push.");
+    await userEvent.keyboard("{Escape}");
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    await start();
+    expect(card()).toHaveTextContent("See if it tips over: push it with your finger.");
+    vi.unstubAllGlobals();
+  });
+
+  it("a hand shows each time how it goes, once, until somebody has pushed one", () => {
+    vi.useFakeTimers();
+    window.localStorage.clear();
+    let scene: SceneProps | undefined;
+    function Shows() {
+      const { open, card, button, scene: seen } = useTryIt(one, { room: ROOM });
+      scene = (seen as ReactElement<SceneProps> | null)?.props;
+      return <>{open ? card : button}</>;
+    }
+    const one = built(block(20));
+    const press = (name: string) => act(() => screen.getByRole("button", { name }).click());
+    const wait = () => act(() => vi.advanceTimersByTime(600));
+    render(<Shows />);
+    for (const already of [false, true]) {
+      press("Push it");
+      expect(scene!.shows).toBe(already); // at first it still looks for what may stand on it
+      wait();
+      expect(scene!.shows).toBe(true);
+      act(() => scene!.onShown());
+      expect(scene!.shows).toBe(false);
+      expect(card()).toHaveTextContent("See if it tips over"); // it was not a push of theirs
+      press("Done");
+    }
+    press("Push it");
+    wait();
+    act(() => scene!.onPushed(1, 0));
+    expect(scene!.shows).toBe(false);
+    expect(card()).not.toHaveTextContent("See if it tips over");
+    press("Done");
+    press("Push it");
+    wait();
+    expect(scene!.shows).toBe(false);
+    window.localStorage.clear();
+    vi.useRealTimers();
   });
 });

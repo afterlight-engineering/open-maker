@@ -2,6 +2,8 @@ import type { ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Matrix4, type Group } from "three";
 import type { BuiltRevision, Mesh } from "../api/types";
+import { Icon } from "../components/Icon";
+import { keep, kept } from "../lib/kept";
 import { useEscape } from "../lib/keyboard";
 import { size } from "../lib/sizes";
 import { partGeometry, sizeOf } from "../viewer/geometry";
@@ -82,6 +84,8 @@ const KINDS = Object.keys(MENU) as Kind[];
 const PLAIN: Printed = {};
 /** The eye goes back first. Looking for places takes a moment, and would stop it on its way. */
 const LOOKS_AFTER = 500;
+/** Somebody has pushed one here, and knows how it goes. */
+const PUSHED = "open-maker.pushed";
 
 export function useTryIt(version: BuiltRevision | null, { seen = version, room, ground = DESK, things: brought, filament = PLAIN, parts = null, rests = false, onAsk }: Given): TryIt {
   const [last, setLast] = useState(seen);
@@ -91,6 +95,7 @@ export function useTryIt(version: BuiltRevision | null, { seen = version, room, 
   const [chosen, setChosen] = useState(FRESH);
   const [found, setFound] = useState<Found | null>(null);
   const [lies, setLies] = useState<Lies>("home");
+  const [toShow, setToShow] = useState(false);
   const piece = useRef<Group>(null);
   const does = useRef<Does>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -177,7 +182,14 @@ export function useTryIt(version: BuiltRevision | null, { seen = version, room, 
     room: open ? { ...room, bottom: room.bottom + 3 * size("--tool") } : room,
     moved: open ? { piece, away, onTake: (event) => does.current?.take(event) } : null,
     scene: body && table && pose && it ? (
-      <Scene pieceRef={piece} drawn={it.drawn} pose={pose} body={body} table={table} things={things} doesRef={does} onLies={setLies} onPushed={(share, towards) => change({ push: { share, towards } })} />
+      <Scene
+        pieceRef={piece} drawn={it.drawn} pose={pose} body={body} ground={ground} table={table} things={things} doesRef={does} onLies={setLies}
+        onPushed={(share, towards) => {
+          keep(PUSHED, true);
+          change({ push: { share, towards } });
+        }}
+        shows={toShow && !chosen.push && (brought !== undefined || here !== null)} onShown={() => setToShow(false)}
+      />
     ) : null,
     card: body && push ? (
       <Card
@@ -196,8 +208,8 @@ export function useTryIt(version: BuiltRevision | null, { seen = version, room, 
       />
     ) : null,
     button: (
-      <button ref={opener} type="button" className="text-button" disabled={rests} data-hint="Take it anywhere, and see when it slides or tips" data-more="The arrow keys push it, too" onClick={() => { parts?.close(); setChosen(FRESH); setLies("home"); setWanted(built?.kind ?? null); }}>
-        Push it
+      <button ref={opener} type="button" className="text-button with-sign" disabled={rests} data-hint="See if it tips over" data-more="The arrow keys push it, too" onClick={() => { parts?.close(); setChosen(FRESH); setLies("home"); setToShow(kept(PUSHED) !== true); setWanted(built?.kind ?? null); }}>
+        <Icon name="push" /> Push it
       </button>
     ),
   };

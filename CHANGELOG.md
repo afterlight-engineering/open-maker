@@ -12,6 +12,7 @@
 
 **Better**
 
+- **Push it shows what it is for.** When you open it, a small hand gives your design one gentle push, with the same sums as yours. Once you have pushed one yourself, it stays away.
 - **With your own Anthropic key, *Stop* stops.** Until now it could happen that nothing moved any more, and the design stayed "still working" until you started Open Maker again.
 - When something goes wrong with your key, Open Maker says what it is and what to do: the account has no credit left, a limit is reached, Anthropic is busy, or the line broke off. A key that you type in the settings now counts before one that your Terminal knows.
 - When the page doesn't come up, or something goes wrong on it, it says so and you can load it again. Until now the window could stay empty, and come up empty again with the same design.

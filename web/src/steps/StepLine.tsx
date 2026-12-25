@@ -19,7 +19,7 @@ const Press = ({ sign, label, ...rest }: { sign: keyof typeof SIGNS; label: stri
 
 /** In the bar under the design. */
 export const StepsButton = ({ onOpen }: { onOpen: () => void }) => (
-  <button type="button" className="text-button put-together" data-hint="Step by step" data-more="And a list of what you need for it" onClick={onOpen}><Drawn d={SIGNS.together} /> Put it together</button>
+  <button type="button" className="text-button with-sign" data-hint="Step by step" data-more="And a list of what you need for it" onClick={onOpen}><Drawn d={SIGNS.together} /> Put it together</button>
 );
 
 /** The line of time under the design. It stands where the tools were. */

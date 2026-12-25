@@ -5,10 +5,11 @@ import { Matrix4, Raycaster, Vector2, Vector3, type Group, type Ray } from "thre
 import type { OrbitControls } from "three-stdlib";
 import { easeInOut, useReducedMotion } from "../viewer/motion";
 import { formOf } from "./forms";
+import { across, itself, spotOn, type Itself } from "./itself";
 import type { Standing } from "./skin";
-import type { Hand, Table } from "./table";
+import { PACE, type Hand, type Table } from "./table";
 import type { Placed } from "./things";
-import type { Body, Flat, Thing } from "./tip";
+import type { Body, Flat, Ground, Thing } from "./tip";
 import { roughly } from "./weight";
 
 /** Where it is once nobody holds it: as it stood, pushed away or turned, or no longer on its foot. */
@@ -27,33 +28,41 @@ export interface SceneProps {
   drawn: Matrix4;
   pose: Standing;
   body: Body;
+  ground: Ground;
   table: Table;
   things: readonly Thing[];
   doesRef: RefObject<Does | null>;
   /** Somebody has pushed: how high, in shares of its height, and which way, as the design stood. */
   onPushed: (share: number, towards: number) => void;
   onLies: (lies: Lies) => void;
+  /** A small hand shows once how it goes, and then says so. */
+  shows: boolean;
+  onShown: () => void;
 }
 
 /** The sums have z up, the picture has y up. */
 const UPRIGHT = new Matrix4().makeRotationX(-Math.PI / 2);
 const BACK = UPRIGHT.clone().invert();
-/** Slower than in life, where a fall takes a third of a second and nobody sees how. */
-const PACE = 0.6;
 const RISE_SECONDS = 0.7;
+/** The eye comes to rest first. Then the hand shows how it goes (itself.ts), and comes and goes from so far away, in pixels. */
+const SHOWS_AFTER = 300;
+const FROM = 44;
 const WAYS: Record<string, Flat> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 /** These keep the arrow keys for themselves. */
 const WRITES = "input, textarea, select, [contenteditable], [role=separator], .pop";
 
 /** The hand and the table. It lives inside the 3D view, and draws only while something moves. */
-export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onPushed, onLies }: SceneProps) {
+export function Scene({ pieceRef, drawn, pose, body, ground, table, things, doesRef, onPushed, onLies, shows, onShown }: SceneProps) {
   const { camera, gl, invalidate } = useThree();
   const store = useStore();
   const still = useReducedMotion();
   const along = useRef<Group>(null);
   const mark = useRef<Group>(null);
   const scale = useRef<HTMLSpanElement>(null);
+  const finger = useRef<Group>(null);
+  const drawing = useRef<HTMLSpanElement>(null);
   const [holding, setHolding] = useState(false);
+  const [showing, setShowing] = useState(false);
   const now = useRef({
     hand: null as Hand | null,
     keys: new Set<string>(),
@@ -62,6 +71,8 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
     rise: null as { from: ReturnType<Table["here"]>; t: number } | null,
     grams: 0,
     lies: null as Lies | null,
+    /** While the hand shows how it goes: where it touches, and which way it pushes. */
+    show: null as { goes: Itself; on: Vector3; way: Vector3 } | null,
   });
   const reach = useMemo(() => Math.max(...body.corners.map((corner) => Math.hypot(...corner))), [body]);
 
@@ -72,8 +83,34 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
       group.matrix.copy(matrix);
       group.matrixWorldNeedsUpdate = true;
     }
-    const { hand } = now.current;
+    const { hand, show } = now.current;
     if (hand) mark.current?.position.copy(hand.on).applyMatrix4(moved);
+    if (show) finger.current?.position.copy(show.on).applyMatrix4(moved);
+  };
+  /** The drawn hand lies along the way that it pushes, as one sees it. `far` is 0 while it touches, and 1 when it isn't there. */
+  const point = (way: Vector3, far: number) => {
+    if (!drawing.current || !finger.current) return;
+    const { width, height } = gl.domElement;
+    const [from, to] = [finger.current.position.clone(), finger.current.position.clone().add(way.clone().transformDirection(UPRIGHT))].map((spot) => spot.project(camera));
+    const angle = Math.atan2((from!.y - to!.y) * height, (to!.x - from!.x) * width);
+    drawing.current.style.transform = `rotate(${angle}rad) translateX(${-FROM * far}px) scaleY(${Math.cos(angle) < 0 ? -1 : 1})`;
+    drawing.current.style.opacity = String(1 - far);
+  };
+  const shown = () => {
+    now.current.show = null;
+    setShowing(false);
+    onShown();
+  };
+  const show = () => {
+    const all = [pieceRef.current, along.current].filter((group) => group !== null);
+    const { x, y } = new Vector3(1, 0, 0).transformDirection(camera.matrixWorld).applyMatrix4(BACK).setZ(0).normalize();
+    const towards = across(body, [x, y], [-y, x]);
+    const on = towards !== null ? spotOn(all, BACK, body, reach, towards) : null;
+    const goes = on && towards !== null ? itself(body, ground, table, on, towards) : null;
+    if (!goes || now.current.hand) return shown();
+    now.current.show = { goes, on: on!, way: new Vector3(Math.cos(towards!), Math.sin(towards!), 0) };
+    setShowing(true);
+    invalidate();
   };
   const tell = () => {
     const { leans, turned, way } = table.moved;
@@ -82,6 +119,7 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
   };
 
   const hold = (on: Vector3) => {
+    if (shows) shown();
     const spot = on.clone().applyMatrix4(table.pose());
     const { leans, turned } = table.moved;
     Object.assign(now.current, { hand: { on, to: [spot.x, spot.y] }, took: leans < 0.1 ? { at: [spot.x, spot.y], turned } : null, rise: null, grams: 0 });
@@ -108,7 +146,7 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
     invalidate();
   };
   /** What a hand does that began before something else came to stand on it. */
-  const run = useRef<{ letGo: () => void; holdAt: (share: number) => void }>({ letGo, holdAt: () => undefined });
+  const run = useRef<{ letGo: () => void; holdAt: (share: number) => void; show: () => void; stop: () => void }>({ letGo, holdAt: () => undefined, show, stop: () => undefined });
 
   const take = (event: ThreeEvent<PointerEvent>) => {
     const { pointerId, button } = event.nativeEvent;
@@ -145,10 +183,26 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
   };
   /** For the arrow keys: at the top of it, or low down. */
   const holdAt = (share: number) => hold(new Vector3(body.centre[0], body.centre[1], body.top * share));
+  /** A key was pressed: the hand is gone at once, and the design goes back to where it stood. */
+  const stop = () => {
+    if (now.current.show) standUp();
+    shown();
+  };
   useLayoutEffect(() => {
-    run.current = { holdAt, letGo };
+    run.current = { holdAt, letGo, show, stop };
     doesRef.current = { take, standUp };
   });
+
+  useEffect(() => {
+    if (!shows) return;
+    const timer = window.setTimeout(() => (still ? run.current.stop() : run.current.show()), SHOWS_AFTER);
+    const press = (event: KeyboardEvent) => void (event.repeat || run.current.stop());
+    window.addEventListener("keydown", press, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("keydown", press, true);
+    };
+  }, [shows, still]);
 
   // An arrow key pushes at the top, or low down with Shift, and harder the longer one holds it.
   useEffect(() => {
@@ -188,6 +242,7 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
   }, [pieceRef, invalidate]);
   useLayoutEffect(() => {
     now.current.rise = null;
+    if (now.current.show) shown();
     place();
     tell();
     invalidate();
@@ -197,6 +252,15 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
   useFrame((_, delta) => {
     const is = now.current;
     const seconds = Math.min(delta, 0.05);
+    if (is.show) {
+      const { goes, way } = is.show;
+      const far = goes.go(seconds);
+      place();
+      if (far === null) shown();
+      else point(way, far);
+      invalidate();
+      return;
+    }
     if (is.rise) {
       is.rise.t = still ? 1 : Math.min(1, is.rise.t + seconds / RISE_SECONDS);
       table.back(easeInOut(is.rise.t), is.rise.from);
@@ -226,6 +290,9 @@ export function Scene({ pieceRef, drawn, pose, body, table, things, doesRef, onP
       <group ref={mark}>
         {holding ? <Html center zIndexRange={[3, 0]} className="size-mark push-mark"><span ref={scale} /></Html> : null}
       </group>
+      <group ref={finger}>
+        {showing ? <Html zIndexRange={[3, 0]} className="push-hand"><span ref={drawing} style={{ opacity: 0 }} aria-hidden="true"><HandPushes /></span></Html> : null}
+      </group>
     </>
   );
 }
@@ -236,6 +303,14 @@ function pointed({ origin, direction }: Ray, spot: Vector3): Vector3 {
   const facing = Math.abs(way.z) > 0.2 ? new Vector3(0, 0, 1) : new Vector3(way.x, way.y, 0).normalize();
   return from.addScaledVector(way, spot.clone().sub(from).dot(facing) / way.dot(facing));
 }
+
+/** Our own drawing, with the pen of the signs. The tip of its finger is where it touches. */
+const HandPushes = () => (
+  <svg viewBox="0 0 64 44">
+    <path className="skin" d="M0 13.500C8 13.500 12 9.500 18 8.500C23.500 7.600 28 8.800 33 8.700L56.200 8a3.100 3.100 0 0 1 .2 6.200L38.500 15.200C41 15.300 42.300 16.700 42.300 18.500S41 21.500 39.200 21.600C41 22 41.800 23.200 41.800 24.700S40.500 27.500 38.700 27.600C40 28 40.600 29 40.600 30.300C40.600 32 39.200 33 37.300 33H26.500C18 33 11 31 0 31" />
+    <path d="M38.500 15.200C34 15.500 30.500 15.400 28 17C25.800 18.400 24 19 21.500 19.200M39.200 21.600H32.500M38.700 27.600H33.200" />
+  </svg>
+);
 
 function Drawn({ thing: { look } }: { thing: Placed }) {
   const form = useMemo(() => formOf(look), [look]);
