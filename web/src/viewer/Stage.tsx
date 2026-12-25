@@ -47,7 +47,10 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
-  const lamp = built?.mesh.parts?.some((part) => part.relief) ?? false; // it has a lithophane
+  // The parts as they are on the screen: a choice that picks parts, the lamp or a side, brings its parts before it is saved
+  const now = seen ?? built;
+  const names = (one: BuiltRevision | null) => (one?.mesh.parts ?? []).map((part) => part.name).join("\n");
+  const lamp = now?.mesh.parts?.some((part) => part.relief) ?? false; // it has a lithophane
   const lightOn = useLightIt(built?.kind ?? null); // white plastic, as printed, until somebody lights it, with a lamp or without
   const glows = lamp && built !== null && lightOn;
   const [cut, setCut] = useState<CutThrough | null>(null);
@@ -65,7 +68,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const spot = useAreaSelection({ built: seen, version, area, onSelectArea: onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
   const beside = roomBeside(free, window.innerWidth, true);
-  const parts = useParts(built, beside.narrow);
+  const parts = useParts(now, beside.narrow);
   const steps = useSteps(built, parts, rests);
   const putTogether = (open: boolean) => {
     reset();
@@ -114,7 +117,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 <IconButton icon="measure" label="Measure" data-more="Shows how wide, deep and high it is" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
                 <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
-                {steps && steps.parts.list.length > 1 ? <StepsButton onOpen={() => putTogether(true)} /> : null}
+                {steps && steps.parts.list.length > 1 && names(now) === names(built) ? <StepsButton onOpen={() => putTogether(true)} /> : null}
                 {trying.button}
                 {more}
                 {lamp ? <button type="button" className="text-button with-sign" aria-pressed={glows} data-hint={glows ? "The light off again" : "See it lit from behind, in a dark room, as the lamp will be"} onClick={() => lightIt(built.kind, !glows)}><Icon name="bulb" /> Light it</button> : null}
