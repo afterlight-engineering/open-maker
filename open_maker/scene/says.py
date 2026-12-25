@@ -13,7 +13,7 @@ from collections.abc import Callable
 from itertools import pairwise
 from typing import Any
 
-from ..designs import Design, Designs, Version
+from ..designs import Design, Designs, Version, inside
 from ..engine.errors import MakerError
 from .sizes import goes_round, movers
 
@@ -227,7 +227,7 @@ def kept(designs: Designs, design: Design) -> dict[str, Any] | None:
     """Held to what there is once more: the file may be damaged or come from somebody else, and a newer version may have other parts and sizes."""
 
     try:
-        scene = json.loads((design.folder / FILE).read_text(encoding="utf-8"))
+        scene = json.loads(inside(design.folder, FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(scene, dict) or scene.get("format") != FORMAT or not design.shown:
