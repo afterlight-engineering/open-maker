@@ -62,13 +62,23 @@ export function heard(now: Now, event: Heard): Now {
   }
 }
 
-function remember(design: string | null) {
+let title: string | null = null; // of the one that is open
+
+function remember(design: Pick<Design, "id" | "title"> | null) {
+  title = design?.title ?? null;
   try {
-    if (design) window.localStorage.setItem(OPENED, design);
+    if (design) window.localStorage.setItem(OPENED, design.id);
     else window.localStorage.removeItem(OPENED);
   } catch {
     // Then it opens empty next time.
   }
+}
+
+/** For a page that has stopped: next time it comes up without this design, which may be the reason. Its title is the answer. */
+export function forget(): string | null {
+  const was = title;
+  remember(null);
+  return was;
 }
 
 function remembered(): string | null {
@@ -97,7 +107,7 @@ export function useMaker() {
   const opened = useCallback((whole: WholeDesign) => {
     if (whole.version) bring(whole.version, whole.design.unsaved?.[whole.version.number]);
     open.current = whole.design.id;
-    remember(whole.design.id);
+    remember(whole.design);
     change({ design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, drawing: false, checks: null, permission: whole.permission, trouble: null });
   }, [change]);
 
@@ -264,7 +274,7 @@ export function useMaker() {
         if (event.kind === "begun") {
           if (mine === null && open.current === null) {
             open.current = event.design.id;
-            remember(event.design.id);
+            remember(event.design);
           }
           mine = event.design.id;
           begun = true;

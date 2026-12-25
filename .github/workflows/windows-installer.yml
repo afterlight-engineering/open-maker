@@ -41,6 +41,8 @@ jobs:
         working-directory: desktop
         env:
           OPEN_MAKER_RELEASE: ${{ github.workspace }}\made
+      - name: Everything in it stands in our lists, and the texts of the licences lie in it
+        run: uv run --no-project --python (Get-Content .python-version) python tools/in_the_apps.py desktop/release.noindex/win-unpacked
       - name: Install it as somebody does, let it draw, start its window, and remove it
         run: |
           $file = Get-Item desktop\release.noindex\Open-Maker-*-windows-x64.exe

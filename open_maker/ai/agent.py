@@ -13,7 +13,6 @@ import re
 import shlex
 import tempfile
 from collections.abc import Coroutine
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -188,10 +187,15 @@ class _Nobody(Client):
 
 
 class OwnAgent(AcpAgent):
-    """The one that the person names by its command."""
+    """The one that the person names by its command.
+
+    It always gets the rules of all agents in our list. Which one a command starts can't be read from it for certain: there is a path before
+    it, the name of a model behind it, or a script around it. And what is meant for one agent means nothing to another.
+    """
 
     def __init__(self, settings: Settings, plugins: Plugins, door: ToolDoor) -> None:
-        super().__init__(Known(id="agent", name="Another agent", program="", get="https://agentclientprotocol.com", sign_in="it"), settings, plugins, door)
+        more, rules = ({name: says for one in agents().values() for name, says in getattr(one, kind).items()} for kind in ("more", "rules"))
+        super().__init__(Known(id="agent", name="Another agent", program="", get="https://agentclientprotocol.com", sign_in="it", more=more, rules=rules), settings, plugins, door)
 
     def command(self) -> list[str] | None:
         try:
@@ -199,9 +203,6 @@ class OwnAgent(AcpAgent):
         except ValueError:
             return None
         program = programs.find(parts[0]) if parts else None
-        # One that we know has the same order and the same rules here as in the list.
-        known = next((one for one in agents().values() if parts and one.program == Path(parts[0]).stem), None)
-        self.known = replace(self.known, more=known.more if known else {}, rules=known.rules if known else {})
         return [*program, *parts[1:]] if program else None
 
 

@@ -4,7 +4,7 @@ import { massOf } from "./mass";
 import { cornersAs, placed, spreadAs, waysToStand } from "./skin";
 import { onTable, type Hand, type Table } from "./table";
 import { answer, bodyOf, DESK, easiest, footOf, outline, type Body, type Ground, type Thing } from "./tip";
-import { along, both, box, cone, cup, cylinder, doughnut, lamp, phoneStand, washer } from "./testing/shapes";
+import { along, ball, both, box, cone, cup, cylinder, doughnut, lamp, phoneStand, roll, washer } from "./testing/shapes";
 import { densityOf, roughly, saysWeight, together, weigh } from "./weight";
 
 const [RIGHT, AWAY, LEFT] = [0, Math.PI / 2, Math.PI];
@@ -111,6 +111,13 @@ describe("tipping", () => {
     expect(lifts).toBeCloseTo(4, 6); // 8 g · 10 mm / 20 mm
     expect(over).toBeCloseTo(4, 6);
     expect(slides).toBeCloseTo(4.8, 6); // 8 g · 0.6
+  });
+
+  it.each([["a wall", 200, 0.8, 100], ["a rail", 400, 1, 10], ["a long plate", 1000, 60, 1]] as const)("%s that is very thin has all its corners, and tips where one reckons by hand", (_, long, wide, high) => {
+    const one = body(box(long, wide, high));
+    expect(one.corners).toHaveLength(8);
+    expect(one.foot).toHaveLength(4);
+    expect(pushed(one, GRIPS, high, AWAY).lifts / one.grams).toBeCloseTo(wide / 2 / high, 4);
   });
 
   it("a cone takes its weight times its foot by its height", () => {
@@ -245,6 +252,34 @@ describe("the hand on the table", () => {
     }
     expect(onTable(one, DESK).rests).toBe(true);
     expect(settled(onTable(body(lamp(300)), DESK)).moved.leans).toBeGreaterThan(0.3); // this one falls by itself
+  });
+
+  it.each([10, 30, 45, 80])("a wall that is very thin and stands slantwise, by %d degrees, stands as well", (degrees) => {
+    const [turn, { vertices, indices }] = [(degrees * Math.PI) / 180, box(200, 0.8, 100)];
+    const slanted = Array.from({ length: vertices.length / 3 }, (_, at) => vertices.slice(3 * at, 3 * at + 3) as [number, number, number]).flatMap(([x, y, z]) => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn), z]);
+    const one = body({ vertices: slanted, indices });
+    expect(one.corners).toHaveLength(8);
+    expect(one.foot).toHaveLength(4);
+  });
+
+  it.each([["a ball", ball(20)], ["a large ball", ball(80, 48)], ["a roll", roll(15, 60)], ["a large roll", roll(60, 200, 90)], ["a cone on its side", cone(30, 80)]])("lets %s come to rest, and only where it stays", (_, mesh) => {
+    const one = body(mesh);
+    const table = push(one, DESK, one.top, RIGHT, one.grams);
+    for (let time = 0; time < 4 && !table.rests; time += 0.02) table.go(0.02, null);
+    expect(table.rests).toBe(true); // or the picture is drawn for ever, and the battery is empty
+    const lay = table.here();
+    table.go(1.5, null);
+    expect(table.here().at.distanceTo(lay.at)).toBeLessThan(0.1 * one.top);
+  });
+
+  it("looks no longer than a few seconds at what still moves by itself", () => {
+    const one = body(box(40, 40, 10));
+    const table = onTable(one, { friction: 0 }); // on ice
+    for (let time = 0; time < 1; time += 0.02) table.go(0.02, { on: new Vector3(20, 20, 5), to: [1e5, 20] });
+    table.go(4, null);
+    expect(table.rests).toBe(false);
+    table.go(1.1, null);
+    expect(table.rests).toBe(true);
   });
 
   it("goes back to exactly how it stood", () => {

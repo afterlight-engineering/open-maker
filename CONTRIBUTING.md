@@ -83,8 +83,13 @@ Did an AI help you? That's fine, it helped us too. Say so in the pull request, r
 
 This part is for the few of us who can publish. `main` only accepts pull requests, so a release starts with one. Describe what's new in CHANGELOG.md, under the new number, and let `uv run python tools/release.py 0.2.0 --number` write that number into the code.
 
-Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --what "What is new, in a sentence"`. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that.
+Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --windows <run> --tried <checksum> --what "What is new, in a sentence"`. The run is the one on GitHub that made the installer for Windows, and the checksum is that of the file that somebody tried. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that.
 
 ## Your rights and ours
 
-By sending a change you say that it is yours to give. You agree that everybody gets it here under the [LICENSE.md](LICENSE.md), and that Opus Aether Private Limited, trading as Afterlight Engineering, may also use it in its own service and apps, and include it in the licences that it sells to businesses. You keep your rights to it.
+By sending a change you say that it is yours to give, and you agree to two things:
+
+1. **Everybody gets it under Open Maker's own terms:** the [AGPL-3.0](LICENSE), with [the permissions that come on top](PERMISSIONS.md).
+2. **We may also use it and pass it on under other terms.** “We” is Opus Aether Private Limited, trading as Afterlight Engineering. That covers our own apps and our web version, licences for companies that can't use the AGPL, and another open licence later. You give us this right for good, for the whole world and free of charge, together with any patents of yours that your change needs, and we may pass it on to others.
+
+Your change stays yours. You keep your copyright and may use it elsewhere in any way you like. What people have received under the AGPL stays under the AGPL, whatever we do.

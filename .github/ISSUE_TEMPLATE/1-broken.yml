@@ -23,14 +23,14 @@ body:
     attributes:
       label: Your version of Open Maker
       description: It stands in Settings, under About. If Open Maker doesn't start, write "it doesn't start".
-      placeholder: 0.1.0
+      placeholder: 0.1.5
     validations:
       required: true
   - type: input
     id: mac
     attributes:
-      label: Your Mac
-      description: Apple menu, About This Mac. We need the chip and the version of macOS.
-      placeholder: Apple M2, macOS 26.1
+      label: Your computer
+      description: On a Mac it stands in the Apple menu, About This Mac. We need the chip and the version of macOS. On Windows, look in Settings, System, About. We need the version of Windows.
+      placeholder: Apple M2, macOS 26.1, or Windows 11
     validations:
       required: true

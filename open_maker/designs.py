@@ -49,7 +49,7 @@ import shutil
 import threading
 import unicodedata
 from collections import OrderedDict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -711,8 +711,7 @@ class Designs:
         with design.lock:
             if to == old:
                 return
-            if to.exists() or to.is_symlink():
-                raise MakerError(409, "name_taken", f"“{design.title}” can't be moved: there is already a folder called “{to.name}” in “{to.parent.name}”.")
+            self._is_free(design, to)
             to.parent.mkdir(parents=True, exist_ok=True)
             if _disk(to.parent) == _disk(old):
                 self._does(lambda: os.rename(old, to))
@@ -724,6 +723,21 @@ class Designs:
                 with contextlib.suppress(MakerError):
                     self._lay_away(design, old)
         self._tell(None if is_design(old) else old, to)
+
+    def may_put(self, designs: list[Design], root: Any, path: Any = "") -> None:
+        """Whether there is a place for each of them, before the first one is moved."""
+
+        folder, taken = self._inside(root, path), set[Path]()
+        for design in designs:
+            to = folder / design.folder.name
+            if to != design.folder:
+                self._is_free(design, to, taken)
+            taken.add(to)
+
+    @staticmethod
+    def _is_free(design: Design, to: Path, taken: Collection[Path] = ()) -> None:
+        if to in taken or to.exists() or to.is_symlink():
+            raise MakerError(409, "name_taken", f"“{design.title}” can't be moved: there is already a folder called “{to.name}” in “{to.parent.name}”.")
 
     def _root(self, id_: Any) -> Root:
         found = next((root for root in self.roots if root.id == id_), None)

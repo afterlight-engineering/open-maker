@@ -11,14 +11,7 @@
 
 Tell [Open Maker](https://afterlight.engineering/open-maker) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
-The code is open, and it runs on your own computer with Claude Code, Codex, Cursor or OpenCode.
-
-<p align="center">
-  <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>
-  <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"><img src="docs/brand/download-for-windows.svg" height="46" alt="Download for Windows"></a>
-</p>
-
-<p align="center"><sub>The first time, your computer asks if you trust it. Here's what to press <a href="docs/install.md#as-an-app">on a Mac</a> and <a href="docs/install.md#on-windows">on Windows</a>.<br>It's a beta, so some things can still go wrong. <a href="https://github.com/afterlight-engineering/open-maker/issues/new/choose">Tell us</a> when they do, and new versions come by themselves.</sub></p>
+It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key.
 
 <p align="center">
   <a href="https://afterlight.engineering/open-maker"><b>See it on our website</b></a> ·
@@ -28,15 +21,45 @@ The code is open, and it runs on your own computer with Claude Code, Codex, Curs
   <a href="https://afterlight.engineering">Afterlight Engineering</a>
 </p>
 
-Or paste this into Claude Code, Codex, Cursor or whatever agent you use:
+## Get Open Maker
+
+**On a Mac,** paste this into the Terminal:
+
+```sh
+npx open-maker
+```
+
+It installs Open Maker and opens it in your browser, and your Mac doesn't stop you. You need [Node](https://nodejs.org) for it. No Node? Then [use this line](docs/install.md#in-the-terminal).
+
+**Or let your AI do it.** Paste this into Claude Code, Codex, Cursor or whatever agent you use:
 
 ```
 Install Open Maker from https://github.com/afterlight-engineering/open-maker and open it for me
 ```
 
-Or with Node, on a Mac: `npx open-maker`
-
 <sub>Are you the agent? The steps are in [AGENTS.md](AGENTS.md).</sub>
+
+**Or download the app.** It's the same Open Maker, in a window of its own. On Windows, take this one.
+
+<p align="center">
+  <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>
+  <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"><img src="docs/brand/download-for-windows.svg" height="46" alt="Download for Windows"></a>
+  <br><sub><a href="https://github.com/afterlight-engineering/open-maker/releases/latest">Every version, with its source code</a></sub>
+</p>
+
+> [!IMPORTANT]
+> **Your computer will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. We're getting Apple's signature now. Until then, open it like this. You only have to do it once.
+
+| | On a Mac | On Windows |
+| --- | --- | --- |
+| **You'll see** | "Open Maker" Not Opened | Windows protected your PC |
+| **1** | Press **Done**, not *Move to Trash* | Press **More info** |
+| **2** | Open **System Settings**, then **Privacy & Security**, and scroll down | Press **Run anyway** |
+| **3** | Next to Open Maker, press **Open Anyway**, then **Open**. Your Mac may ask for your password | |
+
+Don't want to see that at all? On a Mac, `npx open-maker` from above works without it.
+
+It's a beta, so some things can still go wrong. [Tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) when they do. New versions come by themselves.
 
 <a href="https://afterlight.engineering/open-maker"><img src="docs/made/film.webp" width="100%" alt="The film: somebody types 'An old aeroplane engine', and with every key its parts fly together. In Open Maker the engine is drawn, turns, changes its colours and comes apart, and can be downloaded or printed"></a>
 
@@ -48,12 +71,12 @@ We wanted one that runs on our own computers, works with the AI you already use,
 
 ## What it does
 
-Your AI writes each design as a parametric CAD model. So every size stays a slider, and you get real files for your 3D printer or your CAD program: STL, 3MF and STEP.
+Your AI writes each design as a parametric CAD model. So the sizes that matter stay sliders, and you get real files for your 3D printer or your CAD program: STL, 3MF and STEP.
 
 <table>
-<tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="A message is typed into the box of Open Maker, and the AI draws an aeroplane engine"><br><b>Say it</b><br>Type what you want, like you'd explain it to a friend. You can add a photo or a sketch too. If your AI needs to know something, like how wide it should be, it just asks you.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="In the chat somebody asks for a white engine with dark moving parts, and it changes part by part"><br><b>Change it</b><br>Don't like something? Just say so. You can also click on the exact spot you mean, or pull a slider to make it bigger or thinner. Every version is kept, so you can always go back.</td></tr>
-<tr><td width="50%" valign="top"><img src="docs/made/see-apart.webp" alt="Two sliders: one turns the engine, the other pulls it apart"><br><b>Take it apart</b><br>Want to know how it works inside? Pull a slider and all the parts come apart. Turn the crank and watch everything move, before you've printed a single piece.</td><td width="50%" valign="top"><img src="docs/made/see-life.webp" alt="A green mechanical dragon on a desk breathes fire"><br><b>Bring it to life</b><br>See your design standing on a desk, at its real size, and moving. Ask for snow, or let your dragon breathe fire. Then save it as a video and show your friends.</td></tr>
-<tr><td width="50%" valign="top"><img src="docs/made/see-print.webp" alt="The check says: Nothing speaks against it"><br><b>Print it</b><br>Open Maker checks if your design will print, and tells you if something could go wrong. Then download the file for your printer. Don't have one? Press a button, we'll email you a price and print it for you.</td><td width="50%" valign="top"><img src="docs/made/see-projects.webp" alt="Folders and designs as pictures, like in a file manager"><br><b>My projects</b><br>Everything you make stays on your own computer, in normal folders. Drag things around, sort them into projects, and if you delete something by mistake, just undo it.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="A message is typed into the box of Open Maker, and the AI draws an aeroplane engine"><br><b>Say it</b><br>Type what you want, like you'd explain it to a friend. You can add a photo, a sketch, a PDF or a 3D file too. If your AI needs to know something, like how wide it should be, it just asks you.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="In the chat somebody asks for a white engine with dark moving parts, and it changes part by part"><br><b>Change it</b><br>Don't like something? Just say so. You can also click on the exact spot you mean, or pull a slider to make it bigger or thinner. Every version is kept, so you can always go back.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-apart.webp" alt="Two sliders: one turns the engine, the other pulls it apart"><br><b>Take it apart</b><br>Want to know how it works inside? Pull a slider and all the parts come apart. Turn the crank and watch everything move. Press <i>Put it together</i> to see every step, or <i>Push it</i> to see if it tips over.</td><td width="50%" valign="top"><img src="docs/made/see-life.webp" alt="A green mechanical dragon on a desk breathes fire"><br><b>Bring it to life</b><br>See your design standing on a desk, at its real size, and moving. Ask for snow, or let your dragon breathe fire. Then save it as a video and show your friends.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-print.webp" alt="The check says: Nothing speaks against it"><br><b>Print it</b><br>Open Maker looks for what often goes wrong in a print, like parts that hang in the air, and tells you. Then download the file for your printer. Don't have one? Press a button, we'll email you a price and print it for you.</td><td width="50%" valign="top"><img src="docs/made/see-projects.webp" alt="Folders and designs as pictures, like in a file manager"><br><b>My projects</b><br>Everything you make stays on your own computer, in normal folders. Drag things around, sort them into projects, and if you delete something by mistake, just undo it.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-plugins.webp" alt="A list of plugins, each with a switch or a button that says Add"><br><b>Plugins</b><br>Plugins teach your AI things it doesn't know yet, like the exact sizes of screws and bearings, or how to make boxes that stack. Pick one from the list and press Add.</td><td width="50%" valign="top"><img src="docs/made/see-community.webp" alt="Our designs on coloured cards: a stepwell organiser, a phone stand, a toothbrush holder"><br><b>Community, coming soon</b><br>Soon you'll be able to share what you made, and take someone else's design and make it your own. Until then, you can start from one of ours.</td></tr>
 </table>
 
@@ -84,9 +107,9 @@ Some things that came out of it:
 | Open a CAD file and change it | ✅ | Working on it |
 | Things to cut from wood or cardboard | ✅ | Working on it |
 | Share it with a link, use it on your phone | ✅ | Later |
-| Which AI | Claude | Claude Code, Codex, Cursor, OpenCode |
+| Which AI | Claude | Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |
 | Runs on your own computer | No | ✅ |
-| Read the code and change it | No | ✅ |
+| Open source: read it, change it, pass it on | No | ✅ |
 | Price | Paid Claude plan | Free, you bring your own AI |
 
 ## Where we're going
@@ -97,13 +120,16 @@ We want Open Maker to be good enough for real engineering, and still as easy as 
 | --- | --- | --- |
 | **The web for your AI** | Say "a lamp for a light I can buy", and it finds a real one and uses its sizes | Next |
 | **Your own printer** | Pick yours from a list, and every design fits it | Next |
+| **Any scene** | See your design anywhere you describe, even on Mars, and save it as a film | Next |
+| **Several colours in one piece** | Letters or stripes in a colour of their own, for printers that change the filament by themselves | Next |
 | **Real parts** | Screws, bearings, motors and boards in their true sizes, or load your own | Then |
 | **Test pieces** | Print a small piece first, say how it fits, and the design gets corrected | Then |
 | **Strength** | Say what it has to carry and in which material, and see where it would bend or break | Then |
 | **Big assemblies** | Hundreds of parts with joints you can move, and a warning where two of them hit | Then |
 | **Technical drawings** | A proper drawing with sizes and tolerances, for any workshop | Then |
 | **Milling, laser and sheet metal** | Design it for the machine you have, and get the right file | Then |
-| **Any room, and a community** | See it standing in a place you describe, and share it with others | Then |
+| **Blender** | Your AI makes pictures and films of your design with the Blender on your computer | Then |
+| **Community** | Share your designs, and make somebody else's your own | Then |
 | **Electronics and code** | The motors, the sensors, the wiring, and the program that runs on it | Later |
 | **Whole machines** | "A little lamp that wakes up when I walk in", or a robot arm: body, motors, wiring and code as one design | Later |
 
@@ -119,7 +145,7 @@ Your designs are yours and stay in a folder on your computer.
 
 If you make something with it, please show us in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions). We'd love to see it. If something breaks, [tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) and we'll fix it.
 
-If you want to build with us, [start here](CONTRIBUTING.md). A new example or a plugin is an afternoon of work.
+If you want to build with us, [start here](CONTRIBUTING.md). A new starter design or a plugin is an afternoon of work.
 
 ## Who we are
 
@@ -133,6 +159,10 @@ We think everyone should be able to say what they want and get it made. Open Mak
 
 Everything you design is yours. Sell it, print it, do what you want with it.
 
-Open Maker is free to use, at home and at work, and you can read, change and share the code. The one thing you can't do is turn it into a product that competes with ours. [The exact words](LICENSE.md)
+Open Maker is open source, under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0). Use it at home and at work, read it, change it, pass it on and even sell it. If you pass it on, or let others use a changed version over a network, they must be able to get its source code under the same licence. You may use all earlier versions under this licence, too.
 
-<sub>Anthropic didn't make Open Maker and has nothing to do with it. We compared the two on 24 December 2026. [Questions](docs/questions.md) · [What it can't do yet](docs/limits.md) · [What we build on](THIRD_PARTY.md)</sub>
+[Two permissions come on top](PERMISSIONS.md), and the first says that your designs are yours. [Our name and our logo](TRADEMARKS.md) aren't part of the licence. Does your company need other terms? [Talk to us](https://afterlight.engineering/contact).
+
+<sub>Copyright 2026 Opus Aether Private Limited, trading as Afterlight Engineering, and the people who contributed to Open Maker. It comes without any warranty.</sub>
+
+<sub>Anthropic didn't make Open Maker and has nothing to do with it. We compared the two on 25 December 2026. [Questions](docs/questions.md) · [What it can't do yet](docs/limits.md) · [What we build on](THIRD_PARTY.md)</sub>

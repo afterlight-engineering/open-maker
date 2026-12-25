@@ -1,13 +1,15 @@
 """Make a release of everything, ready to be published:
 
     uv run python tools/release.py 0.2.0 --number
-    uv run python tools/release.py 0.2.0 --windows ~/Downloads/windows/Open-Maker-0.2.0-windows-x64.exe --what "Corners can be rounded" --what "Starts twice as fast"
+    uv run python tools/release.py 0.2.0 --windows 51637504299 --tried 4524aa74… --what "Corners can be rounded" --what "Starts twice as fast"
 
 `main` on GitHub takes only pull requests. So the first line comes before one: it writes the number into the code, and what is new
 goes into CHANGELOG.md by hand. The second is for `main` as GitHub has it then, and changes nothing in it any more.
 
-The installer for Windows can't be made on a Mac. GitHub makes one for each pull request (`.github/workflows/windows-installer.yml`), and
-that of its last commit is the right one: `gh run download <run> --name windows` brings it. Without `--windows` there is only the Mac.
+The installer for Windows can't be made on a Mac. GitHub makes one for each pull request (`.github/workflows/windows-installer.yml`).
+`--windows` names that run, and `--tried` the SHA-256 of the file that somebody has installed on a real computer. It is fetched from there,
+and nothing else is taken: not another run, not one of somebody else's copy of Open Maker, and not another file than the one that was tried.
+A release without Windows has to be asked for with `--only-mac`, because the button for Windows leads nowhere then.
 
 One version number for Open Maker and its app, which `desktop/release.sh` makes when it is there. The app carries the signed
 release inside, so the list is signed twice: without the app for what is in it, and then with it for everybody. The files end up
@@ -39,6 +41,7 @@ import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 REPO = "afterlight-engineering/open-maker"
 PRIVATE = f"{REPO}-private"  # where everybody works on it. The public one gets only what is released
@@ -62,7 +65,9 @@ def main() -> None:
     parser.add_argument("version", nargs="?", help="its number, like 0.2.0")
     parser.add_argument("--what", action="append", help="something new, in one plain sentence; may be given several times")
     parser.add_argument("--number", action="store_true", help="only write the number into the code, for the pull request")
-    parser.add_argument("--windows", type=Path, metavar="FILE", help="the installer for Windows that GitHub made for the pull request, with what lay beside it")
+    parser.add_argument("--windows", metavar="RUN", help="the number of the run on GitHub that made the installer for Windows, for the last commit of the pull request")
+    parser.add_argument("--tried", metavar="SHA256", help="the checksum of the installer that somebody tried on a real computer")
+    parser.add_argument("--only-mac", action="store_true", help="without Windows. The button for it in the README leads nowhere then")
     parser.add_argument("--code", type=Path, metavar="FOLDER", help="what GitHub makes that installer of: the code and a list that nobody has signed, into this folder")
     parser.add_argument("--lines", action="store_true", help="only say once more how a version that was made is published")
     parser.add_argument("--key", type=Path, default=Path.home() / ".ssh" / "open-maker-release", help="the key that signs the list of versions")
@@ -74,6 +79,8 @@ def main() -> None:
     if not VERSION.match(given.version or ""):
         raise SystemExit("The number of a release has three parts, like 0.2.0.")
     out = ROOT / "dist" / given.version
+    if not (given.number or given.lines) and given.only_mac == bool(given.windows):
+        raise SystemExit("Say which installer for Windows goes along, with --windows and --tried. Or say --only-mac: then the button for Windows leads nowhere.")
     if given.number:
         notes(ROOT, given.version)
         set_number(ROOT, given.version)
@@ -92,10 +99,12 @@ def main() -> None:
     notes(ROOT, given.version)
     if not first and f'"{given.version}"' not in (ROOT / NUMBER).read_text(encoding="utf-8"):
         raise SystemExit(f"The code doesn't say {given.version} yet. That comes to `main` with a pull request: uv run python tools/release.py {given.version} --number")
-    at = of_the_same_code(given.windows.expanduser(), given.version, ROOT) if given.windows else time.gmtime()
-    signed_by = fits(ROOT, given.key, first)
-    with unlocked(given.key) as opened:
-        make(given.version, given.what, out, first, signed_by, given.key, opened, at, given.windows and given.windows.expanduser())
+    with tempfile.TemporaryDirectory(prefix="open-maker-windows-") as empty:
+        windows = made_by_github(given.windows, (given.tried or "").lower(), given.version, ROOT, Path(empty)) if given.windows else None
+        at = of_the_same_code(windows, given.version, ROOT) if windows else time.gmtime()
+        signed_by = fits(ROOT, given.key, first)
+        with unlocked(given.key) as opened:
+            make(given.version, given.what, out, first, signed_by, given.key, opened, at, windows)
 
     print(f"\nVersion {given.version} is in {out.relative_to(ROOT)}. Nothing is published yet.\n")
     say_how(given.version)
@@ -132,6 +141,7 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
         if (ROOT / "desktop" / "release.sh").is_file():
             print("Making the app")
             show("sh", "desktop/release.sh", str(made))
+            show("uv", "run", "python", "tools/in_the_apps.py", str(ROOT / "desktop" / "release.noindex" / "mac-arm64" / "Open Maker.app"))  # nothing in it that nobody knows of
             if windows:
                 shutil.copy(windows, made)
             sign_list(version, what, public, made, at, opened, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
@@ -160,12 +170,12 @@ def what_is_left_to_test(done: set[str]) -> None:
 
 
 def notes(root: Path, version: str) -> str:
-    """What CHANGELOG.md says about this version. It is what people read beside the download."""
+    """What CHANGELOG.md says about this version. It is what people read beside the download, and there a link to a file of ours needs its whole address."""
 
     found = re.search(rf"^## {re.escape(version)}(?![\w.]).*?\n(.*?)(?=^## |\Z)", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
     if not found or not found[1].strip():
         raise SystemExit(f"CHANGELOG.md says nothing about {version} yet. Write there what is new, under a heading that begins with “## {version}”.")
-    return found[1].strip() + "\n"
+    return re.sub(r"\]\((?!https?:|mailto:|#)([^)]+)\)", rf"](https://github.com/{REPO}/blob/v{version}/\1)", found[1].strip()) + "\n"
 
 
 def on_main(root: Path) -> bool:
@@ -338,6 +348,42 @@ def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: ti
         subprocess.run(["/usr/bin/ssh-keygen", "-q", "-Y", "sign", "-f", str(key), "-n", "open-maker-release", str(out / "latest")], env=opened, check=True)
 
 
+def ask_github(where: str) -> dict[str, Any]:
+    """What GitHub says about something of ours. It only reads."""
+
+    try:
+        return json.loads(subprocess.run(["gh", "api", f"repos/{REPO}/{where}"], capture_output=True, text=True, timeout=60, check=True).stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise SystemExit(f"GitHub could not be asked about {where}, so nothing was done. Look whether you are online and signed in: gh auth status") from exc
+
+
+def made_by_github(number: str, tried: str, version: str, root: Path, into: Path) -> Path:
+    """The installer of that run, in an empty folder. The run has to be ours, green, and of exactly the files that are here, the app's
+    own included: those aren't in the archive that lies beside the installer. And it has to be the file that somebody tried."""
+
+    if not number.isdigit() or not re.fullmatch(r"[0-9a-f]{64}", tried):
+        raise SystemExit("--windows takes the number of a run on GitHub, and --tried the SHA-256 of the file that somebody tried, 64 letters long.")
+    seen = ask_github(f"actions/runs/{number}")
+    wrong = [
+        why
+        for right, why in (
+            ((seen.get("head_repository") or {}).get("full_name") == REPO, "it is of somebody else's copy of Open Maker"),
+            (seen.get("path") == ".github/workflows/ci.yml" and seen.get("event") == "pull_request", "it is not the check of a pull request"),
+            (seen.get("conclusion") == "success", "it isn't finished, or not green"),
+            (ask_github(f"git/commits/{seen.get('head_sha')}")["tree"]["sha"] == run("git", "rev-parse", "HEAD^{tree}", folder=root), "it is of other files than those that are here"),
+        )
+        if not right
+    ]
+    if wrong:
+        raise SystemExit(f"The run {number} can't be taken: {' and '.join(wrong)}. Nothing was done.")
+    print("Fetching the installer for Windows, about 220 MB")
+    show("gh", "run", "download", number, "--repo", REPO, "--name", "windows", "--dir", str(into))
+    installer = into / CALLED[WINDOWS].format(version)
+    if not installer.is_file() or checksum(installer) != tried:
+        raise SystemExit("The installer of this run is not the file that somebody tried. Nothing was done.")
+    return installer
+
+
 def of_the_same_code(windows: Path, version: str, root: Path) -> time.struct_time:
     """When the installer for Windows was made. Its number comes from that, and the whole version gets the same one: otherwise everybody
     who has just installed it would be offered the same version again. Beside it lie its list and its code, and that has to be the code
@@ -345,7 +391,7 @@ def of_the_same_code(windows: Path, version: str, root: Path) -> time.struct_tim
 
     beside, called = windows.parent, CALLED[WINDOWS].format(version)
     if windows.name != called or not all((beside / name).is_file() for name in (called, "latest", f"open-maker-{version}.tar.gz")):
-        raise SystemExit(f"--windows has to lead to {called}, with the two files that GitHub put beside it.")
+        raise SystemExit(f"What GitHub made has to be {called}, with two files beside it.")
     with tempfile.TemporaryDirectory() as name:
         pack(root, version, [], None, Path(name))
         if _inside(Path(name) / f"open-maker-{version}.tar.gz") != _inside(beside / f"open-maker-{version}.tar.gz"):

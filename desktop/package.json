@@ -1,12 +1,12 @@
 {
   "name": "open-maker-app",
   "productName": "Open Maker",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "window": 2,
   "private": true,
   "description": "Open Maker as an app for the Mac and Windows.",
   "author": "Afterlight Engineering",
-  "license": "SEE LICENSE IN ../LICENSE.md",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
@@ -16,7 +16,7 @@
     "mac": "npm run build && npm run bring && electron-builder --mac && node scripts/sign-here.mjs && node scripts/image.mjs",
     "win": "npm run build && node scripts/bring-windows.mjs && electron-builder --win",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck && npm run build && node --test --test-concurrency=1 tests/*.test.mjs"
+    "test": "npm run typecheck && npm run build && node --test --test-force-exit --test-concurrency=1 tests/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

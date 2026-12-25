@@ -198,6 +198,11 @@ class Turn:
         for call in self._on_stop:
             call()
 
+    def sleep(self, seconds: float) -> None:
+        """Until then, or until somebody presses Stop."""
+
+        self._stopped.wait(seconds)
+
     def on_stop(self, call: Callable[[], None]) -> None:
         self._on_stop.append(call)
         if self.stopped:

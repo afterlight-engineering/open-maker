@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import TRAY, Ask, draws
@@ -255,7 +256,7 @@ def test_a_drive_that_is_pulled_out_in_the_middle_costs_nothing(shelf: Shelf, di
         return does(*given, **more)
 
     monkeypatch.setattr(module, at, pulls)
-    with pytest.raises(MakerError, match="Nothing was changed: the design is still in"):
+    with pytest.raises(MakerError, match="The design is still in"):
         shelf.designs.put(tray, root)
     assert pulled and everything(shelf.designs.folder) == before and not list(trash.iterdir())
     monkeypatch.setattr(module, at, does)
@@ -334,6 +335,41 @@ def test_two_of_the_same_name_do_not_push_each_other_out(shelf: Shelf, tmp_path:
     with pytest.raises(MakerError, match="“Desk tray” can't be moved: there is already a folder"):
         shelf.designs.put(tray, root)
     assert everything(clients) == before and tray.folder.is_dir()
+
+
+def test_several_go_together_or_not_at_all(ask: Ask, maker: Maker, tmp_path: Path) -> None:
+    clients = new(tmp_path, "Clients")
+    root = maker.roots.add(str(clients))["root"]
+    vase, tray, lamp = (maker.designs.new(title) for title in ("Vase", "Tray", "Lamp"))
+    (clients / tray.folder.name).mkdir()
+    several = {"designs": [vase.id, tray.id, lamp.id], "root": root, "path": ""}
+    status, said = ask("/api/folders/put", several)
+    assert status == 409 and "“Tray” can't be moved" in said["error"]["message"] and list(clients.glob("*/design.json")) == []
+    (clients / tray.folder.name).rmdir()
+    maker.turns[lamp.id] = object()  # type: ignore[assignment]  # its AI is at work
+    status, said = ask("/api/folders/put", several)
+    assert status == 409 and "still working on “Lamp”" in said["error"]["message"] and list(clients.glob("*/design.json")) == []
+    maker.turns.clear()
+    said = ask("/api/folders/put", several)[1]["data"]
+    assert said["moved"] == several["designs"] and said["trouble"] == "" and len(list(clients.glob("*/design.json"))) == 3
+
+
+def test_when_one_fails_in_the_middle_it_says_which_ones_have_gone(ask: Ask, maker: Maker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clients = new(tmp_path, "Clients")
+    root = maker.roots.add(str(clients))["root"]
+    vase, tray, lamp = (maker.designs.new(title) for title in ("Vase", "Tray", "Lamp"))
+    puts = maker.designs.put
+
+    def full(design: Design, *to: Any) -> None:
+        if design is tray:
+            raise MakerError(507, "not_moved", "There is not enough room.")
+        puts(design, *to)
+
+    monkeypatch.setattr(maker.designs, "put", full)
+    status, said = ask("/api/folders/put", {"designs": [vase.id, tray.id, lamp.id], "root": root, "path": ""})
+    assert status == 200 and said["data"]["moved"] == [vase.id] and said["data"]["trouble"] == "There is not enough room."
+    assert {one["title"]: one["root"] == root for one in said["data"]["designs"]} == {"Vase": True, "Tray": False, "Lamp": False}
+    assert ask("/api/folders/put", {"designs": [tray.id, vase.id], "root": root, "path": ""})[0] == 507  # the very first one
 
 
 def test_a_deleted_one_comes_back_into_the_folder_it_was_in(shelf: Shelf, tmp_path: Path) -> None:

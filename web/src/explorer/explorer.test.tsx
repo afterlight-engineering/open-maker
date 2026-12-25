@@ -16,7 +16,7 @@ function maker() {
   const one = (title: string, root: string, path: string, more: Partial<DesignInList> = {}): DesignInList => ({ id: title.toLowerCase(), title, versions: 1, shown: 1, busy: false, changed_at: "2026-12-24T10:00:00Z", root, path, archived: false, size_mm: [10, 10, 10], ...more });
   const designs = [one("Tray", "first", ""), one("Vase", "first", "Gifts"), one("Cup", "first", "Gifts"), one("Lantern", "first", "Gifts/Diwali/Lamps"), one("Number", "c1", "Hotel")];
   const asked: [string, unknown][] = [];
-  const state = { roots, folders, designs, asked, wrong: "", added: { root: "c1", path: "Hotel" } as Where | null, reading: false, pulled: false, waits: Promise.resolve() as Promise<void>, looked: [] as string[] };
+  const state = { roots, folders, designs, asked, wrong: "", stuck: "", added: { root: "c1", path: "Hotel" } as Where | null, reading: false, pulled: false, waits: Promise.resolve() as Promise<void>, looked: [] as string[] };
   const under = (key: string) => [...state.folders].filter((one) => one.startsWith(key.endsWith("/") ? key : `${key}/`));
   const answer = (path: string, { root, path: at, name, designs: ids }: { root: string; path: string; name: string; designs: string[] }): object | string => {
     const key = `${root}/${at}`;
@@ -40,7 +40,11 @@ function maker() {
       return { ...all(), path: to };
     }
     if (path === "/api/folders/remove") state.folders.delete(key);
-    if (path === "/api/folders/put") state.designs = state.designs.map((one) => (ids.includes(one.id) ? { ...one, root, path: at } : one));
+    if (path === "/api/folders/put") {
+      const moved = ids.filter((id) => !ids.includes(state.stuck) || ids.indexOf(id) < ids.indexOf(state.stuck));
+      state.designs = state.designs.map((one) => (moved.includes(one.id) ? { ...one, root, path: at } : one));
+      return { ...all(), moved, trouble: moved.length < ids.length ? "There is not enough room." : "" };
+    }
     if (path === "/api/roots/remove") [state.roots, state.designs] = [state.roots.filter((one) => one.id !== root), state.designs.filter((one) => one.root !== root)];
     return { ...all(), path: made, added: state.added, deleted: ["k1"], stopped: 0, back: ["tray"] };
   };
@@ -348,6 +352,38 @@ describe("designs", () => {
     expect(asked).toEqual([["/api/folders/put", { designs: ["vase"], root: "first", path: "Workshop" }], ["/api/folders/put", { designs: ["vase"], root: "first", path: "Gifts" }]]);
   });
 
+  it("name three of many that have gone, and how many more", async () => {
+    const state = maker();
+    const more = ["Jig", "Hook", "Tray", "Lamp"].map((title) => ({ ...state.designs[1]!, id: title.toLowerCase(), title }));
+    state.designs.push(...more);
+    render(<Mine />);
+    await waitFor(() => expect(branch("Gifts")).toBeVisible());
+    await userEvent.click(branch("Gifts"));
+    await waitFor(() => expect(designs()).toHaveLength(6));
+    for (const name of [/^Vase/, /^Cup/, /^Jig/, /^Hook/, /^Tray/, /^Lamp/]) fireEvent.click(screen.getByRole("button", { name }), { metaKey: true });
+    state.stuck = "lamp";
+    fireEvent.drop(branch("Workshop"), { dataTransfer: { types: [DRAGGED], getData: () => "vase" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("“Vase”, “Cup”, “Jig” and 2 more are in “Workshop” now, and the rest is where it was.");
+  });
+
+  it("say which ones have gone when one can’t, and Undo takes back just those", async () => {
+    const state = maker();
+    state.designs.push({ ...state.designs[1]!, id: "jig", title: "Jig" });
+    render(<Mine />);
+    await waitFor(() => expect(branch("Gifts")).toBeVisible());
+    await userEvent.click(branch("Gifts"));
+    await waitFor(() => expect(designs()).toEqual(["Vase", "Cup", "Jig"]));
+    for (const name of [/^Vase/, /^Cup/, /^Jig/]) fireEvent.click(screen.getByRole("button", { name }), { metaKey: true });
+    state.stuck = "jig";
+    fireEvent.drop(branch("Workshop"), { dataTransfer: { types: [DRAGGED], getData: () => "vase" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("“Vase” and “Cup” are in “Workshop” now, and the rest is where it was. There is not enough room.");
+    expect(designs()).toEqual(["Jig"]);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(designs()).toEqual(["Vase", "Cup", "Jig"]));
+    expect(state.asked.at(-1)).toEqual(["/api/folders/put", { designs: ["vase", "cup"], root: "first", path: "Gifts" }]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("say that they are moving to another disk, for as long as it takes", async () => {
     const state = await gifts();
     let arrive = () => undefined as void;
@@ -530,5 +566,20 @@ describe("as in a file manager", () => {
     await userEvent.click(archived);
     expect(within(screen.getByRole("list", { name: "Archived" })).getByRole("button", { name: /^Old/ })).toHaveTextContent("Open Maker / Gifts");
     expect(screen.queryByRole("navigation", { name: "The way to this folder" })).toBeNull();
+  });
+
+  it("leaves an archived one alone that is only dragged about in there, so that Undo can't bring it out", async () => {
+    const state = maker();
+    state.designs.push({ ...state.designs[0]!, id: "old", title: "Old", archived: true, path: "Gifts" });
+    render(<Mine />);
+    await waitFor(() => expect(branch("Gifts")).toBeVisible());
+    await userEvent.click(screen.getByRole("button", { name: "Archived 1" }));
+    const held = { dataTransfer: { types: [DRAGGED], setData: vi.fn(), getData: () => "old" } };
+    fireEvent.dragStart(screen.getByRole("list", { name: "Archived" }).querySelector("li")!, held);
+    fireEvent.drop(pane(), held);
+    fireEvent.drop(screen.getByRole("button", { name: "Archived 1" }), held);
+    await act(async () => {});
+    expect(state.asked).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 });

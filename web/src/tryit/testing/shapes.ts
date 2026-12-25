@@ -34,6 +34,14 @@ export const cone = (r: number, high: number, many = 360): Mesh => skin([circle(
 
 export const cylinder = (r: number, high: number, many = 360): Mesh => skin([circle(0, 0, many), circle(r, 0, many), circle(r, high, many), circle(0, high, many)]);
 
+export const ball = (r: number, many = 90): Mesh => skin(Array.from({ length: many / 2 + 1 }, (_, at) => circle(at % (many / 2) ? r * Math.sin((2 * Math.PI * at) / many) : 0, r - r * Math.cos((2 * Math.PI * at) / many), many)));
+
+/** A cylinder that lies on its round side. */
+export const roll = (r: number, long: number, many = 360): Mesh => {
+  const { vertices, indices } = cylinder(r, long, many);
+  return { vertices: vertices.map((_, at) => (at % 3 === 0 ? vertices[at + 2]! : at % 3 === 1 ? vertices[at - 1]! : vertices[at - 1]! + r)), indices };
+};
+
 /** A flat ring, like a washer. */
 export const washer = (outside: number, inside: number, high: number, many = 360): Mesh => skin([circle(inside, 0, many), circle(outside, 0, many), circle(outside, high, many), circle(inside, high, many)], true);
 

@@ -2,6 +2,7 @@ import "@fontsource-variable/space-grotesk/wght.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { Guard } from "./Guard";
 import { Hints } from "./hints/Hints";
 import "./sizes.css";
 import "./look.css";
@@ -17,7 +18,9 @@ watchTheComputer();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
-    <Hints />
+    <Guard>
+      <App />
+      <Hints />
+    </Guard>
   </StrictMode>,
 );

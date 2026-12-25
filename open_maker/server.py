@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from . import __version__, brought, files, spot
+from . import SOURCE, __version__, brought, files, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
 from .designs import Design, Designs, Version, now
@@ -103,7 +103,7 @@ class Maker:
         if self.ours.state() == "missing":
             self.ours.soon()
         return {
-            "version": __version__, "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
+            "version": __version__, "source": SOURCE, "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
             "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
         }  # fmt: skip
@@ -208,6 +208,29 @@ class Maker:
 
     def _several(self, given: dict[str, Any]) -> list[Design]:
         return [self.designs.open(one) for one in _some(given.get("designs"))]
+
+    def _put(self, designs: list[Design], root: Any, inside: Any) -> dict[str, Any]:
+        """All of them or none, as far as one can know before. A disk may still get full in the middle: then it says which ones have
+        gone, so that the page can say so, and take them back."""
+
+        def rests(design: Design) -> None:
+            if design.id in self.turns:
+                raise MakerError(409, "busy", f"Your AI is still working on “{design.title}”. Move it when it is done.")
+
+        for design in designs:
+            rests(design)
+        self.designs.may_put(designs, root, inside)
+        moved: list[str] = []
+        for design in designs:
+            try:
+                rests(design)  # to another disk it takes a while
+                self.designs.put(design, root, inside)
+            except MakerError as exc:
+                if not moved:
+                    raise
+                return {"moved": moved, "trouble": str(exc)}
+            moved.append(design.id)
+        return {"moved": moved, "trouble": ""}
 
     def _delete(self, designs: list[Design]) -> dict[str, Any]:
         """An AI that works on one of them is stopped first."""
@@ -372,12 +395,7 @@ class Maker:
             _in_finder(self.designs.folder_of(root, inside))
             return {}
         if path == "/api/folders/put":
-            self.designs.folder_of(root, inside)  # before the first one is moved
-            for design in self._several(given):
-                if design.id in self.turns:
-                    raise MakerError(409, "busy", f"Your AI is still working on “{design.title}”. Move it when it is done.")
-                self.designs.put(design, root, inside)
-            return self.listed()
+            return {**self._put(self._several(given), root, inside), **self.listed()}
         if path in ("/api/roots/ask", "/api/roots/add"):
             chosen = self.folder.ask(WHICH) if path == "/api/roots/ask" else given.get("folder")
             return {"added": self.roots.add(chosen) if chosen else None, **self.listed()}

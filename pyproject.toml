@@ -9,8 +9,8 @@ dynamic = ["version"]
 description = "Design real things with your own AI, on your own computer: say what you want, see it in 3D, change it, and get it made."
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
-license = "LicenseRef-PolyForm-Shield-1.0.0"
-license-files = ["LICENSE.md"]
+license = "AGPL-3.0-only"
+license-files = ["LICENSE", "PERMISSIONS.md"]
 authors = [{ name = "Afterlight Engineering" }]
 keywords = ["text-to-cad", "ai-cad", "3d-printing", "parametric", "build123d", "stl", "3mf"]
 dependencies = [

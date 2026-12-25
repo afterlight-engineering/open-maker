@@ -49,8 +49,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Your version of Open Maker, and your Mac
+      label: Your version of Open Maker, and your computer
       description: The version stands in Settings, under About.
-      placeholder: 0.1.0, Apple M2, macOS 26.1
+      placeholder: 0.1.5, Apple M2, macOS 26.1, or Windows 11
     validations:
       required: true

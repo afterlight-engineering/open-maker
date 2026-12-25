@@ -81,6 +81,15 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
       return false;
     }
   };
+  /** `from`: where all of them lay, so that Undo can put back those that went. `back`: that is what it does now, and nobody needs to be told. */
+  const move = async (ones: Listed[], to: Where, from?: Where, back = false) => {
+    const all = await api.put(ones.map((one) => one.id), to);
+    const gone = ones.filter((one) => all.moved.includes(one.id));
+    const undo = from ? { undo: () => move(gone, from, undefined, true) } : {};
+    if (all.trouble) setTold({ says: halfWay(ones, all, nameOf(to, all.roots)), bad: true, ...undo });
+    else if (!back) setTold({ says: `${named(ones)} in “${nameOf(to, all.roots)}” now.`, ...undo });
+    return all;
+  };
   /** The version to take along: the one that is on the screen, or was when the design was left. */
   const last = async (one: Listed) => (one.id === open ? (await onSave())?.number : (await api.settle(one.id)).number);
   const does: Actions = {
@@ -96,19 +105,17 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
       const moves = ones.filter((one) => !same(one, to));
       const [first] = moves;
       if (!first) return;
-      const ids = moves.map((one) => one.id);
       void attempt(async () => {
         if (first.root !== to.root) setTold({ says: `Moving ${moves.length === 1 ? `“${first.title}”` : `${moves.length} designs`}. To another disk it may take a moment.`, going: true });
-        const all = await api.put(ids, to);
-        const back = moves.every((one) => same(one, first)) ? () => api.put(ids, first) : undefined;
-        setTold({ says: `${named(moves)} in “${nameOf(to, all.roots)}” now.`, ...(back ? { undo: back } : {}) });
-        return all;
+        return move(moves, to, moves.every((one) => same(one, first)) ? first : undefined);
       });
     },
     putNew: (ones, name) => attempt(async () => {
       const { root, path } = ones[0]!;
       const made = await api.newFolder({ root, path }, name);
-      return api.put(ones.map((one) => one.id), { root, path: made.path });
+      const all = await api.put(ones.map((one) => one.id), { root, path: made.path });
+      if (all.trouble) setTold({ says: halfWay(ones, all, name), bad: true });
+      return all;
     }),
     show: (one) => void attempt(async () => void (await api.folder(one.id))),
     save: (ones, kind) => void attempt(async () => {
@@ -120,12 +127,16 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
         await new Promise((then) => window.setTimeout(then, ones.length > 1 ? 300 : 0)); // a browser takes them one after the other
       }
     }),
-    archive: (ones, archived) => void attempt(async () => {
-      const ids = ones.map((one) => one.id);
-      const all = await api.archive(ids, archived);
-      if (archived) setTold({ says: `${named(ones)} archived.`, undo: () => api.archive(ids, false) });
-      return all;
-    }),
+    archive: (ones, archived) => {
+      const changes = ones.filter((one) => one.archived !== archived); // or Undo would bring back what lay there before
+      if (!changes.length) return;
+      const ids = changes.map((one) => one.id);
+      void attempt(async () => {
+        const all = await api.archive(ids, archived);
+        if (archived) setTold({ says: `${named(changes)} archived.`, undo: () => api.archive(ids, false) });
+        return all;
+      });
+    },
     delete: (ones) => void attempt(async () => {
       const all = await api.delete(ones.map((one) => one.id));
       const mine = ones.find((one) => one.id === open);
@@ -149,6 +160,14 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
     </p>
   ) : null;
   return { does, line, hush: () => setTold(null) };
+}
+
+/** Which ones have gone, by their names as long as there are few, when one of them couldn’t. */
+function halfWay(ones: Listed[], { moved, trouble }: { moved: string[]; trouble: string }, where: string) {
+  const names = ones.filter((one) => moved.includes(one.id)).map((one) => `“${one.title}”`);
+  const [some, rest] = names.length > 4 ? [names.slice(0, 3), `${names.length - 3} more`] : [names.slice(0, -1), names.at(-1)];
+  const all = names.length === 1 ? `${names[0]} is` : `${some.join(", ")} and ${rest} are`;
+  return `${all} in “${where}” now, and the rest is where it was. ${trouble}`;
 }
 
 const named = (ones: Listed[]) => (ones.length === 1 ? `“${ones[0]!.title}” is` : `${ones.length} designs are`);

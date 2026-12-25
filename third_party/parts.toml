@@ -1,0 +1,347 @@
+# What the apps for Mac and Windows carry besides the packages in THIRD_PARTY.md, or inside them, and whose own package holds no licence text.
+#
+# `uv run python tools/in_the_apps.py --fetch` brings the texts from their makers, and `uv run python tools/third_party.py` writes the table.
+# `uv run python tools/in_the_apps.py <folder>` looks through an app that was made, and complains about every library that stands neither here
+# nor in THIRD_PARTY.md.
+#
+#   files    the names of its libraries, small, without "lib" at the front and the number at the end. A star stands for anything
+#   texts    the text as the file is called here, and where it comes from
+#   source   where the source code of exactly this version lies
+#   on       only on this system
+
+[[part]]
+name = "OCP, the binding (cadquery-ocp-novtk and cadquery-ocp-proxy)"
+version = "7.9.3.1.1"
+licence = "Apache-2.0"
+of = "the drawing library"
+packages = ["cadquery-ocp-novtk", "cadquery-ocp-proxy"]
+texts = { "ocp.txt" = "https://raw.githubusercontent.com/CadQuery/OCP/7.9.3.1.1/LICENSE" }
+source = "https://github.com/CadQuery/OCP/tree/7.9.3.1.1"
+
+[[part]]
+name = "Open CASCADE Technology"
+version = "7.9.3"
+licence = "LGPL-2.1 with the Open CASCADE exception"
+of = "the drawing library"
+files = ["tk*"]
+texts = { "occt-lgpl-2.1.txt" = "https://raw.githubusercontent.com/Open-Cascade-SAS/OCCT/V7_9_3/LICENSE_LGPL_21.txt", "occt-exception.txt" = "https://raw.githubusercontent.com/Open-Cascade-SAS/OCCT/V7_9_3/OCCT_LGPL_EXCEPTION.txt" }
+source = "https://github.com/Open-Cascade-SAS/OCCT/tree/V7_9_3"
+
+[[part]]
+name = "FreeImage"
+version = "3.18.0"
+licence = "FreeImage Public License 1.0 (its makers also offer it under the GPL-2.0 and the GPL-3.0)"
+of = "the drawing library"
+files = ["freeimage"]
+texts = { "freeimage.txt" = "https://freeimage.sourceforge.io/freeimage-license.txt" }
+source = "https://sourceforge.net/projects/freeimage/files/Source%20Distribution/3.18.0/"
+
+[[part]]
+name = "LibRaw"
+version = "0.21.5"
+licence = "LGPL-2.1 (its makers also offer it under the CDDL-1.0)"
+of = "the drawing library"
+files = ["raw"]
+texts = { "libraw.txt" = "https://raw.githubusercontent.com/LibRaw/LibRaw/0.21.5/COPYRIGHT", "libraw-lgpl-2.1.txt" = "https://raw.githubusercontent.com/LibRaw/LibRaw/0.21.5/LICENSE.LGPL" }
+source = "https://github.com/LibRaw/LibRaw/tree/0.21.5"
+
+[[part]]
+name = "FreeType"
+licence = "FreeType License"
+of = "the drawing library"
+files = ["freetype"]
+texts = { "freetype.txt" = "https://raw.githubusercontent.com/freetype/freetype/VER-2-14-3/docs/FTL.TXT" }
+source = "https://github.com/freetype/freetype"
+
+[[part]]
+name = "libjpeg-turbo"
+version = "3.1.4"
+licence = "IJG and BSD-3-Clause. This software is based in part on the work of the Independent JPEG Group"
+of = "the drawing library"
+files = ["jpeg", "jpeg8"]
+texts = { "libjpeg-turbo.txt" = "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.1.4/LICENSE.md", "libjpeg-turbo-ijg.txt" = "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.1.4/README.ijg" }
+source = "https://github.com/libjpeg-turbo/libjpeg-turbo/tree/3.1.4"
+
+[[part]]
+name = "jxrlib"
+licence = "BSD-2-Clause"
+of = "the drawing library"
+on = "Mac"
+files = ["jpegxr", "jxrglue"]
+texts = { "jxrlib.txt" = "https://raw.githubusercontent.com/4creators/jxrlib/v2019.10.9/LICENSE" }
+source = "https://github.com/4creators/jxrlib"
+
+[[part]]
+name = "LibTIFF"
+version = "4.7.1"
+licence = "libtiff"
+of = "the drawing library"
+files = ["tiff"]
+texts = { "libtiff.txt" = "https://gitlab.com/libtiff/libtiff/-/raw/v4.7.1/LICENSE.md" }
+source = "https://gitlab.com/libtiff/libtiff/-/tree/v4.7.1"
+
+[[part]]
+name = "libpng"
+version = "1.6.58"
+licence = "libpng-2.0"
+of = "the drawing library"
+files = ["png16"]
+texts = { "libpng.txt" = "https://raw.githubusercontent.com/pnggroup/libpng/v1.6.58/LICENSE" }
+source = "https://github.com/pnggroup/libpng/tree/v1.6.58"
+
+[[part]]
+name = "libwebp"
+version = "1.6.0"
+licence = "BSD-3-Clause"
+of = "the drawing library"
+files = ["webp", "webpmux", "sharpyuv"]
+texts = { "libwebp.txt" = "https://raw.githubusercontent.com/webmproject/libwebp/v1.6.0/COPYING" }
+source = "https://github.com/webmproject/libwebp/tree/v1.6.0"
+
+[[part]]
+name = "OpenEXR"
+version = "3.4.12"
+licence = "BSD-3-Clause"
+of = "the drawing library"
+files = ["iex", "ilmthread", "openexr", "openexrcore"]
+texts = { "openexr.txt" = "https://raw.githubusercontent.com/AcademySoftwareFoundation/openexr/v3.4.12/LICENSE.md" }
+source = "https://github.com/AcademySoftwareFoundation/openexr/tree/v3.4.12"
+
+[[part]]
+name = "Imath"
+version = "3.2.2"
+licence = "BSD-3-Clause"
+of = "the drawing library"
+files = ["imath"]
+texts = { "imath.txt" = "https://raw.githubusercontent.com/AcademySoftwareFoundation/Imath/v3.2.2/LICENSE.md" }
+source = "https://github.com/AcademySoftwareFoundation/Imath/tree/v3.2.2"
+
+[[part]]
+name = "OpenJPEG"
+version = "2.5.4"
+licence = "BSD-2-Clause"
+of = "the drawing library"
+files = ["openjp2"]
+texts = { "openjpeg.txt" = "https://raw.githubusercontent.com/uclouvain/openjpeg/v2.5.4/LICENSE" }
+source = "https://github.com/uclouvain/openjpeg/tree/v2.5.4"
+
+[[part]]
+name = "OpenJPH"
+version = "0.27.3"
+licence = "BSD-2-Clause"
+of = "the drawing library"
+files = ["openjph"]
+texts = { "openjph.txt" = "https://raw.githubusercontent.com/aous72/OpenJPH/0.27.3/LICENSE" }
+source = "https://github.com/aous72/OpenJPH/tree/0.27.3"
+
+[[part]]
+name = "LERC"
+licence = "Apache-2.0"
+of = "the drawing library"
+files = ["lerc"]
+texts = { "lerc.txt" = "https://raw.githubusercontent.com/Esri/lerc/v4.3.1/LICENSE" }
+source = "https://github.com/Esri/lerc"
+
+[[part]]
+name = "Little CMS"
+licence = "MIT"
+of = "the drawing library"
+files = ["lcms2"]
+texts = { "little-cms.txt" = "https://raw.githubusercontent.com/mm2/Little-CMS/lcms2.19.1/LICENSE" }
+source = "https://github.com/mm2/Little-CMS"
+
+[[part]]
+name = "libdeflate"
+licence = "MIT"
+of = "the drawing library"
+files = ["deflate"]
+texts = { "libdeflate.txt" = "https://raw.githubusercontent.com/ebiggers/libdeflate/v1.27/COPYING" }
+source = "https://github.com/ebiggers/libdeflate"
+
+[[part]]
+name = "Zstandard"
+version = "1.5.7"
+licence = "BSD-3-Clause (its makers also offer it under the GPL-2.0)"
+of = "the drawing library, Python"
+files = ["zstd"]
+texts = { "zstandard.txt" = "https://raw.githubusercontent.com/facebook/zstd/v1.5.7/LICENSE" }
+source = "https://github.com/facebook/zstd/tree/v1.5.7"
+
+[[part]]
+name = "liblzma, of XZ Utils"
+version = "5.8.3"
+licence = "0BSD"
+of = "the drawing library, Python"
+files = ["lzma"]
+texts = { "liblzma.txt" = "https://raw.githubusercontent.com/tukaani-project/xz/v5.8.3/COPYING.0BSD" }
+source = "https://github.com/tukaani-project/xz/tree/v5.8.3"
+
+[[part]]
+name = "zlib"
+version = "1.3.2"
+licence = "Zlib"
+of = "the drawing library, Python"
+files = ["z", "zlib", "zlib1"]
+texts = { "zlib.txt" = "https://raw.githubusercontent.com/madler/zlib/v1.3.2/LICENSE" }
+source = "https://github.com/madler/zlib/tree/v1.3.2"
+
+[[part]]
+name = "libc++, of LLVM"
+licence = "Apache-2.0 with the LLVM exception"
+of = "the drawing library"
+on = "Mac"
+files = ["c++"]
+texts = { "llvm.txt" = "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-21.1.0/libcxx/LICENSE.TXT" }
+source = "https://github.com/llvm/llvm-project"
+
+[[part]]
+name = "libquadmath, libgfortran and libgcc, of GCC"
+licence = "LGPL-2.1 (libquadmath) and GPL-3.0 with the GCC runtime exception. The packages SciPy and NumPy hold the text of the second"
+of = "SciPy, NumPy"
+files = ["quadmath", "gfortran", "gcc_s*"]
+texts = { "libquadmath-lgpl-2.1.txt" = "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-15.2.0/libquadmath/COPYING.LIB" }
+source = "https://ftp.gnu.org/gnu/gcc/"
+
+[[part]]
+name = "OpenBLAS"
+licence = "BSD-3-Clause. The packages SciPy and NumPy hold its text"
+of = "SciPy, NumPy"
+files = ["scipy_openblas*"]
+source = "https://github.com/OpenMathLib/OpenBLAS"
+
+[[part]]
+name = "Microsoft's runtime"
+licence = "Microsoft's own terms. It isn't open source. The makers of these packages put it there, because their tools are Microsoft's"
+of = "the drawing library, NumPy, Python, Electron"
+on = "Windows"
+files = ["msvcp140*", "vcomp140", "vcruntime140*", "concrt140", "d3dcompiler_47", "ucrtbase", "api-ms-win-*"]
+source = "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files"
+
+[[part]]
+name = "Python"
+version = "3.14"
+licence = "PSF-2.0. Its text lies in its folder"
+of = "Python"
+files = ["python", "pythonw", "python3*", "venv*launcher*", "ffi*", "crypto*", "ssl*", "sqlite3"]
+texts = { "python-openssl.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.openssl-3.txt", "python-sqlite.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.sqlite.txt", "python-libffi.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.libffi.txt", "python-bzip2.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.bzip2.txt", "python-expat.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.expat.txt", "python-mpdecimal.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.mpdecimal.txt", "python-zlib-ng.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.zlib-ng.txt" }
+source = "https://github.com/astral-sh/python-build-standalone"
+
+[[part]]
+name = "libedit and ncurses"
+licence = "BSD-3-Clause and X11"
+of = "Python"
+on = "Mac"
+texts = { "python-libedit.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.libedit.txt", "python-ncurses.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.ncurses.txt" }
+source = "https://github.com/astral-sh/python-build-standalone"
+
+[[part]]
+name = "Tcl and Tk"
+version = "9.0"
+licence = "TCL"
+of = "Python"
+files = ["tcl9*", "tk9*", "itcl4*", "thread3*"]
+texts = { "python-tcl.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.tcl.txt" }
+source = "https://github.com/tcltk"
+
+[[part]]
+name = "LibTomMath, of Tcl"
+licence = "Unlicense"
+of = "Python"
+on = "Windows"
+files = ["tommath"]
+texts = { "libtommath.txt" = "https://raw.githubusercontent.com/libtom/libtommath/v1.3.0/LICENSE" }
+source = "https://github.com/libtom/libtommath"
+
+[[part]]
+name = "pip"
+licence = "MIT. The texts lie in its folder"
+of = "Python"
+packages = ["pip"]
+files = ["t32", "t64", "t64-arm", "w32", "w64", "w64-arm"]
+source = "https://github.com/pypa/pip"
+
+[[part]]
+name = "hatchling, editables, packaging, pathspec, pluggy, tomlkit and trove-classifiers"
+licence = "MIT, Apache-2.0 and, for pathspec, MPL-2.0. The texts lie in their folders"
+of = "installing"
+on = "Mac"
+packages = ["hatchling", "editables", "packaging", "pathspec", "pluggy", "tomlkit", "trove-classifiers"]
+source = "https://github.com/pypa/hatch"
+
+[[part]]
+name = "uv"
+version = "0.13.5"
+licence = "MIT or Apache-2.0. It holds pubgrub (MPL-2.0) and others"
+of = "installing"
+on = "Mac"
+files = ["uv", "uvx"]
+texts = { "uv.txt" = "https://raw.githubusercontent.com/astral-sh/uv/0.13.5/LICENSE-MIT" }
+source = "https://github.com/astral-sh/uv/tree/0.13.5"
+
+[[part]]
+name = "Electron, with Chromium and Node.js"
+version = "45.8.2"
+licence = "MIT, and those in LICENSES.chromium.html, which lies in the app"
+of = "the window"
+files = ["electron framework", "electron_wer", "egl", "glesv2", "vk_swiftshader", "vulkan-1", "dxcompiler", "dxil", "open maker*", "chrome_crashpad_handler", "shipit"]
+texts = { "electron.txt" = "https://raw.githubusercontent.com/electron/electron/v45.8.2/LICENSE" }
+source = "https://github.com/electron/electron/tree/v45.8.2"
+
+[[part]]
+name = "FFmpeg, inside Electron"
+licence = "LGPL-2.1. Its text stands in LICENSES.chromium.html, which lies in the app"
+of = "the window"
+files = ["ffmpeg"]
+source = "https://chromium.googlesource.com/chromium/third_party/ffmpeg"
+
+[[part]]
+name = "Squirrel, Mantle and ReactiveObjC, inside Electron"
+licence = "MIT"
+of = "the window"
+on = "Mac"
+files = ["squirrel", "mantle", "reactiveobjc"]
+texts = { "squirrel.txt" = "https://raw.githubusercontent.com/Squirrel/Squirrel.Mac/0.3.2/LICENSE", "mantle.txt" = "https://raw.githubusercontent.com/Mantle/Mantle/2.2.0/LICENSE.md", "reactiveobjc.txt" = "https://raw.githubusercontent.com/ReactiveCocoa/ReactiveObjC/3.1.1/LICENSE.md" }
+source = "https://github.com/Squirrel/Squirrel.Mac"
+
+[[part]]
+name = "NSIS, which the installer is made with"
+version = "3.0.4.1"
+licence = "Zlib, bzip2 and CPL-1.0 with an exception for installers"
+of = "the installer"
+on = "Windows"
+files = ["uninstall open maker"]
+texts = { "nsis.txt" = "https://raw.githubusercontent.com/NSIS-Dev/nsis/v304/COPYING" }
+source = "https://nsis.sourceforge.io"
+
+[[part]]
+name = "StdUtils, an add-on of NSIS"
+version = "1.14"
+licence = "LGPL-2.1 with a clarification for installers"
+of = "the installer"
+on = "Windows"
+texts = { "stdutils-lgpl-2.1.txt" = "https://raw.githubusercontent.com/lordmulder/stdutils/1.14/LGPL.txt", "stdutils-clarification.txt" = "https://raw.githubusercontent.com/lordmulder/stdutils/1.14/LGPL_CLARIFICATION.txt" }
+source = "https://github.com/lordmulder/stdutils/tree/1.14"
+
+[[part]]
+name = "Nsis7z, an add-on of NSIS, with 7-Zip"
+licence = "LGPL-2.1, some parts BSD-3-Clause, and the reader for RAR may not be used to make a RAR packer"
+of = "the installer"
+on = "Windows"
+texts = { "7-zip.txt" = "https://raw.githubusercontent.com/kornelski/7z/19.00/DOC/License.txt" }
+source = "https://nsis.sourceforge.io/Nsis7z_plug-in"
+
+[[part]]
+name = "SpiderBanner and WinShell, add-ons of NSIS"
+licence = "They name no terms of their own, WinShell calls itself freeware. The wiki of NSIS, where they lie, puts its content under the zlib/libpng licence"
+of = "the installer"
+on = "Windows"
+source = "https://nsis.sourceforge.io/Category:Plugins"
+
+[[part]]
+name = "elevate"
+licence = "BSD-2-Clause"
+of = "the installer"
+on = "Windows"
+files = ["elevate"]
+texts = { "elevate.txt" = "https://raw.githubusercontent.com/jberezanski/ChocolateyPackages/fcf5ce06b6ff63cad138ddbf0c9a64688cec0740/elevate.native/tools/license.txt" }
+source = "https://code.kliu.org/misc/elevate/"

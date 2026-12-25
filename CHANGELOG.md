@@ -1,5 +1,34 @@
 # What changed
 
+## 0.1.5, December 2026
+
+**Open Maker is open source now**
+
+- Its licence is the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0). Until now it was PolyForm Shield, which didn't allow a product that competes with ours. Now you may build one, if you give its source code to the people who use it, under the same licence.
+- This holds for every earlier version, too. Whoever has one of them under PolyForm Shield may also stay with that.
+- What you design is yours, as before, and you may sell it. That stands in [PERMISSIONS.md](PERMISSIONS.md) now.
+- [Our name and our logo](TRADEMARKS.md) aren't part of the licence. A version of your own needs its own.
+- *About*, in the settings, leads to the source code of the version that you have.
+
+**Better**
+
+- **With your own Anthropic key, *Stop* stops.** Until now it could happen that nothing moved any more, and the design stayed "still working" until you started Open Maker again.
+- When something goes wrong with your key, Open Maker says what it is and what to do: the account has no credit left, a limit is reached, Anthropic is busy, or the line broke off. A key that you type in the settings now counts before one that your Terminal knows.
+- When the page doesn't come up, or something goes wrong on it, it says so and you can load it again. Until now the window could stay empty, and come up empty again with the same design.
+- When you move several designs to another folder, they go together. If one of them can't, you hear which one before anything moves.
+- A picture that you add shows up small above your message, also right after you send it. Its card often stayed empty until you opened the design again.
+- An archived design that you drag a little in *Archived* stays archived. Before, it said so once more, and *Undo* brought it out.
+- *Push it*: a ball, a roll or a cone comes to rest, and then your computer does, too. A thin wall no longer loses the corners that it stands on, so it doesn't fall over by itself.
+
+**Safer**
+
+- Whatever a design's program leaves behind in the locked box, Open Maker no longer follows a link in it that leads out. On Windows it was like that already.
+- OpenCode and Cursor get their rules here also when you type in their command yourself.
+
+**What we build on**
+
+- Both apps now bring the licences of everything that is in them. [The list](THIRD_PARTY.md) says what that is, and where its source code lies.
+
 ## 0.1.4, December 2026
 
 **New: Open Maker for Windows, as a beta**
@@ -125,4 +154,4 @@ Design real things with your own AI, on your own computer: say what you want, se
 
 **Something broke or came out odd?** Open an [issue](https://github.com/afterlight-engineering/open-maker/issues/new/choose), with the design's program (*View code* in Adjust).
 
-**Licence:** [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0). Free to use, also at work, except for a product that competes with ours. What you design is yours to sell, and the licence says so at its end.
+**Licence:** [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0). Free to use, also at work, except for a product that competes with ours. What you design is yours to sell, and the licence says so at its end. Since 0.1.5 you may also use this version under the AGPL-3.0.

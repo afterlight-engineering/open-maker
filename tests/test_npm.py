@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -119,10 +118,10 @@ def test_who_stops_it_in_the_middle_can_begin_again(ours: Ours, person: Person) 
 
 
 @not_on_windows
-def test_elsewhere_it_says_what_comes(ours: Ours, person: Person) -> None:
-    for platform in ("win32", "linux"):
+def test_elsewhere_it_says_what_there_is(ours: Ours, person: Person) -> None:
+    for platform, says in (("win32", "/releases/latest/download/Open-Maker.exe\n"), ("linux", "For this system it has none yet.\n")):
         done = npx(ours, person, ours.release("0.1.0"), platform=platform)
-        assert done.returncode == 1 and done.stderr.startswith("Open Maker works on Macs today. Windows is next.\n")
+        assert done.returncode == 1 and done.stderr.endswith(says)
     done = npx(ours, person, ours.release("0.1.0"), platform="darwin", user=0)
     assert done.returncode == 1 and "without sudo" in done.stderr
     assert not person.folder.exists()
@@ -159,21 +158,11 @@ def test_it_ends_the_way_open_maker_ends(ours: Ours, person: Person) -> None:
 def test_the_package_brings_no_code_of_others_and_nothing_that_runs_by_itself() -> None:
     about = json.loads((PACKAGE / "package.json").read_text(encoding="utf-8"))
     assert not {"scripts", "dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "devDependencies"} & set(about)
-    assert about["license"] == "SEE LICENSE IN LICENSE.md" and (PACKAGE / "LICENSE.md").read_bytes() == (ROOT / "LICENSE.md").read_bytes()
+    assert about["license"] == "AGPL-3.0-only" and (PACKAGE / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
     code = (PACKAGE / "open-maker.js").read_text(encoding="utf-8")
     assert code.startswith("#!/usr/bin/env node\n") and (sys.platform == "win32" or (PACKAGE / "open-maker.js").stat().st_mode & 0o111)  # Windows has no such mark
     assert all(name.startswith("node:") for name in re.findall(r'^import .* from "([^"]+)";$', code, re.MULTILINE))
-    assert {path.name for path in PACKAGE.iterdir()} == {"package.json", "open-maker.js", "README.md", "LICENSE.md"}
-
-
-def test_the_licence_is_polyforms_word_for_word_and_ours_stands_below_it() -> None:
-    """Whoever changes their text may no longer call it PolyForm. So what we allow on top has a heading of its own."""
-
-    notice, _, rest = (ROOT / "LICENSE.md").read_text(encoding="utf-8").partition("\n\n")
-    theirs, _, ours = rest.partition("\n---\n")
-    assert notice.startswith("Required Notice: Copyright 2026 Opus Aether Private Limited")
-    assert hashlib.sha256(" ".join(theirs.split()).encode()).hexdigest() == "835062c80137d188b19846ff67b08f697fdfa040e83bbc27220aa5bdc8482567"  # PolyForm Shield 1.0.0, without its line breaks
-    assert ours.startswith("\n# Additional permission from the licensor\n") and "not from the PolyForm Project" in ours
+    assert {path.name for path in PACKAGE.iterdir()} == {"package.json", "open-maker.js", "README.md", "LICENSE"}
 
 
 def test_everybody_knows_the_same_key() -> None:

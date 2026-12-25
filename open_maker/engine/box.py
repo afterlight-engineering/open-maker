@@ -19,6 +19,7 @@ import contextlib
 import json
 import os
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -231,9 +232,20 @@ def _limits() -> None:
 
 
 def left(path: Path) -> bytes:
-    """What the program in the box wrote. On Windows it is looked at first, whether it is a file of its own."""
+    """What a program in the box wrote. It could have put a link there, which would lead to a file of yours, because it is read here
+    and not in the box. So a link isn't followed, nobody waits for a pipe, and it has to be a file of its own."""
 
-    return walls.read(path, -1) if WINDOWS else path.read_bytes()
+    if WINDOWS:
+        return walls.read(path, -1)
+    handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        seen = os.fstat(handle)
+        if not stat.S_ISREG(seen.st_mode) or seen.st_nlink != 1 or seen.st_size > MAX_STL_BYTES:
+            raise PermissionError(f"{path.name} is not a file of its own, or too large")
+        with os.fdopen(handle, "rb", closefd=False) as file:
+            return file.read()
+    finally:
+        os.close(handle)
 
 
 class Box:
