@@ -20,6 +20,7 @@ from open_maker.engine.errors import MakerError
 SMALL = {"style": "curved", "inner_radius": 76.554, "arc": 90, "height": 96.25, "z": 8.0}  # the small lithophane lamp
 MEDIUM = {"style": "curved", "inner_radius": 100.0, "arc": 90, "height": 125.0}
 FLAT = {"style": "flat", "width": 80, "height": 60, "distance": 40}
+MICRON = 0.001  # the points of a panel are kept to a tenth of this
 has_sips = pytest.mark.skipif(sys.platform != "darwin" or not reading.can_read(), reason="photos are read with a program of macOS, and on Windows in another way (test_windows.py)")
 
 
@@ -55,15 +56,15 @@ def test_black_is_thick_everywhere_and_fills_the_slot_band() -> None:
     band = math.radians(90) / 2 * ((shape.inner_radius + 3.0) ** 2 - shape.inner_radius**2) * shape.height
     assert volume(mesh) == pytest.approx(band, rel=0.002)
     front = thickness_at(mesh, shape, lambda points: np.hypot(points[:, 0], points[:, 1]) > shape.inner_radius + 0.01)
-    assert front.min() == pytest.approx(3.0) and front.max() == pytest.approx(3.0)
+    assert front.min() == pytest.approx(3.0, abs=MICRON) and front.max() == pytest.approx(3.0, abs=MICRON)
 
 
 def test_white_is_thin_and_the_slot_strips_stay_thick() -> None:
     shape, mesh = made(SMALL, 1.0)
     window = thickness_at(mesh, shape, lambda points: (points[:, 2] > shape.z + 10) & (np.abs(points[:, 0]) < 40))
-    assert window.max() == pytest.approx(0.8)
+    assert window.max() == pytest.approx(0.8, abs=MICRON)
     foot = thickness_at(mesh, shape, lambda points: (points[:, 2] < shape.z + 3) & (np.hypot(points[:, 0], points[:, 1]) > shape.inner_radius + 0.01))
-    assert foot.min() == pytest.approx(3.0)
+    assert foot.min() == pytest.approx(3.0, abs=MICRON)
 
 
 @pytest.mark.parametrize("said", [SMALL, FLAT])
@@ -97,7 +98,7 @@ def test_the_photo_is_upright_and_not_mirrored_seen_from_the_front(said: dict) -
     left = thickness_at(mesh, shape, lambda points: front(points) & (points[:, 0] < -shape.across * 0.3) & (np.abs(points[:, 2] - middle) < 5))
     right = thickness_at(mesh, shape, lambda points: front(points) & (points[:, 0] > shape.across * 0.15) & (points[:, 0] < shape.across * 0.3) & (np.abs(points[:, 2] - middle) < 5))
     top = thickness_at(mesh, shape, lambda points: front(points) & (np.abs(points[:, 0]) < 5) & (points[:, 2] > shape.z + shape.height * 0.85))
-    assert left.min() == pytest.approx(3.0) and right.max() == pytest.approx(0.8) and top.min() == pytest.approx(3.0)
+    assert left.min() == pytest.approx(3.0, abs=MICRON) and right.max() == pytest.approx(0.8, abs=MICRON) and top.min() == pytest.approx(3.0, abs=MICRON)
 
 
 @pytest.mark.parametrize(
@@ -118,6 +119,12 @@ def test_wrong_sizes_are_refused_in_plain_words(said: object, words: str) -> Non
         relief.lithophane(said)
 
 
+def test_its_points_are_kept_to_a_tenth_of_a_micrometre_and_shared_corners_stay_shared() -> None:
+    shape, mesh = made(MEDIUM, lambda rows, columns: np.random.default_rng(9).random((rows, columns)))
+    assert np.allclose(mesh * 10_000, np.round(mesh * 10_000), atol=1e-6)
+    assert is_closed(mesh)  # every corner is the same number in each triangle that has it
+
+
 def test_a_grid_that_does_not_fit_is_refused() -> None:
     shape = relief.lithophane(SMALL)
     with pytest.raises(MakerError, match="doesn't fit"):
@@ -132,19 +139,23 @@ def test_a_large_lithophane_gets_fewer_points_and_stays_near_the_limit() -> None
 
 @pytest.mark.parametrize(
     ("said", "ends", "foot", "wide", "high", "count"),
-    [(SMALL, 2.5968, 5.9907, 115.0572, 90.2593, 355_252), (MEDIUM, 2.5980, 6.0, 151.8836, 119.0, 607_018)],
+    [(SMALL, 2.5968, 5.9907, 115.0572, 90.2593, 552_966), (MEDIUM, 2.5980, 6.0, 151.8836, 119.0, 946_796)],
 )
 def test_the_picture_is_as_big_as_on_a_lamp_made_by_the_maker_of_the_lamps(said: dict, ends: float, foot: float, wide: float, high: float, count: int) -> None:
     # The maker measures the strips in the slot on a 0.2 mm grid: round(2.5 / step) and round(6 / step) steps of it.
-    # The picture keeps that window in millimetres, and its own points lie 0.25 mm apart at most.
+    # The picture keeps that window in millimetres, and its own points are the maker's: 0.2 mm apart at most.
     shape, mesh = made(said, 0.5)
     along, up = shape.grid()
     columns, rows, aspect = shape.window()
     first = int(np.searchsorted(along, shape.strips()[0] - 1e-9))
     assert shape.strips() == (pytest.approx(ends, abs=1e-4), pytest.approx(foot, abs=1e-4))
     assert along[first + columns - 1] - along[first] == pytest.approx(wide, abs=1e-4) and up[-1] - up[-rows] == pytest.approx(high, abs=1e-4)
-    assert aspect == pytest.approx(wide / high) and np.diff(along).max() <= relief.STEP_MM and np.diff(up[-rows:]).max() <= relief.STEP_MM
+    assert aspect == pytest.approx(wide / high, rel=1e-5) and np.diff(along).max() <= relief.STEP_MM + 1e-9 and np.diff(up[-rows:]).max() <= relief.STEP_MM + 1e-9
     assert len(mesh) == count
+    # each point of the picture is a point of the maker's own grid: the whole panel ``ceil(size / 0.2) + 1`` points, evenly
+    lattice = np.linspace(0, shape.across, math.ceil(shape.across / 0.2) + 1), np.linspace(0, shape.height, math.ceil(shape.height / 0.2) + 1)
+    for points, grid in ((along[first : first + columns], lattice[0]), (up[-rows:], lattice[1])):
+        assert np.abs(grid[np.abs(grid[None, :] - points[:, None]).argmin(axis=1)] - points).max() < 1e-9
 
 
 @pytest.mark.parametrize("said", [SMALL, FLAT])

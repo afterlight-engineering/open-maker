@@ -22,8 +22,8 @@ import numpy as np
 from .engine.errors import MakerError
 from .engine.geometry import is_number
 
-STEP_MM = 0.25  # between two points of the picture: LithophaneMaker's own grid. A medium lamp stays under MOST
-MOST = 700_000  # triangles. Past that, the points lie further apart
+STEP_MM = 0.2  # between two points of the picture: the grid of the maker of our lamps, so the same photo gives the same panel.
+MOST = 1_000_000  # triangles: a medium lamp (100 mm round, 125 mm high) stays under it. Past that, the points lie further apart
 STRIP_STEP_MM = 0.2  # the grid the strips in the slot are measured on, as the maker of the lamps does, so the picture is the same size
 
 
@@ -147,7 +147,8 @@ def triangles(grey: np.ndarray, shape: Lithophane) -> np.ndarray:
             _fan(rear[0, -1], rear[1, -1], face[:, -1]),
         )
     )
-    mesh = points[corners]
+    # A tenth of a micrometre is far finer than any printer, and the page gets half as many digits to read
+    mesh = np.round(points, 4)[corners]
     if np.einsum("ij,ij->i", mesh[:, 0], np.cross(mesh[:, 1], mesh[:, 2])).sum() < 0:  # every face to the outside
         mesh = mesh[:, ::-1]
     return mesh
