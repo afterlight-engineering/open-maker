@@ -69,20 +69,71 @@ export function fill(indices: ArrayLike<number>, vertices: ArrayLike<number>, po
   }
 }
 
-/** The sides that are drawn as lines, each once: where the shape bends sharply, and where it is open. */
-export function sharpSides({ across }: Solid, normals: Float32Array, degrees = EDGE_DEGREES): Int32Array {
+/** Within a relief, a corner takes the normal of its neighbours together when its own triangle leans less than this from it: it looks smooth, and its own corners stay sharp. */
+export const RELIEF_CREASE_DEGREES = 75;
+
+/**
+ * The sides that are drawn as lines, each once: where the shape bends sharply, and where it is open. None between two triangles
+ * that `soft` says are of a relief: a lithophane's photo rises and falls steeply everywhere, a checked shirt as steeply as the
+ * corners of the panel, and lines there draw the photo over in black. Its shading shows its corners.
+ */
+export function sharpSides({ across }: Solid, normals: Float32Array, degrees = EDGE_DEGREES, soft?: Uint8Array): Int32Array {
   const least = Math.cos((degrees * Math.PI) / 180);
   const found: number[] = [];
   for (let side = 0; side < across.length; side += 1) {
     const other = across[side]!;
     if (other >= 0 && other < side) continue;
     if (other >= 0) {
-      const [a, b] = [((side / 3) | 0) * 9, ((other / 3) | 0) * 9];
+      const [one, two] = [(side / 3) | 0, (other / 3) | 0];
+      if (soft?.[one] && soft[two]) continue;
+      const [a, b] = [one * 9, two * 9];
       if (normals[a]! * normals[b]! + normals[a + 1]! * normals[b + 1]! + normals[a + 2]! * normals[b + 2]! > least) continue;
     }
     found.push(side);
   }
   return Int32Array.from(found);
+}
+
+/**
+ * The triangles from `from` until `until` shaded smooth: each corner gets the normal of all the triangles at it together, each
+ * as much as it is large, unless its own leans more than {@link RELIEF_CREASE_DEGREES} from that. A lithophane has a point
+ * every 0.2 mm; drawn flat, each of its triangles shows as a facet, and its photo as edges.
+ */
+export function smoothen(indices: ArrayLike<number>, vertices: ArrayLike<number>, normals: Float32Array, from: number, until: number): void {
+  const least = Math.cos((RELIEF_CREASE_DEGREES * Math.PI) / 180);
+  let [low, high] = [Infinity, -Infinity];
+  for (let at = from * 3; at < until * 3; at += 1) {
+    const corner = indices[at]!;
+    if (corner < low) low = corner;
+    if (corner > high) high = corner;
+  }
+  if (high < low) return;
+  const summed = new Float32Array((high - low + 1) * 3);
+  for (let triangle = from; triangle < until; triangle += 1) {
+    const [a, b, c] = [indices[triangle * 3]! * 3, indices[triangle * 3 + 1]! * 3, indices[triangle * 3 + 2]! * 3];
+    const [ux, uy, uz] = [vertices[b]! - vertices[a]!, vertices[b + 1]! - vertices[a + 1]!, vertices[b + 2]! - vertices[a + 2]!];
+    const [vx, vy, vz] = [vertices[c]! - vertices[a]!, vertices[c + 1]! - vertices[a + 1]!, vertices[c + 2]! - vertices[a + 2]!];
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; // as long as the triangle is large, twice
+    for (const corner of [a, b, c]) {
+      const to = corner - low * 3;
+      summed[to] = summed[to]! + nx;
+      summed[to + 1] = summed[to + 1]! + ny;
+      summed[to + 2] = summed[to + 2]! + nz;
+    }
+  }
+  for (let triangle = from; triangle < until; triangle += 1) {
+    const at = triangle * 9;
+    const [fx, fy, fz] = [normals[at]!, normals[at + 1]!, normals[at + 2]!];
+    for (let k = 0; k < 3; k += 1) {
+      const to = (indices[triangle * 3 + k]! - low) * 3;
+      const [x, y, z] = [summed[to]!, summed[to + 1]!, summed[to + 2]!];
+      const long = Math.sqrt(x * x + y * y + z * z) || 1;
+      if ((x * fx + y * fy + z * fz) / long < least) continue; // a corner of the panel itself: it stays sharp
+      normals[at + k * 3] = x / long;
+      normals[at + k * 3 + 1] = y / long;
+      normals[at + k * 3 + 2] = z / long;
+    }
+  }
 }
 
 /** Both ends of each of these sides. */

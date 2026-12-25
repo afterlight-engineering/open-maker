@@ -16,6 +16,21 @@ export interface PartOfDesign {
   label?: string;
   /** What one buys instead of printing it, like "Battery LED puck light, 71 mm". Such parts come after the printed ones. */
   bought?: string;
+  /** It is a lithophane, or a photo may go into it: where its panel stands and how big it is (`open_maker/relief.py`). */
+  relief?: Relief;
+}
+
+/** A lithophane panel as a design says it. The light is at the origin and the picture towards -Y, its foot at `z`. */
+export interface Relief {
+  style: "curved" | "flat";
+  height: number;
+  inner_radius?: number;
+  arc?: number;
+  width?: number;
+  distance?: number;
+  thin?: number;
+  thick?: number;
+  z?: number;
 }
 
 /** A joint, by which a part turns on the one that carries it. All in degrees from how it is drawn, by the rule of the right hand. */
