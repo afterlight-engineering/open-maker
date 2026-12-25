@@ -356,7 +356,7 @@ class Lithophanes:
                 raise MakerError(409, "too_many", f"My lithophanes hold {MOST} photos. Take one away first.")
             copy = self.folder / secrets.token_hex(6)
             try:
-                shutil.copytree(place, copy, ignore=shutil.ignore_patterns("about.json", ".*"))
+                shutil.copytree(place, copy, symlinks=True, ignore=shutil.ignore_patterns("about.json", ".*"))  # a link stays a link, and is refused like any other
             except OSError as exc:
                 shutil.rmtree(copy, ignore_errors=True)
                 raise MakerError(507, "not_kept", "It could not be kept. Is the disk full?") from exc
