@@ -36,7 +36,8 @@ def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] 
     """Each part is an object with its name, lying as it is printed, in ``filament`` or in its own. No two of them touch.
 
     Each filament gets plates of its own, so that no printer has to change filament in the middle of a print: the filament of
-    most parts first. What doesn't fit on a plate goes on the next one of the same filament. Bambu Studio and OrcaSlicer show
+    most parts first, unless a part keeps its filament (``locked``): its plates come first. What doesn't fit on a plate goes on
+    the next one of the same filament. Bambu Studio and OrcaSlicer show
     the plates on their grid, and other slicers see the parts beside each other.
 
     It is written as Bambu Studio writes a project, which OrcaSlicer reads as well: each part on the slot of its filament, and
@@ -50,7 +51,8 @@ def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] 
     slots = _slots(worn)
     plates: list[tuple[Filament | None, list[int]]] = []  # the filament of each plate, and the objects on it
     placed = []  # each part as it goes into the file, plate by plate: which part, how it lies, where, on which plate
-    for slot in slots:
+    held = [worn[at] for at, part in enumerate(parts) if part.locked]  # a filament that a part keeps, like the white of a lithophane, is printed first
+    for slot in sorted(slots, key=lambda one: one not in held):
         own = [at for at, one in enumerate(worn) if one == slot]
         first, its = len(plates), laid([parts[at] for at in own], bed)
         plates += [(slot, []) for _ in range(its.beds)]

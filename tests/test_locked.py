@@ -9,13 +9,15 @@ from xml.etree import ElementTree
 
 import pytest
 from conftest import TRAY, Ask
+from test_parts import box_and_lid
+from test_printing import PANEL, PLA, plates_of, unpacked
 
 from open_maker.engine import Drawing
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
 from open_maker.filaments.shelf import Filaments
 from open_maker.filaments.tool import as_the_program_says
-from open_maker.parts import named
+from open_maker.parts import named, save
 from open_maker.parts.named import Part
 from open_maker.server import Maker
 
@@ -65,3 +67,12 @@ def test_a_part_that_its_program_locks_no_more_may_be_chosen_again(ask: Ask, mak
     as_the_program_says(Filaments(maker.settings, maker.designs), design, version.parts)
     assert "locked" not in design.dressed["Panel"] and design.dressed["Panel"]["name"] == "Pure White"
     assert ask("/api/filaments/paint", {"design": design.id, "name": "Red", "hex": "#c0392b", "part": "Panel"})[0] == 200
+
+
+def test_the_plates_of_a_filament_that_a_part_keeps_come_first() -> None:
+    box, lid = box_and_lid()
+    parts = (box, lid._replace(name="Panel", colour={"name": "White", "hex": "#f1ece1"}, locked="Light comes through white only."), box._replace(name="Base"))
+    config, _ = unpacked(save.three_mf(parts, "Lamp", filament=PLA, dressed={"Panel": PANEL}))
+    assert plates_of(config) == [("Numakers · PLA+ · Pure White", ["Panel"]), ("Numakers · PLA+ · Simply Silver", ["Box", "Base"])]
+    unlocked, _ = unpacked(save.three_mf((box, lid._replace(name="Panel"), box._replace(name="Base")), "Lamp", filament=PLA, dressed={"Panel": PANEL}))
+    assert [name for name, _ in plates_of(unlocked)] == ["Numakers · PLA+ · Simply Silver", "Numakers · PLA+ · Pure White"]  # else the filament of most parts first
