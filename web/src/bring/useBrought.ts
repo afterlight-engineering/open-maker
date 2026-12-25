@@ -22,8 +22,10 @@ export interface Brought {
   design: (design: string) => void;
   remove: (key: string) => void;
   say: (note: string) => void;
-  /** The ones that go along now. They leave the box, and come back with `giveBack` when the message could not be sent. */
+  /** The ones that go along. They leave the box, and come back with `giveBack` when the message could not be sent. */
   take: () => Shown[];
+  /** They go now, so the AI may look into the folders among them. */
+  lend: (cards: Card[]) => void;
   giveBack: (cards: Shown[]) => void;
 }
 
@@ -109,9 +111,9 @@ export function useBrought(takes: Takes | undefined, design: string | null): Bro
         const cards = now.current;
         setNote("");
         change(() => []);
-        setLent((before) => [...before, ...cards.filter(({ kind, trouble }) => kind === "folder" && !trouble)]);
         return cards;
       },
+      lend: (cards) => setLent((before) => [...before, ...cards.filter(({ kind, trouble }) => kind === "folder" && !trouble)]),
       giveBack: (cards) => {
         setLent((before) => before.filter(({ id }) => !cards.some((card) => card.id === id)));
         change((more) => [...cards, ...more]);

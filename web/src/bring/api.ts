@@ -34,6 +34,8 @@ export const bring = {
   remove: (id: string) => ask<object>("/api/files/remove", { id }),
   /** Those of a design, among them the folders that its AI may look into. */
   of: (design: string) => ask<{ files: Card[] }>(`/api/designs/${design}/files`),
+  /** Those that were added and not sent yet. */
+  here: () => ask<{ files: Card[] }>("/api/files"),
   plugins: () => ask<{ plugins: Plugin[] }>("/api/plugins"),
   plugin: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/switch", { name, yes }),
 };

@@ -235,6 +235,7 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .pick + .pick { flex-shrink: 1; } /* where it is narrow, only the model's name gives way */
 .go { display: grid; flex: none; place-items: center; width: var(--press); height: var(--press); margin-left: var(--x4); border-radius: 50%; background: var(--forest); color: var(--on-forest); }
 .go:hover:enabled { background: var(--olive); }
+.go[data-beside]:not(:hover) { background: var(--deep); color: var(--ink); } /* Stop, while Send stands beside it */
 .go:disabled { background: var(--deep); color: #75776e; opacity: 1; }
 .square { width: calc(var(--icon) - var(--x8)); height: calc(var(--icon) - var(--x8)); border-radius: 2px; background: currentColor; }
 .along { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x6); padding: var(--x8) var(--x8) 0; font-size: var(--text-small); }

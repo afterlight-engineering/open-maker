@@ -33,6 +33,7 @@ import { said, useMaker } from "./state";
 import { useFolding } from "./lib/folding";
 import { useInUse } from "./inuse/useInUse";
 import { Stage } from "./viewer/Stage";
+import { useWaits } from "./waits";
 
 type Open = "program" | "help" | null;
 /** With less than this across, Adjust and the chat stand over the design. */
@@ -104,6 +105,7 @@ export function App() {
     setFolded((is) => ({ ...is, chat: false }));
     setSpot(null);
     const cards = brought.take();
+    brought.lend(cards);
     const sent = await maker.send(message, here, cards, into);
     if (!sent) brought.giveBack(cards);
     return sent;
@@ -130,7 +132,8 @@ export function App() {
     void maker.refresh();
   };
   const gone = health ? !health.designs.there : false;
-  const busy = now.working || now.drawing || Boolean(designs?.some((one) => one.busy));
+  const waits = useWaits({ now, ready: usable(ai), brought, designs, onOpen: open, onSend: (text, cards) => maker.send(text, null, cards) });
+  const busy = now.working || now.drawing || waits.going || Boolean(designs?.some((one) => one.busy));
   const relaunches = useRelaunch(health, busy, () => void maker.refresh());
   useStepKeys(undo, redo, place === "make" && part === null && panel === null);
   const open3d = place === "make" && making && width - room.left - room.right > NARROW;
@@ -219,6 +222,7 @@ export function App() {
       onSpot={setSpot}
       onSettings={() => settings()}
       onSend={send}
+      waits={waits}
       onStop={() => maker.stop()}
       onAnswer={maker.answer}
       onShow={(number) => void maker.show(number)}

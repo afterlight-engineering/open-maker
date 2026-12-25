@@ -1,0 +1,9 @@
+/* what somebody wrote while the AI was at work: at the end of the talk, quieter than what was sent */
+.waits { display: grid; justify-items: end; gap: var(--x6); }
+.later { display: flex; align-items: flex-start; max-width: 88%; border-radius: var(--r-card) var(--r-card) var(--in) var(--r-card); background: var(--tile); color: var(--soft); }
+.later > button:first-child { flex: 1; min-width: 0; padding: var(--x8) 0 var(--x8) var(--x12); color: inherit; line-height: inherit; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.later > button:first-child:hover { color: var(--ink); }
+.later .brought { margin-bottom: var(--x6); white-space: normal; }
+.later > .away { display: grid; flex: none; place-items: center; width: calc(var(--icon) + var(--x6)); height: calc(var(--icon) + var(--x6)); margin: var(--x6) var(--x6) 0 var(--x4); border-radius: 50%; }
+.later > .away:is(:hover, :focus-visible) { background: var(--on); color: var(--ink); }
+.waits > p { display: flex; align-items: center; gap: var(--x8); color: var(--soft); font-size: var(--text-small); }

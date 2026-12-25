@@ -18,7 +18,7 @@ export interface Around {
 
 const nothing = () => undefined;
 const NOTHING: Around = {
-  brought: { waiting: [], lent: [], note: "", reading: false, takes: undefined, add: nothing, folder: nothing, design: nothing, remove: nothing, say: nothing, take: () => [], giveBack: nothing },
+  brought: { waiting: [], lent: [], note: "", reading: false, takes: undefined, add: nothing, folder: nothing, design: nothing, remove: nothing, say: nothing, take: () => [], lend: nothing, giveBack: nothing },
   commands: [],
   designs: [],
   onFiles: nothing,

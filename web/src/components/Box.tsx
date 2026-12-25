@@ -19,18 +19,22 @@ export interface BoxProps {
   of?: string;
   /** Words to begin with, put in from outside. */
   words?: string;
+  /** Something that comes back into it, before what stands there. */
+  back?: { text: string } | null;
   spot: AreaSelection | null;
   onSpot: (spot: null) => void;
   onSettings: () => void;
   /** Says whether it was sent. */
   onSend: (message: string) => Promise<boolean>;
+  /** While the AI works: this one waits until it is done. */
+  onWait?: ((message: string) => void) | undefined;
   onStop: () => void;
   /** Beside the plus: something quiet about what comes of it. */
   children?: ReactNode;
 }
 
 /** Where one says what one wants, on the start page and in a design alike: more at the left, at the right whose AI, and send. */
-export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", spot, onSpot, onSettings, onSend, onStop, children }: BoxProps) {
+export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", back = null, spot, onSpot, onSettings, onSend, onWait, onStop, children }: BoxProps) {
   const [words, setWords] = useState(given);
   useTyped(`box:${of}`, words, setWords);
   const [needed, setNeeded] = useState(false); // somebody wrote, and there is no AI that could answer
@@ -45,9 +49,14 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     setBefore(given);
     setWords(given);
   }
+  const [came, setCame] = useState(back);
+  if (back !== came) {
+    setCame(back);
+    if (back) setWords((now) => [back.text, now].filter((one) => one.trim()).join("\n\n"));
+  }
   useEffect(() => {
-    if (given || large) field.current?.focus();
-  }, [given, large]);
+    if (given || large || back) field.current?.focus();
+  }, [given, large, back]);
   useLayoutEffect(() => wholeUndo(field.current), []);
   useLayoutEffect(() => {
     const area = field.current;
@@ -63,11 +72,12 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   const slash = useSlash({ words, setWords, field, below: large, say: brought.say, commands: commands.map((one) => (one.name === "model" ? { ...one, run: pickModel } : one)) });
   const send = async () => {
     const message = words.trim();
-    if (!message || slash.run(message) || working) return;
+    if (!message || slash.run(message) || (working && !onWait)) return;
     if (brought.reading) return void (soon.current = true);
     if (!usable(ai)) return setNeeded(true); // the words stay, and can be sent once there is one
     sent.current = Date.now();
     setWords("");
+    if (working) return onWait?.(message);
     if (await onSend(message)) return;
     setWords((now) => now || message);
   };
@@ -75,6 +85,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   useEffect(() => {
     latest.current = send;
   });
+  const adds = working && onWait !== undefined && words.trim() !== ""; // then there are two round buttons
   const wrong = brought.waiting.some((card) => card.trouble !== "");
   useEffect(() => {
     if (brought.reading || !soon.current) return;
@@ -109,10 +120,9 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
           {ai && usable(ai) ? <PickModel ai={ai} backTo={field} opener={model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
           {working ? (
             // A second tap of an impatient finger must not stop what it has just sent.
-            <button type="button" className="go" aria-label="Stop" data-hint="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
-          ) : (
-            <button type="submit" className="go" aria-label="Send" data-hint="Send" data-hotkey="Enter" disabled={!words.trim()}><Icon name="send" /></button>
-          )}
+            <button type="button" className="go" data-beside={adds || undefined} aria-label="Stop" data-hint="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
+          ) : null}
+          {!working || adds ? <button type="submit" className="go" aria-label="Send" data-hint={working ? "Goes as soon as your AI is done" : "Send"} data-hotkey="Enter" disabled={!words.trim()}><Icon name="send" /></button> : null}
         </div>
       </form>
       {slash.list}

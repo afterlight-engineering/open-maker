@@ -92,7 +92,7 @@ function Whole({ design = null, around = {} }: { design?: string | null; around?
   const [arrived, setArrived] = useState(0);
   return (
     <AroundTheBox value={{ brought, commands: commandsOf(drawn), designs: [own], onFiles: () => files.current?.click(), onPlugins, onSwitched: vi.fn(), ...around }}>
-      <Box health={health} does={{ look: () => Promise.resolve(), change: vi.fn(), test: vi.fn() }} working={false} placeholder="" spot={null} onSpot={vi.fn()} onSettings={vi.fn()} onSend={(message) => { const cards = brought.take(); return onSend(message, cards.map(({ id }) => id)).then((sent: boolean) => { if (!sent) brought.giveBack(cards); return sent; }); }} onStop={vi.fn()} />
+      <Box health={health} does={{ look: () => Promise.resolve(), change: vi.fn(), test: vi.fn() }} working={false} placeholder="" spot={null} onSpot={vi.fn()} onSettings={vi.fn()} onSend={(message) => { const cards = brought.take(); brought.lend(cards); return onSend(message, cards.map(({ id }) => id)).then((sent: boolean) => { if (!sent) brought.giveBack(cards); return sent; }); }} onStop={vi.fn()} />
       <Bring brought={brought} files={files} onArrived={() => setArrived(arrived + 1)} />
       <output>{arrived}</output>
     </AroundTheBox>
