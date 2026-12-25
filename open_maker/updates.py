@@ -34,6 +34,8 @@ ROOT = Path(__file__).resolve().parents[1]
 A_WHILE = 10 * 60.0  # whoever opens the page again and again does not make it ask each time
 SIX_HOURS, A_DAY = 6 * 60 * 60.0, 24 * 60 * 60.0
 NOT_FETCHED = 75  # what install.sh ends with when only the internet was missing: the next look tries again
+NEW_APP = 76  # and update_windows.py when the version wants other libraries than the app has: no try helps, only a new app
+NEVER = 1e11  # in some three thousand years
 PAGE = "https://github.com/afterlight-engineering/open-maker/releases/latest"  # where one gets a new app by hand
 _VERSION = re.compile(r"[0-9][0-9a-z.]{0,30}\Z")
 _FOLDER = re.compile(r"[0-9][0-9a-z.]{0,30}-[0-9]+\Z")  # of a version, as install.sh names it
@@ -52,12 +54,13 @@ class Updates:
         self._lock = threading.Lock()
 
     def describe(self) -> dict[str, Any]:
-        """``ready``: a newer version is in place, and the next start takes it. ``failed``: it did not work here so far."""
+        """``ready``: a newer version is in place, and the next start takes it. ``failed``: it did not work here so far.
+        ``new-app``: it needs a new app, which one gets by hand."""
 
         newest, ready, failed = self._newest(), self._ready(), self._failed()
         passed = bool(newest) and newest["number"] <= self._passed_over()  # they went back from that one
         shown = ready or (newest if newest and not passed else {})
-        state = "relaunching" if self.relaunching else "working" if self.working else "ready" if ready else "failed" if failed else ""
+        state = "relaunching" if self.relaunching else "working" if self.working else "ready" if ready else "new-app" if "new_app" in failed else "failed" if failed else ""
         return {
             "possible": self.home is not None, "on": self.on, "version": shown.get("version"), "what": shown.get("what", []), "passed": newest["version"] if passed else None,
             "looked": self._looked(), "looking": self.looking, "state": state, "says": failed.get("says", "") if state == "failed" else "",
@@ -70,7 +73,9 @@ class Updates:
         return self.settings.get("look_for_updates", True) is not False
 
     def switch(self, on: Any) -> None:
-        self.settings.set(look_for_updates=on is True, **({} if on is True else {"newest": None}))
+        self.settings.set(look_for_updates=on is True, looked=None, **({} if on is True else {"newest": None}))
+        if on is True:
+            self.soon()
 
     # Looking
 
@@ -103,10 +108,13 @@ class Updates:
             self.looking = False
 
     def _looked(self) -> dict[str, Any] | None:
-        """When it looked last, in seconds since 1970, and why it could not."""
+        """When it looked last, in seconds since 1970, and why it could not. Nothing, when what it found was forgotten
+        because somebody switched it off."""
 
         looked = self.settings.get("looked")
-        return looked if isinstance(looked, dict) and isinstance(looked.get("at"), (int, float)) else None
+        if not isinstance(looked, dict) or not isinstance(looked.get("at"), (int, float)):
+            return None
+        return looked if self.on or looked.get("trouble") or self.settings.get("newest") else None
 
     def _newest(self) -> dict[str, Any]:
         """The newest one that we know of, if it is newer than this one."""
@@ -141,7 +149,7 @@ class Updates:
     def bring(self, pressed: bool = False) -> None:
         """Fetch it, and try it, quietly. The running version goes on, and only the next start takes the new one.
 
-        By itself only once a day after it did not work here, and never one that they went back from.
+        By itself only once a day after it did not work here, and never one that needs a new app or that they went back from.
         """
 
         if self.home is None:
@@ -169,6 +177,8 @@ class Updates:
         except OSError as exc:
             says = f"The installer could not be started: {exc}"
         failed = {"number": newest["number"], "says": says, "again": time.time() + (0 if code == NOT_FETCHED else A_DAY)}
+        if code == NEW_APP:
+            failed |= {"again": NEVER, "new_app": self._number_in(self.root)}
         self.settings.set(update_failed=failed if code else None)
         print(f"[open-maker] {says}", file=sys.stderr, flush=True)
         self.working = False
@@ -177,7 +187,10 @@ class Updates:
         """Why the newest one is not here yet, and when it is tried again."""
 
         failed, newest = self.settings.get("update_failed"), self._newest()
-        return failed if isinstance(failed, dict) and newest and failed.get("number") == newest["number"] else {}
+        if not isinstance(failed, dict) or not newest or failed.get("number") != newest["number"]:
+            return {}
+        here = self._number_in(self.root)
+        return failed if failed.get("new_app", here) == here else {}  # another app is installed by now, so it may well work
 
     def relaunch(self, then: Callable[[], None]) -> None:
         """Start again with the new version: ``then`` does it, as soon as nobody is in the middle of something."""

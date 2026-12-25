@@ -12,6 +12,8 @@ export type Section = (typeof PARTS)[number][number][0];
 /** Our website. It opens in the browser, everything else opens in this window. */
 export const SHOP = "https://afterlight.engineering";
 export const CODE = "https://github.com/afterlight-engineering/open-maker";
+/** Where one gets a new app by hand. */
+export const NEWEST = `${CODE}/releases/latest`;
 export const ON_X = "https://x.com/openmakerapp";
 
 /** So many pieces the start page shows, where they fit. */

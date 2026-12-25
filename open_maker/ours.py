@@ -15,7 +15,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
-import json
 import lzma
 import os
 import re
@@ -40,6 +39,7 @@ from .engine.stl import read_stl_bytes
 from .parts import named
 from .settings import Settings
 from .system import ssh_keygen
+from .words import understood
 
 FROM = "https://afterlight.engineering/open-maker/designs"
 SIGNER = "open-maker ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOnI+Ycu+5qiyi0is+69PuuVOXrZBGmRjp3PnmLp4NP0"  # the public half of the key that signs our releases
@@ -307,7 +307,7 @@ def _moves(given: Any) -> dict[str, list[float]]:
 
 
 def read_list(text: bytes) -> list[dict[str, Any]]:
-    given = json.loads(text)
+    given = understood(text)
     if not isinstance(given, dict) or given.get("format") != 1 or not isinstance(given.get("designs"), list):
         raise ValueError("This is not a list of designs.")
     found, several = [], given.get("in_parts", [])

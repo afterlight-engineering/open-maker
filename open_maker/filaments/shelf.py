@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..engine.errors import MakerError
+from ..words import understood
 from .filament import Filament, sound
 
 if TYPE_CHECKING:
@@ -207,7 +208,7 @@ class Filaments:
 
     def mine(self) -> list[Filament]:
         try:
-            kept = json.loads(self._file.read_text(encoding="utf-8"))["filaments"]
+            kept = understood(self._file.read_text(encoding="utf-8"))["filaments"]
         except (OSError, ValueError, KeyError, TypeError):
             return []
         return [one for one in map(sound, kept) if one and one["id"]][:MAX_MINE] if isinstance(kept, list) else []

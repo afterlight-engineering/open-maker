@@ -23,7 +23,9 @@ from .known import Known
 from .models import How, from_codex
 from .tools import NAME, ToolDoor
 
-OFF = ("shell_tool", "unified_exec", "apps", "browser_use", "computer_use", "in_app_browser", "image_generation", "multi_agent", "plugins", "hooks")
+COMMANDS = ("shell_tool", "unified_exec")  # always named: a Codex that calls them otherwise should rather not start than run commands
+# The others only when it knows them, because it doesn't start with a name that it doesn't know. `view_image` opens any picture on the computer.
+OFF = ("view_image", "goals", "apps", "browser_use", "browser_use_external", "computer_use", "in_app_browser", "image_generation", "multi_agent", "multi_agent_v2", "plugins", "hooks")
 
 
 class Codex:
@@ -35,6 +37,12 @@ class Codex:
 
     def models(self) -> list[dict[str, Any]]:
         return from_codex(self.known.says("debug", "models"))
+
+    def _off(self) -> list[str]:
+        known = {line.split()[0] for line in self.known.says("features", "list").splitlines() if line.strip()}
+        if COMMANDS[0] not in known:  # it was not heard. Then nobody knows what else would stay switched on
+            raise MakerError(502, "agent_failed", "Codex didn't say which tools it has of its own, so Open Maker can't switch them off and doesn't start it. Try it again. If that doesn't help, update Codex.")
+        return [*COMMANDS, *(one for one in OFF if one in known)]
 
     def _first(self) -> str:
         """The makers' first one, which the page shows as the usual one. So what it says is what works."""
@@ -59,7 +67,8 @@ class Codex:
                     says.append(f"{about} It is picture {number}.")
                 says.append(f"The person says:\n\n{turn.message}")
                 command = [*program, "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--cd", str(self.folder)]
-                command += [part for feature in OFF for part in ("--disable", feature)]
+                command += [part for feature in self._off() for part in ("--disable", feature)]
+                command += ["--config", 'web_search="disabled"']  # it is on by itself
                 command += [part for name, what in servers.items() for part in _server(name, what)]
                 command += [*(["--model", its] if (its := how.model or self._first()) else []), *(["--config", f"model_reasoning_effort={json.dumps(how.thinking)}"] if how.thinking else []), *pictures, "-"]
                 with programs.Running(turn, command, self.folder, "\n\n".join(part for part in says if part).encode(), servers[NAME]["env"]) as running:
@@ -86,6 +95,7 @@ class Codex:
 def _server(name: str, what: dict) -> list[str]:
     """One set of tools, as Codex reads it from its command line. Our word for this turn goes by the environment, unseen by others."""
 
+    name = name.replace(".", "_")  # a dot would begin a setting inside of it
     settings = {"command": what["command"], "args": what["args"], "default_tools_approval_mode": "approve" if name == NAME else "prompt"}
     if name == NAME:
         settings["env_vars"] = sorted(what["env"])
