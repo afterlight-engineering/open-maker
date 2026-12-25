@@ -12,6 +12,7 @@ seconds. That is what a program looks like that encrypts a disk, and RansomWhere
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import hashlib
 import io
@@ -52,6 +53,7 @@ ONE_FILE, ALL_FILES = 45.0, 180.0  # seconds. They are 3.5 MB in all, and what c
 MAX_LIST, MAX_FILE, MAX_SHAPE, MOST = 200_000, 4_000_000, 60_000_000, 200
 PICTURES = ("day", "night", "shade")
 KINDS = {**dict.fromkeys(PICTURES, "webp"), "program": "py", "shape": "stl.xz"}
+SORTS = ("product line",)  # what a design of ours may say it is, besides a design: every option of a product line was printed and sold
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}\Z")
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -99,7 +101,7 @@ class OurDesigns:
         """Those with all their pictures, in our order."""
 
         return [
-            {"name": one["name"], "title": one["title"], "colour": one["colour"], "pictures": {kind: f"/api/ours/{one['name']}/{kind}?{one['files'][kind][:12]}" for kind in PICTURES}}
+            {"name": one["name"], "title": one["title"], "colour": one["colour"], "pictures": {kind: f"/api/ours/{one['name']}/{kind}?{one['files'][kind][:12]}" for kind in PICTURES}, **({"kind": one["kind"]} if one.get("kind") else {})}
             for one in self._list
         ]
 
@@ -306,6 +308,17 @@ def _moves(given: Any) -> dict[str, list[float]]:
     return {str(name): [float(one) for one in by] for name, by in each if isinstance(by, list) and len(by) == 3 and all(is_number(one) for one in by)}
 
 
+def kind_of(program: str) -> str:
+    """“product line” when the program says ``PRODUCT_LINE = True``, else nothing. Read from its words, as PARAMS is."""
+
+    try:
+        tree = ast.parse(program)
+    except SyntaxError:
+        return ""
+    said = next((one.value for one in tree.body if isinstance(one, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "PRODUCT_LINE" for target in one.targets)), None)
+    return "product line" if isinstance(said, ast.Constant) and said.value is True else ""
+
+
 def read_list(text: bytes) -> list[dict[str, Any]]:
     given = json.loads(text)
     if not isinstance(given, dict) or given.get("format") != 1 or not isinstance(given.get("designs"), list):
@@ -316,7 +329,7 @@ def read_list(text: bytes) -> list[dict[str, Any]]:
         files = one["files"] if isinstance(one.get("files"), dict) else {}
         if not _NAME.match(str(one.get("name", ""))) or not all(_SHA.match(str(files.get(kind, ""))) for kind in KINDS):
             raise ValueError("A design on this list is not whole.")
-        found.append({"name": one["name"], "title": str(one.get("title", ""))[:80] or one["name"], "colour": str(one.get("colour", ""))[:40], "files": {kind: files[kind] for kind in KINDS}, "parts": named.again(one.get("parts", [])), "moves": _moves(one.get("moves"))})
+        found.append({"name": one["name"], "title": str(one.get("title", ""))[:80] or one["name"], "colour": str(one.get("colour", ""))[:40], "files": {kind: files[kind] for kind in KINDS}, "parts": named.again(one.get("parts", [])), "moves": _moves(one.get("moves")), "kind": one["kind"] if one.get("kind") in SORTS else ""})
         if one.get("parts") and not found[-1]["parts"]:
             raise ValueError("The parts of a design on this list make no sense.")
         if type(one.get("place")) is int:

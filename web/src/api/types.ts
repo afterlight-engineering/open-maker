@@ -388,6 +388,8 @@ export interface OurDesign {
   /** The name of the colour that it opens in. */
   colour: string;
   pictures: Record<"day" | "night" | "shade", string>;
+  /** A product line: every option of it was printed, fitted and sold. Its tile says so. */
+  kind?: "product line";
 }
 
 export interface Permission {

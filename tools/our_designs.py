@@ -3,7 +3,8 @@
     uv run python tools/our_designs.py ~/designs ~/website/public/open-maker/designs
 
 The first folder holds `programs/<name>.py`, `pictures/<name>.webp`, `<name>-night.webp` and `<name>-shade.webp`, and
-`order.txt`: a name and its colour in each line, in the order of the start page. The program checks each design as it goes:
+`order.txt`: a name and its colour in each line, in the order of the start page. A program that says
+`PRODUCT_LINE = True` is listed as a product line, and its tile says so. The program checks each design as it goes:
 it has to be whole, stand, fit and print without supports, and its parts have to go together. Designs in several parts stand
 in a list of their own, because an Open Maker that doesn't know parts can't draw them. Then sign the list, with the key of our releases:
 
@@ -21,7 +22,7 @@ from pathlib import Path
 from open_maker import checks
 from open_maker.engine.native import Native
 from open_maker.moving import slopes
-from open_maker.ours import KINDS, read_list
+from open_maker.ours import KINDS, kind_of, read_list
 from open_maker.parts import look, named
 from open_maker.parts.measure import measure
 
@@ -46,6 +47,8 @@ def main() -> int:
                 (target / f"{files[kind]}.{KINDS[kind]}").write_bytes(content)
             title = program.decode("utf-8").split('"""', 2)[1].strip().splitlines()[0]
             about = {"name": name, "title": title, "colour": colour, "files": files, "moves": slopes(engine, program.decode("utf-8"), drawn.schema, drawn.sizes)}
+            if kind := kind_of(program.decode("utf-8")):
+                about["kind"] = kind  # the page tags it: every option of it was printed and sold
             if drawn.parts:
                 in_parts.append({**about, "place": len(listed) + len(in_parts), "parts": named.kept(drawn.parts)})
             else:

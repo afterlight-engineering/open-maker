@@ -15,6 +15,9 @@
 .pieces .stands .shade { right: auto; width: auto; max-width: none; pointer-events: none; } /* its picture is wider, and as high */
 .pieces b { position: relative; margin-top: var(--x4); color: var(--body); font-weight: 500; text-wrap: balance; }
 .pieces button:hover b { color: var(--forest); }
+/* the tag of a product line, under its title, here and on the wall of Community */
+.line-tag { justify-self: center; margin-top: var(--x2); padding: 0 var(--x6); border-radius: var(--r); background: var(--deep); color: var(--soft); font-size: var(--text-tiny); font-weight: 500; line-height: 1.5; white-space: nowrap; }
+.wall .line-tag { justify-self: start; }
 @media (prefers-reduced-motion: no-preference) { .pieces .stands img:last-child { transform-origin: 50% 96%; transition: scale 0.16s; } .pieces button:hover .stands img:last-child { scale: 1.04; } }
 /* the way to more of them */
 .under-shelf { margin-top: clamp(14px, 3cqh, 30px); }
