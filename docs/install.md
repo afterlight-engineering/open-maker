@@ -44,6 +44,12 @@ This is the first version for Windows, and a beta. We tried it with Windows 11. 
 1. Download `Open-Maker.exe` from [the newest release](https://github.com/afterlight-engineering/open-maker/releases/latest) and open it.
 2. Windows says that it protected your PC, because the file has no Microsoft signature yet. Press *More info*, then *Run anyway*. You only have to do this once.
 
+**Or with one command,** if you have [Node.js](https://nodejs.org). Type this into the Terminal of Windows. It downloads the same file, checks our signature on it, installs it and opens it:
+
+```sh
+npx open-maker
+```
+
 Everything it needs is already inside. New versions come by themselves, a few megabytes each, and you start them with *Relaunch to update*. Only now and then a version needs a new download, and then it says so.
 
 The first drawing after a start takes about ten seconds, because Windows looks through the drawing library. After that Open Maker keeps it ready while you work.

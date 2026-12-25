@@ -6,9 +6,11 @@
 npx open-maker
 ```
 
-**This command is for Macs and for Linux. For Windows there is [an app](https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe), as a beta.** You'll need macOS 12 or newer, or Ubuntu 22.04 or newer, 2 GB of free space, and an AI on your computer, such as Claude Code. No AI yet? Open any design on the start page and play with its sliders.
+**For Macs, and as a beta for Windows and Linux.** You'll need macOS 12, Windows 11 or Ubuntu 22.04, or newer, 2 GB of free space, and an AI on your computer, such as Claude Code. No AI yet? Open any design on the start page and play with its sliders.
 
 The first time, this command downloads Open Maker into the folder `.open-maker` in your home folder and opens it in your browser. After that, the same command just starts it. It never asks for your password.
+
+**On Windows** it brings the app instead, with a window of its own, and later it starts that app. The other commands here are for Macs and Linux. New versions come by themselves, and you remove the app under *Installed apps* in the settings of Windows.
 
 | | |
 | --- | --- |
