@@ -81,6 +81,9 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     if (await onSend(message)) return;
     setWords((now) => now || message);
   };
+  useEffect(() => {
+    soon.current = false; // another design is open now, and it was not meant for that one
+  }, [of]);
   const latest = useRef(send);
   useEffect(() => {
     latest.current = send;

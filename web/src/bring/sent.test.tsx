@@ -60,6 +60,27 @@ describe("a picture above a sent message", () => {
     window.removeEventListener("keydown", behind);
   });
 
+  it.each([5, {}, [0, 3], ["wide", 2], [4]])("shows it also when a talk from elsewhere says %j about its shape", (sides) => {
+    render(<Sent files={[{ ...desk, sides: sides as unknown as [number, number] }]} design="tray-1" />);
+    expect(screen.getByRole("img", { name: "desk.jpg" }).parentElement!.style.getPropertyValue("--ratio")).toBe(String(4 / 3));
+  });
+
+  it.each([null, 5, "x"])("shows nothing when the files of a talk are %j", (files) => {
+    const { container } = render(<Sent files={files as unknown as Card[]} design="tray-1" />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps the keyboard in the large one", async () => {
+    render(<><Sent files={[desk, photo("p3", "side.jpg")]} design={null} /><button type="button">Send</button></>);
+    await userEvent.click(screen.getByRole("button", { name: "desk.jpg" }));
+    for (const name of ["The one before", "The next one", "Close", "The one before"]) {
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name })).toHaveFocus();
+    }
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
+
   it("says so when it is gone, and looks again once it lies with its design", () => {
     const { rerender } = render(<Sent files={[desk]} design={null} />);
     fireEvent.error(screen.getByRole("img"));

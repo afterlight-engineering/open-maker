@@ -9,8 +9,9 @@ import { Along } from "./Cards";
 const USUAL: [number, number] = [4, 3];
 
 /** Above a message that was sent: a picture as the picture itself, and everything else on its card. */
-export function Sent({ files = [], design }: { files: Card[] | undefined; design: string | null }) {
+export function Sent({ files: given, design }: { files: Card[] | undefined; design: string | null }) {
   const [large, setLarge] = useState<number | null>(null);
+  const files = Array.isArray(given) ? given : []; // the talk lies in the design's folder, and that may come from somebody else
   const isPicture = ({ kind, picture }: Card) => kind === "picture" && picture;
   const pictures = files.filter(isPicture);
   return (
@@ -30,9 +31,10 @@ export function Sent({ files = [], design }: { files: Card[] | undefined; design
 function Photo({ card, address, onOpen }: { card: Card; address: string; onOpen: () => void }) {
   const [gone, setGone] = useState(false);
   if (gone) return <small>The picture {card.name} isn’t there any more.</small>;
-  const [wide, high] = card.sides ?? USUAL;
+  const sides = Array.isArray(card.sides) && card.sides.every((one) => one > 0) && card.sides.length === 2 ? card.sides : null;
+  const [wide, high] = sides ?? USUAL;
   return (
-    <button type="button" className="photo" data-hint="See it large" style={{ "--ratio": wide / high, ...(card.sides ? { "--wide": `${wide}px` } : {}) } as CSSProperties} onClick={onOpen}>
+    <button type="button" className="photo" data-hint="See it large" style={{ "--ratio": wide / high, ...(sides ? { "--wide": `${wide}px` } : {}) } as CSSProperties} onClick={onOpen}>
       <img src={address} alt={card.name} onError={() => setGone(true)} onLoad={shape} />
     </button>
   );
@@ -59,6 +61,13 @@ function Large({ pictures, at, onAt }: { pictures: { name: string; address: stri
   const several = pictures.length > 1;
   const go = (by: number) => onAt((at + by + pictures.length) % pictures.length);
   const press = (event: KeyboardEvent) => {
+    if (event.key === "Tab") { // it stays in here: what lies behind can't be seen
+      const all = [...box.current!.querySelectorAll("button")];
+      const [first, last] = [all[0]!, all.at(-1)!];
+      if (event.shiftKey ? ![first, box.current].includes(document.activeElement as HTMLButtonElement) : document.activeElement !== last) return;
+      event.preventDefault();
+      return (event.shiftKey ? last : first).focus();
+    }
     const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!by) return;
     event.stopPropagation(); // the design behind it has arrow keys, too

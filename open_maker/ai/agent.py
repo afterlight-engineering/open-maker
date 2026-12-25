@@ -189,8 +189,9 @@ class _Nobody(Client):
 class OwnAgent(AcpAgent):
     """The one that the person names by its command.
 
-    It always gets the rules of all agents in our list. Which one a command starts can't be read from it for certain: there is a path before
-    it, the name of a model behind it, or a script around it. And what is meant for one agent means nothing to another.
+    It always gets the rules of OpenCode and Cursor, whichever it is. Which one a command starts can't be read from it for certain: there is
+    a path before it, the name of a model behind it, or a script around it. And what is meant for one agent means nothing to another. The
+    rules of Copilot and Qwen stand in their commands, so whoever types those in has to bring them.
     """
 
     def __init__(self, settings: Settings, plugins: Plugins, door: ToolDoor) -> None:

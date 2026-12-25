@@ -170,6 +170,8 @@ export interface Said {
   next?: string[];
   seconds?: number;
   trouble?: string;
+  /** When it was kept, so for an answer the end of the turn. What the page hears while it happens has none yet. */
+  at?: string;
 }
 
 export interface WholeDesign {

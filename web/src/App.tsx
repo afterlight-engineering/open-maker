@@ -132,7 +132,7 @@ export function App() {
     void maker.refresh();
   };
   const gone = health ? !health.designs.there : false;
-  const waits = useWaits({ now, ready: usable(ai), brought, designs, onOpen: open, onSend: (text, cards) => maker.send(text, null, cards) });
+  const waits = useWaits({ now, ready: usable(ai), brought, designs, onOpen: open, onSend: (text, cards) => maker.send(text, null, cards), onBehind: maker.catchUp });
   const busy = now.working || now.drawing || waits.going || Boolean(designs?.some((one) => one.busy));
   const relaunches = useRelaunch(health, busy, () => void maker.refresh());
   useStepKeys(undo, redo, place === "make" && part === null && panel === null);

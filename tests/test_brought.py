@@ -341,6 +341,21 @@ def test_a_design_from_elsewhere_can_t_point_out_of_its_folder(maker: Maker, tmp
     assert maker.brought.of(design) == []
 
 
+def test_a_design_from_elsewhere_sends_the_page_pictures_and_nothing_else(maker: Maker) -> None:
+    design = maker.designs.new("Foreign")
+    for number, (seen, sides) in enumerate({"text/html": "4 3", "text/javascript": "4 3", "image/svg+xml": "4 3", "image/png": "0 -7"}.items()):
+        place = design.folder / "files" / f"{number:012x}"
+        place.mkdir(parents=True)
+        (place / ".picture").write_bytes(b"<script>")
+        (place / ".about.json").write_text(json.dumps({"name": str(number), "kind": "picture", "seen": seen, "sides": sides}), encoding="utf-8")
+    items = maker.brought.of(design)
+    assert [item.card()["picture"] for item in items] == [False, False, False, True] and "sides" not in items[3].card()
+    for item in items[:3]:
+        with pytest.raises(MakerError, match="no picture of this"):
+            maker.brought.get(design.id, item.id)
+    assert maker.brought.get(design.id, items[3].id) == ("image/png", b"<script>")
+
+
 @draws
 def test_a_design_of_theirs_goes_along_with_its_picture_sizes_and_program(maker: Maker) -> None:
     design = maker.designs.new("Tray for clips")
