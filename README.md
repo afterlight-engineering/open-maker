@@ -156,7 +156,7 @@ We're [Afterlight Engineering](https://afterlight.engineering), four founders in
 
 We think everyone should be able to say what they want and get it made. Open Maker is our way of giving that to everybody.
 
-[afterlight.engineering](https://afterlight.engineering) · [Reddit](https://www.reddit.com/r/openmaker/) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
+[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Reddit](https://www.reddit.com/r/openmaker/) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
 
 ## Licence
 

@@ -116,6 +116,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .held > div { position: absolute; top: 0; }
 .canvas { position: absolute !important; inset: 0; cursor: grab; }
 .canvas:active { cursor: grabbing; }
+.no-view { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
 .size-mark { padding: 0 var(--x6); border-radius: var(--in); background: var(--stage); color: var(--blue); font-size: var(--text-small); line-height: 1.5; white-space: nowrap; pointer-events: none; }
 
 /* while something is being drawn our sun glows, and what one sees in the 3D view stands in src/atwork. While a new size becomes a version, a blue line runs along its foot */
@@ -305,6 +306,7 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .mark { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 10px; background: var(--tile); color: var(--soft); font-size: 12.5px; }
 .mark.good { background: var(--on); color: #4b4a27; }
 .programs { display: grid; gap: 8px; justify-items: start; padding: 12px; border-radius: var(--r-tile); background: var(--tile); }
+:is(.permission, .programs) code { max-height: 40vh; overflow: auto; } /* all of it can be read, however long it is */
 .programs code { width: 100%; background: var(--paper); }
 .one-line { display: flex; align-items: end; gap: var(--x8); } /* the buttons stand beside the field, not beside its name */
 .one-line label { display: grid; flex: 1; gap: 3px; font-size: var(--text-small); }

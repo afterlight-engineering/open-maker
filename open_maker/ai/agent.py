@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import re
-import shlex
 import tempfile
-from collections.abc import Coroutine
+import time
+from collections.abc import AsyncIterator, Coroutine
 from pathlib import Path
 from typing import Any
 
-from acp import PROTOCOL_VERSION, Client, RequestError, spawn_agent_process
+from acp import PROTOCOL_VERSION, Client, RequestError, connect_to_agent
 from acp.schema import (
     AgentMessageChunk,
     AllowedOutcome,
@@ -37,7 +38,9 @@ from .. import __version__
 from ..engine.errors import MakerError
 from ..plugins import Plugins
 from ..settings import Settings
+from ..system import WINDOWS, end_tree
 from ..turn import TOOLS, Turn
+from ..words import line_by_line, whole
 from . import ONLY_OURS, instructions, programs
 from .known import Known, agents
 from .models import How, from_agent
@@ -56,6 +59,16 @@ class AcpAgent:
         self.id, self.known = known.id, known
         self.settings, self.plugins, self.door = settings, plugins, door
         self.folder = settings.folder / "work"
+        self._running: set[int] = set()  # each in a group of its own, so nothing else ends it when Open Maker does
+
+    def end_all(self) -> None:
+        """When Open Maker ends in the middle of asking one for its models. Whoever draws has been stopped before."""
+
+        for pid in list(self._running):
+            end_tree(pid, strongly=True, ended=False)
+        until = time.monotonic() + 2
+        while self._running and time.monotonic() < until:  # whoever asked it hears of its end, while there is still somebody to hear
+            time.sleep(0.02)
 
     def command(self) -> list[str] | None:
         return self.known.command()
@@ -83,18 +96,30 @@ class AcpAgent:
 
     async def _ask(self, command: list[str]) -> list[dict[str, Any]]:
         with tempfile.TemporaryFile() as complaints:
-            async with spawn_agent_process(_Nobody(), command[0], *command[1:], env={**programs.environment(), **self.known.more}, cwd=self.folder, transport_kwargs={"stderr": complaints.fileno(), "limit": LONGEST_LINE}) as (agent, process):
-                try:
-                    async with asyncio.timeout(ASK_SECONDS):
-                        me = Implementation(name="open-maker", title="Open Maker", version=__version__)
-                        await _while_it_runs(process, agent.initialize(PROTOCOL_VERSION, ClientCapabilities(), me))
-                        session = await _while_it_runs(process, agent.new_session(cwd=str(self.folder), mcp_servers=[]))
-                finally:
-                    with contextlib.suppress(ProcessLookupError):
-                        process.terminate()
+            async with self._started(_Nobody(), command, complaints.fileno()) as (agent, process), asyncio.timeout(ASK_SECONDS):
+                me = Implementation(name="open-maker", title="Open Maker", version=__version__)
+                await _while_it_runs(process, agent.initialize(PROTOCOL_VERSION, ClientCapabilities(), me))
+                session = await _while_it_runs(process, agent.new_session(cwd=str(self.folder), mcp_servers=[]))
         options = {option.category: option for option in session.config_options or [] if isinstance(option, SessionConfigOptionSelect)}
         its = options.get("model")
         return from_agent(its.current_value, _choices(its), _choices(options.get("thought_level"))) if its else []
+
+    @contextlib.asynccontextmanager
+    async def _started(self, client: Client, command: list[str], complaints: int) -> AsyncIterator[tuple[Any, asyncio.subprocess.Process]]:
+        """The agent, in a group of its own, so that it ends together with everything that it started."""
+
+        process = await asyncio.create_subprocess_exec(
+            *command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=complaints, limit=LONGEST_LINE,
+            env={**programs.environment(), **self.known.more}, cwd=self.folder, start_new_session=True,
+        )  # fmt: skip
+        self._running.add(process.pid)
+        agent = connect_to_agent(client, process.stdin, process.stdout)
+        try:
+            yield agent, process
+        finally:
+            await _end(process)
+            self._running.discard(process.pid)
+            await agent.close()
 
     def work(self, turn: Turn, how: How) -> None:
         command = self.command()
@@ -125,7 +150,20 @@ class AcpAgent:
 
     async def _turn(self, turn: Turn, command: list[str], word: str, how: How, complaints: int) -> None:
         loop, client = asyncio.get_running_loop(), _Page(turn, tool_in_input=self.known.tool_in_input)
-        async with spawn_agent_process(client, command[0], *command[1:], env={**programs.environment(), **self.known.more}, cwd=self.folder, transport_kwargs={"stderr": complaints, "limit": LONGEST_LINE}) as (agent, process):
+        async with self._started(client, command, complaints) as (agent, process):
+            talks: list[str] = []  # the number of the conversation, once there is one
+
+            def stop() -> None:
+                async def cancel() -> None:
+                    if talks:
+                        with contextlib.suppress(Exception):
+                            await asyncio.wait_for(agent.cancel(session_id=talks[0]), 2)
+                    await _end(process)
+
+                with contextlib.suppress(RuntimeError):  # the turn is over already
+                    asyncio.run_coroutine_threadsafe(cancel(), loop)
+
+            turn.on_stop(stop)  # from its very beginning: it may take a minute until it answers
             try:
                 async with asyncio.timeout(BEGIN_SECONDS):
                     me = Implementation(name="open-maker", title="Open Maker", version=__version__)
@@ -133,21 +171,11 @@ class AcpAgent:
                     # A new conversation for each message, told everything that matters. So every agent works the same
                     # way, also those that cannot go on with an old one.
                     session = await _while_it_runs(process, agent.new_session(cwd=str(self.folder), mcp_servers=self._servers(word)))
+                    talks.append(session.session_id)
                     await self._set_up(agent, session, how)
             except TimeoutError as exc:
-                raise MakerError(502, "agent_silent", f"{self.known.name} started, but did not answer within {BEGIN_SECONDS} seconds. Try it in the Terminal: {shlex.join([Path(command[0]).name, *command[1:]])}") from exc
+                raise MakerError(502, "agent_silent", f"{self.known.name} started, but did not answer within {BEGIN_SECONDS} seconds. Try it in the Terminal: {programs.join([Path(command[0]).name, *command[1:]])}") from exc
 
-            def stop() -> None:
-                async def cancel() -> None:
-                    with contextlib.suppress(Exception):
-                        await asyncio.wait_for(agent.cancel(session_id=session.session_id), 2)
-                    with contextlib.suppress(ProcessLookupError):
-                        process.terminate()
-
-                with contextlib.suppress(RuntimeError):  # the turn is over already
-                    asyncio.run_coroutine_threadsafe(cancel(), loop)
-
-            turn.on_stop(stop)
             sees = bool(hello.agent_capabilities and hello.agent_capabilities.prompt_capabilities and hello.agent_capabilities.prompt_capabilities.image)
             done = await _while_it_runs(process, agent.prompt(session_id=session.session_id, prompt=self._message(turn, sees=sees)))
             if done.stop_reason == "refusal":
@@ -200,7 +228,7 @@ class OwnAgent(AcpAgent):
 
     def command(self) -> list[str] | None:
         try:
-            parts = shlex.split(self.settings.get("agent_command", ""))
+            parts = programs.split(self.settings.get("agent_command", ""))
         except ValueError:
             return None
         program = programs.find(parts[0]) if parts else None
@@ -220,6 +248,23 @@ def _complaint(file: Any) -> str:
     lines = [line.strip() for line in re.sub(r"\x1b\[[0-9;]*m", "", file.read()[-200_000:].decode("utf-8", "replace")).splitlines()]
     told = [line for line in lines if re.search(r"error\b.*: .{12}|not logged in|unauthori[sz]ed", line, re.IGNORECASE)]
     return (told[0].rsplit("Error: ", 1)[-1] if told else next((line for line in reversed(lines) if line), ""))[:300]  # without the names of its errors
+
+
+async def _end(process: asyncio.subprocess.Process) -> None:
+    """It hears that nobody writes to it any more, and may end by itself. Then it is made to, together with what it started.
+
+    Not on Windows: once an agent has ended by itself there, nobody finds what it had started. So all of it is ended first."""
+
+    if WINDOWS and process.returncode is None:
+        await asyncio.to_thread(end_tree, process.pid, strongly=True, ended=False)
+    if process.stdin:
+        process.stdin.close()
+    for strongly in (False, True):
+        if process.returncode is None:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(process.wait(), 1)
+        await asyncio.to_thread(end_tree, process.pid, strongly=strongly, ended=process.returncode is not None)
+    await process.wait()
 
 
 async def _while_it_runs(process: asyncio.subprocess.Process, answer: Coroutine[Any, Any, Any]) -> Any:
@@ -242,12 +287,15 @@ class _Page(Client):
     def __init__(self, turn: Turn, *, tool_in_input: bool = False) -> None:
         self.turn, self.tool_in_input = turn, tool_in_input
         self._calls_of_ours: set[str] = set()  # by the number that the agent itself gave them
+        self._given: dict[str, Any] = {}  # what each call was given, by the same number. Some agents don't say it again when they ask
         self._did_something = False  # since its last words: then the next ones are a paragraph of their own
 
     async def session_update(self, session_id: str, update: Any, **_more: Any) -> None:
         del session_id
         if self.tool_in_input and isinstance(update, (ToolCallStart, ToolCallProgress)) and isinstance(update.raw_input, dict) and update.raw_input:
             (self._calls_of_ours.add if _ours_by_input(update.raw_input) else self._calls_of_ours.discard)(update.tool_call_id)
+        if isinstance(update, (ToolCallStart, ToolCallProgress)) and update.raw_input:
+            self._given[update.tool_call_id] = update.raw_input
         if isinstance(update, ToolCallStart):
             self._did_something = True
         if isinstance(update, AgentMessageChunk) and isinstance(update.content, TextContentBlock):
@@ -264,7 +312,9 @@ class _Page(Client):
             once = next((option for option in options if option.kind == "allow_once"), None)
             if once:
                 return RequestPermissionResponse(outcome=AllowedOutcome(outcome="selected", option_id=once.option_id))
-        wants = (tool_call.title or tool_call.name or "something it does not name")[:600]
+        given = line_by_line(tool_call.raw_input or self._given.get(tool_call.tool_call_id))
+        where = "\n".join(place.path for place in tool_call.locations or [] if json.dumps(place.path, ensure_ascii=False)[1:-1] not in given and place.path not in given)
+        wants = whole("\n".join(part for part in (" ".join((tool_call.title or tool_call.name or "something it does not name").split()), given, where) if part))
         shown = [{"id": option.option_id, "says": option.name[:80], "kind": option.kind} for option in options]
         picked = await asyncio.to_thread(self.turn.may, wants, shown)
         if picked is None or picked not in {option.option_id for option in options}:

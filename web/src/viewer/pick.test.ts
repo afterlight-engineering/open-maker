@@ -15,6 +15,13 @@ describe("what a design is made of", () => {
     expect(words("face")).toEqual(["Flat face, 40 × 20 mm", "Flat face, 40 × 20 mm", "Flat face, 36 × 10 mm", "Flat face, 36 × 10 mm", "Flat face, 20 × 10 mm", "Flat face, 12 × 10 mm", "Rounding, radius 4 mm", "Rounding, radius 4 mm", "Flat face, 6 mm across"]);
   });
 
+  it("have the same sizes when the design is turned", () => {
+    const [cos, sin] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
+    const turned = { ...mesh, vertices: mesh.vertices.map((one, at, all) => (at % 3 === 0 ? one * cos - all[at + 1]! * sin : at % 3 === 1 ? all[at - 1]! * sin + one * cos : one)) };
+    const sizes = featuresOf(turned).all.filter((one) => one.kind === "face").sort((a, b) => b.amount - a.amount).map(inWords);
+    expect(sizes).toEqual(words("face"));
+  });
+
   it("are its holes, by how wide they are", () => {
     expect(words("hole")).toEqual(["Hole, 6 mm across", "Hole, 3 mm across", "Hole, 6 mm across"]);
     const [through] = found.holes;

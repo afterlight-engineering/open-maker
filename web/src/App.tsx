@@ -23,6 +23,7 @@ import { keys } from "./bring/context";
 import { useStepKeys } from "./lib/keyboard";
 import { NO_TRAIL, walk } from "./lib/trail";
 import { size } from "./lib/sizes";
+import { giveBack } from "./lib/typed";
 import { useFollow, useWidths } from "./lib/widths";
 import { ago, ideasIn } from "./lib/words";
 import { useChanges, useSeen } from "./live/live";
@@ -34,6 +35,7 @@ import { useFolding } from "./lib/folding";
 import { useInUse } from "./inuse/useInUse";
 import { Stage } from "./viewer/Stage";
 import { useWaits } from "./waits";
+import { Without3D } from "./Without3D";
 
 type Open = "program" | "help" | null;
 /** With less than this across, Adjust and the chat stand over the design. */
@@ -81,7 +83,7 @@ export function App() {
   const resting = !now.working && !now.drawing && !now.settling;
   const undo = resting ? (changes.undo ?? (before === undefined ? undefined : () => void maker.show(before))) : undefined;
   const redo = resting ? (changes.redo ?? (after === undefined ? undefined : () => void maker.show(after))) : undefined;
-  const checks = now.checks && version && now.checks.number === version.number ? now.checks.rows : null;
+  const checks = now.checks && version && now.checks.design === version.design && now.checks.number === version.number ? now.checks.rows : null;
   const width = useWidth();
   const columns = width >= COLUMNS;
   const adjust = version !== null && !(folded.adjust ?? width < ROOMY);
@@ -108,6 +110,7 @@ export function App() {
     brought.lend(cards);
     const sent = await maker.send(message, here, cards, into);
     if (!sent) brought.giveBack(cards);
+    if (!sent && !design) giveBack("box:start", message); // the start page went when it was sent, and comes back without its words
     return sent;
   };
   const begin = (where: Where | null = null) => {
@@ -232,8 +235,10 @@ export function App() {
   const inUse = useInUse(design?.title ?? "", version, colour, room, maker.save, now.scenes);
   const viewing = (
     <div className="view">
-      <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
-      {inUse.scene}
+      <Without3D>
+        <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
+        {inUse.scene}
+      </Without3D>
       {open3d ? <Words style={{ left: room.left, right: room.right }} /> : null}
       <div className="told" style={{ left: room.left }} aria-live="polite">
         {now.trouble && panel !== "program" ? <p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p> : null}

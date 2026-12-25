@@ -1,5 +1,41 @@
 # What changed
 
+## 0.1.6, December 2026
+
+**Safer.** We looked through all of Open Maker for holes and mended several. Please update today.
+
+- **In a browser, Open Maker lets each browser in once.** It opens its page by itself, as before. For another browser, take the address that stands in the Terminal. If a second browser had the page open during the update, it needs that address, too.
+
+**Nothing gets lost**
+
+- A message that you had typed halfway is still there after an update.
+- A first message that can't be sent is back in its field. So is what you had typed when you opened another design meanwhile, or changed in the code.
+- **Two Open Makers at once,** such as the app and the one in the Terminal, keep each other's versions.
+- What you make lies on the disk before Open Maker counts on it. After a power cut a design is there as it was saved last.
+- When what was said in a design can't be read any more, it is put aside, and not written over.
+- When you open one design right after another, the last one counts, and your next message goes to the one that you see.
+- On a computer that can't show 3D, only the view is missing. You can go on designing and download it.
+
+**What it says about a print is right in more cases**
+
+- Parts made of several solids that overlap are measured like any other. Until now it could say that two parts fit where they were in the same place.
+- A thin pin with no air around it is pointed out. It was said that nothing holds it.
+- A flat face that lies at an angle shows its own length and width, and no longer those of the box around it.
+- A shape that is turned inside out is said to be so.
+
+**Better**
+
+- When you make a narrow window wide or full screen, the page stays. Until now it went blank. [badasuhas](https://github.com/badasuhas) found that and mended it.
+- *Stop* works from the first moment, also while an agent is still starting.
+- When an agent asks whether it may do something, you see more of what it wants.
+- Claude Code can sign in through its own settings, such as the gateway of a company, also when your usual sign-in has run out. The chat and the settings say so then, because another account may be charged. [FaisalST32](https://github.com/FaisalST32) made that.
+- Codex no longer searches the web from Open Maker.
+- Copilot CLI and Qwen Code get all of Open Maker's tools. Five were missing.
+- One damaged design doesn't hide the others any more, and a folder may have any name, also “²”.
+- On Windows a version that needs a new app says so and leads you to it. Until now that looked like a failure.
+- On Windows designs with files that may only be read, such as those from a zip, can be moved and deleted. And *Another agent* takes a path of Windows, such as `C:\Tools\agent.exe`.
+- `npx open-maker` works on Windows too: it brings the app, checks that it's really ours, and installs it.
+
 ## 0.1.5, December 2026
 
 **Open Maker is open source now**
@@ -18,7 +54,6 @@
 - **Your AI knows what Open Maker can do.** Ask for a film that you can post, and it makes the scene and says where *Save as a film* is. Ask what comes next, and it says what we plan. When something can't be done here, it says so in a sentence and offers what does work.
 - When something goes wrong with your key, Open Maker says what it is and what to do: the account has no credit left, a limit is reached, Anthropic is busy, or the line broke off. A key that you type in the settings now counts before one that your Terminal knows.
 - When the page doesn't come up, or something goes wrong on it, it says so and you can load it again. Until now the window could stay empty, and come up empty again with the same design.
-- When you make a narrow window wide or full screen, the page stays. Until now it went blank.
 - When you move several designs to another folder, they go together. If one of them can't, you hear which one before anything moves.
 - **A picture that you send stands in the chat as the picture itself.** Press it and it opens large, also when you open the design again later. Until now there was only a small card, and it often stayed empty.
 - An archived design that you drag a little in *Archived* stays archived. Before, it said so once more, and *Undo* brought it out.

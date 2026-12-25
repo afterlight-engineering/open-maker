@@ -1,6 +1,6 @@
 name = "Qwen Code"
 program = "qwen"
 # It may use Open Maker's tools without a question, and nothing of its own.
-start = ["--acp", "--approval-mode", "default", "--exclude-tools", "run_shell_command", "edit", "write_file", "--allowed-tools", "mcp__maker__ask", "mcp__maker__draw", "mcp__maker__resize", "mcp__maker__look", "mcp__maker__check", "mcp__maker__read_plugin"]
+start = ["--acp", "--approval-mode", "default", "--exclude-tools", "run_shell_command", "edit", "write_file", "--allowed-tools", "mcp__maker__ask", "mcp__maker__draw", "mcp__maker__resize", "mcp__maker__look", "mcp__maker__check", "mcp__maker__read_plugin", "mcp__maker__list_files", "mcp__maker__read_file", "mcp__maker__filaments", "mcp__maker__in_use", "mcp__maker__steps"]
 get = "https://github.com/QwenLM/qwen-code"
 sign_in = "qwen"

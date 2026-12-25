@@ -39,7 +39,7 @@ def send(server: Server) -> Send:
     """Add a file, the way the page does it."""
 
     def sent(name: str, content: bytes, **headers: str) -> tuple[int, Any]:
-        told = {"Content-Type": "application/octet-stream", "X-File-Name": urllib.request.quote(name), **headers}
+        told = {"Content-Type": "application/octet-stream", "X-File-Name": urllib.request.quote(name), "Cookie": server.cookie, **headers}
         request = urllib.request.Request(server.address + "api/files", data=content, headers=told)
         try:
             with urllib.request.urlopen(request, timeout=60) as answer:
@@ -322,10 +322,21 @@ def test_a_file_that_is_too_large_or_comes_from_elsewhere_is_refused(ask: Ask, s
 
 @pytest.mark.parametrize(
     ("given", "becomes"),
-    [("../../.ssh/config", "ssh config"), ("/etc/passwd", "etc passwd"), (".env", "env"), ("a\nb\u202e.txt", "a b .txt"), ("", "file"), ("x" * 300 + ".txt", "x" * 95 + "….txt")],
+    [("../../.ssh/config", "ssh config"), ("/etc/passwd", "etc passwd"), (".env", "env"), ("a\nb\u202e.txt", "a b .txt"), ("", "file"), ("x" * 300 + ".txt", "x" * 95 + "….txt"), ("x" * 300 + ".a long end ing", "x" * 88 + "….a long end")],
 )
 def test_a_name_can_t_lead_anywhere(given: str, becomes: str) -> None:
     assert brought.plain(given) == becomes
+
+
+def test_what_was_kept_with_a_longer_name_stays_in_its_design(maker: Maker) -> None:
+    """Until 0.1.5 a name was cut at 100 letters, however many bytes they take. A Mac takes such a name."""
+
+    design, name = maker.designs.new("Kept"), "图" * 96 + ".txt"
+    place = design.folder / "files" / f"{1:012x}"
+    place.mkdir(parents=True)
+    (place / ".about.json").write_text(json.dumps({"name": name, "kind": "text", "file": name}), encoding="utf-8")
+    assert [one.file for one in maker.brought.of(design)] == [name]
+    assert len(brought.plain(name).encode()) <= brought.MAX_NAME_BYTES  # a new one is cut
 
 
 @needs_links

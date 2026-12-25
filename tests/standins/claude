@@ -24,7 +24,7 @@ if first["type"] == "control_request":  # asked for its models, before anything 
         {"value": "big", "resolvedModel": "big-2-1", "displayName": "Big 2.1", "description": "For complex work", "supportedEffortLevels": levels},
         {"value": "small-1", "resolvedModel": "small-1", "displayName": "Small 1", "description": "Fast", "overflow": True},
     ]
-    if "--setting-sources" not in options:  # with the person's settings, which may allow fewer
+    if options.get("--setting-sources") != "":  # with the person's settings, which may allow fewer
         models = models[:2]
     print(json.dumps({"type": "system", "subtype": "something"}))
     print(json.dumps({"type": "control_response", "response": {"response": {"models": models, "account": {"email": "somebody@example.com"}}}}))
@@ -48,10 +48,10 @@ def text(piece):
 if options.get("--resume") == "7b9d3c44-2e5f-4a61-8c07-5a1b3d5f7e92":
     print("No conversation found with session ID: 7b9d3c44-2e5f-4a61-8c07-5a1b3d5f7e92", file=sys.stderr)
     sys.exit(1)
-if "signed out" in words and ("--setting-sources" in options or "for good" in words):
+if "signed out" in words and (options.get("--setting-sources") == "" or "for good" in words):
     say(type="result", is_error=True, result="Not logged in · Please run /login")
     sys.exit(1)
-if "login ran out" in words and "--setting-sources" in options:  # as Claude Code 2.1.357 says it, word for word
+if "login ran out" in words and options.get("--setting-sources") == "":  # as Claude Code 2.1.357 says it, word for word
     say(type="result", is_error=True, result="Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs")
     sys.exit(1)
 if "limit" in words:
