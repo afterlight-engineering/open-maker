@@ -43,13 +43,15 @@ This is the first version for Windows, and a beta. We tried it with Windows 11. 
 
 There are two ways to get it, and both give you the same app.
 
-**With [Node](https://nodejs.org),** paste this into PowerShell:
+**With [Node](https://nodejs.org),** paste this into the Command Prompt:
 
-```powershell
+```bat
 npx open-maker
 ```
 
 It downloads the app, about 220 MB, checks our signature, installs it and opens it. When we tried it on Windows 11, it took about four minutes, and the blue warning from below didn't come up. The same line starts Open Maker again later, and so does the Start menu. For the check it needs the OpenSSH client that belongs to Windows. If that's missing, it says so and installs nothing. `connect`, `update`, `back` and `remove` are only for Macs.
+
+It works in PowerShell, too, if your PC allows scripts there. If it says that running scripts is disabled, use the Command Prompt.
 
 **Without Node,** download it yourself:
 

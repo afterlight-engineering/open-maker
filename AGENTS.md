@@ -48,7 +48,7 @@ It needs Windows on an ordinary (x64) processor and 2 GB of free space. We tried
 Start-Process "https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"
 ```
 
-Then let the person open the file. Windows says that it protected their PC, because the file has no Microsoft signature yet. Whether they trust it is their decision, so don't open it for them or go around the warning. If they do: *More info*, then *Run anyway*. After that Open Maker stands in the Start menu.
+Then let the person open the file. Windows says that it protected their PC, because the file has no Microsoft signature yet. Whether they trust it is their decision, so don't open it for them or go around the warning. Don't run `npx open-maker` for them either, unless they ask for it: it installs the app without that question. If they do: *More info*, then *Run anyway*. After that Open Maker stands in the Start menu.
 
 ### On both
 

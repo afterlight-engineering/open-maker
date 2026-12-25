@@ -23,7 +23,7 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 
 ## Get Open Maker
 
-**On a Mac or on Windows,** paste this into the Terminal or PowerShell:
+**On a Mac or on Windows,** paste this into the Terminal, or on Windows into the Command Prompt:
 
 ```sh
 npx open-maker
