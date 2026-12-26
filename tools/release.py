@@ -247,8 +247,7 @@ def publishing(version: str, root: Path, here: str, private: str) -> list[tuple[
     if here == "PUBLIC":
         if not on_main(root):
             return [(f"This is not what `main` on GitHub has, or GitHub could not be asked, so no line stands here. A version is made of `main` as everybody sees it. Look at that first, and then: uv run python tools/release.py {version} --lines",)]
-        npm = f"git push https://github.com/{REPO}.git refs/tags/v{version}:refs/tags/npm-{version}"  # last, so that npm hears of nothing that isn't there
-        return [(f"This publishes version {version}, for everybody who has Open Maker, and hands its number to npm. There you approve it, on npmjs.com:", f"git push https://github.com/{REPO}.git refs/tags/v{version}", put_up, npm)]
+        return [(f"This publishes version {version}, for everybody who has Open Maker. npm gets it by itself a few minutes later:", f"git push https://github.com/{REPO}.git refs/tags/v{version}", put_up)]
     if "?" in (here, private):
         return [(f"GitHub could not be asked what is there already, so no line stands here. Look whether you are online and signed in (gh auth status), and then: uv run python tools/release.py {version} --lines",)]
     if here and private:

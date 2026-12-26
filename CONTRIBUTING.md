@@ -93,7 +93,7 @@ Did an AI help you? That's fine, it helped us too. Say so in the pull request, r
 
 This part is for the few of us who can publish. `main` only accepts pull requests, so a release starts with one. Describe what's new in CHANGELOG.md, under the new number, and let `uv run python tools/release.py 0.2.0 --number` write that number into the code.
 
-Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --run <run> --tried <checksum> --tried-linux <checksum> --what "What is new, in a sentence"`. The run is the one on GitHub that made the installer for Windows and the package for Linux, and the checksums are those of the two files that somebody tried. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that. The same line hands the number to npm, for `npx open-maker`, and there one of us approves it.
+Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --run <run> --tried <checksum> --tried-linux <checksum> --what "What is new, in a sentence"`. The run is the one on GitHub that made the installer for Windows and the package for Linux, and the checksums are those of the two files that somebody tried. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that. Once it's published, GitHub puts the same number on npm by itself, for `npx open-maker`. It takes that small package out of the archive that was signed.
 
 ## Your rights and ours
 
