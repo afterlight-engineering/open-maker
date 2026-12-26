@@ -468,7 +468,7 @@ def serve(designs: Path | None, settings: Path) -> int:
     def call(number: Any, name: Any, given: Any) -> None:
         try:
             result = link.call(name, {**(given if isinstance(given, dict) else {}), "by": who["name"]})
-        except Exception as exc:  # the agent has to hear of it, whatever it is
+        except Exception as exc:  # the agent has to hear of it, whatever it is  # noqa: BLE001
             says = str(exc) if isinstance(exc, NotThere) else f"Open Maker could not be reached: {type(exc).__name__}: {exc}"
             result = {"content": [{"type": "text", "text": says}], "isError": True}
         say(number, result=result)

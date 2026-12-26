@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import tomllib
 from importlib import metadata
@@ -26,10 +27,10 @@ KNOWN = {  # looked up by hand, where a package does not say it in a way that ca
     "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; holds OpenBLAS (BSD-3-Clause) and libgfortran (GPL-3.0 with the runtime exception), and on Windows a runtime file by Microsoft",
     "scipy": "BSD-3-Clause; holds libgfortran and libgcc (GPL-3.0 with the runtime exception) and libquadmath (LGPL-2.1)",
 }
-ONLY_ON_WINDOWS = {  # by hand, too: this list is written and compared on computers that don't fetch them
+ONLY_ELSEWHERE = {  # by hand, too: this list is written and compared on Macs, which don't fetch them
     "colorama": "BSD-3-Clause. Only on Windows",
-    "pillow": "MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own. Only on Windows",
-    "pypdfium2": "BSD-3-Clause or Apache-2.0; holds PDFium (BSD-3-Clause and Apache-2.0) and what that is made of. Only on Windows",
+    "pillow": "MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own. Only on Windows and Linux",
+    "pypdfium2": "BSD-3-Clause or Apache-2.0; holds PDFium (BSD-3-Clause and Apache-2.0) and what that is made of. Only on Windows and Linux",
 }
 
 
@@ -37,8 +38,8 @@ def python_packages() -> list[tuple[str, str, str, str]]:
     found = []
     for package in tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]:
         name = package["name"]
-        if name in ONLY_ON_WINDOWS:
-            found.append((name, package["version"], ONLY_ON_WINDOWS[name], f"https://pypi.org/project/{name}/"))
+        if name in ONLY_ELSEWHERE:
+            found.append((name, package["version"], ONLY_ELSEWHERE[name], f"https://pypi.org/project/{name}/"))
             continue
         try:
             about = metadata.metadata(name)
@@ -50,7 +51,7 @@ def python_packages() -> list[tuple[str, str, str, str]]:
     return found
 
 
-DEV = {"pytest", "ruff", "iniconfig", "pluggy", "packaging"}
+DEV = {"pytest", "ruff", "basedpyright", "nodejs-wheel-binaries", "zizmor", "iniconfig", "pluggy", "packaging"}
 
 
 def licence_of(name: str, about: metadata.PackageMetadata) -> str:
@@ -66,7 +67,7 @@ def licence_of(name: str, about: metadata.PackageMetadata) -> str:
 def page_packages() -> list[tuple[str, str, str, str, str]]:
     """What stands in the page's program, with the text of its licence."""
 
-    listed = subprocess.run(["npm", "ls", "--omit=dev", "--all", "--parseable"], cwd=ROOT / "web", capture_output=True, text=True, check=False).stdout
+    listed = subprocess.run([shutil.which("npm") or "npm", "ls", "--omit=dev", "--all", "--parseable"], cwd=ROOT / "web", capture_output=True, text=True, check=False).stdout
     found = {}
     for line in listed.splitlines()[1:]:
         folder = Path(line)
@@ -103,7 +104,7 @@ def main() -> None:
     TEXTS.write_text("What is built into this page, and the licences of its makers.\n\n" + "\n\n".join(f"{'=' * 80}\n{name} {version} ({licence})\n{link}\n\n{text or 'Its package holds no licence text. Its licence is the one named above.'}" for name, version, licence, link, text in page) + "\n", encoding="utf-8")
     (ROOT / "THIRD_PARTY.md").write_text(
         "# What Open Maker builds on\n\nThank you to everybody who made these. This list is written by `tools/third_party.py`.\n\n"
-        "## Fetched when it is installed\n\nThey are not part of this repository. Whoever installs Open Maker in the Terminal fetches them with `uv` from their makers, in exactly these versions. The apps for Mac and Windows bring them along, with the texts of their licences.\n\n"
+        "## Fetched when it is installed\n\nThey are not part of this repository. Whoever installs Open Maker in the Terminal fetches them with `uv` from their makers, in exactly these versions. The apps for Mac, Windows and Linux bring them along, with the texts of their licences.\n\n"
         "The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (LGPL-2.1 with the Open CASCADE exception). It comes inside the package cadquery-ocp-novtk: in the Terminal from PyPI, and in the apps already packed. "
         "Open Maker doesn't change it. It is a file of its own, so you may replace it with a version of yours.\n\n"
         f"{table(python_packages())}\n\nBesides these: [Python](https://www.python.org) (PSF License) and [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0).\n\n"

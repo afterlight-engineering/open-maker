@@ -26,9 +26,9 @@ Yes, as a file or as a finished thing, even if we sell something similar. Your d
 
 Right now, mostly. A 3D printer is the easiest way to turn a design into something real. If you know a workshop that mills or cuts, you can give them the STEP file. But 3D printing is only where we're starting. We want Open Maker to handle whole products, however complex, with electronics and motors. We want it to work for laser cutting, sheet metal, milling and moulding, and to have simulations that show whether something holds, moves and can be made. None of that works yet.
 
-## Why doesn't it work on Linux?
+## Why does it need a locked box?
 
-Your AI writes a small program for every design. We don't want to run a program like that on your computer without a locked box around it. We've built one for the Mac and one for Windows. Linux doesn't have one yet. [SECURITY.md](../SECURITY.md) explains what the box stops and what it doesn't.
+Your AI writes a small program for every design. We don't want to run a program like that on your computer without a locked box around it. We've built one for the Mac, one for Windows and one for Linux. [SECURITY.md](../SECURITY.md) explains what the box stops and what it doesn't.
 
 ## What happens to my data?
 

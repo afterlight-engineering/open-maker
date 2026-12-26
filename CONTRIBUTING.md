@@ -16,6 +16,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 | --- | --- | --- |
 | `open_maker/engine` | Draws a program in the locked box, gives back a closed solid | AIs, pages, folders |
 | `open_maker/parts` | A design in several parts: how they come apart, whether they fit, how they lie on the bed. See [docs/parts.md](docs/parts.md) | How anything is drawn |
+| `open_maker/engine/box_linux.py`, `ask_linux.py`, `trash_linux.py` | What Linux does in its own way: the walls of the box, the window for a folder, and the Trash | Everything else |
 | `open_maker/engine/box_windows.py`, `system.py` | What Windows does in its own way: the walls of the box, and locks, processes and paths | Everything else |
 | `open_maker/steps` | How a design in several parts is put together, one step after the other, and what one needs for it. See [docs/steps.md](docs/steps.md) | How anything is drawn |
 | `open_maker/box` | The one file that runs a design's program. Put nothing beside it | Everything else |
@@ -38,6 +39,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 uv sync --group dev                 # once
 uv run pytest                       # the tests; they don't contact any AI or the internet
 uv run ruff check .
+uv run basedpyright                 # whether the kinds of values fit together
 ./start                             # Open Maker itself. On Windows: start.cmd
 ```
 
@@ -47,7 +49,7 @@ To work on the page, open a second Terminal window while Open Maker is running. 
 cd web
 npm ci
 npm run dev                         # http://127.0.0.1:5173
-npm run typecheck && npm run lint && npm test
+npm run typecheck && npm run lint && npm run unused && npm test
 npm run build                       # before you commit, because the built page is part of the repository
 ```
 
@@ -61,15 +63,21 @@ It goes onto `main` as one single commit, and the title and the text of your pul
 
 You only wait for what your change can break. `tools/what_changed.sh` decides that:
 
-- **Always:** ruff, the Python tests that don't draw anything, and your commits. You can check your commits yourself with `python3 tools/commits.py origin/main`. No AI may be named as an author, and our name has to be complete: Afterlight Engineering or Afterlight Studio.
+- **Always:** ruff, the kinds of values (basedpyright), the workflows themselves (zizmor), the Python tests that don't draw anything, and your commits. You can check your commits yourself with `python3 tools/commits.py origin/main`. No AI may be named as an author, and our name has to be complete: Afterlight Engineering or Afterlight Studio.
 - **When you change the page:** its tests, and whether the built page matches its source.
-- **When you change a library:** whether the list of licences is complete.
+- **When you change a library:** whether the list of licences is complete, and whether anybody knows of a hole in one that we ship.
 - **When you change anything that runs:** all tests on a Mac, including the ones that draw and the ones that try to get out of the locked box. Four Macs share them. If one stays "queued" for a long time, GitHub has no Mac free at the moment. That's not your fault.
-- **When you change the app or anything it shows:** the app's own tests on two more Macs and on Windows. They don't open a window. You can run them yourself with `npm ci && npm test` in `desktop`.
-- **And all tests on Windows,** for the same changes, on four more computers. If you change `engine/box_windows.py` or `system.py` and have Windows yourself, `tests/test_box.py` and `tests/test_windows.py` tell you the most, and sooner.
+- **When you change the app or anything it shows:** the app's own tests on two more Macs, on Windows and on Linux. They don't open a window. The installer for Windows and the package for Linux are made, installed, tried and removed again, too. You can run them yourself with `npm ci && npm test` in `desktop`.
+- **And all tests on Linux and on Windows,** for the same changes, on four more computers each. If you change `engine/box_windows.py` or `system.py` and have Windows yourself, `tests/test_box.py` and `tests/test_windows.py` tell you the most, and sooner.
 - **When you change code:** GitHub's own search for security holes. It reports what it finds, but it doesn't block the merge.
 
 Once a week we run all of it on `main`, because GitHub's computers change even when our code doesn't. Once a week and after every release, `tools/from_zero.sh` also installs the published version on a Mac that has never seen Open Maker, draws something and removes it again.
+
+## New code is checked strictly, old code step by step
+
+When basedpyright came, it found 192 places in the code that was there. They stand in `.basedpyright/baseline.json`, and only what is new stops a pull request. So nothing new comes in, and nobody has to mend everything at once. If you change an old place, please mend it, and run `uv run basedpyright --writebaseline`: that list may only get shorter. The same holds for `OWN` in `tests/test_standard.py` and for what `web/knip.json` leaves out.
+
+[AGENTS.md](AGENTS.md) has the rules that the tests hold: what comes from outside, what is kept, and what somebody allows. They hold for people, too.
 
 ## What we look for
 
@@ -85,7 +93,7 @@ Did an AI help you? That's fine, it helped us too. Say so in the pull request, r
 
 This part is for the few of us who can publish. `main` only accepts pull requests, so a release starts with one. Describe what's new in CHANGELOG.md, under the new number, and let `uv run python tools/release.py 0.2.0 --number` write that number into the code.
 
-Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --windows <run> --tried <checksum> --what "What is new, in a sentence"`. The run is the one on GitHub that made the installer for Windows, and the checksum is that of the file that somebody tried. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that. Once it's published, GitHub puts the same number on npm by itself, for `npx open-maker`. It takes that small package out of the archive that was signed.
+Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --run <run> --tried <checksum> --tried-linux <checksum> --what "What is new, in a sentence"`. The run is the one on GitHub that made the installer for Windows and the package for Linux, and the checksums are those of the two files that somebody tried. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that. Once it's published, GitHub puts the same number on npm by itself, for `npx open-maker`. It takes that small package out of the archive that was signed.
 
 ## Your rights and ours
 

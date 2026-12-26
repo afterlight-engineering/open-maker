@@ -34,8 +34,8 @@ def build(p):
     return Box(p["width"], 20, p["high"])
 '''
 
-cannot = why_not()
-if cannot and os.environ.get("HAS_TO_DRAW"):  # on GitHub's Mac: there a test that is left out would look like one that passed
+cannot = "this run leaves that to another one" if os.environ.get("DRAWS_NOTHING") else why_not()
+if cannot and os.environ.get("HAS_TO_DRAW"):  # on GitHub: there a test that is left out would look like one that passed
     raise pytest.UsageError(f"Nothing can be drawn here: {cannot}")
 _git = shutil.which("git")
 PLAIN_PATH = os.pathsep.join([str(Path(os.environ["SYSTEMROOT"], "System32")), *([str(Path(_git).parent)] if _git else [])]) if sys.platform == "win32" else "/usr/bin:/bin"
@@ -105,6 +105,8 @@ def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
         monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "home" / "AppData" / "Local"))
         monkeypatch.setenv("APPDATA", str(tmp_path / "home" / "AppData" / "Roaming"))
+    for elsewhere in ("XDG_CONFIG_HOME", "XDG_DATA_HOME"):  # where a Linux may keep settings and the Trash instead
+        monkeypatch.delenv(elsewhere, raising=False)
     monkeypatch.setenv("PATH", PLAIN_PATH)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr("open_maker.ai.programs.USUAL", ())
@@ -112,7 +114,7 @@ def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr("open_maker.folder.TRASH", ("/nowhere/trash",))
     monkeypatch.setattr("open_maker.folder_for_ai.OSASCRIPT", "/usr/bin/false")
     for one in ("folder", "folder_for_ai"):  # no test opens a real window
-        monkeypatch.setattr(f"open_maker.{one}.ON_WINDOWS", (sys.executable, "-c", "raise SystemExit(2)"))
+        monkeypatch.setattr(f"open_maker.{one}.OWN_WINDOW", (sys.executable, "-c", "raise SystemExit(2)"))
 
 
 @pytest.fixture

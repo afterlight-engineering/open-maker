@@ -29,7 +29,7 @@ PACKAGE = ROOT / "npm"
 NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node is not on this computer")
-on_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="Open Maker is only installed on a Mac")
+on_a_mac = pytest.mark.skipif(sys.platform == "win32", reason="on Windows Open Maker comes as an app")
 not_on_windows = pytest.mark.skipif(sys.platform == "win32", reason="its releases are signed with programs of a Mac")
 
 
@@ -126,7 +126,7 @@ def test_who_stops_it_in_the_middle_can_begin_again(ours: Ours, person: Person) 
 
 @not_on_windows
 def test_elsewhere_it_says_what_there_is(ours: Ours, person: Person) -> None:
-    done = npx(ours, person, ours.release("0.1.0"), platform="linux")
+    done = npx(ours, person, ours.release("0.1.0"), platform="freebsd")
     assert done.returncode == 1 and done.stderr.endswith("For this system it has none yet.\n")
     done = npx(ours, person, ours.release("0.1.0"), platform="darwin", user=0)
     assert done.returncode == 1 and "without sudo" in done.stderr
@@ -138,7 +138,7 @@ def test_who_does_not_have_it_gets_nothing_that_was_not_asked_for(ours: Ours, pe
     out = ours.release("0.1.0")
     for words in ("remove", "back", "update", "--version"):
         done = npx(ours, person, out, words, platform="darwin", user=501)
-        assert done.returncode == 1 and "isn't on this Mac yet" in done.stderr
+        assert done.returncode == 1 and "isn't on this computer yet" in done.stderr
     assert npx(ours, person, out, "--help", platform="darwin", user=501).returncode == 0
     assert not person.folder.exists()
 
@@ -272,7 +272,7 @@ def test_the_package_has_the_number_of_open_maker() -> None:
 def test_the_page_on_npm_says_what_windows_does_not_know() -> None:
     says = (PACKAGE / "README.md").read_text(encoding="utf-8")
     for word in ("connect", "update", "back", "remove"):
-        assert f"| `npx open-maker {word}` | On a Mac: " in says  # on Windows each of them only tells how it goes there
+        assert f"| `npx open-maker {word}` | On a Mac or Linux: " in says  # on Windows each of them only tells how it goes there
 
 
 def test_the_package_brings_no_code_of_others_and_nothing_that_runs_by_itself() -> None:
@@ -304,7 +304,7 @@ class Npm:
         self.has("0.1.5")
 
     def has(self, *versions: str) -> None:
-        self.registry.write_text(json.dumps({"versions": dict.fromkeys(versions, {}), "dist-tags": {"latest": versions[-1]}}))
+        self.registry.write_text(json.dumps({"versions": {version: {} for version in versions}, "dist-tags": {"latest": versions[-1]}}))
 
     def publishes(self, version: str, tag: str = "", says: str = "", key: Path | None = None) -> Path:
         about = self.ours.code / "npm" / "package.json"

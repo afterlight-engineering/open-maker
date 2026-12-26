@@ -38,7 +38,7 @@ export function setMenu({ page, reload, folder, log, newApp, zoom }: Acts, mac: 
       submenu: [
         { label: "New design", accelerator: "CmdOrCtrl+N", click: () => page("new") },
         { label: "My projects", accelerator: "CmdOrCtrl+Shift+D", click: () => page("designs") },
-        { label: mac ? "Show the folder in Finder" : "Show the folder in Explorer", click: folder },
+        { label: mac ? "Show the folder in Finder" : process.platform === "win32" ? "Show the folder in Explorer" : "Show the folder", click: folder },
         line,
         ...(mac ? [{ role: "close" } as const] : [settings, line, { role: "quit" } as const]),
       ],
@@ -59,7 +59,7 @@ export function setMenu({ page, reload, folder, log, newApp, zoom }: Acts, mac: 
       ],
     },
     { role: "windowMenu" },
-    // On Windows a new version comes with a new app, so there is one thing to look for.
+    // Only a Mac brings a new window by itself. Elsewhere one gets it by hand.
     { role: "help", submenu: [mac ? window : { label: "Get the newest version…", click: newApp }, { label: "Show the log", click: log }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

@@ -1,6 +1,6 @@
 # Installing, updating and removing Open Maker
 
-**Open Maker works on Macs and, as a beta, [on Windows](#on-windows).** It can't draw on Linux yet, so please don't install it there.
+**Open Maker works on Macs and, as a beta, [on Windows](#on-windows) and [on Linux](#on-linux).**
 
 **What you'll need on a Mac:** macOS 12 or newer, and 2 GB of free space. You won't be asked for your password.
 
@@ -67,6 +67,32 @@ The first drawing after a start takes about ten seconds, because Windows looks t
 - An iPhone's HEIC pictures. Save them as a JPEG first.
 
 **To remove it,** use *Installed apps* in the settings of Windows. Your designs stay in *Open Maker* in your home folder, and the settings in `%LOCALAPPDATA%\Open Maker`.
+
+## On Linux
+
+This is the first version for Linux. It is made for Ubuntu 22.04 and newer, on an ordinary (x86-64) processor, with 2 GB of free space.
+
+**The app:** download [Open-Maker.deb](https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.deb) and open it with the program for software, or type this in the folder where it lies. For that Ubuntu asks for your password.
+
+```sh
+sudo apt install ./Open-Maker.deb
+```
+
+New versions of Open Maker come by themselves. To remove the app, type `sudo apt remove open-maker-app`, and then what stands below.
+
+**In the Terminal,** without a password:
+
+```sh
+wget -qO- https://github.com/afterlight-engineering/open-maker/releases/latest/download/install.sh | sh
+```
+
+It is the same line as on a Mac, with the program that Ubuntu brings. What stands under [In the Terminal](#in-the-terminal) and [Updates](#updates) counts here, too, and `npx open-maker` works as well.
+
+- **The locked box** needs Linux 5.13 or newer, with Landlock switched on. Ubuntu has that since 22.04. Where it is missing, Open Maker says so and draws nothing.
+- **The window to choose a folder** comes from your desktop: `zenity` on GNOME and so on Ubuntu, `kdialog` on KDE.
+- **An iPhone's HEIC pictures** can't be read yet. Save them as a JPEG first.
+
+**To remove it,** type `~/.open-maker/open-maker remove`. It goes into the Trash. Your designs stay in *Open Maker* in your home folder, and the settings in `~/.config/open-maker`.
 
 ### On Windows, from the source
 

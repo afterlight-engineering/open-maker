@@ -1,4 +1,4 @@
-# Once a week, one pull request for each of the three, with everything new in it that is at least a week old: most packages
+# Once a week, one pull request for each of the four, with everything new in it that is at least a week old: most packages
 # that somebody has tampered with are found within days. Mended holes come at once, whatever stands here.
 #
 # Dependabot can't finish two things, so "Page" or "Licences" will often be red. Then do this on its branch, and commit it:
@@ -19,6 +19,13 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       page: { patterns: ["*"] }
+
+  - package-ecosystem: npm # with Electron, which is the browser inside the app: its holes are ours
+    directory: /desktop
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      app: { patterns: ["*"] }
 
   - package-ecosystem: uv
     directory: /

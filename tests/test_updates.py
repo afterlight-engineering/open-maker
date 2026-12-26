@@ -26,7 +26,8 @@ from open_maker.server import Server
 from open_maker.settings import Settings
 from open_maker.updates import A_WHILE, ROOT, SIX_HOURS, Updates, read_list, why_not
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="the installer is for the Mac")
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="on Windows update_windows.py does this (test_update_windows.py)")
+THIS = "Mac" if sys.platform == "darwin" else "computer"
 
 START = """#!/bin/sh
 here=$(cd "$(dirname "${0}")" && pwd -P)
@@ -114,6 +115,7 @@ def test_one_command_installs_and_starts_it(ours: Ours, person: Person) -> None:
     assert done.stdout.rstrip().endswith("0.1.0 started:")  # it starts at once
     assert person.types("--port", "9").stdout == "0.1.0 started: --port 9\n"
     assert {path.name for path in person.home.iterdir()} == {".open-maker", ".local"}
+    assert not (person.folder / "shared" / "begun").exists()
 
 
 def test_the_same_command_updates_and_leaves_designs_and_settings_alone(ours: Ours, person: Person) -> None:
@@ -157,6 +159,51 @@ def test_only_what_we_signed_is_installed(ours: Ours, person: Person, tmp_path: 
     assert not unused, "nothing of it was unpacked"
 
 
+def test_a_lock_from_before_the_computer_was_started_belongs_to_nobody(ours: Ours, person: Person) -> None:
+    """After a power cut both are left: the lock, and the mark that something was broken off."""
+
+    if sys.platform == "darwin":
+        started = int(re.findall(r"\d+", subprocess.run(["/usr/sbin/sysctl", "-n", "kern.boottime"], capture_output=True, text=True, check=True).stdout)[0])
+    else:
+        started = int(re.findall(r"^btime (\d+)$", Path("/proc/stat").read_text(), re.MULTILINE)[0])
+    out, lock, begun = ours.release("0.1.0"), person.folder / ".installing", person.folder / "shared" / "begun"
+    for made, works in ((started + 30, False), (started - 5, True)):
+        if made > time.time() - 5 or (not works and time.time() - made > 3500):
+            continue  # it was started a moment ago, or so long ago that an hour is over in any case
+        for one in (lock, begun):
+            one.mkdir(parents=True, exist_ok=True)
+        os.utime(lock, (made, made))
+        done = person.installs(out, "--quiet")
+        assert (done.returncode == 0) is works, (made - started, done.stderr)
+    assert not lock.exists() and not begun.exists() and person.uses == "0.1.0"
+
+
+def test_a_new_version_lies_on_the_disk_before_it_counts() -> None:
+    main = (ROOT / "install.sh").read_text(encoding="utf-8")
+    assert main.index("\" --try") < main.index("\n  sync\n") < main.index("point current \"versions")
+
+
+def test_a_list_without_a_signature_counts_only_for_the_installer_beside_it_on_linux(ours: Ours, person: Person, tmp_path: Path) -> None:
+    """The app for Linux is made by GitHub, where our key isn't. Everything else that isn't signed is refused, as everywhere."""
+
+    out = ours.release("0.1.0")
+    (out / "latest.sig").unlink()
+    elsewhere = tmp_path / "elsewhere.sh"
+    elsewhere.write_text((out / "install.sh").read_text(encoding="utf-8"), encoding="utf-8")
+    stranger = person._run("/bin/sh", str(elsewhere), "--quiet", out=out)
+    assert stranger.returncode and not (person.folder / "current").exists()
+    piped = subprocess.run(["/bin/sh", "-s", "--", "--quiet"], input=elsewhere.read_text(encoding="utf-8"), env={"HOME": str(person.home), "PATH": "/usr/bin:/bin", "OPEN_MAKER_FROM": out.as_uri()}, capture_output=True, text=True, timeout=60, check=False)
+    assert piped.returncode and not (person.folder / "current").exists()
+    done = person.installs(out, "--quiet")
+    if sys.platform == "darwin":
+        assert done.returncode and not (person.folder / "current").exists()
+    else:
+        assert done.returncode == 0 and person.uses == "0.1.0", done.stderr
+        wrong = ours.release("0.2.0")
+        (wrong / "latest.sig").write_text("nonsense")
+        assert "not signed by us" in person.installs(wrong, "--quiet").stderr and person.uses == "0.1.0"  # one that is there has to be right
+
+
 def test_a_new_version_that_does_not_work_here_is_not_used(ours: Ours, person: Person) -> None:
     person.installs(ours.release("0.1.0"))
     done = person.installs(ours.release("0.2.0", broken=True))
@@ -164,6 +211,31 @@ def test_a_new_version_that_does_not_work_here_is_not_used(ours: Ours, person: P
     assert person.types().stdout == "0.1.0 started: \n"
     person.installs(ours.release("0.2.0"))  # mended, under the same number
     assert person.uses == "0.2.0"
+
+
+def test_what_was_left_when_the_computer_went_off_is_set_aside(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second = ours.release("0.1.0"), ours.release("0.2.0")
+    shared = person.folder / "shared"
+    assert person.installs(first, "--quiet").returncode == 0
+    assert person.types().returncode == 0
+
+    def broken_off() -> Path:
+        number = next(line.split()[1] for line in (second / "latest").read_text().splitlines() if line.startswith("number "))
+        left = person.folder / "versions" / f"0.2.0-{number}" / ".venv" / "empty"
+        for file in (left, shared / "cache" / "sdists-v10" / "empty", shared / "cache" / "archive-v0" / "library", shared / "python" / "in-use"):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        (shared / "begun").mkdir()
+        return left
+
+    left = broken_off()
+    assert person.installs(second, "--quiet").returncode == 0
+    assert person.uses == "0.2.0" and not left.exists() and not (shared / "begun").exists()
+    assert not (shared / "cache").exists() and (shared / "python" / "in-use").exists()  # the one before still runs with it
+    aside = [path.name.split("-")[0] for path in (person.folder / "versions").glob("*.gone/*")]
+    assert sorted(aside) == ["0.2.0", "cache"]
+    looks(person, second, monkeypatch)[0].tidy()
+    assert not list((person.folder / "versions").glob("*.gone"))
 
 
 def test_one_can_go_back_and_forth(ours: Ours, person: Person) -> None:
@@ -195,7 +267,11 @@ def test_removing_it_puts_it_into_the_trash(ours: Ours, person: Person) -> None:
     done = person.types("remove")
     assert "in the Trash" in done.stdout and not person.folder.exists()
     assert not list((person.home / ".local/bin").iterdir())  # the command that led to it went along
-    assert len(list((person.home / ".Trash").glob("*/versions/0.1.0-*/start"))) == 1
+    bin_ = person.home / (".Trash" if THIS == "Mac" else ".local/share/Trash/files")
+    (thrown,) = bin_.glob("*/versions/0.1.0-*/start")
+    if THIS != "Mac":  # and the program for the files can put it back
+        note = (bin_.parent / "info" / f"{thrown.relative_to(bin_).parts[0]}.trashinfo").read_text(encoding="utf-8")
+        assert note.startswith(f"[Trash Info]\nPath={person.folder}\nDeletionDate=20")
 
 
 def test_without_a_key_of_ours_nothing_is_installed(person: Person, tmp_path: Path) -> None:
@@ -213,7 +289,7 @@ def test_a_version_that_does_not_start_gives_way_to_the_one_before(ours: Ours, p
     assert person.types("connect").returncode == 1 and person.uses == "0.2.0"  # only a real start counts
     assert person.types("--no-browser", "--port", "8765").returncode == 1  # the one after the button
     done = person.types()
-    assert done.stdout.startswith("Version 0.2.0 did not start on this Mac. Your designs are as they were.\nBack at version 0.1.0.\n0.1.0 started")
+    assert done.stdout.startswith(f"Version 0.2.0 did not start on this {THIS}. Your designs are as they were.\nBack at version 0.1.0.\n0.1.0 started")
     assert person.types().stdout == "0.1.0 started: \n" and (person.folder / "passed-over").read_text().strip().isdigit()
     person.installs(ours.release("0.3.0"), "--quiet")
     assert [person.types().stdout for _ in range(2)] == ["0.3.0 started: \n"] * 2
@@ -239,6 +315,8 @@ def test_it_says_what_is_missing(ours: Ours, person: Person, tmp_path: Path) -> 
     first = ours.release("0.1.0")
     done = person._run("/bin/sh", str(first / "install.sh"), out=tmp_path / "nowhere")
     assert done.returncode == 75 and done.stderr == "The list of versions could not be fetched. Are you online? Nothing was changed.\n"
+    if THIS != "Mac":
+        return
     old = tmp_path / "old"
     old.mkdir()
     (old / "sw_vers").write_text("#!/bin/sh\necho 11.7.10\n")
@@ -482,7 +560,7 @@ def test_one_that_does_not_work_here_bothers_nobody_and_is_tried_again_the_next_
     updates._idle = lambda: (tries.append(0), idle())[1]
     soon(updates)
     said = at_rest(updates)
-    assert (said["state"], person.uses, len(tries)) == ("failed", "0.1.0", 1) and "did not work on this Mac" in said["says"]
+    assert (said["state"], person.uses, len(tries)) == ("failed", "0.1.0", 1) and f"did not work on this {THIS}" in said["says"]
     soon(updates, 0)
     assert at_rest(updates)["state"] == "failed" and len(tries) == 1  # it looked again, and left it at that
     updates.bring(pressed=True)  # somebody wants to know now
@@ -797,7 +875,7 @@ def test_with_the_app_the_list_is_signed_once_more_and_stays_the_same_version(ou
 def test_the_button_in_the_readme_finds_the_app_of_each_release(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="lead nowhere"):
         release.under_one_name("0.2.0", tmp_path, release.MAC)
-    for name, always in (("Open-Maker-0.2.0-mac-arm64.dmg", "Open-Maker.dmg"), ("Open-Maker-0.2.0-windows-x64.exe", "Open-Maker.exe")):
+    for name, always in (("Open-Maker-0.2.0-mac-arm64.dmg", "Open-Maker.dmg"), ("Open-Maker-0.2.0-windows-x64.exe", "Open-Maker.exe"), ("Open-Maker-0.2.0-linux-amd64.deb", "Open-Maker.deb")):
         (tmp_path / name).write_bytes(name.encode())
         release.under_one_name("0.2.0", tmp_path, always)
         assert (tmp_path / always).samefile(tmp_path / name)
@@ -808,17 +886,18 @@ def test_the_installer_for_windows_is_the_one_that_github_made_of_these_files_an
 
     ours.release("0.2.0")
     tree = release.run("git", "rev-parse", "HEAD^{tree}", folder=ours.code)
-    file, name = b"an app", "Open-Maker-0.2.0-windows-x64.exe"
+    file, name, linux = b"an app", "Open-Maker-0.2.0-windows-x64.exe", "Open-Maker-0.2.0-linux-amd64.deb"
     good = {"head_repository": {"full_name": release.REPO}, "path": ".github/workflows/ci.yml", "event": "pull_request", "conclusion": "success", "head_sha": "abc"}
     fetched: list[str] = []
 
     def fetch(*command: str, **_: Any) -> None:
         fetched.append(command[3])
-        (Path(command[-1]) / name).write_bytes(file)
+        Path(command[-1]).mkdir(exist_ok=True)
+        (Path(command[-1]) / (linux if command[-3] == "linux" else name)).write_bytes(file)
 
-    def take(number: str = "7", tried: str = hashlib.sha256(file).hexdigest(), its_tree: str = tree, **other: Any) -> Path:
+    def take(number: str = "7", tried: str = hashlib.sha256(file).hexdigest(), its_tree: str = tree, which: str = release.WINDOWS, **other: Any) -> Path:
         monkeypatch.setattr(release, "ask_github", lambda where: {"tree": {"sha": its_tree}} if where == "git/commits/abc" else {**good, **other})
-        return release.made_by_github(number, tried, "0.2.0", ours.code, tmp_path)
+        return release.made_by_github(number, tried, "0.2.0", ours.code, tmp_path, which)
 
     monkeypatch.setattr(release, "show", fetch)
     for wrong, says in (
@@ -830,13 +909,21 @@ def test_the_installer_for_windows_is_the_one_that_github_made_of_these_files_an
     assert not fetched
     with pytest.raises(SystemExit, match="not the file that somebody tried"):
         take(tried="0" * 64)
-    assert take() == tmp_path / name and fetched == ["7", "7"]
+    assert take() == tmp_path / "windows" / name and fetched == ["7", "7"]
+    assert take(which=release.LINUX) == tmp_path / "linux" / linux
 
 
 @pytest.mark.parametrize("said", [[], ["--windows", "7", "--only-mac"]])
 def test_windows_is_never_left_out_by_accident(monkeypatch: pytest.MonkeyPatch, said: list[str]) -> None:
     monkeypatch.setattr(sys, "argv", ["release.py", "99.0.0", "--what", "New", *said])
     with pytest.raises(SystemExit, match="or say --only-mac|Or say --only-mac"):
+        release.main()
+
+
+@pytest.mark.parametrize("said", [[], ["--tried-linux", "a" * 64, "--without-linux"]])
+def test_nor_is_linux(monkeypatch: pytest.MonkeyPatch, said: list[str]) -> None:
+    monkeypatch.setattr(sys, "argv", ["release.py", "99.0.0", "--what", "New", "--run", "7", "--tried", "b" * 64, *said])
+    with pytest.raises(SystemExit, match="Or say --without-linux"):
         release.main()
 
 

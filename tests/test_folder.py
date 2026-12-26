@@ -163,7 +163,7 @@ code, said = open({str(answer)!r}, encoding="utf-8").read().split("|")
 print(said)
 sys.exit(int(code))
 """)
-    monkeypatch.setattr(module, "ON_WINDOWS", (str(asks),))
+    monkeypatch.setattr(module, "OWN_WINDOW", (str(asks),))
 
     def begins() -> list[str]:
         answer.write_text(f"0|{chosen}", encoding="utf-8")

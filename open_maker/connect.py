@@ -544,14 +544,18 @@ AGENTS = (
 # Where these two keep it on Windows, from the folder for the settings of programs. The others have it in the home folder there, too.
 # https://modelcontextprotocol.io/docs/develop/connect-local-servers and https://goose-docs.ai/docs/guides/config-files
 ON_WINDOWS = {"claude-desktop": "Claude/claude_desktop_config.json", "goose": "Block/goose/config/config.yaml"}
+# On Linux only the first one keeps it elsewhere than on a Mac.
+ON_LINUX = {"claude-desktop": "Claude/claude_desktop_config.json"}
+ELSEWHERE = ON_WINDOWS if sys.platform == "win32" else ON_LINUX if sys.platform.startswith("linux") else {}
 
 
 def _file(agent: Agent) -> Path:
     variable, inside = agent.moved_by
     moved = os.environ.get(variable, "").strip() if variable else ""
     file = Path(moved).expanduser() / inside if moved else Path.home() / agent.file
-    if sys.platform == "win32" and not moved and agent.id in ON_WINDOWS:
-        file = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / ON_WINDOWS[agent.id]
+    if not moved and agent.id in ELSEWHERE:
+        settings = os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming" if sys.platform == "win32" else os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+        file = Path(settings) / ELSEWHERE[agent.id]
     if agent.id == "opencode" and not file.exists() and file.with_suffix(".jsonc").exists():
         file = file.with_suffix(".jsonc")
     return file.resolve()  # a link stays a link, and what it leads to is changed
@@ -562,7 +566,7 @@ def _is_here(agent: Agent) -> bool:
         place = Path(sign).expanduser()
         if place.is_absolute() and any(place.parent.glob(place.name)) or "/" not in sign and programs.find(sign):
             return True
-    return sys.platform == "win32" and agent.id in ON_WINDOWS and _file(agent).parent.is_dir()
+    return agent.id in ELSEWHERE and _file(agent).parent.is_dir()
 
 
 def _start(given: argparse.Namespace) -> tuple[str, list[str]]:

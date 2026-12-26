@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -168,7 +169,7 @@ class Maker:
                 self.ais.work(ai, how, turn)
             except MakerError as exc:
                 turn.fail(str(exc))
-            except Exception as exc:  # what went wrong stays on this computer, in the Terminal
+            except Exception as exc:  # what went wrong stays on this computer, in the Terminal  # noqa: BLE001
                 print(f"[open-maker] {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 turn.fail("Your AI stopped unexpectedly. Send the message again. The Terminal shows why.")
             finally:
@@ -450,6 +451,9 @@ def _in_finder(folder: Path) -> None:
         subprocess.run(["/usr/bin/open", str(folder)], check=False)
     elif sys.platform == "win32":
         os.startfile(folder)  # noqa: S606 - a folder of the designs, in the Explorer
+    elif sys.platform.startswith("linux") and (opens := shutil.which("xdg-open", path="/usr/bin:/usr/local/bin:/bin")):
+        with contextlib.suppress(OSError):  # not waited for: some desktops keep it open as long as their window
+            subprocess.Popen([opens, str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], dict[str, float]]:
@@ -528,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(exc.status, error_payload(exc))
         except ConnectionError:
             self.close_connection = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self._went_wrong(path, exc)
 
     def _see_off(self) -> None:
@@ -658,7 +662,7 @@ class Handler(BaseHTTPRequestHandler):
             self._see_off()
         except ConnectionError:
             self.close_connection = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self._went_wrong(path, exc)
 
     def _stream(self, events: Iterator[tuple[str, dict[str, Any]]]) -> None:

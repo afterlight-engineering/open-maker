@@ -37,6 +37,7 @@ from .engine import picture, reading
 from .engine.errors import MakerError
 from .engine.photo import NotAPhoto, only_the_picture, sides
 from .spot import Picture
+from .system import LINUX
 from .words import seen, understood
 
 # All limits, for the page as well.
@@ -147,7 +148,7 @@ class Brought:
 
     @staticmethod
     def limits() -> dict[str, Any]:
-        return {"files": MAX_FILES, "bytes": MOST_BYTES, "kinds": KINDS, "folder": sys.platform in ("darwin", "win32")}
+        return {"files": MAX_FILES, "bytes": MOST_BYTES, "kinds": KINDS, "folder": sys.platform in ("darwin", "win32") or LINUX}
 
     def close(self) -> None:
         if self._window:
@@ -431,7 +432,7 @@ def _picture(item: Item, file: Path) -> Item:
     if reading.can_read():
         kind, content = reading.photo(file, ending)
     elif ending == "heic":
-        raise MakerError(415, "unknown_kind", "Pictures in Apple’s HEIC can only be read on a Mac for now.")
+        raise MakerError(415, "unknown_kind", "Pictures in Apple’s HEIC can only be read on a Mac for now. Save it as a JPEG and add that one.")
     else:  # without the Mac's own tools it is taken as it is, without what the camera wrote into it
         kind = {"jpg": "image/jpeg"}.get(ending, f"image/{ending}")
         try:
@@ -439,7 +440,7 @@ def _picture(item: Item, file: Path) -> Item:
         except NotAPhoto as exc:
             raise MakerError(422, "unreadable", "This picture could not be read. It may be damaged.") from exc
         if len(content) > reading.PICTURE_BYTES:
-            raise MakerError(413, "too_large", f"Here a picture may have {reading.PICTURE_BYTES // 1_000_000} MB, because it can only be made smaller on a Mac or on Windows for now.")
+            raise MakerError(413, "too_large", f"Here a picture may have {reading.PICTURE_BYTES // 1_000_000} MB, because it can’t be made smaller here.")
     file.unlink()
     write(item.place / ".picture", content)
     return replace(item, says="Picture", seen=kind, file="", sides=" ".join(map(str, sides(content, kind) or ())))
