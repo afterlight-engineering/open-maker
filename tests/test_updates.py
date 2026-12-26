@@ -656,7 +656,7 @@ def test_the_lines_fit_what_is_on_github(folder: Path, monkeypatch: pytest.Monke
     assert "gh repo create" in renamed and "rename" not in renamed
     assert later.startswith("git push") and "gh release create v0.1.1" in later and "gh repo" not in later
     assert "refs/heads/main" in renamed and "refs/heads" not in later  # `main` takes only pull requests by then, so only the tag goes there
-    assert later.endswith("refs/tags/v0.1.1:refs/tags/npm-0.1.1") and "npm" not in renamed  # npm hears of it last, when all of it is there
+    assert "npm" not in later  # it gets every release by itself (.github/workflows/npm.yml)
     monkeypatch.setattr(release, "on_main", lambda _root: False)
     assert commands("PUBLIC", "PRIVATE") == ""  # a version that nobody could find in `main`
     monkeypatch.setattr(release, "on_main", lambda _root: True)
