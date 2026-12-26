@@ -73,8 +73,21 @@ def stands(designs: Designs, design: Design, version: Version) -> bytes:
     parts = _parts(designs, design, version)
     if not any(part.bends for part in parts):
         return version.stl
+    return binary_stl([face for _, faces in _standing(parts) for face in faces])
+
+
+def standing(designs: Designs, design: Design, version: Version) -> list[tuple[str, list[Triangle]]]:
+    """Each part by its name, as it stands when the design is opened. A design in one part is one without a name."""
+
+    parts = _parts(designs, design, version)
+    return _standing(parts) if parts else [("", designs.triangles(design, version))]
+
+
+def _standing(parts: tuple[Part, ...]) -> list[tuple[str, list[Triangle]]]:
+    if not any(part.bends for part in parts):
+        return [(part.name, part.triangles) for part in parts]
     there = apart.posed(parts, [np.asarray(part.triangles, dtype=np.float64) for part in parts], apart.at_first(parts))
-    return binary_stl([tuple(map(tuple, face)) for one in there for face in one.tolist()])
+    return [(part.name, [tuple(map(tuple, face)) for face in one.tolist()]) for part, one in zip(parts, there, strict=True)]
 
 
 def three_mf(designs: Designs, design: Design, version: Version) -> bytes:

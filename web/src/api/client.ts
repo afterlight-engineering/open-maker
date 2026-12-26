@@ -1,5 +1,5 @@
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, OnPhone, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
@@ -47,6 +47,9 @@ export const api = {
   moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
   check: (design: string, number: number) => ask<{ rows: CheckRow[] }>("/api/check", { design, number }),
+  /** Opens a door in this Wi-Fi, for a phone to see this version in its AR. One at a time: it closes the one before. */
+  phone: (design: string, number: number) => ask<OnPhone>("/api/phone", { design, number }),
+  phoneStop: () => ask<object>("/api/phone/stop", {}),
   rename: (design: string, title: string) => ask<{ design: Design }>("/api/rename", { design, title }),
   duplicate: (design: string) => ask<AllDesigns & { design: string }>("/api/designs/duplicate", { design }),
   archive: (designs: string[], archived: boolean) => ask<AllDesigns>("/api/designs/archive", { designs, archived }),

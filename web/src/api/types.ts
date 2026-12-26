@@ -293,6 +293,14 @@ export interface Limits {
   facings: Partial<Record<Facing, string>>;
 }
 
+/** One version of a design, while a phone on the same Wi-Fi may open it. `code` is a picture of `address`, to scan. */
+export interface OnPhone {
+  address: string;
+  code: string;
+  number: number;
+  minutes: number;
+}
+
 export interface Update {
   /** It was put here by its installer, which can also bring a newer version. */
   possible: boolean;

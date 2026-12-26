@@ -55,6 +55,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [pypdfium2](https://pypi.org/project/pypdfium2/) | 5.16.0 | BSD-3-Clause or Apache-2.0; holds PDFium (BSD-3-Clause and Apache-2.0) and what that is made of. Only on Windows |
 | [requests](https://pypi.org/project/requests/) | 2.34.2 | Apache Software License |
 | [scipy](https://pypi.org/project/scipy/) | 1.18.1 | BSD-3-Clause; holds libgfortran and libgcc (GPL-3.0 with the runtime exception) and libquadmath (LGPL-2.1) |
+| [segno](https://pypi.org/project/segno/) | 1.6.6 | BSD License |
 | [sniffio](https://pypi.org/project/sniffio/) | 1.3.1 | MIT License; Apache Software License |
 | [stack-data](https://pypi.org/project/stack-data/) | 0.6.3 | MIT License |
 | [svgelements](https://pypi.org/project/svgelements/) | 1.9.6 | MIT License |

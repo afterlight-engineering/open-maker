@@ -25,6 +25,7 @@ dependencies = [
   # Read photos and PDFs in the locked box on Windows. On a Mac programs of macOS do that.
   "pillow>=13,<14; sys_platform == 'win32'",
   "pypdfium2>=5.16,<6; sys_platform == 'win32'",
+  "segno>=1.6,<2",
 ]
 
 [project.scripts]
