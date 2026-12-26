@@ -159,6 +159,30 @@ def test_only_what_we_signed_is_installed(ours: Ours, person: Person, tmp_path: 
     assert not unused, "nothing of it was unpacked"
 
 
+def test_a_lock_from_before_the_computer_was_started_belongs_to_nobody(ours: Ours, person: Person) -> None:
+    """After a power cut both are left: the lock, and the mark that something was broken off."""
+
+    if sys.platform == "darwin":
+        started = int(re.findall(r"\d+", subprocess.run(["/usr/sbin/sysctl", "-n", "kern.boottime"], capture_output=True, text=True, check=True).stdout)[0])
+    else:
+        started = int(re.findall(r"^btime (\d+)$", Path("/proc/stat").read_text(), re.MULTILINE)[0])
+    out, lock, begun = ours.release("0.1.0"), person.folder / ".installing", person.folder / "shared" / "begun"
+    for made, works in ((started + 30, False), (started - 5, True)):
+        if made > time.time() - 5 or (not works and time.time() - made > 3500):
+            continue  # it was started a moment ago, or so long ago that an hour is over in any case
+        for one in (lock, begun):
+            one.mkdir(parents=True, exist_ok=True)
+        os.utime(lock, (made, made))
+        done = person.installs(out, "--quiet")
+        assert (done.returncode == 0) is works, (made - started, done.stderr)
+    assert not lock.exists() and not begun.exists() and person.uses == "0.1.0"
+
+
+def test_a_new_version_lies_on_the_disk_before_it_counts() -> None:
+    main = (ROOT / "install.sh").read_text(encoding="utf-8")
+    assert main.index("\" --try") < main.index("\n  sync\n") < main.index("point current \"versions")
+
+
 def test_a_list_without_a_signature_counts_only_for_the_installer_beside_it_on_linux(ours: Ours, person: Person, tmp_path: Path) -> None:
     """The app for Linux is made by GitHub, where our key isn't. Everything else that isn't signed is refused, as everywhere."""
 

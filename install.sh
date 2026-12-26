@@ -37,8 +37,11 @@ main() {
 
   held="$home/shared/fetched" # written over each time
   mkdir -p "$home/versions" "$held"
-  # One at a time. A lock that is older than an hour was left behind by a Mac that went off.
-  if [ -n "$(find "$home/.installing" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then rmdir "$home/.installing"; fi
+  # One at a time. A lock that is older than an hour, or than the last start of this computer, belongs to nobody any more.
+  touch -t "$(started)" "$home/shared/started" 2>/dev/null || true
+  if [ "$home/.installing" -ot "$home/shared/started" ] || [ -n "$(find "$home/.installing" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then
+    rmdir "$home/.installing" 2>/dev/null || true
+  fi
   mkdir "$home/.installing" 2>/dev/null || later "Open Maker is being installed already."
   # `begun` still lies there only when the computer went off in the middle. Then files may be empty, and uv takes them as they are. It is a
   # folder, because a file could have lost its words as well.
@@ -91,6 +94,9 @@ main() {
   fi
   "$new/start" --try > "$held/out" 2>&1 || broken "did not work"
 
+  # All of it onto the disk, before anything counts on it. Without this a power cut in the next minute could leave empty files, and nobody
+  # would look at them again.
+  sync
   # The one to go back to is one that has really run here. The current one may have been put here quietly, and never started.
   if [ -L "$home/current" ] && [ ! -s "$home/on-trial" ]; then point previous "$(readlink "$home/current")"; fi
   point current "versions/$folder"
@@ -105,6 +111,15 @@ main() {
     rmdir "$home/.installing"
     trap - EXIT
     exec "$home/open-maker"
+  fi
+}
+
+# When this computer was started, as `touch` wants to have it.
+started() {
+  if [ "$computer" = Mac ]; then
+    date -r "$(/usr/sbin/sysctl -n kern.boottime | sed 's/[^0-9]*\([0-9]*\).*/\1/')" +%Y%m%d%H%M.%S
+  else
+    date -d "@$(awk '$1 == "btime" { print $2 }' /proc/stat)" +%Y%m%d%H%M.%S
   fi
 }
 

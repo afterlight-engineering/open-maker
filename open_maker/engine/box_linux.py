@@ -42,6 +42,7 @@ NOTHING = "/dev/null"
 # arch/x86/entry/syscalls/syscall_64.tbl
 _ARCH, _X32 = 0xC000003E, 0x40000000
 _OPEN, _OPENAT, _CLONE, _KILL, _TGKILL, _FCNTL, _IOCTL, _PRLIMIT64 = 2, 257, 56, 62, 234, 72, 16, 302
+_AFFINITY = 203  # sched_setaffinity
 _CLONE3, _OPENAT2 = 435, 437
 REFUSED = {
     # the network, and every other way to talk to another program. Landlock knows nothing of sockets that lie in a folder
@@ -94,9 +95,11 @@ def filter_for(pid: int) -> list[tuple[int, int, int, int]]:
         asked = [(_IS, len(values) - at, 0, one) for at, one in enumerate(values)]
         return when(call, argument(number), *asked, (_RETURN, 0, 0, _ALLOW), (_RETURN, 0, 0, no))
 
-    # To empty a file while it is opened for reading: the first two versions of Landlock take that for reading.
+    # To empty a file while it is opened for reading: the first two versions of Landlock take that for reading. And there is a fourth way
+    # to open a file, neither for reading nor for writing nor for both. Landlock lets it pass, and with it a file can be emptied, too.
     def emptying(call: int, number: int) -> list[tuple[int, int, int, int]]:
-        return when(call, argument(number), (_AND, 0, 0, _HOW | _EMPTIES), (_IS, 0, 1, _EMPTIES), (_RETURN, 0, 0, no), (_RETURN, 0, 0, _ALLOW))
+        neither = (argument(number), (_AND, 0, 0, _HOW), (_IS, 3, 0, _HOW))
+        return when(call, *neither, argument(number), (_AND, 0, 0, _HOW | _EMPTIES), (_IS, 0, 1, _EMPTIES), (_RETURN, 0, 0, no), (_RETURN, 0, 0, _ALLOW))
 
     return [
         (_LOAD, 0, 0, 4),
@@ -115,6 +118,7 @@ def filter_for(pid: int) -> list[tuple[int, int, int, int]]:
         *only_itself(_KILL),
         *only_itself(_TGKILL),
         *only_itself(_PRLIMIT64, 0),
+        *only_itself(_AFFINITY, 0),  # else it could tie the person's other programs to one core
         *not_with(_FCNTL, 1, 8, 10, 15),  # F_SETOWN, F_SETSIG, F_SETOWN_EX: a signal to somebody else in a roundabout way
         *not_with(_IOCTL, 1, 0x5412, 0x541C, 0x8901, 0x8902),  # TIOCSTI and TIOCLINUX type into a terminal, and the other two are like F_SETOWN
         *(step for call in NEWER.values() for step in when(call, (_RETURN, 0, 0, _ALLOW))),

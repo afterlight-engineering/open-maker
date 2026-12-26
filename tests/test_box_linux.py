@@ -81,7 +81,8 @@ def test_a_file_is_not_emptied_by_opening_it_for_reading() -> None:
     for call, before in ((2, (0,)), (257, (0xFFFFFF9C, 0))):
         for flags in (reading, reading | 0o2000000, writing, both, writing | makes | empties, both | empties):  # what may be written is up to Landlock
             assert asked(call, *before, flags) == FINE, (call, oct(flags))
-        for flags in (reading | empties, reading | empties | 0o2000000, reading | empties | makes):
+        neither = 3  # Linux knows this way, too. The first versions of Landlock ask nothing about it
+        for flags in (reading | empties, reading | empties | 0o2000000, reading | empties | makes, neither, neither | empties, neither | makes, neither | empties | 0o2000000):
             assert asked(call, *before, flags) == "EPERM", (call, oct(flags))
 
 
@@ -90,8 +91,9 @@ def test_signals_and_limits_only_for_itself() -> None:
         assert asked(call, ME, 0, 6) == FINE
         for other in (ELSE, 0, -1, -ME, ME + 1):  # 0 and what is below it mean several at once
             assert asked(call, other, 9) == "EPERM", (call, other)
-    assert asked(302, 0) == FINE == asked(302, ME)
-    assert asked(302, ELSE) == "EPERM"
+    for call in (302, 203):
+        assert asked(call, 0) == FINE == asked(call, ME)
+        assert asked(call, ELSE) == "EPERM"
     for how in (8, 10, 15):
         assert asked(72, 3, how) == "EPERM"
     assert asked(72, 3, 1) == FINE == asked(72, 3, 1030)

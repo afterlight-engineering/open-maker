@@ -58,12 +58,13 @@ _DEVICES = ("/dev/null", "/dev/random", "/dev/urandom")
 
 
 SYSTEM_NAME = "Linux" if LINUX else "macOS"
-# More to try before the first drawing. Nothing but the filter of `box_linux` refuses the last three.
+# More to try before the first drawing. Nothing but the filter of `box_linux` refuses the last four.
 _ONLY_ON_LINUX = (
     "    'read what your other programs were started with': lambda: Path(f'/proc/{os.getppid()}/environ').read_bytes(),\n"
     "    'signal another program': lambda: os.kill(os.getppid(), 0),\n"
     "    'change who may read a file': lambda: os.chmod(__file__, 0o600),\n"
     "    'make a link that leads out': lambda: os.symlink('/etc/passwd', __file__ + '.link'),\n"
+    "    'open a file in the fourth way': lambda: os.open(__file__, 3),\n"  # with it a file of yours could be emptied (box_linux.py)
 )
 
 
