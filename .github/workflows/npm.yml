@@ -4,8 +4,9 @@
 # Who can start that? Whoever can publish Open Maker, and nobody else:
 #   - What goes to npm comes out of the archive that we signed, and not out of this repository (tools/to_npm.py).
 #   - npm takes it only from this file, and only in the environment `npm`. The settings of the repository open that one for nothing but
-#     tags like v0.1.7, and only an administrator can make such a tag. So it helps nobody to change this file on a branch.
+#     tags like v0.1.7, and only an owner can make such a tag (tools/protect-releases.sh). So it helps nobody to change this file on a branch.
 #   - There is no password for npm here. npm knows this file by its name, and gives it a key that is good for a few minutes.
+# What is on `main` when a version is made counts. So whoever reads a version before it is signed reads this file, tools/ and npm/, too.
 #
 # If it fails, nothing breaks: the one before brings the newest Open Maker as well. Then "Re-run jobs" does it once more.
 name: npm

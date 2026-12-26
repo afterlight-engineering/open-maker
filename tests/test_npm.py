@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -377,12 +378,59 @@ def test_npm_never_goes_back(on_npm: Npm, tmp_path: Path) -> None:
 
 def test_only_a_release_puts_something_on_npm() -> None:
     hands = (ROOT / ".github" / "workflows" / "npm.yml").read_text(encoding="utf-8")
-    starts = hands.split("\non:\n")[1].split("\npermissions:")[0]
-    assert re.findall(r"^  (\w+):", starts, re.MULTILINE) == ["release"] and "types: [published]" in starts and "!github.event.release.prerelease" in hands
-    assert "\n    environment: npm\n" in hands  # npm takes nothing from any other place, and the settings of GitHub open this one only for our tags
-    sets = (ROOT / "tools" / "protect-releases.sh").read_text(encoding="utf-8")
-    assert "send POST environments/npm/deployment-branch-policies" in sets and '{ "name": "v*", "type": "tag" }' in sets and '"include": ["refs/tags/v*"]' in sets
-    assert "secrets." not in hands and "TOKEN" not in hands
-    looks, publishes = hands.index("tools/to_npm.py \"$TAG\" package"), hands.index("npm publish --tag latest")  # npm had 1.0.1 before, and would make nothing lower the newest by itself
-    assert looks < hands.index("if: steps.signed.outputs.new == 'yes'") < hands.index("working-directory: package") < publishes
+    code = "\n".join(line.split(" #")[0].rstrip() for line in hands.splitlines() if not line.startswith("#"))
+    assert "\non:\n  release:\n    types: [published]\n\npermissions:\n  contents: read\n" in code  # nothing else starts it
+    job = code.split("\njobs:\n")[1]
+    assert re.findall(r"^ {0,3}\S.*", job, re.MULTILINE) == ["  publish:"]  # and there is no second one, which could go without what follows
+    assert "    environment: npm\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n" in job and "!github.event.release.prerelease" in job
+    assert "secrets." not in code and "TOKEN" not in code
+    *_, looks, publishes = job.split("\n      - ")
+    assert "id: signed" in looks and looks.endswith('run: python3 tools/to_npm.py "$TAG" package')
+    says = ["if: steps.signed.outputs.new == 'yes'", "working-directory: package", "run: npm publish --tag latest --ignore-scripts"]  # npm had 1.0.1 before, and would make nothing lower the newest by itself
+    assert [line.strip() for line in publishes.splitlines()[1:]] == says
     assert f"https://github.com/{release.REPO}/releases/download" == to_npm.RELEASES and to_npm.our_key() == SIGNER
+
+
+GITHUB = """
+import json, os, sys
+from pathlib import Path
+words, kept = sys.argv[2:], Path(os.environ["KEPT"])
+what = next(word for word in words if word.startswith("repos/") or word == "user").removeprefix("repos/afterlight-engineering/open-maker/")
+if "--method" in words:
+    (kept / what.replace("/", " ")).write_text(json.dumps([words[words.index("--method") + 1], json.load(sys.stdin)]))
+elif what == "user":
+    print("we")
+elif what == "releases":
+    print("v0.1.5\\nv0.1.6")
+elif what == "git/matching-refs/tags/v":
+    print(os.environ["TAGS"])
+elif "deployment-branch-policies" in what and (kept / what.replace("/", " ")).exists():
+    print("tag v*")
+"""
+
+
+@not_on_windows
+def test_only_an_owner_makes_the_tags_that_npm_takes_something_from(tmp_path: Path) -> None:
+    (tmp_path / "bin").mkdir()
+    a_program(tmp_path / "bin" / "gh", GITHUB)
+
+    def sets(*words: str, tags: str = "v0.1.5\nv0.1.6") -> tuple[int, str, dict[str, list[object]]]:
+        kept = Path(tempfile.mkdtemp(dir=tmp_path))
+        around = {"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "KEPT": str(kept), "TAGS": tags}
+        done = subprocess.run(["/bin/sh", str(ROOT / "tools" / "protect-releases.sh"), *words], env=around, capture_output=True, text=True, timeout=60, check=False)
+        return done.returncode, done.stdout + done.stderr, {file.name: json.loads(file.read_text()) for file in kept.iterdir()}
+
+    code, says, sent = sets()
+    assert code == 0 and "Set." in says, says
+    way, rule = sent.pop("rulesets")
+    assert way == "POST" and isinstance(rule, dict) and (rule["target"], rule["enforcement"]) == ("tag", "active")
+    assert rule["conditions"] == {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}} and [one["type"] for one in rule["rules"]] == ["creation", "update", "deletion"]
+    assert rule["bypass_actors"] == [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}]  # 5 is an owner. 2 and 4 are those who may write
+    assert sent == {
+        "environments npm": ["PUT", {"deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}}],
+        "environments npm deployment-branch-policies": ["POST", {"name": "v*", "type": "tag"}],
+    }
+    code, says, _ = sets(tags="v0.1.5\nv0.1.6\nv9.9.9")  # put there before the rule was
+    assert code == 1 and "the tag v9.9.9 has no release by we" in says and "Set." not in says
+    code, says, sent = sets("--dry-run")
+    assert code == 0 and "Nothing was sent." in says and not sent

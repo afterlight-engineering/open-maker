@@ -4,9 +4,14 @@
 #     sh tools/protect-releases.sh --dry-run    prints what it would send, and sends nothing
 #     sh tools/protect-releases.sh              sets it. It needs `gh`, signed in as an owner of the repository
 #
-# 1. The environment `npm` is open for tags like v0.1.7 only. npm takes our package from nowhere else (.github/workflows/npm.yml), so
-#    nobody can publish one from a branch, whatever is written there.
-# 2. Only an owner can make such a tag, move it or delete it.
+# 1. The environment `npm` is open for tags like v0.1.7 only.
+# 2. Only an owner can make such a tag, move it or delete it. One that is there already has to have a release by whoever runs this:
+#    somebody else could have put it there before.
+#
+# npm has to know the environment as well, or it takes the package from any branch. That is the word `--env npm`, once, on the day of
+# the first release:
+#
+#     npx npm@11.21.3 trust github open-maker --file npm.yml --repo afterlight-engineering/open-maker --env npm --allow-publish
 #
 # Nobody has to press anything for a release because of this. It touches no other rule, and can run again.
 set -eu
@@ -41,4 +46,12 @@ send PUT environments/npm "$only_some"
 [ -n "$(open_for)" ] || send POST environments/npm/deployment-branch-policies "$versions"
 now=$(open_for)
 [ "$now" = "tag v*" ] || { printf 'The environment npm is open for something else as well. Look at it in the settings of the repository:\n%s\n' "$now" >&2; exit 1; }
-echo "Set. Only tags like v0.1.7 can publish on npm, and only an owner can make one."
+
+# After the rule, so that nothing comes in between.
+me=$(gh api user --jq .login)
+released=$(gh api --paginate "repos/$repo/releases" --jq ".[] | select(.draft == false and .author.login == \"$me\") | .tag_name")
+there=$(gh api --paginate "repos/$repo/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")')
+for tag in $there; do
+  printf '%s\n' "$released" | grep -qxF -- "$tag" || { echo "It is set, but the tag $tag has no release by $me, so somebody else may have put it there. Look at it before npm may take anything from here." >&2; exit 1; }
+done
+echo "Set. Only an owner can make a tag like v0.1.7, and the environment npm is open for nothing else."

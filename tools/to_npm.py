@@ -2,10 +2,10 @@
 
     python3 tools/to_npm.py v0.1.7 package
 
-`.github/workflows/npm.yml` runs this when a release is published, and nobody presses anything after that. So it takes nothing from the
-repository. It takes the release with that tag the way a stranger does, looks at the signature of its list, at the number in there and
-at the checksum of the archive, and puts the folder `npm` of that archive into `package`. The key is on the computer of whoever answers
-for the releases. Without it, nobody who got into the repository can make anything that comes through here.
+`.github/workflows/npm.yml` runs this when a release is published, and nobody presses anything after that. So the files for npm don't
+come from the repository. This takes the release with that tag the way a stranger does, looks at the signature of its list, at the number
+in there and at the checksum of the archive, and puts the folder `npm` of that archive into `package`. The key that signs is on the
+computer of whoever answers for the releases, and never on GitHub.
 
 It tells the workflow `new=yes`, or `new=no` when npm has this number already. It publishes nothing itself, and needs only Python.
 """
