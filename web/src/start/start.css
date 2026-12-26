@@ -16,6 +16,8 @@
 .pieces b { position: relative; margin-top: var(--x4); color: var(--body); font-weight: 500; text-wrap: balance; }
 .pieces button:hover b { color: var(--forest); }
 @media (prefers-reduced-motion: no-preference) { .pieces .stands img:last-child { transform-origin: 50% 96%; transition: scale 0.16s; } .pieces button:hover .stands img:last-child { scale: 1.04; } }
+/* one whose picture never came */
+.stands > svg { position: absolute; inset: 0; margin: auto; color: var(--soft); }
 /* the way to more of them */
 .under-shelf { margin-top: clamp(14px, 3cqh, 30px); }
 .more-there { min-height: var(--press); padding: 0 var(--x16); border-radius: var(--press); background: var(--deep); color: var(--body); font-weight: 500; }

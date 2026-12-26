@@ -4,8 +4,12 @@
 
 - **Every plugin has its own name now,** the one its author gave it, with a picture, who made it, what it is in plain words and one thing to ask for. *Bent sheet metal* is text-to-cad again.
 - **Seven plugins are new or have more in them:** MCP for Blender, FreeCAD MCP, Mesh Repair MCP, Amagine3D, Bambu Studio AI, mcu-skills, and two more pages of text-to-cad. The three with MCP in their name start a program on your computer. They do that only after you allowed it, and Open Maker shows you the exact command first.
+- **What Claude or another agent designs for you opens in the app,** if you have it, and otherwise in your browser. The app starts for it when it is closed. While you're in the middle of something there, it stays where it is, and a line says that the design is ready.
+- An open design goes on by itself when an agent outside changes it: the new version, the chat and the list.
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
+- *Have it printed* is called *Order a print* now, and *Notices* in the settings are *Notifications*.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
+- **A picture is only seen when all of it is there,** and then comes softly. When one doesn't come, Open Maker asks for it again by itself, and there is never a browser's empty square or a shadow without its design.
 
 ## 0.1.6, December 2026
 

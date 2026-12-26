@@ -329,7 +329,7 @@ describe("having it printed", () => {
     const onOpen = vi.fn();
     const card = { version, title: "Tray für Clips", page: "https://example.com/custom", onOpen };
     const { rerender } = render(<Printed {...card} wait={<p>Saving what you changed</p>} />);
-    const button = screen.getByRole("button", { name: "Have it printed" });
+    const button = screen.getByRole("button", { name: "Order a print" });
     await userEvent.click(button);
     expect(onOpen).toHaveBeenCalledOnce();
     expect(screen.queryByRole("link", { name: /Continue/ })).toBeNull(); // nobody gets the sizes of before

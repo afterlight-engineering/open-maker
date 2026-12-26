@@ -180,6 +180,8 @@ export interface WholeDesign {
   talk: Said[];
   /** An AI is working on it, and maybe asks for a permission. */
   busy: boolean;
+  /** The one at work is an agent from outside, such as Claude in its own window. */
+  visitor?: boolean | undefined;
   permission: Permission | null;
 }
 
@@ -339,6 +341,14 @@ export interface FolderPlan {
   there: number;
 }
 
+/** What agents outside did, such as Claude in its own window (`open_maker/outside.py`). */
+export interface Outside {
+  at: number;
+  changed: string[];
+  /** One has finished, and its design should be shown. */
+  wish: { number: number; design: string; title: string; by: string } | null;
+}
+
 export interface Health extends Limits {
   version: string;
   /** Where the source code of exactly this version lies. Settings, About shows it. */
@@ -353,7 +363,7 @@ export interface Health extends Limits {
   ais: AboutAI[];
   message_chars: number;
   takes: Takes;
-  /** Where “Have it printed” leads; without it there is no such button. */
+  /** Where “Order a print” leads; without it there is no such button. */
   print_page: string | null;
   update: Update;
   /** The plugin “Filament colours” is switched on. */

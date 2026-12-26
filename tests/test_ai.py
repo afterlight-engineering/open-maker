@@ -777,7 +777,7 @@ def test_the_buttons_that_an_ai_names_are_on_the_page() -> None:
     told = INSTRUCTIONS.read_text(encoding="utf-8").split("# What they can press", 1)[1].split("\n# ", 1)[0]
     ours = [path.read_text(encoding="utf-8") for path in (ROOT / "open_maker").rglob("*.py") if path.name != "connect.py"]  # that one names the buttons of other programs
     named = {*re.findall("“([^”]+)”", told), *re.findall("press(?:es|ed)? “([^”{]+)”", "\n".join(ours))}
-    assert {"In use", "Save as a film", "Push it", "Put it together", "Cut through", "Measure", "Download", "Have it printed"} <= named
+    assert {"In use", "Save as a film", "Push it", "Put it together", "Cut through", "Measure", "Download", "Order a print"} <= named
     assert not [name for name in named if not re.search(f'label="{re.escape(name)}"|> {re.escape(name)}<', page)]
     shapes = re.findall(r'^  "(\d+:\d+)": ', (ROOT / "web/src/inuse/film.ts").read_text(encoding="utf-8"), re.M)
     assert len(shapes) == 3 and re.findall(r"\d+:\d+", told) == shapes

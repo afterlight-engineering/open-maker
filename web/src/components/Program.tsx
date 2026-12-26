@@ -5,7 +5,8 @@ import { wholeUndo } from "../lib/wholeUndo";
 import { Panel } from "./Panel";
 
 /** The code that draws the design, to read and to change. */
-export function Program({ version, busy, trouble, onDraw, onClose }: { version: Version; busy: boolean; trouble: string | null; onDraw: (code: string) => Promise<boolean>; onClose: () => void }) {
+export function Program({ version: newest, busy, trouble, onDraw, onClose }: { version: Version; busy: boolean; trouble: string | null; onDraw: (code: string) => Promise<boolean>; onClose: () => void }) {
+  const [version] = useState(newest); // the one whose code stands here, also when an AI goes on meanwhile
   const [code, setCode] = useState(version.code);
   const drawn = useTyped(`code:${version.design}/${version.number}`, code, setCode, version.code);
   return (

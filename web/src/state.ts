@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, say, Trouble, type Heard, type Message } from "./api/client";
 import type { Card } from "./bring/api";
 import type { Where } from "./explorer/where";
-import { bring, onTrouble, saved, toSave, written } from "./live/live";
+import { bring, isUnsaved, onTrouble, saved, toSave, written } from "./live/live";
 import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
 
 /** Everything the page knows. The server has the truth: after each step it says what there is now. */
@@ -13,6 +13,8 @@ export interface Now {
   talk: Said[];
   /** An AI is working, on this design. */
   working: boolean;
+  /** It is one from outside, such as Claude in its own window. */
+  visitor?: boolean | undefined;
   /** A program or an example is being drawn. */
   drawing: boolean;
   /** What was changed by hand becomes a version. The design on the screen has it already. */
@@ -111,7 +113,7 @@ export function useMaker() {
     if (whole.version) bring(whole.version, whole.design.unsaved?.[whole.version.number]);
     open.current = whole.design.id;
     remember(whole.design);
-    change({ design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, drawing: false, checks: null, permission: whole.permission, trouble: null });
+    change({ design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, drawing: false, checks: null, permission: whole.permission, trouble: null });
   }, [change]);
 
   const setAIs = useCallback((ais: AboutAI[]) => setNow((before) => (before.health ? { ...before, health: { ...before.health, ais } } : before)), []);
@@ -206,22 +208,24 @@ export function useMaker() {
     };
   }, [opened, refresh, setAIs]);
 
+  /** How far this design is, when somebody else works on it: an AI whose words go to nobody here, or an agent outside. A version with something unsaved on it stays on the screen. */
+  const follow = useCallback(async (design: string) => {
+    if (open.current !== design || hearing.current.has(design)) return;
+    const whole = await api.open(design);
+    if (open.current !== design || hearing.current.has(design)) return;
+    setNow((before) => {
+      const stays = before.version && (before.version.number === whole.version?.number || isUnsaved(before.version));
+      return { ...before, design: whole.design, version: stays ? before.version : whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, permission: whole.permission };
+    });
+  }, []);
+
   // An AI at work whose words go to nobody: the page was loaded again meanwhile. So it asks how far it is.
   const working = now.working ? (now.design?.id ?? null) : null;
   useEffect(() => {
     if (!working) return;
-    const timer = window.setInterval(async () => {
-      if (hearing.current.has(working)) return;
-      try {
-        const whole = await api.open(working);
-        if (open.current !== working || hearing.current.has(working)) return;
-        setNow((before) => ({ ...before, design: whole.design, version: before.version?.number === whole.version?.number ? before.version : whole.version, talk: whole.talk, working: whole.busy, permission: whole.permission }));
-      } catch (error) {
-        if (open.current === working) change({ working: false, trouble: said(error) });
-      }
-    }, 1000);
+    const timer = window.setInterval(() => void follow(working).catch((error: unknown) => open.current === working && change({ working: false, trouble: said(error) })), 1000);
     return () => window.clearInterval(timer);
-  }, [change, working]);
+  }, [change, follow, working]);
 
   // Whoever leaves the page open for days hears of a new version, too. Open Maker itself knows when six hours are over.
   const looks = Boolean(now.health?.update.possible && now.health.update.on);
@@ -265,7 +269,7 @@ export function useMaker() {
     if (spot) body.spot = { min: spot.min, max: spot.max, facing: spot.facing, ...(spot.what ? { what: spot.what.detail } : {}) };
     const along = files.filter(({ id }) => id);
     if (along.length) body.files = along.map(({ id }) => id);
-    setNow((before) => ({ ...before, talk: [...before.talk, { who: "you", text: message, files: along }, { who: "ai", text: "" }], working: true, trouble: null }));
+    setNow((before) => ({ ...before, talk: [...before.talk, { who: "you", text: message, files: along }, { who: "ai", text: "" }], working: true, visitor: false, trouble: null }));
     let mine = design?.id ?? null;
     let begun = false;
     let goesOn = false;
@@ -328,6 +332,7 @@ export function useMaker() {
       hearing.current.delete(design);
       return start(() => api.open(design));
     },
+    follow,
     /** Another window went on with this design. */
     catchUp: (whole: WholeDesign) => open.current === whole.design.id && opened(whole),
     example: (name: string, into: Where | null = null) => start(() => api.example(name, into)),

@@ -31,6 +31,7 @@ import { Unsaved } from "./live/Unsaved";
 import { roomToPick, SaveParts } from "./parts";
 import { CommunityPage, DesignsPage, FolderGone, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
 import { said, useMaker } from "./state";
+import { useOutside } from "./outside";
 import { useFolding } from "./lib/folding";
 import { useInUse } from "./inuse/useInUse";
 import { Stage } from "./viewer/Stage";
@@ -138,6 +139,20 @@ export function App() {
   const waits = useWaits({ now, ready: usable(ai), brought, designs, onOpen: open, onSend: (text, cards) => maker.send(text, null, cards), onBehind: maker.catchUp });
   const busy = now.working || now.drawing || waits.going || Boolean(designs?.some((one) => one.busy));
   const relaunches = useRelaunch(health, busy, () => void maker.refresh());
+  const outside = useOutside({
+    open: place === "make" && part === null ? (design?.id ?? null) : null, // else something else is on the screen
+    middle: (now.working && !now.visitor) || now.drawing || now.settling || changes.unsaved || brought.waiting.length > 0 || part !== null || panel !== null,
+    unsaved: changes.unsaved,
+    onChanged: (those) => {
+      void api.designs().then(onAll, () => undefined);
+      if (design && those.includes(design.id)) void maker.follow(design.id).catch(() => undefined);
+    },
+    onOpen: async (one) => {
+      setPart(null);
+      setPlace("make");
+      return (await maker.open(one)) !== null;
+    },
+  });
   useStepKeys(undo, redo, place === "make" && part === null && panel === null);
   const open3d = place === "make" && making && width - room.left - room.right > NARROW;
   useEffect(() => announce(doingOf(now), open3d), [now, open3d]);
@@ -302,7 +317,7 @@ export function App() {
       {place === "designs" && !gone ? <DesignsPage designs={designs} folders={folders} deleted={deleted} does={does} onAll={onAll} onBack={hush} wrong={wrong} open={design?.id ?? null} onNew={begin} onGone={maker.begin} onClose={back} /> : null}
       {place === "plugins" ? <PluginsPage onChanged={() => void maker.refresh()} onClose={back} /> : null}
       {health && gone ? <FolderGone kept={health.designs} onLook={() => void maker.refresh()} onChanged={folder} /> : null}
-      {line}
+      {line ?? outside.line}
       {health?.designs.note ? <p className="card news note" role="status">{health.designs.note} <IconButton icon="close" label="Close" onClick={() => void api.noted().then(maker.refresh)} /></p> : null}
       {place === "community" ? <CommunityPage examples={health?.examples ?? []} onExample={example} onClose={back} /> : null}
       <main className={`maker${making ? "" : " frame"}`} data-settling={now.settling || undefined} inert={place !== "make" || gone}>
