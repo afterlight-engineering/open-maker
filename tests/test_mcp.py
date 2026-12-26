@@ -152,6 +152,34 @@ def test_stop_in_the_window_stops_it(use: Use, ask: Any) -> None:
 
 
 @draws
+def test_an_agent_that_thinks_for_long_goes_on_with_the_same_message(use: Use, server: Server, ask: Any) -> None:
+    """It was drawn as an answer to "(Asked in Claude Code)", which nobody had said."""
+
+    def talk() -> list[dict[str, Any]]:
+        return ask(f"/api/designs/{design}")[1]["data"]["talk"]
+
+    def falls_silent() -> None:
+        until = time.monotonic() + 10
+        while server.maker.turns and time.monotonic() < until:
+            time.sleep(0.05)
+
+    design = design_of(use("draw", request="A tray for my pens", title="Tray", program=TRAY, change="First")[0])
+    falls_silent()
+    assert not use("resize", design=design, sizes={"width": 60})[1]
+    for _ in ("while it works", "and when it is kept"):
+        asked, answer = talk()
+        assert asked["text"] == "A tray for my pens" and answer["versions"] == [1, 2] and answer["text"].count("Made by") == 1
+        falls_silent()
+    assert not use("resize", design=design, sizes={"width": 50}, request="A bit less wide")[1]  # a new wish is a new message
+    assert [one["text"] for one in talk() if one["who"] == "you"] == ["A tray for my pens", "A bit less wide"]
+    use("open_window", design=design)  # now it has finished
+    assert not use("resize", design=design, sizes={"width": 45})[1]
+    assert [one["text"] for one in talk() if one["who"] == "you"][-1] == "(Asked in Codex)"
+    falls_silent()
+    assert [one.get("versions") for one in talk() if one["who"] == "ai"] == [[1, 2], [3], [4]]
+
+
+@draws
 def test_only_one_ai_at_a_time_and_the_design_comes_back_by_itself(use: Use, server: Server, ask: Any) -> None:
     design = design_of(use("draw", title="Tray", program=TRAY, change="First")[0])
     server.maker.settings.set(agent_command=shlex.join([Path(sys.executable).as_posix(), "-c", "import sys; sys.stdin.read()"]), ai="agent")

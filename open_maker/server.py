@@ -124,7 +124,9 @@ class Maker:
         version = self.designs.shown(design)
         shown = describe(self.designs, design, version) if version else None
         turn = self.turns.get(design.id)  # before the talk is read: at its end a turn is kept there first
-        talk = [*self.designs.talk(design), *(turn.so_far() if turn else [])]
+        talk = self.designs.talk(design)
+        if turn:
+            talk = [*(talk[:-1] if turn.before else talk), *turn.so_far()]
         return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "permission": turn.waits if turn else None}
 
     def step(self, design: Design, version: Version) -> bytes:
@@ -192,11 +194,11 @@ class Maker:
         yield "over", {"design": turn.design.describe(), "seconds": turn.seconds, "next": turn.next}
 
     def _keep(self, turn: Turn, ai: str) -> None:
-        asked, answer = turn.so_far()
-        kept = {**answer, "ai": ai, "at": now(), "lines": [line for line in turn.lines if line["status"] != "now"]}
+        *asked, answer = turn.so_far()
+        kept = {**answer, "ai": ai, "at": now(), "lines": [line for line in answer["lines"] if line["status"] != "now"]}
         trouble = "You stopped it." if turn.stopped and not turn.trouble else turn.trouble
         try:
-            self.designs.say(turn.design, {**asked, "at": now()}, {**kept, **({"trouble": trouble} if trouble else {})})
+            self.designs.say(turn.design, *({**one, "at": now()} for one in asked), {**kept, **({"trouble": trouble} if trouble else {})}, instead_of=turn.before)
         except MakerError as exc:
             turn.fail(str(exc))
         finally:
