@@ -250,6 +250,33 @@ it("opens a piece from the start page at once, also without an AI", async () => 
   expect(onExample).toHaveBeenCalledExactlyOnceWith("pen-cup");
 });
 
+it("tags a product line of ours on the start page", () => {
+  const lamp = { name: "lamp", title: "Lithophane lamp", colour: "Silver", pictures: { day: "/d", night: "/n", shade: "/s" }, kind: "product line" as const };
+  render(<Start health={{ ...health, examples: [...health.examples, lamp] }} does={does} onExample={vi.fn()} onMore={vi.fn()} onSettings={vi.fn()} onSend={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Lithophane lamp Product line" })).toBeVisible();
+  expect(screen.getAllByText("Product line")).toHaveLength(1);
+});
+
+it("puts our product lines among designs of ours on the start page, first, and opens one from its own program", async () => {
+  const onLine = vi.fn();
+  const onExample = vi.fn();
+  const lamp = { name: "lithophane-lamp", title: "Lithophane lamp", colour: "", pictures: { day: "/d", night: "/n", shade: "/s" }, kind: "product line" as const };
+  render(<Start health={{ ...health, lines: [lamp] }} does={does} onExample={onExample} onLine={onLine} onMore={vi.fn()} onSettings={vi.fn()} onSend={vi.fn()} />);
+  const tiles = within(screen.getByRole("group", { name: "Pieces to start from" })).getAllByRole("button");
+  expect(tiles.map((one) => one.textContent)).toEqual(["Lithophane lamp Product line", "Pen cup"]);
+  expect(screen.queryByRole("heading", { name: "Product lines" })).toBeNull();
+  await userEvent.click(tiles[0]!);
+  expect(onLine).toHaveBeenCalledExactlyOnceWith("lithophane-lamp");
+  expect(onExample).not.toHaveBeenCalled();
+});
+
+it("shows our product lines without internet and with designs of ours turned off", () => {
+  const lamp = { name: "lithophane-lamp", title: "Lithophane lamp", colour: "", pictures: { day: "/d", night: "/n", shade: "/s" }, kind: "product line" as const };
+  render(<Start health={{ ...health, examples: [], examples_state: "missing", examples_on: false, lines: [lamp] }} does={does} onExample={vi.fn()} onLine={vi.fn()} onMore={vi.fn()} onSettings={vi.fn()} onSend={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Lithophane lamp Product line" })).toBeVisible();
+  expect(screen.queryByRole("status")).toBeNull(); // nothing says that ours are missing, since one stands there
+});
+
 it("stays at the end of the talk when a picture comes late, but not for somebody who reads further up", async () => {
   const chat = { health, does, design, working: false, ideas: [], permission: null, spot: null, shown: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn(), onStop: vi.fn(), onAnswer: vi.fn(), onShow: vi.fn(), onFold: vi.fn(), waits };
   render(<Chat {...chat} talk={[{ who: "you", text: "Like this", files: [{ id: "p1", name: "desk.jpg", kind: "picture", says: "Picture", trouble: "", picture: true }] }]} />);

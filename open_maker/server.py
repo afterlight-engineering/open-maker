@@ -21,9 +21,9 @@ from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
-from . import SOURCE, __version__, brought, files, spot
+from . import SOURCE, __version__, brought, files, relief, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
 from .designs import Design, Designs, Version, is_link, now
@@ -31,9 +31,12 @@ from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
 from .engine.native import Native
+from .engine.program import given_well
 from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
+from .filaments.tool import as_the_program_says
 from .folder import WHICH, Folder, shown, usual
+from .lithophanes import Lithophanes
 from .moving import Moving
 from .ours import OurDesigns
 from .parts import named
@@ -41,6 +44,7 @@ from .parts import page as several
 from .parts import turn as parts
 from .paths import stays
 from .plugins import Plugins
+from .product_lines import ProductLines
 from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
@@ -65,7 +69,10 @@ STOP_SECONDS = 15
 _SHAPE_FILE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\.(stl|3mf|step|py|stands)\Z")
 _ONE_VERSION = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\Z")
 _OUR_PICTURE = re.compile(r"/api/ours/([a-z0-9-]+)/([a-z]+)\Z")
+_LINE_PICTURE = re.compile(r"/api/lines/([a-z0-9-]+)/([a-z]+)\Z")
 _ONE_DESIGN = re.compile(r"/api/designs/([a-z0-9-]+)\Z")
+_LITHOPHANE = re.compile(r"/api/lithophanes/([0-9a-f]{12})(\.png|/photo)\Z")
+_CHOICE_PICTURE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)/choices/([A-Za-z][A-Za-z0-9_]{0,63})/(\d{1,2})\.png\Z")
 SAFE = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -95,11 +102,14 @@ class Maker:
         self.moving = Moving(self.engine, self.designs)
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
+        self.lithophanes = Lithophanes(self.settings.folder / "lithophanes", self.brought)
+        self.engine.photos = self.lithophanes.grey
         self.plugins = Plugins(self.settings)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
         self.ours = OurDesigns(self.settings)
+        self.lines = ProductLines()
         self.door = ToolDoor()
         self.ais = AIs(self.settings, self.plugins, self.door, self.engine)
         self.turns: dict[str, Turn] = {}  # one for each design that an AI is working on
@@ -115,7 +125,7 @@ class Maker:
         return {
             "version": __version__, "source": SOURCE, "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
-            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
+            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "print_page": PRINT_PAGE or None, "lines": self.lines.all(), "examples": [one for one in self.ours.all() if one["name"] not in self.lines.names()], "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
         }  # fmt: skip
 
     def whole(self, design: Design) -> dict[str, Any]:
@@ -263,6 +273,24 @@ class Maker:
             raise MakerError(404, "nobody_works", "No AI is working on this design.")
         return turn
 
+    def _panel(self, given: dict[str, Any]) -> relief.Lithophane:
+        """The panel that the photo ``given["photo"]`` of a version goes into."""
+
+        design = self.designs.open(given.get("design"))
+        version = self.designs.version(design, given.get("number") or design.shown)
+        into = version.schema.get(str(given.get("photo")), {}).get("lithophane")
+        held = given.get("sizes")  # changed on the page and not saved yet, as a larger lamp: its panel is that of their drawing
+        if isinstance(held, dict) and any(version.sizes.get(name) != value for name, value in held.items()):
+            sizes, _bent = _by_hand(may_run(version), {"sizes": held})
+            drawing = self.moving.drawn(version.code, {**version.sizes, **sizes})
+            reliefs = [part.relief for part in drawing.parts if into and part.name.casefold() == into.casefold()]
+        else:
+            reliefs = [part.get("relief") for part in version.parts if into and part["name"].casefold() == into.casefold()]
+        said = next(iter(reliefs), None)
+        if not said:
+            raise MakerError(422, "no_panel", "This design has no panel for a photo.")
+        return relief.lithophane(said)
+
     # What the page asks for
 
     def post(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
@@ -274,14 +302,38 @@ class Maker:
             return {}
         if path.startswith("/api/files/"):
             return self.brought.post(path, given)
+        if path == "/api/lithophanes":
+            return {"lithophanes": self.lithophanes.cards(self._panel(given))}
+        if path == "/api/lithophanes/add":
+            shape = self._panel(given)
+            return {"lithophane": self.lithophanes.add(str(given.get("file")), shape, _size_of(given)), "lithophanes": self.lithophanes.cards(shape)}
+        if path == "/api/lithophanes/look":
+            return self.lithophanes.look(given.get("id"), given.get("framing"), self._panel(given))
+        if path == "/api/lithophanes/change":
+            shape = self._panel(given)
+            return {"lithophane": self.lithophanes.change(given.get("id"), given.get("framing"), shape, anew=given.get("anew") is True, size=_size_of(given)), "lithophanes": self.lithophanes.cards(shape)}
+        if path == "/api/lithophanes/remove":
+            self.lithophanes.remove(given.get("id"))
+            return {"lithophanes": self.lithophanes.cards(self._panel(given))}
         if path == "/api/examples":
             title, drawn = self.ours.drawn(given.get("name"))
             untouched = self.designs.untouched(drawn.program)
             if untouched:
                 return self.whole(untouched)
             design = self.designs.new(title, *_folder(given))
-            self.designs.add(design, drawn, "A design of ours to start from")
+            version = self.designs.add(design, drawn, "A design of ours to start from")
+            as_the_program_says(self.filaments, design, version.parts)  # the colours its program gives its parts, and those it locks
             dress(self.filaments, design, next((one["colour"] for one in self.ours.all() if one["name"] == given["name"]), ""))
+            return self.whole(design)
+        if path == "/api/lines":
+            title, program, colour = self.lines.program(given.get("name"))
+            untouched = self.designs.untouched(program)
+            if untouched:
+                return self.whole(untouched)
+            design = self.designs.new(title, *_folder(given))
+            version = self.designs.add(design, self.engine.draw(program, None), "A product line of ours to start from")
+            as_the_program_says(self.filaments, design, version.parts)  # the colours its program gives its parts, and those it locks
+            dress(self.filaments, design, colour)  # and, if its line says one, the colour of the rest
             return self.whole(design)
         if path in ("/api/resize", "/api/unsaved"):
             design = self.designs.open(given.get("design"))
@@ -308,7 +360,9 @@ class Maker:
             code = given.get("code")
             before = self.designs.version(design, design.shown) if design.shown else None
             drawn = self.engine.draw(code, set_by_hand(before, code) if before else None)
-            return self._added(design, self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None))
+            version = self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None)
+            as_the_program_says(self.filaments, design, version.parts)
+            return self._added(design, version)
         if path == "/api/show":
             design = self.designs.open(given.get("design"))
             return self._added(design, self.designs.show(design, given.get("number")))
@@ -422,10 +476,12 @@ class Maker:
             drawn = self.moving.drawn(before.code, {**before.sizes, **sizes})
         else:
             triangles = self.designs.triangles(design, before)
-            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles))
+            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles), before.bought_parts())
         left = named.left_so(drawn.parts, before.parts, {**before.bent, **bent})
         stand = {part.name: left.get(part.name, part.bends["at"]) for part in drawn.parts if part.bends and part.name in bent}  # with other sizes a joint may go less far
-        return self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)
+        version = self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)
+        as_the_program_says(self.filaments, design, version.parts)  # another pick may show a part that is printed in another colour
+        return version
 
     def _settle(self, design: Design) -> None:
         """Whoever takes a design along takes it as they saw it last. What they had not saved becomes a version."""
@@ -452,12 +508,47 @@ def _in_finder(folder: Path) -> None:
         os.startfile(folder)  # noqa: S606 - a folder of the designs, in the Explorer
 
 
+COLOURS_SEEN = "-colours"  # what the page saw of the colours, so that a picture's address changes with them. Nothing reads it
+
+
+def _colours(design: Design) -> dict[str, str]:
+    """What the person chose to print parts in: the filament of each part that has one of its own, by name, and the design's as "".
+    A part without either is in the colour its program says (``Native.picture_of_choice``)."""
+
+    found = {name: one["hexes"][0] for name, one in design.dressed.items() if one.get("hexes")}
+    return {**found, **({"": design.filament["hexes"][0]} if design.filament and design.filament.get("hexes") else {})}
+
+
+def _size_of(given: dict[str, Any]) -> float | None:
+    """The size a lithophane is made at, as the page says it: what the choice that sets its panel stands at (``sized_by``)."""
+
+    size = given.get("size")
+    return float(size) if is_number(size) else None
+
+
+def _held(version: Version, query: str) -> dict[str, float | str]:
+    """The sizes that the page holds and hasn't saved yet, as its address carries them: words for a text, numbers for the rest."""
+
+    held: dict[str, float | str] = {}
+    for name, said in parse_qsl(query, keep_blank_values=True):
+        if name == COLOURS_SEEN:
+            continue
+        spec = version.schema.get(name)
+        if spec is None or "picks" in spec:
+            raise MakerError(422, "validation_error", f"This design has no size called {name[:64]} that changes its parts.")
+        try:
+            held[name] = said if "text" in spec else float(said)
+        except ValueError:
+            raise MakerError(422, "validation_error", f"{name[:64]} needs a number.") from None
+    return held
+
+
 def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], dict[str, float]]:
     """The sizes and the joints that somebody set, as long as this version has them."""
 
     sizes, bent, joints = given.get("sizes"), given.get("bent", {}), {part["name"] for part in before.parts if part["bends"]}
-    if not isinstance(sizes, dict) or not all(name in before.sizes and is_number(value) for name, value in sizes.items()):
-        raise MakerError(422, "bad_sizes", "Give each size as a number.")
+    if not isinstance(sizes, dict) or not all(name in before.sizes and given_well(before.schema.get(name, {}), value) for name, value in sizes.items()):
+        raise MakerError(422, "bad_sizes", "Give each size as a number, and each text as words.")
     if not isinstance(bent, dict) or not all(name in joints and is_number(value) for name, value in bent.items()):
         raise MakerError(422, "bad_joints", "Give each joint as a number of degrees.")
     return sizes, bent
@@ -560,6 +651,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data={"plugins": maker.plugins.all()}))
         elif found := _OUR_PICTURE.match(path):
             self._send(200, "image/webp", maker.ours.picture(found[1], found[2]), Cache_Control="private, max-age=31536000, immutable")  # its address holds what is in it
+        elif found := _LINE_PICTURE.match(path):
+            self._send(200, "image/webp", maker.lines.picture(found[1], found[2]), Cache_Control="private, max-age=31536000, immutable")
+        elif found := _LITHOPHANE.match(path):
+            self._send(200, "image/png", maker.lithophanes.picture(found[1])) if found[2] == ".png" else self._send(200, *maker.lithophanes.photo(found[1]))
         elif found := brought.ADDRESS.match(path):
             got = maker.brought.get(found["design"], found["id"])
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)
@@ -583,6 +678,12 @@ class Handler(BaseHTTPRequestHandler):
             name = files.file_name(design.title, version.number, found[3])
             whose = {"Open_Maker_Parts": quote(json.dumps([[part["name"], part["triangles"]] for part in version.parts]))} if found[3] == "stands" and version.parts else {}  # so that the small picture knows which colour goes where
             self._send(200, kind, content, **whose, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
+        elif found := _CHOICE_PICTURE.match(path):
+            design = maker.designs.open(found[1])
+            version = may_run(maker.designs.version(design, int(found[2])))
+            held = _held(version, urlsplit(self.path).query)
+            picture = maker.engine.picture_of_choice(version.code, {**version.sizes, **held}, found[3], int(found[4]), _colours(design))
+            self._send(200, "image/png", picture, Cache_Control="private, max-age=3600") if picture else self._send(204, "image/png", b"")  # its address names the version and the sizes that are not saved yet, so it stays what it is
         elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
         elif path.startswith("/api/") or path == "/tools":

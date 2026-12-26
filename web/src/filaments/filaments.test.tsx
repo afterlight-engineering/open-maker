@@ -8,7 +8,7 @@ import { heard, type Now } from "../state";
 import { Colour } from "./Colour";
 import { sample } from "./look";
 import { MoreColours } from "./MoreColours";
-import { useColours } from "./useColours";
+import { BOUGHT, useColours } from "./useColours";
 import { nameOf, valuesOf } from "./words";
 
 const one = (maker: string, line: string, name: string, hex: string, more: Partial<Filament> = {}): Filament => ({ id: `${maker}/${line}/${name}`.toLowerCase(), maker, line, name, hexes: [hex], finish: "", material: "PLA", nozzle: [220], bed: [60], ...more });
@@ -184,14 +184,35 @@ describe("the colour of a design", () => {
     const { result } = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, [{ id: "cat-1", colour: "#e98b2d", dressed: { Hat: "#c0392b" } }], [{ name: "Tree" }, { name: "Star" }]));
     expect(result.current.parts).toBe(dressed);
     expect(renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }])).result.current.parts).toBeUndefined();
+    const bought = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }, { name: "Light", bought: "A light" }])).result.current.parts;
+    expect(bought).toEqual({ Light: BOUGHT }); // grey, whatever filament the design has
+    const white = renderHook(() => useColours({ ...lemon, id: "tree-1", dressed }, null, [{ name: "Trunk" }, { name: "Light", bought: "A light", colour: { hex: "#f4f4f2" } }])).result.current.parts;
+    expect(white).toEqual({ Light: { ...BOUGHT, hexes: ["#f4f4f2"] } }); // as its program says it looks, a white puck light
     await waitFor(() => expect(colourOf("tree-1")).toBe("#ffcc33\nBall\t#c0392b\nStar\t#ffcc33"));
     expect([mainOf(colourOf("cat-1")), ...partsOf(colourOf("cat-1"))]).toEqual(["#e98b2d", ["Hat", "#c0392b"]]);
   });
 
-  it("of all parts can be chosen again when some have their own, also the one that it has", async () => {
-    render(<Colour filament={lemon.filament} hex="#ffcc33" paintsAll filaments {...nothing} />);
-    expect(screen.getByText("for all parts")).toBeVisible();
-    expect(screen.queryByText(/Bahama Yellow/)).toBeNull();
+  it("of the design is for the parts without their own, and can be given to those too", async () => {
+    const onAll = vi.fn();
+    const { rerender } = render(<Colour filament={lemon.filament} hex="#ffcc33" others={2} onAll={onAll} filaments {...nothing} />);
+    expect(screen.getByText("where you chose none")).toBeVisible();
+    expect(screen.getByText("You chose other colours for 2 parts.")).toBeVisible();
+    await userEvent.click(screen.getByRole("radio", { name: "Red" }));
+    expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));
+    await userEvent.click(screen.getByRole("button", { name: "Give them this one too" }));
+    expect(onAll).toHaveBeenCalledOnce();
+    rerender(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} />);
+    expect(screen.queryByText(/of their own/)).toBeNull();
+    expect(screen.getByText("its shape stays the same")).toBeVisible();
+  });
+
+  it("shows first, on a line each, the parts that are always in one filament, and the colour below is for the other parts", async () => {
+    const white: Filament = { id: "numakers/pla-plus/pure-white", maker: "Numakers", line: "PLA+", name: "Pure White", hexes: ["#f1ece1"], finish: "", material: "PLA+" };
+    render(<Colour filament={lemon.filament} hex="#ffcc33" fixed={[{ part: "Lithophane", filament: white, why: "Light comes through white only." }]} filaments {...nothing} />);
+    const locked = screen.getByLabelText("Lithophane: always Numakers · PLA+ · Pure White. Light comes through white only.");
+    expect(locked).toHaveTextContent("Lithophane always Pure White PLA+");
+    expect(locked.compareDocumentPosition(screen.getByRole("group", { name: /Colour of the other parts/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("its shape stays the same")).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));
   });

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from .. import checks
+from .. import checks, relief
 from ..engine import picture
 from . import fit
 from .apart import at_first, posed, pulled
 from .bed import in_words, laid, lying, says
 from .measure import Measured, in_the_air
-from .named import Part
+from .named import Part, measured_as
 
 Row = dict[str, str]
 
@@ -18,12 +18,21 @@ Row = dict[str, str]
 def rows(parts: Sequence[Part], measured: Measured, bed: tuple[float, float, float] = checks.BED_MM) -> list[Row]:
     found = []
     for at, part in enumerate(parts, 1):
-        for row in checks.look(lying(part), bed):
+        for row in checks.look(lying(part), bed, leaning(part)):
             found.append({**row, "id": f"{row['id']}-{at}", "label": f"{part.name}: {row['label'].lower()}", "says": _of_a_part(row["says"])})
-    on_it = laid(parts, bed)
+    on_it = laid([part._replace(triangles=measured_as(part)) for part in parts], bed)  # how large each is, no more
     if not on_it.too_large:  # that was said of the part already. And to print in two goes is nothing to mend
         found.append(_row("bed", "On the bed", True, says(on_it, bed)))
     return found + together(parts, measured)
+
+
+def leaning(part: Part) -> tuple[range, float] | None:
+    """The face of a lithophane with its photo in, and how far it leans out at most: the rest of its thickness."""
+
+    if not part.relief or not part.seam:
+        return None
+    shape = relief.lithophane(part.relief)
+    return shape.front(), shape.thick - shape.thin
 
 
 def _of_a_part(sentence: str) -> str:
@@ -37,7 +46,7 @@ def together(parts: Sequence[Part], measured: Measured) -> list[Row]:
 
     found = []
     for (one, other), its_fit in measured.fits.items():
-        good, sentence = fit.says(its_fit)
+        good, sentence = fit.says(its_fit, _meant(parts[one], parts[other]))
         if its_fit.nearest_mm is not None and its_fit.nearest_mm > 0.5 and its_fit.air_mm is None:
             continue  # near each other, and no more
         found.append(_row(f"fit-{one + 1}-{other + 1}", in_words([parts[one].name, parts[other].name]), good, sentence))
@@ -51,6 +60,12 @@ def together(parts: Sequence[Part], measured: Measured) -> list[Row]:
         if bends and part.bends:
             found.append(_row(f"bends-{at + 1}", f"{part.bends['label']} bends", False, f"Bent by {bends[2]:g} degrees, “{bends[0]}” runs into “{bends[1]}”. Let it bend less far, or make room."))
     return found
+
+
+def _meant(one: Part, other: Part) -> str | None:
+    """The fit that the one asks for in the part that carries it, or the other way round."""
+
+    return one.fit if one.on == other.name else other.fit if other.on == one.name else None
 
 
 def _row(name: str, label: str, good: bool, sentence: str) -> Row:

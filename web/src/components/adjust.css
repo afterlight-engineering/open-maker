@@ -4,7 +4,7 @@
 .adjust .rests .dots { margin-right: var(--x6); }
 .unsaved { display: flex; flex: none; gap: var(--x6); }
 .unsaved > button { height: var(--press-small); padding: 0 var(--x12); font-size: var(--text-small); }
-.sizes { display: grid; gap: var(--x12); }
+.sizes { display: grid; gap: var(--x8); }
 .one-size { position: relative; }
 
 /* One size. Its number stands in a field, and every field ends in the same line. */
@@ -32,17 +32,35 @@
 /* Let go between two steps it slides onto the nearer one. While it is held nothing may lag behind the finger. */
 @media (prefers-reduced-motion: no-preference) { .size:not([data-held]) .slide > i { transition: left 0.12s ease-out, box-shadow 0.12s; } .size:not([data-held]) .slide::after { transition: width 0.12s ease-out; } }
 
+/* A choice: the buttons of open-maker.css, side by side, and on more lines when they don't fit. */
+.size-choice { display: grid; gap: var(--x6); }
+.size-choice .choice { flex-wrap: wrap; width: auto; }
+.size-choice .choice > button { flex: 0 1 auto; }
+
 /* A size that somebody else changed lights up for a moment. */
 .was-changed { position: absolute; inset: calc(-1 * var(--x4)) calc(-1 * var(--x8)); border-radius: var(--r-tile); background: var(--cobalt); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .was-changed { animation: lights-up 1.2s ease-out; } }
 @keyframes lights-up { 0% { opacity: 0; } 15%, 55% { opacity: 0.17; } 100% { opacity: 0; } }
 
 .whole { font-size: var(--text-small); }
+.adjust .at-foot { flex-wrap: nowrap; align-items: center; }
+/* What the parts have of their own, and More colours, on one line under the colours */
+.adjust .body { grid-template-columns: minmax(0, 1fr) auto; gap: var(--x8); }
+.adjust .body > * { grid-column: 1 / -1; }
+.adjust .body > .others:has(+ .more-colours) { grid-column: 1; align-self: center; margin: 0; }
+.adjust .body > .others + .more-colours { grid-column: 2; align-self: center; justify-items: end; padding: 0; margin: 0; }
+/* The filament it is in, and More colours beside it, on one line */
+.adjust .more-colours:has(.its-filament) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.adjust .more-colours .its-filament { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adjust .at-foot > .whole { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adjust .at-foot > button { flex: none; }
 .blue { color: var(--blue); }
 .at-foot { display: flex; flex-wrap: wrap; gap: var(--x8); }
 .at-foot > button { flex: 1 1 auto; }
 .quiet-press { display: inline-flex; align-items: center; justify-content: center; gap: var(--x6); height: var(--press); padding: 0 var(--x12); border-radius: var(--r); background: var(--tile); font-weight: 500; white-space: nowrap; }
 .quiet-press:hover:enabled { background: var(--tile-over); }
+.quiet-press.strong, .quiet-press.strong:hover:enabled { background: var(--ink); color: var(--paper); } /* the one thing to do here */
+.quiet-press.strong:hover:enabled { opacity: 0.88; }
 .quiet-press[aria-expanded="true"] { background: var(--on); }
 
 /* While the AI is at it: everything rests, and what one may still do doesn't. */
@@ -64,5 +82,75 @@
 .checks .quiet-press { height: var(--press-small); margin-top: var(--x6); }
 
 /* At night a field needs a little more light, so that one sees where to type. */
-:root[data-look="dark"] :is(.entry, .quiet-press) { background: var(--tile-over); }
-:root[data-look="dark"] :is(.entry:hover:has(input:enabled), .entry:focus-within, .quiet-press:hover:enabled) { background: var(--pale); }
+:root[data-look="dark"] :is(.entry, .quiet-press:not(.strong)) { background: var(--tile-over); }
+:root[data-look="dark"] :is(.entry:hover:has(input:enabled), .entry:focus-within, .quiet-press:not(.strong):hover:enabled) { background: var(--pale); }
+
+/* Words, like a name on a stand: a field under its name. */
+.size-text { display: grid; gap: var(--x6); }
+.size-text input { width: 100%; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); }
+
+/* Many choices, or some under headings: all of them in view, each heading above its own, wrapping from line to line. */
+.choice-tiles [role="radiogroup"] { display: grid; gap: var(--x6); }
+.choice-tiles .heading { margin: 0 0 var(--x2); color: var(--soft); font-size: var(--text-small); }
+.choice-tiles .tiles { display: flex; flex-wrap: wrap; gap: var(--x4); }
+.choice-tiles [role="radio"] { width: auto; min-height: var(--press-small); padding: 0 var(--x8); border: 1px solid var(--rule); border-radius: var(--r-tile); background: var(--paper); color: var(--soft); white-space: nowrap; }
+.choice-tiles [role="radio"]:hover:not(:disabled) { background: var(--over); color: var(--ink); }
+.choice-tiles [role="radio"][aria-checked="true"] { border-color: var(--ink); background: var(--on); color: var(--ink); font-weight: 500; } /* the chosen one: more than a colour, so it shows in every theme */
+/* Choices that pick parts: three in a row, each a small picture with its word under it, as tight as they go. The pictures are drawn on
+   paper of their own, as a photo is, in every theme, and in the filaments the parts are printed in. */
+.choice-tiles .pictured { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--x4); }
+.choice-tiles .pictured [role="radio"] { display: grid; grid-template-rows: auto auto; justify-items: center; gap: 0; min-width: 0; padding: var(--x2) var(--x2) var(--x2); font-size: calc(var(--text-small) - 1px); white-space: nowrap; line-height: 1.25; text-align: center; }
+.choice-tiles .pictured [role="radio"] > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.choice-tiles .picture { display: block; width: 100%; height: var(--tile-picture); border-radius: var(--in); background: #f4f1ec; overflow: hidden; }
+.choice-tiles .picture:empty { border: 1px dashed var(--rule); background: none; } /* it brings nothing */
+.choice-tiles .picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+:root[data-look="dark"] .choice-tiles .picture:not(:empty) { filter: brightness(0.86); }
+
+/* The lithophane, first: Make a lithophane, then two rows of My lithophanes, each lit, then its size. The lamp is made around it */
+.size-photo { display: grid; gap: var(--x6); }
+.size-photo > .name:first-child { display: none; } /* the button and "Choose lithophane" say it */
+.size-photo .name.small { color: var(--soft); font-size: var(--text-small); }
+.size-photo .make-row { display: flex; gap: var(--x6); }
+.size-photo .make { flex: 1 1 auto; }
+/* Light it beside it: warm while the lamp is on, so one sees at once that it is */
+.size-photo .light-it { flex: none; }
+.size-photo .light-it[aria-pressed="true"], .size-photo .light-it[aria-pressed="true"]:hover:enabled { background: #ffdba8; color: #4a3517; box-shadow: 0 0 0 1px #e9b86c, 0 0 14px rgba(255, 196, 110, 0.55); }
+.size-photo .photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--x4); }
+.size-photo .photo { position: relative; display: grid; place-items: center; aspect-ratio: 1.75; overflow: hidden; border-radius: var(--r-tile); background: var(--tile); font-size: var(--text-small); font-weight: 500; text-align: center; }
+.size-photo .photo:hover:enabled { background: var(--tile-over); }
+.size-photo .photo[aria-checked="true"] { box-shadow: 0 0 0 2px var(--cobalt); }
+.size-photo .photo img { width: 100%; height: 100%; object-fit: cover; }
+.size-photo .photo-tag { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; border-radius: 6px; background: rgb(0 0 0 / 55%); color: #fff; font-size: 10px; line-height: 16px; }
+.size-photo .library-button { justify-self: start; height: auto; padding: 0; color: var(--blue); font-size: var(--text-small); }
+/* Its size on one line: the name, and the buttons beside it */
+.size-photo .size-choice { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--x12); }
+
+/* All of My lithophanes */
+.litho-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--x12); padding: 0 var(--x24) var(--x24); }
+.litho-library li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--x4) var(--x4); }
+.litho-library .photo { position: relative; grid-column: 1 / -1; aspect-ratio: 1.275; overflow: hidden; border-radius: var(--r-tile); background: var(--tile); }
+.litho-library .photo img { width: 100%; height: 100%; object-fit: cover; }
+.litho-library .photo:disabled img { opacity: 0.45; filter: grayscale(1); }
+.litho-library li[data-chosen] .photo { box-shadow: 0 0 0 2px var(--cobalt); }
+.litho-library .photo em { position: absolute; right: 0; bottom: 0; left: 0; padding: var(--x2) var(--x4); background: var(--paper); color: var(--soft); font-size: var(--text-small); font-style: normal; line-height: 1.2; }
+.litho-library .its-name { overflow: hidden; font-size: var(--text-small); text-overflow: ellipsis; white-space: nowrap; }
+.litho-library .acts { display: flex; }
+
+/* Make a lithophane: over the page, the photo and what one does to it on the left, and it lit on the right */
+/* It fits on a laptop without scrolling: a tall photo is shown no higher than this, narrower instead. Its sheet adds no room of its own. */
+.panel .inside:has(> .litho-editor) { padding: 0; overflow-x: hidden; }
+.litho-editor { --most-photo: min(46vh, 400px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--x24); padding: 0 var(--x24) var(--x24); }
+.litho-editor .framing, .litho-editor .as-lit { display: grid; gap: var(--x8); }
+.litho-editor .at-foot { margin-top: var(--x8); }
+.litho-editor .on-photo { position: relative; justify-self: center; width: min(100%, calc(var(--most-photo) * var(--aspect, 1.275))); overflow: hidden; border-radius: var(--r); background: var(--groove); touch-action: none; }
+.litho-editor .on-photo > img { position: absolute; user-select: none; -webkit-user-select: none; }
+.litho-editor .litho-frame { position: absolute; box-shadow: 0 0 0 2px var(--cobalt), 0 0 0 999px rgb(0 0 0 / 45%); cursor: grab; }
+.litho-editor .litho-frame:focus-visible { outline: 3px solid var(--paper); }
+.litho-range { display: grid; grid-template-columns: 6ch minmax(0, 1fr); align-items: center; gap: var(--x8); font-size: var(--text-small); }
+.litho-check { display: flex; align-items: center; gap: var(--x6); font-size: var(--text-small); }
+.litho-levels { display: grid; gap: var(--x4); margin: 0; padding: 0; border: 0; }
+.litho-levels legend { padding: 0; font-size: var(--text-small); font-weight: 500; }
+.litho-editor .lit { display: grid; place-items: center; aspect-ratio: 1.275; overflow: hidden; border-radius: var(--r); background: #1e1a14; }
+.litho-editor .lit img { width: 100%; height: 100%; object-fit: contain; }
+/* A short screen (a 13" laptop): the photos lower too, with the pictures of the choices (sizes.css), so all of Adjust still shows without scrolling. */
+@media (max-height: 840px) { .card.adjust .size-photo .photo { aspect-ratio: 2.3; } }

@@ -22,11 +22,18 @@ TURNED: dict[str, tuple[tuple[int, int, int], ...]] = {
 }
 
 
-def lying(part: Part) -> list[Triangle]:
-    """The part on its side, its foot at z = 0. One that is not turned stays where it was drawn, only that it comes down."""
+def lying(part: Part, beside: Sequence[Triangle] = ()) -> list[Triangle]:
+    """The part on its side, its foot at z = 0. One that is not turned stays where it was drawn, only that it comes down.
 
-    turned = np.asarray(part.triangles, dtype=np.float64) @ np.array(TURNED[part.lies_on], dtype=np.float64).T
-    turned[:, :, 2] -= turned[:, :, 2].min()
+    ``beside``: what goes along with it, turned and moved the same way, like a light that one buys and puts into it.
+    """
+
+    turn = np.array(TURNED[part.lies_on], dtype=np.float64).T
+    turned = np.asarray(part.triangles, dtype=np.float64) @ turn
+    low = turned[:, :, 2].min()
+    if beside:
+        turned = np.asarray(beside, dtype=np.float64) @ turn
+    turned[:, :, 2] -= low
     return [tuple(map(tuple, face)) for face in (np.round(turned, 5) + 0.0).tolist()]
 
 

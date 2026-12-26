@@ -19,6 +19,8 @@ def movers(schema: dict[str, dict[str, Any]]) -> list[str]:
 
     def likely(name: str) -> int:
         size = schema[name]
+        if "choices" in size or "text" in size:
+            return 9  # a choice or a text changes what it is, and doesn't move it
         says, far = f"{name} {size['label']}".replace("_", " "), float(size["max"]) - float(size["min"])
         if far == _FULL_TURN:
             return 0 if _ROUND.search(says) else 1

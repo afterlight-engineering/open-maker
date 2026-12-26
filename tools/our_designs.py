@@ -3,7 +3,8 @@
     uv run python tools/our_designs.py ~/designs ~/website/public/open-maker/designs
 
 The first folder holds `programs/<name>.py`, `pictures/<name>.webp`, `<name>-night.webp` and `<name>-shade.webp`, and
-`order.txt`: a name and its colour in each line, in the order of the start page. The program checks each design as it goes:
+`order.txt`: a name and its colour in each line, in the order of the start page. A program that says
+`PRODUCT_LINE = True` is listed as a product line, and its tile says so. The program checks each design as it goes:
 it has to be whole, stand, fit and print without supports, and its parts have to go together. Designs in several parts stand
 in a list of their own, because an Open Maker that doesn't know parts can't draw them. Then sign the list, with the key of our releases:
 
@@ -16,12 +17,14 @@ import hashlib
 import json
 import lzma
 import sys
+import tempfile
 from pathlib import Path
 
 from open_maker import checks
 from open_maker.engine.native import Native
+from open_maker.lithophanes import Lithophanes
 from open_maker.moving import slopes
-from open_maker.ours import KINDS, read_list
+from open_maker.ours import KINDS, kind_of, read_list
 from open_maker.parts import look, named
 from open_maker.parts.measure import measure
 
@@ -30,6 +33,8 @@ def main() -> int:
     source, target = Path(sys.argv[1]).expanduser(), Path(sys.argv[2]).expanduser()
     target.mkdir(parents=True, exist_ok=True)
     engine, listed, in_parts, wrong = Native(), [], [], 0
+    held = tempfile.TemporaryDirectory()
+    engine.photos = Lithophanes(Path(held.name), None).grey  # type: ignore[arg-type]  # so a design may start with our sample lithophane; nothing is added to it
     try:
         for line in (source / "order.txt").read_text(encoding="utf-8").splitlines():
             name, colour = line.split()
@@ -46,6 +51,8 @@ def main() -> int:
                 (target / f"{files[kind]}.{KINDS[kind]}").write_bytes(content)
             title = program.decode("utf-8").split('"""', 2)[1].strip().splitlines()[0]
             about = {"name": name, "title": title, "colour": colour, "files": files, "moves": slopes(engine, program.decode("utf-8"), drawn.schema, drawn.sizes)}
+            if kind := kind_of(program.decode("utf-8")):
+                about["kind"] = kind  # the page tags it: every option of it was printed and sold
             if drawn.parts:
                 in_parts.append({**about, "place": len(listed) + len(in_parts), "parts": named.kept(drawn.parts)})
             else:
@@ -53,6 +60,7 @@ def main() -> int:
             print(f"{name}: {len(drawn.triangles)} triangles")
     finally:
         engine.close()
+        held.cleanup()
     text = json.dumps({"format": 1, "by": "Afterlight Engineering", "designs": listed, **({"in_parts": in_parts} if in_parts else {})}, indent=1).encode("utf-8")
     read_list(text)
     (target / "list.json").write_bytes(text)

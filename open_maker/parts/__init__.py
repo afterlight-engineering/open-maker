@@ -11,6 +11,7 @@ out here, from the shapes alone:
 * ``measure``  both of these for one version, found out once
 * ``bed``      each part turned onto the side it is printed on, side by side
 * ``save``     3MF with every part as an object of its own, STL for each part
+* ``printing`` how the design wants its parts printed, and what a slicer reads of that from the 3MF
 * ``look``     "Will it print?" for each part, and the pictures that the AI gets
 * ``turn``     what a message to the AI needs, whether a design has parts or not
 * ``page``     what the page asks the server for

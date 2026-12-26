@@ -55,7 +55,7 @@ packages = ["open_maker"]
 
 [tool.ruff]
 line-length = 130
-extend-exclude = ["tests/hinges"]  # programs as an AI wrote them
+extend-exclude = ["tests/hinges", "open_maker/lines"]  # programs as an AI wrote them, and our product lines, which are programs for the box
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]

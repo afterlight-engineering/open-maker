@@ -225,7 +225,9 @@ class Filaments:
     # What a design is shown in
 
     def paint(self, design: Design, given: dict[str, Any]) -> Filament:
-        """In a filament by its ``id``, or in a colour that is no filament, by ``name`` and ``hex``. All of it, or only one ``part``."""
+        """In a filament by its ``id``, or in a colour that is no filament, by ``name`` and ``hex``. All of it, or only one ``part``.
+
+        All of it takes the colours of the parts away, unless ``keep`` says that the parts with their own keep them."""
 
         if given.get("id") is not None:
             chosen = self.one(given["id"])
@@ -235,18 +237,20 @@ class Filaments:
             if plain is None:
                 raise MakerError(422, "bad_colour", "Give the colour a name and six digits, such as #7fb8ad.")
             chosen = plain
-        self.put_on(design, chosen, given.get("part"))
+        self.put_on(design, chosen, given.get("part"), keep=given.get("keep") is True)
         return chosen
 
-    def put_on(self, design: Design, chosen: Filament, part: Any = None) -> None:
+    def put_on(self, design: Design, chosen: Filament, part: Any = None, keep: bool = False) -> None:
         """The person wants it so."""
 
         if part is None:
-            return self.designs.paint(design, chosen, by_hand=True, all_of_it=True)
+            return self.designs.paint(design, chosen, by_hand=True, all_of_it=not keep)
         names = [one["name"] for one in self.designs.version(design, design.shown).parts]
         name = next((name for name in names if isinstance(part, str) and name.casefold() == part.strip().casefold()), None)
         if name is None:
             raise MakerError(404, "unknown_part", f"The design has no such part. Its parts are: {', '.join(names)}." if names else "This design is in one piece.")
+        if why := design.dressed.get(name, {}).get("locked"):
+            raise MakerError(409, "locked_colour", f"“{name}” stays in its filament: {why}")
         self.designs.dress(design, {name: {**chosen, "by_hand": True}})
 
 

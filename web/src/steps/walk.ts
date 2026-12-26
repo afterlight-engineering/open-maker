@@ -9,6 +9,8 @@ const A_WORD = 0.28;
 const ENTERS = 0.5;
 const TURNS = 1.5; // of a part that is screwed in
 const AXES = ["x", "y", "z"] as const;
+/** A part comes in from a side when at least this much of its way is level: more than about 17° from upright. */
+const SIDEWAYS = 0.3;
 
 /** How long a step takes, with enough time to read it. */
 export const lasts = ({ says, careful }: Step) => Math.max(WAITS + GOES + RESTS, `${says} ${careful}`.split(" ").length * A_WORD);
@@ -19,6 +21,8 @@ export interface Standing {
   there: boolean[];
   far: number;
   shift: Vector3;
+  /** While a part comes in from a side: from where, in the design's directions. Only what comes from the side counts, not from above or below. */
+  faces: Vector3 | null;
 }
 
 /**
@@ -103,6 +107,14 @@ export class Walk {
     return does === "fasten" && this.at % 1 ? parts[0]! : null;
   }
 
+  /** From where the part of this step comes, while it comes, when that is more from a side than from above or below. */
+  get faces(): Vector3 | null {
+    const { from, do: does } = this.steps[Math.ceil(this.at) - 1]!;
+    if (!(this.at % 1) || !from || does === "fasten") return null;
+    const way = new Vector3(...(from as [number, number, number]));
+    return Math.hypot(way.x, way.y) >= SIDEWAYS * way.length() ? way : null;
+  }
+
   stand(boxes: Box3[], whole: Box3): Standing {
     const { poses, there } = standing(this.steps, boxes, whole.min.z, this.at, this.still);
     // Each step at the moment when its part begins to move: that is all that will ever be seen. So the eye steps back once, and is calm while the parts come in.
@@ -111,7 +123,7 @@ export class Walk {
     const middle = all.reduce((sum, box) => sum.union(box), new Box3()).getCenter(new Vector3());
     const reach = Math.max(...all.map(({ min, max }) => new Vector3(...AXES.map((axis) => Math.max(middle[axis] - min[axis], max[axis] - middle[axis]))).length()));
     const eased = easeInOut(this.seen);
-    return { poses, there, far: 1 + (Math.max(1, (2 * reach) / whole.getSize(new Vector3()).length()) - 1) * eased, shift: middle.sub(whole.getCenter(new Vector3())).multiplyScalar(eased) };
+    return { poses, there, faces: this.faces, far: 1 + (Math.max(1, (2 * reach) / whole.getSize(new Vector3()).length()) - 1) * eased, shift: middle.sub(whole.getCenter(new Vector3())).multiplyScalar(eased) };
   }
 }
 

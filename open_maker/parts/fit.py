@@ -17,6 +17,8 @@ REACH_MM = 3.0  # surfaces further from each other than this have nothing to do 
 SAME_PLACE_MM = 0.04  # less than this is how round things are drawn with straight lines
 TIGHT_MM, LOOSE_MM, BESIDE_MM = 0.175, 0.425, 1.5
 ENOUGH_MM2, HARDLY_MM2 = 4.0, 0.5  # with less of a side the number isn't certain, and with less than that there is no side
+# A part may say that it is meant to sit tighter (parts/named.py): the air on every side that this means, and in words.
+MEANT = {"press": (0.0, 0.125, "Press fit", "up to 0.1 mm"), "slide": (0.075, 0.225, "Slide fit", "0.1 to 0.2 mm")}
 
 
 class Fit(NamedTuple):
@@ -86,8 +88,8 @@ def in_the_same_place(fit: Fit) -> bool:
     return fit.overlap_mm3 > 0.5 and fit.deep_mm > 0.05
 
 
-def says(fit: Fit) -> tuple[bool, str]:
-    """Whether that is good, and what it means, in a sentence or two."""
+def says(fit: Fit, meant: str | None = None) -> tuple[bool, str]:
+    """Whether that is good, and what it means, in a sentence or two. ``meant``: a fit that one of them asks for, see MEANT."""
 
     if in_the_same_place(fit):
         return False, f"They are in the same place, by about {max(fit.deep_mm, 0.1):.1f} mm. Printed like this they don't go together."
@@ -96,6 +98,11 @@ def says(fit: Fit) -> tuple[bool, str]:
     if fit.air_mm is None or fit.air_mm > BESIDE_MM:
         return True, "They touch, and don't get in each other's way. Nothing holds them at the sides."
     air = f"{round(fit.air_mm / 0.05) * 0.05:.2g} mm of air"
+    if meant in MEANT:
+        least, most, called, wanted = MEANT[meant]
+        if least <= fit.air_mm <= most:
+            return True, f"{called}, as it is meant: {air} on every side."
+        return False, f"{'Too tight' if fit.air_mm < least else 'Loose'} for a {called.lower()}: {air} on every side. A {called.lower()} has {wanted}."
     if fit.air_mm < 0.025:
         return False, "Too tight: there is no air between them. A lid needs 0.2 to 0.4 mm on every side."
     if fit.air_mm < TIGHT_MM:

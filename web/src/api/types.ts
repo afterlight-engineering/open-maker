@@ -12,12 +12,34 @@ export interface Mesh {
   parts?: PartOfDesign[];
 }
 
+/** A number for a slider or a choice, the words of a text. */
+export type SizeValue = number | string;
+
 export interface Size {
-  value: number;
+  value: SizeValue;
   min: number;
   max: number;
   step: number;
   label: string;
+  /** A choice: buttons instead of a slider, and the value is the number of the one chosen. */
+  choices?: string[];
+  /** It only picks which parts are shown, so nothing is drawn for it. */
+  picks?: true;
+  /** Headings in its list, each with the numbers of its choices. */
+  groups?: Record<string, number[]>;
+  /** Words instead of a number: a name on a stand. `longest` is how many characters it takes. */
+  text?: true;
+  longest?: number;
+  /** A photo, one of My lithophanes, for the part of this name. The value is its number, or "" for none. */
+  lithophane?: string;
+  /** Of a photo: the choice that sets how big its panel is. It stands with the photo, and a lithophane brings the size it was made at. */
+  sized_by?: string;
+  /** Of a choice: those offered only while other sizes are so, by their number, `{"5": {"size": [0]}}`. One that isn't offered moves
+   * to the nearest one before it (`offered` in program.py, `offeredAt` here). */
+  only?: Record<string, Record<string, number[]>>;
+  /** Of a text: shown only while any one of these holds, each with other sizes that all have to be so, like a name only with a
+   * phone stand on either side, `[{"left": [3, 4, 5]}, {"right": [3, 4, 5]}]`. Hidden, it keeps its words. */
+  shown_with?: Record<string, number[]>[];
 }
 
 export interface Version {
@@ -27,7 +49,7 @@ export interface Version {
   made_at: string;
   size_mm: number[];
   notes: string[];
-  sizes: Record<string, number>;
+  sizes: Record<string, SizeValue>;
   schema: Record<string, Size>;
   code: string;
   /** This Open Maker wrote its program, so it may be drawn again. */
@@ -51,7 +73,7 @@ export interface Design {
 
 /** What differs from a version: its sizes, and the joints by the names of their parts, in degrees. */
 export interface Change {
-  sizes: Record<string, number>;
+  sizes: Record<string, SizeValue>;
   bent: Record<string, number>;
 }
 
@@ -70,6 +92,10 @@ export interface Filament {
   nozzle?: number[];
   bed?: number[];
   density?: number;
+  /** Why the part stays in this filament: its program locks it, like a lithophane that light only comes through in white. */
+  locked?: string | undefined;
+  /** Of a part: the person chose it for this part alone. Without it, the part's colour came from its program or from the design's. */
+  by_hand?: boolean | undefined;
 }
 
 export interface Filaments {
@@ -354,6 +380,8 @@ export interface Health extends Limits {
   /** A plugin is being fetched or removed. */
   plugins_busy?: boolean;
   examples: OurDesign[];
+  /** Our product lines, which come with Open Maker, with or without internet. They stand among our designs, first. */
+  lines?: ProductLine[];
   /** Our designs come from our server when the page is opened for the first time. */
   examples_state: "here" | "coming" | "missing";
   /** It looks for new ones of ours each day. */
@@ -367,7 +395,12 @@ export interface OurDesign {
   /** The name of the colour that it opens in. */
   colour: string;
   pictures: Record<"day" | "night" | "shade", string>;
+  /** A product line: every option of it was printed, fitted and sold. Its tile says so. */
+  kind?: "product line";
 }
+
+/** A product line of ours, which comes with Open Maker. It opens from its own program, in `open_maker/lines`. */
+export type ProductLine = OurDesign;
 
 export interface Permission {
   id: string;

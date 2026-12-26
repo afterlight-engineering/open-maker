@@ -89,6 +89,16 @@ function remembered(): string | null {
   }
 }
 
+/**
+ * A design in a colour as the server keeps it (`Designs.paint`). For all of it: what is locked keeps its own, and with ``keep`` so does
+ * what somebody chose for a part. What the program gave its parts was only until somebody chose. For a part: chosen by hand.
+ */
+export function painted(design: Pick<Design, "filament" | "dressed">, filament: Filament, part?: string, keep = false): Pick<Design, "filament" | "dressed"> {
+  if (part !== undefined) return { filament: design.filament, dressed: { ...design.dressed, [part]: { ...filament, by_hand: true } } };
+  const left = Object.fromEntries(Object.entries(design.dressed ?? {}).filter(([, one]) => one.locked || (keep && one.by_hand)));
+  return { filament, dressed: Object.keys(left).length ? left : undefined };
+}
+
 export function useMaker() {
   const [now, setNow] = useState<Now>(NOTHING);
   const change = useCallback((more: Partial<Now>) => setNow((before) => ({ ...before, ...more })), []);
@@ -133,10 +143,10 @@ export function useMaker() {
   /** One after the other, so that the last colour somebody pressed is the one that is kept. */
   const painting = useRef(Promise.resolve());
   /** It is seen at once and kept with the design. When it can't be kept, it goes back to what it was. */
-  const paint = useCallback((design: Design, filament: Filament, part?: string) => {
+  const paint = useCallback((design: Design, filament: Filament, part?: string, keep = false) => {
     const put = ({ filament, dressed }: Pick<Design, "filament" | "dressed">) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament, dressed } } : before));
-    put(part === undefined ? { filament, dressed: undefined } : { filament: design.filament, dressed: { ...design.dressed, [part]: filament } });
-    painting.current = painting.current.then(() => api.paint(design.id, filament, part)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
+    put(painted(design, filament, part, keep));
+    painting.current = painting.current.then(() => api.paint(design.id, filament, part, keep)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
   }, [change]);
 
   const drawn = useCallback(async (work: () => Promise<{ design: Design; version: Version }>, how: "drawing" | "settling" = "drawing") => {
@@ -331,11 +341,12 @@ export function useMaker() {
     /** Another window went on with this design. */
     catchUp: (whole: WholeDesign) => open.current === whole.design.id && opened(whole),
     example: (name: string, into: Where | null = null) => start(() => api.example(name, into)),
+    line: (name: string, into: Where | null = null) => start(() => api.line(name, into)),
     show: (number: number) => now.design && drawn(() => api.show(now.design!.id, number)),
     save,
     program: async (code: string) => (now.design && (await save()) ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),
     /** All of it, or only one part. */
-    paint: (filament: Filament, part?: string) => now.design && paint(now.design, filament, part),
+    paint: (filament: Filament, part?: string, keep?: boolean) => now.design && paint(now.design, filament, part, keep),
     check: async () => {
       const version = await save();
       if (!version) return;

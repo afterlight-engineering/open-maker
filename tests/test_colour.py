@@ -225,6 +225,17 @@ def test_one_colour_for_all_of_it_takes_the_ones_of_the_parts_away_and_stays(mak
     assert worn(design) == {"Star": "Bahama Yellow"}
 
 
+def test_one_colour_for_the_rest_leaves_the_parts_with_their_own_alone(maker: Maker, ask: Ask) -> None:
+    first = turn(maker, "a small tree with a star")
+    dress(first, {"part": "Star", **LEMON})
+    design = first.design
+    ask("/api/filaments/paint", {"design": design.id, "part": "Star", "name": "Red", "hex": "#c0392b"})
+    ask("/api/filaments/paint", {"design": design.id, "name": "Olive", "hex": "#6b6a3c", "keep": True})
+    assert design.filament["name"] == "Olive" and worn(design) == {"Star": "Red"}
+    ask("/api/filaments/paint", {"design": design.id, "name": "Olive", "hex": "#6b6a3c"})
+    assert not design.dressed
+
+
 def test_the_ai_hears_which_parts_keep_their_own_colour(maker: Maker, ask: Ask) -> None:
     """It gave a design a grey green, told the person that the case was grey green, and the case was still red."""
 

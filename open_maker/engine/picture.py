@@ -43,6 +43,16 @@ def sheet_png(triangles: Sequence[Triangle], *, tile: int = 520, views: Sequence
     return _png(np.concatenate(rows, axis=0))
 
 
+def busiest_png(triangles: Sequence[Triangle], *, tile: int, views: Sequence[View], tints: Sequence[Sequence[float]] | None = None) -> bytes:
+    """The one of ``views`` in which the most goes on: where light and shade change most, as at a hollow, a slot or a ledge.
+
+    ``tints``: the colour of each triangle, red, green and blue from 0 to 1, as the filament it is printed in. Without them all is clay.
+    """
+
+    mesh = _Mesh(triangles, tints)
+    return _png(max((_draw(mesh, view, tile) for view in views), key=lambda seen: float(np.abs(np.diff(seen, axis=0)).sum() + np.abs(np.diff(seen, axis=1)).sum())))
+
+
 def stacked_png(rows: Sequence[tuple[Sequence[Triangle], Sequence[View]]], *, tile: int = 520) -> bytes:
     """Several meshes under each other, each in a row of its own and as large as it fits. All rows have as many views."""
 
@@ -84,8 +94,9 @@ def marked_png(triangles: Sequence[Triangle], low: Sequence[float], high: Sequen
 
 
 class _Mesh:
-    def __init__(self, triangles: Sequence[Triangle]) -> None:
+    def __init__(self, triangles: Sequence[Triangle], tints: Sequence[Sequence[float]] | None = None) -> None:
         points = np.asarray(triangles, dtype=np.float64)
+        self.tints = None if tints is None else np.asarray(tints, dtype=np.float64).reshape(len(points), 3)
         if points.ndim != 3 or not len(points):
             raise ValueError("A part needs triangles to draw.")
         low, high = points.reshape(-1, 3).min(axis=0), points.reshape(-1, 3).max(axis=0)
@@ -165,6 +176,7 @@ def _draw(mesh: _Mesh, view: View, tile: int) -> np.ndarray:
     normals = mesh.normals @ frame.T
 
     depth, seen = np.full(size * size, -np.inf), np.zeros((size * size, 3))
+    tint = None if mesh.tints is None else np.broadcast_to(CLAY, (size * size, 3)).copy()
     area = (x[:, 1] - x[:, 0]) * (y[:, 2] - y[:, 0]) - (x[:, 2] - x[:, 0]) * (y[:, 1] - y[:, 0])
     left, right = np.maximum(x.min(axis=1).astype(int), 0), np.minimum(x.max(axis=1).astype(int) + 2, size)
     top, bottom = np.maximum(y.min(axis=1).astype(int), 0), np.minimum(y.max(axis=1).astype(int) + 2, size)
@@ -189,10 +201,12 @@ def _draw(mesh: _Mesh, view: View, tile: int) -> np.ndarray:
         won = np.flatnonzero(height == depth[at])[::-1]
         corner = normals[face[won]]
         seen[at[won]] = a[won, None] * corner[:, 0] + b[won, None] * corner[:, 1] + c[won, None] * corner[:, 2]
-    return _shade(depth.reshape(size, size), seen.reshape(size, size, 3), size).reshape(tile, SAMPLES, tile, SAMPLES, 3).mean(axis=(1, 3))
+        if tint is not None and mesh.tints is not None:
+            tint[at[won]] = mesh.tints[face[won]]
+    return _shade(depth.reshape(size, size), seen.reshape(size, size, 3), size, None if tint is None else tint.reshape(size, size, 3)).reshape(tile, SAMPLES, tile, SAMPLES, 3).mean(axis=(1, 3))
 
 
-def _shade(depth: np.ndarray, normals: np.ndarray, size: int) -> np.ndarray:
+def _shade(depth: np.ndarray, normals: np.ndarray, size: int, tint: np.ndarray | None = None) -> np.ndarray:
     part = np.isfinite(depth)
     unit = normals / np.maximum(np.linalg.norm(normals, axis=2, keepdims=True), 1e-9)
     key = np.clip(unit @ _unit(-0.45, 0.65, 0.62), 0, 1)
@@ -204,7 +218,7 @@ def _shade(depth: np.ndarray, normals: np.ndarray, size: int) -> np.ndarray:
     for reach, strength in ((size // 90, 0.9), (size // 28, 0.5)):
         light *= 1 - np.clip((_blur(solid, reach) - solid) / (reach * 6.0), 0, 0.5) * strength
     picture = np.broadcast_to(PAPER, (size, size, 3)).copy()
-    picture[part] = np.clip(CLAY * light[..., None], 0, 1)[part] ** 0.92
+    picture[part] = np.clip((CLAY if tint is None else tint) * light[..., None], 0, 1)[part] ** 0.92
     return picture
 
 

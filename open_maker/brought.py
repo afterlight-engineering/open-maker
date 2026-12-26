@@ -206,6 +206,22 @@ class Brought:
             raise MakerError(404, "no_picture", "There is no picture of this.")
         return seen.media_type, base64.b64decode(seen.data)
 
+    def take_picture(self, id_: str) -> tuple[bytes, str, str] | None:
+        """A picture that waits to go along with a message, taken away for good: its bytes as Open Maker keeps them (smaller,
+        without place, time and camera), its kind, and its name. My lithophanes take a photo like that (``lithophanes.py``)."""
+
+        with self._lock:
+            item = self._waiting.get(id_)
+            if item is None or item.kind != "picture" or item.seen not in ("image/jpeg", "image/png"):
+                return None
+            self._waiting.pop(id_)
+        try:
+            return (item.place / ".picture").read_bytes(), "png" if item.seen == "image/png" else "jpg", item.name
+        except OSError:
+            return None
+        finally:
+            self._drop(item)
+
     def _waits(self, item: Item) -> Item:
         with self._lock:
             self._waiting[item.id] = item

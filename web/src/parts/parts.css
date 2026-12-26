@@ -1,5 +1,5 @@
 /* The parts of a design: a card that floats beside it, like Adjust and the chat. */
-.stage > .parts { position: absolute; z-index: 3; top: var(--bar); display: flex; flex-direction: column; width: var(--side-least); max-height: calc(100% - 3 * var(--bar)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+.stage > .parts { position: absolute; z-index: 3; top: var(--bar); display: flex; flex-direction: column; width: var(--parts); max-height: calc(100% - 3 * var(--bar)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
 .stage > .parts-pill { z-index: 3; top: var(--bar); }
 .stage > :is(.parts, .parts-pill)[data-below] { top: calc(var(--bar) + var(--row) + var(--gap)); } /* there "Adjust" is folded, and stands above */
 .stage > .parts[data-below] { max-height: calc(100% - 3 * var(--bar) - var(--row) - var(--gap)); }
@@ -7,7 +7,7 @@
 .parts ul { display: grid; flex: 0 1 auto; gap: var(--x2); min-height: calc(2 * var(--row)); padding: 0 var(--x8); overflow-y: auto; scrollbar-width: thin; }
 .parts li { display: flex; flex-wrap: wrap; align-items: center; }
 .parts li .sample { width: var(--icon-small); height: var(--icon-small); }
-.parts li > :is(.colours, .more-colours) { flex: 1 0 100%; margin: 0; padding: 0 var(--x8) var(--x6); }
+.parts li > :is(.colours, .more-colours, .others) { flex: 1 0 100%; margin: 0; padding: 0 var(--x8) var(--x6); }
 .parts li > .colours { margin-top: var(--x6); }
 .parts .its-name { display: grid; flex: 1; min-width: 0; padding: var(--x4) var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }
 .parts .its-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -19,6 +19,43 @@
 .parts li .icon-button { width: var(--press-small); height: var(--press-small); }
 .parts li .icon-button:not(:hover) { background: none; }
 .parts li[data-hidden] :is(.its-name b, .icon-button) { color: var(--soft); }
+/* The tree: the design at the top, its groups and parts under it, each joined by a line to the folder that holds it, as in a slicer.
+   A step in is as wide as the sign of a fold, so that every sign stands under the fold of the folder it is in. */
+.parts ul.tree { gap: 0; padding-left: var(--x4); --step: var(--icon-small); }
+.parts .tree .its-name { padding-left: var(--x4); } /* the signs took some room, and the names get some of it back here */
+.parts .tree > li { position: relative; border-radius: var(--r-tile); }
+.parts .tree > li:focus-visible { outline: 2px solid var(--olive); outline-offset: -2px; }
+.parts .guides { display: flex; flex: none; align-self: stretch; }
+.parts .guides i { position: relative; width: var(--step); }
+.parts .guides i:not([data-guide="none"])::before { position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px solid var(--groove); content: ""; }
+.parts .guides i[data-guide="end"]::before { bottom: 50%; } /* the last one under its folder: an elbow */
+.parts .guides i:is([data-guide="tee"], [data-guide="end"])::after { position: absolute; top: 50%; right: 0; left: 50%; border-top: 1px solid var(--groove); content: ""; }
+.parts .tree > li[aria-expanded="true"]::after { position: absolute; top: calc(50% + var(--icon-small) / 2 + 2px); bottom: 0; left: calc(var(--depth) * var(--step) + var(--step) / 2); border-left: 1px solid var(--groove); content: ""; } /* from an open folder down to the first one in it */
+.parts .fold { display: flex; flex: none; align-items: center; height: var(--press-small); padding: 0 var(--x4) 0 0; border-radius: var(--r-tile); color: var(--soft); }
+.parts .fold:hover { background: var(--over); color: var(--ink); }
+.parts .fold .icon:first-child { width: var(--step); }
+.parts .fold .icon + .icon { margin-left: var(--x2); color: var(--body); }
+.parts .part-sign { display: flex; flex: none; align-items: center; align-self: stretch; padding-right: var(--x4); color: var(--soft); }
+.parts .part-sign .twig { position: relative; align-self: stretch; width: calc(var(--step) + var(--x2)); }
+.parts .part-sign .twig::before { position: absolute; top: 50%; right: var(--x2); left: 0; border-top: 1px solid var(--groove); content: ""; } /* the branch goes on to a part, which has nothing to fold */
+.parts .tree > li[data-hidden] :is(.part-sign, .fold .icon) { color: var(--faint); }
+.parts .whole > .its-name:hover { background: none; }
+.parts .group[data-hidden] .its-name b { color: var(--soft); }
+.parts .tree .its-name b { font-size: var(--text-small); } /* a name on one line, in a tree as wide as a slicer's list. Its hint says all of it */
+.parts .tree .its-name span { font-size: calc(var(--text-small) - 1px); }
+.parts .part > .acts { display: flex; align-items: center; }
+/* With a pointer, Open and Show only this wait for it, over the end of the line, so that the name has all of the line. What is on stays in it. */
+@media (hover: hover) {
+  .parts .part > .acts:not([data-on]) { position: absolute; top: 50%; right: 0; padding-left: var(--x8); border-radius: var(--r-tile); background: linear-gradient(to right, transparent, var(--paper) var(--x8)); opacity: 0; pointer-events: none; transform: translateY(-50%); }
+  .parts .part:is(:hover, :focus-within) > .acts { opacity: 1; pointer-events: auto; }
+}
+.needed { display: grid; flex: none; gap: var(--x4); padding: var(--x8) var(--x16) 0; color: var(--body); font-size: var(--text-small); }
+.needed p { display: grid; grid-template-columns: var(--icon-small) minmax(0, 1fr) auto; align-items: center; gap: var(--x8); }
+.needed p:first-child { grid-template-columns: 1fr; }
+.needed b { font-weight: 500; }
+.needed .sample { width: var(--icon-small); height: var(--icon-small); }
+.needed span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.needed span + span { color: var(--soft); }
 .pull { display: flex; flex: none; align-items: center; gap: var(--x12); padding: var(--x8) var(--x16) 0; color: var(--body); font-size: var(--text-small); }
 .pull .slide { flex: 1; min-width: 0; }
 .bend { display: grid; flex: none; gap: var(--x2); padding: var(--x8) var(--x16) 0; font-size: var(--text-small); }
@@ -26,7 +63,6 @@
 .bend p b { font-size: var(--text); font-weight: 500; }
 .joint { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; color: var(--body); }
 .joint b { font-weight: 500; }
-.parts[data-many] .its-name span { display: none; }
 .fit { display: grid; flex: 0 1 auto; align-content: start; gap: var(--x6); min-height: 0; padding: var(--x8) var(--x16) var(--x16); overflow-y: auto; scrollbar-width: thin; color: var(--soft); font-size: var(--text-small); line-height: 1.45; }
 .fit:empty { padding: 0 0 var(--x8); }
 .fit p { display: grid; grid-template-columns: var(--icon-small) minmax(0, 1fr); gap: var(--x8); }
@@ -39,3 +75,5 @@
 .save-menu .too-much { padding-bottom: var(--x8); color: var(--ink); }
 .only-one { display: grid; grid-auto-rows: max-content; max-height: calc(6 * var(--row)); overflow-y: auto; scrollbar-width: thin; }
 .save-menu .only-one a { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts .tree .its-name [data-locked] { display: flex; align-items: center; gap: var(--x2); } /* its filament is the one its program gives it */
+.parts .tree .its-name [data-locked] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

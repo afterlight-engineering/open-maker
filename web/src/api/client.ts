@@ -1,5 +1,5 @@
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, SizeValue, Update, Version, WholeDesign } from "./types";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
@@ -34,6 +34,7 @@ export const api = {
   designs: () => ask<AllDesigns>("/api/designs"),
   open: (design: string) => ask<WholeDesign>(`/api/designs/${design}`),
   example: (name: string, into: Where | null) => ask<WholeDesign>("/api/examples", { name, ...into }),
+  line: (name: string, into: Where | null) => ask<WholeDesign>("/api/lines", { name, ...into }),
   show: (design: string, number: number) => ask<Added>("/api/show", { design, number }),
   /** One version with all that was changed by hand. */
   resize: (design: string, number: number, change: Change) => ask<Added>("/api/resize", { design, number, ...change }),
@@ -42,7 +43,7 @@ export const api = {
   /** For a design that isn't open: what was not saved becomes a version, and this is the number to take. */
   settle: (design: string) => ask<{ number: number }>("/api/settle", { design }),
   /** The shape with these sizes, roughly and soon, or `fine` as a version would have it. There is none when newer ones were asked for meanwhile. */
-  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine }, signal),
+  moving: (design: string, number: number, sizes: Record<string, SizeValue>, fine: boolean, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine }, signal),
   /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
   moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
@@ -98,7 +99,8 @@ export const api = {
   filaments: () => ask<Filaments>("/api/filaments"),
   findFilaments: (what: { words: string } | { maker: string; line: string }) => ask<FoundFilaments>("/api/filaments/find", what),
   myFilament: (id: string, yes: boolean) => ask<{ mine: Filament[] }>("/api/filaments/mine", { id, yes }),
-  paint: (design: string, { id, name, hexes }: Filament, part?: string) => ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(id ? { id } : { name, hex: hexes[0] }) }),
+  /** `keep`: the parts with a colour of their own keep it. */
+  paint: (design: string, { id, name, hexes }: Filament, part?: string, keep = false) => ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(keep ? { keep } : {}), ...(id ? { id } : { name, hex: hexes[0] }) }),
 };
 
 export interface Message {
