@@ -19,6 +19,7 @@ import pytest
 from conftest import TRAY, a_program, draws
 
 from open_maker import mcp_server
+from open_maker.ai import INSTRUCTIONS
 from open_maker.mcp_server import ABOUT, TOOLS, Link, NotThere, Visitors, how_to_draw, let_in
 from open_maker.server import APP_HEADER, Maker, Server
 
@@ -68,6 +69,27 @@ def test_what_every_agent_reads_is_short_enough_and_names_the_tools() -> None:
     assert {"how_to_draw", "draw", "read_design", "open_window"} <= {word for word in names if f"`{word}`" in ABOUT}
     page = how_to_draw()
     assert "def build(p):" in page and "You are not in Open Maker's window" in page and "# How to work" in page
+
+
+def test_each_tool_says_what_it_does_to_a_design() -> None:
+    """Claude's directory asks for a title and for true hints, and agents ask the person by them."""
+
+    hints = {tool["name"]: tool["annotations"] for tool in TOOLS}
+    assert all(tool["title"] and tool["title"] == hints[tool["name"]]["title"] and len(tool["name"]) <= 64 for tool in TOOLS)
+    assert {name for name, hint in hints.items() if hint["readOnlyHint"]} == {"how_to_draw", "list_designs", "read_design", "look", "check", "read_plugin"}
+    assert {name for name, hint in hints.items() if hint["destructiveHint"]} == {"filaments", "in_use", "steps"}  # what was there before is gone
+
+
+@pytest.mark.parametrize(("client", "called"), [({"name": "claude-code", "title": "Claude Code"}, "Claude Code"), ({"name": "local-agent-mode-plugin:open-maker:open-maker"}, "Claude"), ({"name": "codex"}, "codex"), ({}, ""), ({"name": 3}, "")])
+def test_beside_a_design_stands_a_name_that_one_knows(client: dict[str, Any], called: str) -> None:
+    assert mcp_server._called(client) == called
+
+
+def test_an_agent_from_outside_gets_no_advertisement() -> None:
+    page = how_to_draw()
+    assert "“Download” has the files, STL and 3MF" in page
+    for offer in ("Have it printed", "prints things to order", "you know no dates"):
+        assert offer in INSTRUCTIONS.read_text(encoding="utf-8") and offer not in page
 
 
 # In the Open Maker that runs

@@ -753,13 +753,14 @@ def test_the_number_and_what_is_new_come_before_the_release(tmp_path: Path) -> N
     (tmp_path / "desktop").mkdir()
     (tmp_path / "open_maker/__init__.py").write_text('__version__ = "0.1.0"\n')
     (tmp_path / "npm").mkdir()
-    for name in ("desktop/package.json", "desktop/package-lock.json", "npm/package.json"):
+    (tmp_path / "claude-plugin/.claude-plugin").mkdir(parents=True)
+    for name in ("desktop/package.json", "desktop/package-lock.json", "npm/package.json", "claude-plugin/.claude-plugin/plugin.json"):
         (tmp_path / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
     with pytest.raises(SystemExit, match="never gives a number twice"):
         release.set_number(tmp_path, "1.0.1")
     release.set_number(tmp_path, "7.8.9")
     assert (tmp_path / "open_maker/__init__.py").read_text() == '__version__ = "7.8.9"\n'
-    for name, times in (("desktop/package.json", 1), ("desktop/package-lock.json", 2), ("npm/package.json", 1)):  # nothing else in there moves
+    for name, times in (("desktop/package.json", 1), ("desktop/package-lock.json", 2), ("npm/package.json", 1), ("claude-plugin/.claude-plugin/plugin.json", 1)):  # nothing else in there moves
         before, after = ((folder / name).read_text(encoding="utf-8").splitlines() for folder in (ROOT, tmp_path))
         assert [new.strip() for old, new in zip(before, after, strict=True) if old != new] == ['"version": "7.8.9",'] * times
     changes = tmp_path / "CHANGELOG.md"

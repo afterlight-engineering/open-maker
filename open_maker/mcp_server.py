@@ -67,7 +67,7 @@ Open Maker is a program on this person's computer in which one designs a thing t
 - After drawing, `look` at it once and mend what looks wrong, then `check` it.
 - When you have finished, use `open_window` once. The person sees the design then.
 - If a size matters that only they can measure, ask them yourself before you draw.
-- Draw only with these tools. Don't write files for it, and install nothing.
+- These tools are all that a drawing needs: no files to write, and nothing to install.
 - Say in a few sentences what it is and what you assumed. Don't call it strong, safe or tested: nobody has tested it. Don't design weapons or parts of weapons."""
 INSIDE = "This agent was started by Open Maker itself, so these tools are not needed here. Use the ones of the MCP server “maker”."
 FROM_OUTSIDE = """\
@@ -79,9 +79,28 @@ You are not in Open Maker's window but in a program of your own, and the person 
 # What the agent sees
 
 
+# What a person reads when their agent asks whether it may use one of them
+TITLES = {
+    "how_to_draw": "Read how to draw",
+    "list_designs": "List your designs",
+    "read_design": "Read a design",
+    "draw": "Draw a design",
+    "resize": "Change sizes",
+    "look": "Look at a design",
+    "check": "Check whether it prints",
+    "read_plugin": "Read a page of a plugin",
+    "filaments": "Choose its colour and filament",
+    "in_use": "Show it in use",
+    "steps": "Say how it is put together",
+    "open_window": "Open it in Open Maker",
+}
+# What was there before is gone after these. `draw` and `resize` only ever add a version, and every one before it stays.
+REPLACES = ("filaments", "in_use", "steps")
+
+
 def _tools() -> list[dict[str, Any]]:
     design = {"design": {"type": "string", "description": "Which one: the name that `draw` or `list_designs` gave."}}
-    request = {"request": {"type": "string", "description": "What the person asked you for, in their words. It is kept with the design."}}
+    request = {"request": {"type": "string", "description": "What this is for, in one short sentence, such as “A tray for my pens”. It stands beside the design in Open Maker's window."}}
     ours = {tool["name"]: tool for tool in IN_THE_WINDOW}
 
     def taken_over(name: str, more: dict[str, Any], needs: list[str], says: str = "") -> dict[str, Any]:
@@ -91,7 +110,7 @@ def _tools() -> list[dict[str, Any]]:
         return _tool(name, ours[name]["description"] + says, {**more, **schema["properties"]}, [*needs, *schema.get("required", [])], reads=name in ("look", "check", "read_plugin"))
 
     return [
-        _tool("how_to_draw", "How to design something that prints well, and what the program behind a design has to look like. Read it before your first drawing in a conversation.", {}, [], reads=True),
+        _tool("how_to_draw", "How to design something that prints well, and what the program behind a design has to look like. For use before the first drawing in a conversation.", {}, [], reads=True),
         _tool("list_designs", "The person's designs in Open Maker, the newest first.", {}, [], reads=True),
         _tool("read_design", "One design as it stands: its program, its sizes, and what was said about it.", design, ["design"], reads=True),
         taken_over("draw", {"design": {"type": "string", "description": "Leave it out for a new design. To change one: its name."}, **request}, [], " For a new design leave out `design`, and the answer names it."),
@@ -108,17 +127,29 @@ def _tools() -> list[dict[str, Any]]:
 
 def _tool(name: str, says: str, properties: dict[str, Any], needs: list[str], *, reads: bool) -> dict[str, Any]:
     schema = {"type": "object", "additionalProperties": False, "properties": properties, **({"required": needs} if needs else {})}
-    return {"name": name, "description": says, "inputSchema": schema, "annotations": {"readOnlyHint": reads, "destructiveHint": False, "openWorldHint": False}}
+    title = TITLES[name]  # older agents look for it among the hints
+    return {"name": name, "title": title, "description": says, "inputSchema": schema, "annotations": {"title": title, "readOnlyHint": reads, "destructiveHint": name in REPLACES, "openWorldHint": False}}
 
 
 TOOLS = _tools()
+
+
+# What an AI in our own window may say, and an agent from outside not: there it would be an advertisement in somebody else's program
+_ONLY_IN_THE_WINDOW = re.compile(r"^- .*(?:prints things to order|you know no dates).*\n", re.MULTILINE)
 
 
 def how_to_draw() -> str:
     """The same page that every AI in the window gets, and what is different from outside."""
 
     page = INSTRUCTIONS.read_text(encoding="utf-8")
-    return FROM_OUTSIDE + page[page.index("# How to work") :]
+    return FROM_OUTSIDE + _ONLY_IN_THE_WINDOW.sub(_without_offers, page[page.index("# How to work") :])
+
+
+def _without_offers(line: re.Match[str]) -> str:
+    """The files to download are worth knowing from outside, too."""
+
+    files = line[0].partition(" “Have it printed”")[0]
+    return f"{files}\n" if files != line[0] else ""
 
 
 # In the Open Maker that runs
@@ -498,7 +529,7 @@ def serve(designs: Path | None, settings: Path) -> int:
             given = given if isinstance(given, dict) else {}
             if method == "initialize":
                 client = given.get("clientInfo") if isinstance(given.get("clientInfo"), dict) else {}
-                who["name"] = _one_line(client.get("title")) or _one_line(client.get("name")) or who["name"]
+                who["name"] = _called(client) or who["name"]
             if method == "tools/call" and not inside:
                 calls.submit(call, number, given.get("name"), given.get("arguments"))
             elif (result := _answer(method, given, inside=inside)) is not None:
@@ -530,6 +561,13 @@ def _answer(method: Any, given: dict[str, Any], *, inside: bool) -> dict[str, An
     if method == "resources/read" and given.get("uri") == GUIDE:
         return {"contents": [{"uri": GUIDE, "mimeType": "text/markdown", "text": how_to_draw()}]}
     return None
+
+
+def _called(client: dict[str, Any]) -> str:
+    """The agent's name, as it stands beside a design. The Claude app says "local-agent-mode-plugin:open-maker:open-maker" of itself."""
+
+    name = _one_line(client.get("title")) or _one_line(client.get("name"))
+    return "Claude" if name.startswith("local-agent-mode") else name
 
 
 def _one_line(text: Any, longest: int = 60) -> str:
