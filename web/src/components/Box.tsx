@@ -1,17 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AreaSelection, Health } from "../api/types";
 import { Cards, PlusMenu, useAround, useSlash } from "../bring";
-import { useTyped } from "../lib/typed";
+import { giveBack, useTyped } from "../lib/typed";
 import { wholeUndo } from "../lib/wholeUndo";
 import { Offer, isSent, justSent } from "../shell/plugins/Offer";
 import { isCalled } from "../shell/plugins/fits";
 import type { Maker } from "../state";
-import { GettingReady } from "./GettingReady";
 import { Icon } from "./Icon";
 import { PickAI, usable } from "./PickAI";
 import { GoodFor, LastOnes, PickIncluded, isIncluded } from "./PickIncluded";
 import { PickModel } from "./PickModel";
-import { OUR_APP } from "../shell/places";
+import { WhyNot } from "./WhyNot";
 
 export interface BoxProps {
   health: Health | null;
@@ -90,7 +89,8 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     gone();
     if (working) return onWait?.(message);
     if (await onSend(message)) return;
-    setWords((now) => now || message);
+    if (field.current) setWords((now) => now || message);
+    else giveBack(`box:${of}`, message); // the sheet of a phone went when it was sent
   };
   useEffect(() => {
     soon.current = false; // another design is open now, and it was not meant for that one
@@ -145,26 +145,9 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
       {slash.list}
       {large ? offer : null}
       {large ? <GoodFor health={health} /> : null}
-      {hosted ? <GettingReady /> : null}
-      {health?.left?.full ? <p className="under-box" role="status">{health.left.full} Your text stays here.</p> : health?.left?.share === 0 ? <UsedUp ownKey={health.own_key === true} onSettings={onSettings} /> : ours && words.trim() ? <LastOnes ai={ai} left={health.left} /> : null}
-      {ai?.state === "failed" ? (
-        <p className="under-box red" role="alert">{ai.says} <button type="button" className="link" onClick={() => void does.test(ai.id).catch(() => undefined)}>Try it again</button></p>
-      ) : ai?.state === "signed_out" ? (
-        <p className="under-box" role="status">{ai.says} <button type="button" className="link" onClick={() => void does.look().catch(() => undefined)}>I did</button></p>
-      ) : needed && !usable(ai) ? (
+      <WhyNot box health={health} does={does} onSettings={onSettings} left={ours && words.trim() ? <LastOnes ai={ai} left={health.left} /> : null} well={needed && !usable(ai) ? (
         hosted ? <p className="under-box" role="alert">{ai?.says}</p> : <p className="under-box" role="alert">For this it needs an AI of yours. <button type="button" className="link" onClick={onSettings}>See which ones it can use</button></p>
-      ) : null}
-    </div>
-  );
-}
-
-/** What was written stays in the box above it. */
-function UsedUp({ ownKey, onSettings }: { ownKey: boolean; onSettings: () => void }) {
-  return (
-    <div className="under-box used-up" role="status">
-      <p>You’ve used all of your credits. Your text stays here. {ownKey ? "Continue here with your own API key, or in the free app with your own AI." : "Continue in the free app with your own AI."}</p>
-      {ownKey ? <button type="button" className="done" onClick={onSettings}>Use your own API key</button> : null}
-      <a className="done" href={OUR_APP} target="_blank" rel="noopener noreferrer">Get the free app</a>
+      ) : null} />
     </div>
   );
 }

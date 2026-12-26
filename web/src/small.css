@@ -1,6 +1,6 @@
 /* A phone, or a tablet that is held upright (lib/small.ts says when that is). The design has the upper part of the screen, and Adjust and the chat come
    as one sheet from below. All of it stands in here, so a computer never meets it.
-   `--covered`: so much is under the sheet, or under the two words that open it. `--keys`: under the keyboard. */
+   `--covered`: so much is under the sheet, or under what stays below while it is away. The page measures that. `--keys`: under the keyboard. */
 @media (max-width: 699px), (max-width: 1023px) and (pointer: coarse) {
   :root { --foot: env(safe-area-inset-bottom, 0px); }
   html { overscroll-behavior: none; } /* a finger that draws the sheet down doesn't load the page anew */
@@ -18,11 +18,6 @@
   .over { padding: 0; }
   .from-below { --knob: var(--paper); position: absolute; right: var(--x8); bottom: calc(var(--x8) + var(--foot)); left: var(--x8); display: flex; flex-direction: column; box-shadow: var(--float); }
   .from-below > .its-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--x4); padding: var(--x4); touch-action: none; }
-  .takes { display: flex; gap: var(--x4); padding: 0 var(--x4) var(--x4); }
-  .takes > .group { flex: 1; position: static; }
-  .takes > .group > button { flex: 1; justify-content: center; height: var(--row); }
-  .takes > .group > .text-button { background: var(--tile); }
-  .takes > .group > .pop { top: auto; right: 0; bottom: calc(100% + var(--x6)); left: 0; width: auto; max-width: none; max-height: calc(100dvh - var(--bar) - 9 * var(--x24)); overflow-y: auto; }
   .from-below .choice { flex: 1; padding: 0; background: none; }
   .from-below .choice > button { height: var(--tool); }
   .from-below:not([data-open]) .choice > button { color: var(--ink); }
@@ -37,6 +32,26 @@
   .from-below .good-for { padding-top: var(--x6); }
   .from-below .talk { overscroll-behavior: contain; }
   .from-below .chat .box { margin-bottom: calc(var(--x8) + var(--foot)); }
+  /* what stays below while it is away: what the AI does, or its answer and what one does with the design (Stays.tsx) */
+  .from-below:has(> .stays) { right: 0; bottom: calc(-1 * var(--keys, 0px)); left: 0; border-radius: var(--r-card) var(--r-card) 0 0; } /* under the keyboard, while somebody gives it another name */
+  .stays { display: grid; grid-template-columns: 1fr 1fr; gap: var(--x8); width: 100%; max-width: calc(2 * var(--menu)); margin: 0 auto; padding: var(--x12) var(--x16) calc(var(--x12) + var(--foot)); font-size: var(--text-head); text-wrap: pretty; }
+  .stays > * { grid-column: 1 / -1; min-width: 0; }
+  .stays > .done:has(+ .group), .stays > .done + .group { grid-column: auto; }
+  .stays > div:empty { display: none; }
+  .stays > .group { position: static; }
+  .stays > .done, .stays > .group > button { flex: 1; justify-content: center; height: 44px; padding: 0 var(--x8); border-radius: var(--r-tile); }
+  .stays > .group > .text-button { background: var(--tile); }
+  .stays > .group > .text-button > .icon { display: none; }
+  .stays > .group > .pop { top: auto; right: var(--x8); bottom: calc(100% + var(--x6)); left: var(--x8); width: auto; max-width: calc(2 * var(--menu)); max-height: calc(100dvh - var(--bar) - var(--covered) - var(--x16)); margin: 0 auto; overflow-y: auto; }
+  .stays .says { display: grid; gap: var(--x4); align-content: center; width: 100%; min-height: 44px; line-height: 1.45; text-align: left; }
+  .says > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .says[data-trouble] { color: var(--red); }
+  .says[data-trouble] > span { -webkit-line-clamp: 5; }
+  .says > :is(b, small:only-child) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stays > .field { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 var(--x4) 0 var(--x16); border-radius: 22px; background: var(--tile); color: var(--soft); font-size: var(--text-box); }
+  .field > i { display: grid; place-items: center; width: calc(44px - 2 * var(--x4)); height: calc(44px - 2 * var(--x4)); border-radius: 50%; background: var(--deep); }
+  .stays .under-box { padding: 0; }
+  .stays .link { margin: calc(-1 * var(--x12)) 0; padding: var(--x12) 0; } /* as high as a finger needs it, in its line */
   /* the AI has a question: it gets the room of the names, too, and only the arrow stays */
   .from-below[data-open]:has(> .chat[data-asks]) > .its-head { justify-content: flex-end; padding: 0 var(--x8); }
   .maker[data-asks] :is(.at-work, .told) { display: none; } /* it says that there is a question */
@@ -47,7 +62,6 @@
 
   /* over it the design is alone. What one does with it comes back when the sheet is away */
   .maker { --covered: calc(var(--tool) + 2 * var(--x4) + var(--x8) + var(--foot)); }
-  .maker:has(.takes) { --covered: calc(var(--tool) + 2 * var(--x4) + var(--x8) + var(--foot) + var(--row) + var(--x4)); } /* Download and the print stand there, too (roomInSmall) */
   .maker[data-sheet] .foot { display: none; }
   .foot { bottom: calc(var(--covered) + var(--x8)); padding: 0 var(--x8); }
   .foot .bar { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
@@ -61,14 +75,16 @@
   .at-work { bottom: calc(var(--covered) + var(--x16)); }
   .maker:not([data-sheet]) .at-work { bottom: calc(var(--covered) + var(--tool) + 3 * var(--x8)); }
   .stage > :is(.parts, .parts-pill), .stage > :is(.parts, .parts-pill)[data-below] { top: calc(var(--bar) + env(safe-area-inset-top, 0px)); }
-  .stage > .parts, .stage > .parts[data-below] { left: var(--x8) !important; width: min(1.3 * var(--menu), 100% - 2 * var(--x8)); max-height: calc(100% - var(--bar) - var(--covered) - 2 * var(--tool) - 4 * var(--x8)); }
+  .stage > .parts, .stage > .parts[data-below] { left: var(--x8) !important; width: min(1.3 * var(--menu), 100% - 2 * var(--x8)); max-height: calc(100% - var(--bar) - var(--covered) - 2 * var(--tool) - 4 * var(--x8)); overflow-y: auto; overscroll-behavior: contain; }
+  .stage > .parts > :is(ul, .fit) { flex: none; overflow: visible; } /* with little height all of it scrolls */
   .maker[data-sheet] .stage > .parts { max-height: calc(100% - var(--bar) - var(--covered) - var(--x8)); }
 
   /* the steps lie where the sheet was, and the line stands over them */
   .stage > .steps, .stage > .steps[data-below] { top: auto; right: 0 !important; bottom: 0; left: 0; width: auto; height: 44%; max-height: none; padding-bottom: var(--foot); border-radius: var(--r-card) var(--r-card) 0 0; }
   .stage:has(> .steps) > .foot { bottom: calc(44% + var(--x8)); }
   .step-line > .done { display: none; } /* the list has a cross, close by */
-  .maker:has(.stage > .steps) .from-below { display: none; }
+  .maker:not([data-sheet], :has(.stays[data-works])):has(.stage > .steps, .tryit) .from-below { display: none; } /* one is at something else, and that needs the room. What the AI does or asks lies over it */
+  .maker:has(.stage > .steps, .tryit) { --covered: var(--foot); }
 
   /* what a finger presses */
   input[type="range"] { touch-action: none; } /* on a slider it moves the slider, and never the page */
@@ -122,8 +138,7 @@
     .from-below[data-open] > .its-head { padding: var(--x4); cursor: auto; }
     .from-below[data-open] > .its-head::before { display: none; }
     .from-below > .its-head > .icon-button .icon { rotate: -90deg; }
-    .stage > .parts, .stage > .parts[data-below] { max-height: calc(100% - var(--bar) - var(--covered) - var(--tool) - 4 * var(--x8)); overflow-y: auto; overscroll-behavior: contain; }
-    .stage > .parts > :is(ul, .fit) { flex: none; overflow: visible; }
+    .stage > .parts, .stage > .parts[data-below] { max-height: calc(100% - var(--bar) - var(--covered) - var(--tool) - 4 * var(--x8)); }
     .maker[data-sheet] .stage > .parts { max-height: calc(100% - var(--bar) - var(--covered) - var(--x8)); }
     .stage > .steps, .stage > .steps[data-below] { top: calc(var(--bar) + var(--x4)); right: var(--gap) !important; bottom: calc(var(--x8) + var(--foot)); left: auto; width: var(--side); height: auto; border-radius: var(--r-card); }
     .stage:has(> .steps) > .foot { bottom: calc(var(--foot) + var(--x8)); }

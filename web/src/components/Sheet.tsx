@@ -14,16 +14,16 @@ interface SheetProps {
   onOpen: (which: Which | null) => void;
   /** Somebody drew it to this height. */
   onHigh: (high: number) => void;
-  /** What one takes away: below the two names, while nothing is open. */
-  below?: ReactNode;
+  /** What stands in the place of the two names while nothing is open (Stays.tsx). */
+  stays?: ReactNode;
   children: ReactNode;
 }
 
 /** A finger that rests is never quite still. */
 const STILL = 8;
 
-/** Adjust and the chat where there is room for one of them only. Their names stay below, and what one opens comes up over them. By its head a finger draws it higher, lower, or away. */
-export function Sheet({ open, adjust, working, high, onOpen, onHigh, below, children }: SheetProps) {
+/** Adjust and the chat where there is room for one of them only. While it is away their names stay, or on a phone what one needs then. By its head a finger draws it higher, lower, or away. */
+export function Sheet({ open, adjust, working, high, onOpen, onHigh, stays, children }: SheetProps) {
   const sheet = useRef<HTMLElement>(null);
   const drawn = useRef<{ from: number; now: number | null } | null>(null);
   const show = (now: number) => sheet.current?.style.setProperty("--high", `${now}px`);
@@ -47,14 +47,15 @@ export function Sheet({ open, adjust, working, high, onOpen, onHigh, below, chil
   const name = (which: Which, says: string, sign: ReactNode) => <button type="button" aria-pressed={open === which} onClick={() => onOpen(open === which ? null : which)}>{sign} {says}</button>;
   return (
     <section ref={sheet} className="card from-below" aria-label="Adjust and Chat" data-open={open ?? undefined} style={{ "--high": `${high}px` } as CSSProperties}>
-      <div className="its-head" onPointerDown={begin} onPointerMove={move} onPointerUp={() => end(true)} onPointerCancel={() => end(false)}>
-        <div className="choice" role="group" aria-label="What to show">
-          {adjust ? name("adjust", "Adjust", <Icon name="adjust" />) : null}
-          {name("chat", "Chat", working && open !== "chat" ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <Icon name="talk" />)}
+      {!open && stays ? stays : (
+        <div className="its-head" onPointerDown={begin} onPointerMove={move} onPointerUp={() => end(true)} onPointerCancel={() => end(false)}>
+          <div className="choice" role="group" aria-label="What to show">
+            {adjust ? name("adjust", "Adjust", <Icon name="adjust" />) : null}
+            {name("chat", "Chat", working && open !== "chat" ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <Icon name="talk" />)}
+          </div>
+          {open ? <IconButton icon="down" label="Put it away" onClick={() => onOpen(null)} /> : null}
         </div>
-        {open ? <IconButton icon="down" label="Put it away" onClick={() => onOpen(null)} /> : null}
-      </div>
-      {!open && below ? <div className="takes">{below}</div> : null}
+      )}
       {children}
     </section>
   );

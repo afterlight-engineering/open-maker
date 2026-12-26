@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type RefCallback } from "react";
 import type { Room } from "../viewer/View";
 import { size } from "./sizes";
 
@@ -54,6 +54,23 @@ export function useKeyboard(small: Small): number {
   return keys;
 }
 
+/** How high something is: measured before anybody sees it, and again whenever it changes. The second one is its `ref`. */
+export function useTall(): [number, RefCallback<HTMLElement>] {
+  const [tall, setTall] = useState(0);
+  const ref = useCallback((it: HTMLElement | null) => {
+    if (!it) return;
+    const look = () => setTall(it.offsetHeight);
+    look();
+    const sizes = new ResizeObserver(look);
+    sizes.observe(it);
+    return () => {
+      sizes.disconnect();
+      setTall(0);
+    };
+  }, []);
+  return [tall, ref];
+}
+
 /** The sheet begins with a little less than half of the room under the bar. */
 export const HALF = 0.46;
 /** The box of the chat, and one line above it. */
@@ -64,17 +81,19 @@ const AWAY = 150;
 const under = (keys: number) => window.innerHeight - keys - size("--bar");
 /** `all`: everything under the bar, for a question of the AI. */
 export const highOf = (share: number, keys: number, all = false) => (all ? under(keys) : Math.min(under(keys), Math.max(LEAST, Math.round(share * under(keys)))));
-/** What somebody made of it with a finger: a share of the window, so that it fits when the phone is turned. `null`: away with it. The design keeps a quarter in any case. */
-export const shareOf = (high: number, keys: number) => (high < AWAY ? null : Math.min(0.75, high / under(keys)));
+/** The design keeps a quarter in any case. */
+export const MOST = 0.75;
+/** What somebody made of it with a finger: a share of the window, so that it fits when the phone is turned. `null`: away with it. */
+export const shareOf = (high: number, keys: number) => (high < AWAY ? null : Math.min(MOST, high / under(keys)));
 
-/** What the sheet, or the two words that open it, leave to the design. `high`: how high the open sheet is. `takes`: Download and the print stand below those words. */
-export function roomInSmall(small: Exclude<Small, null>, open: boolean, high: number, keys: number, takes = false): Room {
+/** What the sheet leaves to the design, or what stays below while it is away. `high`: how high the open sheet is. `tall`: the same for what stays, as it was measured. */
+export function roomInSmall(small: Exclude<Small, null>, open: boolean, high: number, keys: number, tall = 0): Room {
   const [tool, air] = [size("--tool"), size("--x8")];
   const tools = tool + 3 * air;
   const all = { left: 0, right: 0, top: size("--bar") + air, held: small };
   if (small === "beside") return { ...all, right: open ? asideOf(window.innerWidth) + size("--gap") : 0, bottom: open ? air : tools };
-  const closed = tools + tool + 3 * air + (takes ? size("--row") + size("--x4") : 0);
-  return { ...all, bottom: open ? high + keys + air : closed, sheet: open ? Math.max(0, high + keys + air - closed) : 0 };
+  const bottom = open ? high + keys + air : tall + tools;
+  return { ...all, bottom, sheet: bottom - tools }; // so with each other height the design is as large as it fits
 }
 
 /** As wide as it is in small.css. */
