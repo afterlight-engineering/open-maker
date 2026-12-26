@@ -4,13 +4,14 @@ import type { Health, Plugin } from "../../api/types";
 import { PluginsPage } from "../PluginsPage";
 import { Sidebar } from "../Sidebar";
 import { PLUGIN_SIGNS } from "../signs";
+import { madeBy, pictureOf } from "./ItsPicture";
 import type { Actions } from "../useActions";
 import listed from "../../../../open_maker/marketplace/.claude-plugin/marketplace.json?raw";
 import { FOLDERS } from "../../test/folders";
 
 const COMMIT = "0123456789".repeat(4);
 const plugin: Plugin = {
-  name: "threads", title: "threads", kind: "make", description: "Screw threads that print.", note: "Print a small piece first.", version: "1", by: "Somebody", license: "MIT", from: "https://github.com/a/threads",
+  name: "threads", title: "threads", kind: "make", description: "Screw threads that print.", says: "It knows every thread.", wish: "A jar with a lid", stars: 29398, needs: [], note: "Print a small piece first.", version: "1", by: "Somebody", license: "MIT", from: "https://github.com/a/threads",
   link: `https://github.com/a/threads/tree/${COMMIT}/skills`, commit: COMMIT, mark: "not_checked", mark_says: "Not checked by us", listed: true, built_in: false, from_the_start: false, comes_along: false,
   installed: false, on: false, newer: false, sign: "screw", tried: "With it the thread fits; without it, it didn't.", teaches: "Which threads print, and which don't.", pages: ["SKILL.md", "sizes.md"], words: 1344, programs: [], programs_allowed: false, job: null,
 };
@@ -56,7 +57,7 @@ describe("the plugins", () => {
     show();
     await card("threads");
     expect(screen.getAllByRole("heading", { level: 2 }).map((one) => one.textContent)).toEqual(["Added", "More to add"]);
-    expect([names("Added"), names("More to add")]).toEqual([["sizes", "strange"], ["threads", "boards"]]); // what made a difference comes first
+    expect([names("Added"), names("More to add")]).toEqual([["sizes", "strange"], ["boards", "threads"]]); // in the order of the list
     expect(screen.getByText(/an AI of ours has read them, none of us has printed with them yet/)).toBeVisible();
     expect(screen.queryByText(/checked|recommend/i)).toBeNull();
     for (const role of ["tab", "searchbox"]) expect(screen.queryByRole(role)).toBeNull(); // four of them one sees at once
@@ -112,15 +113,22 @@ describe("the plugins", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("of our list have a title that says what they are for, a sentence that fits on one line, and a sign of their own", () => {
-    const { plugins } = JSON.parse(listed) as { plugins: { name: string; displayName: string; description: string; metadata: { sign: string } }[] };
+  it("of our list have the exact name that their authors gave them, a picture, and words that say what they are", () => {
+    const { plugins } = JSON.parse(listed) as { plugins: { name: string; displayName: string; description: string; source: { repo: string }; metadata: { sign: string; says: string; wish: string } }[] };
+    const letters = (words: string) => words.toLowerCase().replace(/[^a-z0-9]/g, "");
     for (const one of plugins) {
-      expect(one.displayName, one.name).toMatch(/^[A-Z][\w ,]+ [\w ,]+$/); // words, and no name of a repository
-      expect(one.displayName.length, one.name).toBeLessThanOrEqual(36);
-      expect(one.description.length, one.name).toBeLessThanOrEqual(46);
+      expect(letters(one.displayName), one.name).toBe(letters(one.source.repo.split("/")[1]!)); // people look for this name, so we never give them another one
+      expect(one.description.length, one.name).toBeLessThanOrEqual(72);
+      expect(one.metadata.says.length, one.name).toBeGreaterThan(80);
+      expect(one.metadata.wish, one.name).toMatch(/^[A-Z]/);
+      expect(pictureOf({ name: one.name, listed: true }), one.name).toBeTruthy();
       expect(PLUGIN_SIGNS, one.name).toContain(one.metadata.sign);
     }
-    expect(new Set(plugins.map((one) => one.metadata.sign)).size).toBe(plugins.length);
+    expect(pictureOf({ name: plugins[0]!.name, listed: false })).toBeUndefined(); // nobody else gets a picture of ours by taking a name
+  });
+
+  it("say who made them, and how many know them when those are many", () => {
+    expect([41588, 5990, 4000, 226, 14, null].map((stars) => madeBy({ ...plugin, stars }))).toEqual(["by Somebody · 41k stars on GitHub", "by Somebody · 5.9k stars on GitHub", "by Somebody · 4k stars on GitHub", "by Somebody · 226 stars on GitHub", "by Somebody", "by Somebody"]);
   });
 });
 
@@ -142,7 +150,7 @@ describe("a plugin", () => {
     state.now = change("threads", { installed: true, on: true });
     expect(await screen.findByRole("switch", { name: "threads" })).toBeChecked();
     expect(within(await card("threads")).getByText("Added")).toBeVisible();
-    expect(names("More to add")).toEqual(["threads", "boards"]); // it stays under the pointer, until one looks away
+    expect(names("More to add")).toEqual(["boards", "threads"]); // it stays under the pointer, until one looks away
     cleanup();
     show();
     await card("threads");
@@ -170,7 +178,7 @@ describe("a plugin", () => {
     expect(names("Added")).toEqual(["sizes"]);
   });
 
-  it("has its own name in its sheet, when ours is another one", async () => {
+  it("has its technical name in its sheet, when its author writes the title otherwise", async () => {
     server([{ ...plugin, name: "3dp-threads", title: "Threads that print" }]);
     show();
     await userEvent.click(within(await card("Threads that print")).getByRole("button", { name: "Threads that print" }));
@@ -184,7 +192,7 @@ describe("a plugin", () => {
     for (const close of [() => userEvent.keyboard("{Escape}"), () => userEvent.click(screen.getByRole("button", { name: "Close" })), () => userEvent.pointer({ keys: "[MouseLeft]", target: screen.getByRole("dialog").parentElement! })]) {
       await userEvent.click(opens);
       const sheet = within(screen.getByRole("dialog", { name: "threads" }));
-      for (const says of [plugin.description, plugin.tried, plugin.teaches, plugin.note, "by Somebody", "MIT", "1,344 words", "SKILL.md", "sizes.md", /may read 2 pages of text.*It starts no programs/]) expect(sheet.getByText(says)).toBeVisible();
+      for (const says of [plugin.description, plugin.says, "“A jar with a lid”", plugin.tried, plugin.note, "by Somebody · 29k stars on GitHub", "MIT", "1,344 words", "SKILL.md", "sizes.md", /may read 2 pages of text.*It starts no programs/]) expect(sheet.getByText(says)).toBeVisible();
       await close();
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(opens).toHaveFocus();
@@ -250,6 +258,21 @@ describe("a plugin", () => {
     expect(state.asked.at(-1)).toEqual(["/api/plugins/install", { repo: "some/body" }]);
     await userEvent.click(screen.getByRole("button", { name: "Take some/body away" }));
     expect(state.asked.at(-1)).toEqual(["/api/plugins/stop", { name: "some/body" }]);
+  });
+
+  it("with a program says first what to install, and is allowed only once it is there", async () => {
+    const connects = { needs: ["Install Blender.", "In the Terminal: `uvx add-on`"], programs: [{ name: "blender", starts: "uvx mcp-for-blender==2.7.0" }] };
+    const state = server(change("threads", connects));
+    show();
+    await userEvent.click(within(await card("threads")).getByRole("button", { name: "threads" }));
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.getAllByRole("listitem").slice(0, 2).map((one) => one.textContent)).toEqual(["Install Blender.", "In the Terminal: uvx add-on"]);
+    expect(sheet.getByText("uvx mcp-for-blender==2.7.0")).toBeVisible();
+    expect(sheet.queryByRole("button", { name: "Allow it" })).toBeNull();
+    state.next = change("threads", { ...connects, installed: true, on: true });
+    await userEvent.click(sheet.getByRole("button", { name: "Add threads" }));
+    await userEvent.click(await sheet.findByRole("button", { name: "Allow it" }));
+    expect(state.asked.at(-1)).toEqual(["/api/plugins/allow", { name: "threads", yes: true }]);
   });
 
   it("that is built in has a switch, and nothing to remove", async () => {

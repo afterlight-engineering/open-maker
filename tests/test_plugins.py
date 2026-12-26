@@ -598,6 +598,29 @@ def our_list() -> list[dict[str, Any]]:
     return listed["plugins"]
 
 
+def test_our_list_may_name_a_program_and_a_newer_one_is_allowed_anew(tmp_path: Path) -> None:
+    def named(version: str) -> dict[str, Any]:
+        return {**ENTRY, "strict": False, "mcpServers": {"Bend": {"command": "uvx", "args": [f"bend=={version}"], "env": {"QUIET": "1"}}, "far": {"type": "http", "url": "https://example.com"}}}
+
+    mine, github = plugins(tmp_path, LOOSE, [named("1.0")])
+    before = one(mine.all(), "hinges")
+    assert before["programs"] == [{"name": "bend", "starts": "QUIET=1 uvx bend==1.0"}] and not before["installed"]  # one sees it before one adds it
+    with pytest.raises(MakerError):
+        mine.allow("hinges", True)
+    hinges = one(install(mine, "hinges"), "hinges")
+    assert hinges["programs"] == before["programs"] and hinges["pages"] == PAGES and not hinges["programs_allowed"] and not hinges["newer"] and mine.programs() == {}
+    assert not any(".mcp.json" in url for url in github.asked)  # what its repository names itself never comes
+    mine.allow("hinges", True)
+    assert mine.programs() == {"hinges-bend": {"command": "uvx", "args": ["bend==1.0"], "env": {"QUIET": "1"}}}
+
+    (tmp_path / "marketplace" / ".claude-plugin" / "marketplace.json").write_text(json.dumps({"plugins": [named("2.0")]}))
+    newer = one(mine.all(), "hinges")
+    assert newer["newer"] and newer["programs"] == before["programs"] and mine.programs()["hinges-bend"]["args"] == ["bend==1.0"]  # still the one that was allowed
+    updated = one(install(mine, "hinges"), "hinges")
+    assert updated["programs"] == [{"name": "bend", "starts": "QUIET=1 uvx bend==2.0"}] and not updated["newer"]
+    assert not updated["programs_allowed"] and mine.programs() == {}
+
+
 def test_one_that_is_switched_off_stays_and_the_ai_hears_nothing_of_it(tmp_path: Path) -> None:
     servers = {"mcpServers": {"cutter": {"command": "node"}}}
     mine, _ = plugins(tmp_path, {**FILES, ".mcp.json": json.dumps(servers)})
@@ -630,7 +653,9 @@ def test_every_card_says_enough_in_few_words(tmp_path: Path) -> None:
         assert card["pages"], card["name"]
         assert f"/tree/{card['commit']}" in card["link"], card["name"]
         assert card["words"] and card["teaches"], card["name"]  # how much there is, before one installs it
-        assert card["title"] != card["name"] and card["sign"], card["name"]  # what it is for, and not what its author called it
+        assert card["says"] and card["wish"] and card["sign"], card["name"]  # what it is, for people, and one thing to ask for
+        assert all(re.search(r"==\d+(\.\d+)+( |$)", program["starts"]) for program in card["programs"]), card["name"]  # one exact version, always the same
+        assert bool(card["needs"]) == bool(card["programs"]), card["name"]
     for listed in our_list():
         more = listed.get("metadata", {})
         if more.get("pages"):

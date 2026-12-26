@@ -2,6 +2,8 @@
 
 ## Not released yet
 
+- **Every plugin has its own name now,** the one its author gave it, with a picture, who made it, what it is in plain words and one thing to ask for. *Bent sheet metal* is text-to-cad again.
+- **Seven plugins are new or have more in them:** MCP for Blender, FreeCAD MCP, Mesh Repair MCP, Amagine3D, Bambu Studio AI, mcu-skills, and two more pages of text-to-cad. The three with MCP in their name start a program on your computer. They do that only after you allowed it, and Open Maker shows you the exact command first.
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
 

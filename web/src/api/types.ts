@@ -254,6 +254,13 @@ export interface Plugin {
   sign: string;
   /** What was different when the same wish was drawn with it and without it. Empty: it is knowledge for the AI, and nothing more. */
   tried: string;
+  /** What it is, in two or three sentences for people, and one thing to ask for with it. Only from our list. */
+  says: string;
+  wish: string;
+  /** On GitHub, on the day that our list was written. */
+  stars: number | null;
+  /** What to install before its program can start, step by step. What stands between ` is typed or copied. */
+  needs: string[];
   /** What stands in its pages, and what one should know before using it. Only from our list. */
   teaches: string;
   note: string;
