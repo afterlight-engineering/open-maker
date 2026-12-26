@@ -989,10 +989,13 @@ class Designs:
         return [one for one in said if isinstance(one, dict)] if isinstance(said, list) else []
 
     @writes
-    def say(self, design: Design, *said: dict[str, Any]) -> None:
+    def say(self, design: Design, *said: dict[str, Any], instead_of: dict[str, Any] | None = None) -> None:
+        """``instead_of``: the last answer, when this one goes on with it. If something was said since, both stay."""
+
         with design.lock:
             self._keep_a_damaged_talk(design.folder)
-            write(design.folder / "talk.json", as_json([*self.talk(design), *said]))
+            talk = self.talk(design)
+            write(design.folder / "talk.json", as_json([*(talk[:-1] if instead_of and talk[-1:] == [instead_of] else talk), *said]))
 
     def _keep_a_damaged_talk(self, folder: Path) -> None:
         """It can't be read, so it would count as empty, and the next message would be all that is left. It is put aside for whoever wants to look."""
