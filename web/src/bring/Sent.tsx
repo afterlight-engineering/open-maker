@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { IconButton } from "../components/Icon";
+import { WholePicture } from "../components/WholePicture";
 import { useEscape } from "../lib/keyboard";
 import { pictureOf, type Card } from "./api";
 import { Along } from "./Cards";
@@ -35,13 +36,13 @@ function Photo({ card, address, onOpen }: { card: Card; address: string; onOpen:
   const [wide, high] = sides ?? USUAL;
   return (
     <button type="button" className="photo" data-hint="See it large" style={{ "--ratio": wide / high, ...(sides ? { "--wide": `${wide}px` } : {}) } as CSSProperties} onClick={onOpen}>
-      <img src={address} alt={card.name} onError={() => setGone(true)} onLoad={shape} />
+      <WholePicture src={address} alt={card.name} onGone={() => setGone(true)} onSides={shape} />
     </button>
   );
 }
 
 /** What nobody has written down is known once it is there. At once and not with the next drawing of the page: right after that the talk goes to its end. */
-function shape({ currentTarget: { naturalWidth, naturalHeight, parentElement } }: SyntheticEvent<HTMLImageElement>) {
+function shape({ naturalWidth, naturalHeight, parentElement }: HTMLImageElement) {
   if (!naturalWidth || !naturalHeight) return;
   parentElement?.style.setProperty("--ratio", String(naturalWidth / naturalHeight));
   parentElement?.style.setProperty("--wide", `${naturalWidth}px`);
@@ -58,6 +59,7 @@ function Large({ pictures, at, onAt }: { pictures: { name: string; address: stri
     return () => before?.focus?.();
   }, []);
   const { name, address } = pictures[at]!;
+  const [gone, setGone] = useState<string | null>(null);
   const several = pictures.length > 1;
   const go = (by: number) => onAt((at + by + pictures.length) % pictures.length);
   const press = (event: KeyboardEvent) => {
@@ -75,7 +77,7 @@ function Large({ pictures, at, onAt }: { pictures: { name: string; address: stri
   };
   return (
     <div className="behind large" role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} ref={box} onKeyDown={press} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <img src={address} alt={name} />
+      {gone === address ? <p className="card">The picture {name} isn’t there any more.</p> : <WholePicture src={address} alt={name} onGone={() => setGone(address)} />}
       <div className="card bar">
         {several ? <><IconButton icon="unfold" label="The one before" onClick={() => go(-1)} /><span>{at + 1} of {pictures.length}</span><IconButton icon="fold" label="The next one" onClick={() => go(1)} /></> : null}
         <IconButton icon="close" label="Close" onClick={close} />

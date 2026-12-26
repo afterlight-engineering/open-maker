@@ -5,6 +5,7 @@
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
 - *Have it printed* is called *Order a print* now, and *Notices* in the settings are *Notifications*.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
+- **A picture is only seen when all of it is there,** and then comes softly. When one doesn't come, Open Maker asks for it again by itself, and there is never a browser's empty square or a shadow without its design.
 
 ## 0.1.6, December 2026
 

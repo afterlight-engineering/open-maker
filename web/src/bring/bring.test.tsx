@@ -263,7 +263,7 @@ describe("files", () => {
 
   it("stand above the message that they went along with", () => {
     render(<Sent files={[card({ id: "p1", name: "Tray", kind: "design", says: "Version 2", picture: true })]} design="tray-1" />);
-    expect(document.querySelector<HTMLElement>(".tile")?.style.backgroundImage).toContain("/api/designs/tray-1/files/p1/picture");
+    expect(document.querySelector(".tile img")).toHaveAttribute("src", "/api/designs/tray-1/files/p1/picture");
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

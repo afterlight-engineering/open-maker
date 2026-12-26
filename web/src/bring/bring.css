@@ -29,8 +29,9 @@
 .bring-card b { overflow: hidden; font-size: var(--text-small); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .bring-card small { overflow: hidden; color: var(--soft); font-size: var(--text-tiny); text-overflow: ellipsis; white-space: nowrap; }
 .bring-card[data-trouble] small { color: var(--red); white-space: normal; }
-.bring-card .tile { display: grid; flex: none; place-items: center; width: calc(var(--press) + var(--x2)); height: calc(var(--press) + var(--x2)); border-radius: var(--r); background: var(--over) center / cover no-repeat; color: var(--body); }
-.bring-card:is([data-kind="model"], [data-kind="design"]) .tile { background-position: 0 0; background-size: 200%; }
+.bring-card .tile { display: grid; flex: none; place-items: center; width: calc(var(--press) + var(--x2)); height: calc(var(--press) + var(--x2)); border-radius: var(--r); background: var(--over); color: var(--body); position: relative; overflow: hidden; }
+.bring-card .tile img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.bring-card:is([data-kind="model"], [data-kind="design"]) .tile img { width: 200%; height: auto; }
 .bring-card button { display: grid; flex: none; place-items: center; width: calc(var(--icon) + var(--x6)); height: calc(var(--icon) + var(--x6)); margin-right: calc(-1 * var(--x2)); border-radius: 50%; color: var(--soft); }
 .bring-card button:is(:hover, :focus-visible) { background: var(--on); color: var(--ink); }
 /* above a sent message: a picture is the picture itself. Its place is as large as it will be, before it is there */
@@ -40,6 +41,7 @@
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .photos > small { color: var(--soft); }
 .behind.large { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: var(--x12); outline: 0; -webkit-app-region: no-drag; }
+.large > .card { padding: var(--x12) var(--x16); }
 .large > img { max-width: 100%; max-height: 100%; border-radius: var(--r); box-shadow: var(--lifted); }
 .large .bar { color: var(--soft); }
 .large .bar > span { padding: 0 var(--x4); font-variant-numeric: tabular-nums; }
