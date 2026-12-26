@@ -6,7 +6,7 @@ import io
 import re
 import unicodedata
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from xml.sax.saxutils import escape
 
 from .engine.geometry import viewer_mesh
@@ -65,11 +65,11 @@ def materials_of(filaments: Sequence[Filament | None], number: int) -> tuple[str
     return f'<basematerials id="{number}">{"".join(bases)}</basematerials>' if bases else "", painted
 
 
-def pack(model: str) -> bytes:
-    """The model with what else belongs into a 3MF file."""
+def pack(model: str, more: Mapping[str, str] | None = None) -> bytes:
+    """The model with what else belongs into a 3MF file. ``more``: other files by their paths, like the settings of a slicer."""
 
     packed = io.BytesIO()
     with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, text in (("[Content_Types].xml", _TYPES), ("_rels/.rels", _RELATIONS), ("3D/3dmodel.model", model)):
+        for path, text in (("[Content_Types].xml", _TYPES), ("_rels/.rels", _RELATIONS), ("3D/3dmodel.model", model), *(more or {}).items()):
             archive.writestr(zipfile.ZipInfo(path, (1980, 1, 1, 0, 0, 0)), text, zipfile.ZIP_DEFLATED)  # the same design gives the same file
     return packed.getvalue()
