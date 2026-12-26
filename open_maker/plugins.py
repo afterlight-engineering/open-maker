@@ -23,11 +23,13 @@ Each plugin carries one of three marks. The mark comes from here and never from 
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import secrets
 import shutil
 import threading
+import time
 from collections.abc import Callable
 from functools import lru_cache
 from itertools import takewhile
@@ -59,6 +61,7 @@ PRINTING = {"print-with-afterlight", "have-it-printed"}
 MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "plugin.json")
 THEME = "theme.json"
 MAX_PAGE_CHARS = 60_000
+LEFT_BEHIND_SECONDS = 3600  # longer than anything takes to install
 _NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")
 _FOLDER = re.compile(r"[a-z0-9][a-z0-9._-]{0,79}\Z")
 # Only told to the AI when a plugin about electronics is on: our own instructions know of nothing but printing.
@@ -90,12 +93,13 @@ class Plugins:
             self.settings.set(plugins={**kept, **new}, plugins_begun=[*begun, *new])
 
     def _sweep(self) -> None:
-        """What an Open Maker left behind that was closed while it installed."""
+        """What an Open Maker left behind that was closed while it installed. A new one may belong to another Open Maker, which installs it right now."""
 
         used = {folder.name for name, one in self._kept().items() if (folder := self._folder_of(name, one)).parent == self.folder}
         for folder in self.folder.iterdir() if self.folder.is_dir() else ():
-            if folder.name not in used and folder.is_dir() and not folder.is_symlink():
-                shutil.rmtree(folder, ignore_errors=True)
+            with contextlib.suppress(OSError):  # another one may just have taken it away
+                if folder.name not in used and folder.is_dir() and not folder.is_symlink() and time.time() - folder.stat().st_mtime > LEFT_BEHIND_SECONDS:
+                    shutil.rmtree(folder, ignore_errors=True)
 
     # What there is
 
@@ -120,7 +124,10 @@ class Plugins:
         return {name: one for name, one in self._kept().items() if not one.get("off")}
 
     def _kept(self) -> dict[str, dict[str, Any]]:
-        kept = self.settings.get("plugins")
+        self.settings.again()  # another Open Maker with these settings may have added or removed one
+        return self._there(self.settings.get("plugins"))
+
+    def _there(self, kept: Any) -> dict[str, dict[str, Any]]:
         return {name: one for name, one in kept.items() if _NAME.match(name) and isinstance(one, dict) and self._folder_of(name, one).is_dir()} if isinstance(kept, dict) else {}
 
     def _listed(self) -> dict[str, dict[str, Any]]:
@@ -302,7 +309,7 @@ class Plugins:
                 before = self._kept().get(name)
                 # A new version has to be allowed anew: its programs may be other ones.
                 new = {**about, "folder": folder.name, "allowed": False, **({"off": True} if before and before.get("off") else {})}
-                self.settings.set(plugins={**(self.settings.get("plugins") or {}), name: new})
+                self.settings.change("plugins", lambda kept: {**_named(kept), name: new})
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -327,7 +334,8 @@ class Plugins:
             one = kept.get(name) or (_comes_along(listed) if listed and _ships(listed) else None)
             if one is None:
                 raise MakerError(404, "unknown_plugin", "This plugin is not installed.")
-            self.settings.set(plugins={**kept, name: {**{key: value for key, value in one.items() if key != "off"}, **({} if on is True else {"off": True})}})
+            now = {**{key: value for key, value in one.items() if key != "off"}, **({} if on is True else {"off": True})}
+            self.settings.change("plugins", lambda kept: {**_named(kept), name: now})
         return self.all()
 
     def remove(self, name: Any) -> list[dict[str, Any]]:
@@ -340,18 +348,23 @@ class Plugins:
         def work(job: Job) -> None:
             job.state = REMOVING
             with self._lock:
-                self.settings.set(plugins={other: one for other, one in self._kept().items() if other != name})
+                self.settings.change("plugins", lambda kept: {other: one for other, one in _named(kept).items() if other != name})
             self._forget(name, kept)
 
         self.jobs.start(name, Job("remove", {"name": name}), work)
         return self.all()
 
-    def allow(self, name: Any, yes: Any) -> list[dict[str, Any]]:
+    def allow(self, name: Any, yes: Any, starts: Any = None) -> list[dict[str, Any]]:
+        """``starts`` is what the person saw. A newer version may have come meanwhile, which starts something else."""
+
         with self._lock:
             kept = self._kept()
             if not isinstance(name, str) or name not in kept:
                 raise MakerError(404, "unknown_plugin", "This plugin is not installed.")
-            self.settings.set(plugins={**kept, name: {**kept[name], "allowed": yes is True}})
+            if yes is True and starts != [_in_words(what) for what in self._programs(self._folder_of(name, kept[name])).values()]:
+                raise MakerError(409, "plugin_changed", "This plugin starts something else now. Read it again before you allow it.")
+            now = {**kept[name], "allowed": yes is True}
+            self.settings.change("plugins", lambda kept: {**_named(kept), name: now})
         return self.all()
 
     # What the AI gets of them
@@ -465,6 +478,10 @@ def mark(name: str, repo: str | None, commit: str | None) -> str:
     if repo is None:
         return MADE
     return CHECKED if commit and CHECKED_COMMITS.get(f"{repo}/{name}") == commit else NOT_CHECKED
+
+
+def _named(kept: Any) -> dict[str, Any]:
+    return kept if isinstance(kept, dict) else {}
 
 
 def _more(listed: dict[str, Any] | None) -> dict[str, Any]:

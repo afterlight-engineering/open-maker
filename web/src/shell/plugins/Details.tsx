@@ -41,8 +41,8 @@ export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does;
             {plugin.needs.length ? <ol>{plugin.needs.map((step) => <li key={step}>{step.split("`").map((part, at) => (at % 2 ? <code key={part}>{part}</code> : part))}</li>)}</ol> : null}
             <p>{plugin.needs.length ? "Then this starts with your AI, with" : "With"} your rights, and outside Open Maker’s locked box:</p>
             {plugin.programs.map((program) => <code key={program.name}>{program.starts}</code>)}
-            {plugin.installed ? <button type="button" className={plugin.programs_allowed ? "strong" : "done"} onClick={() => void does.allow(plugin.name, !plugin.programs_allowed)}>{plugin.programs_allowed ? "Allowed. Take it back" : "Allow it"}</button> : null}
-            <p className="hint">{plugin.installed ? "" : "You allow it here after you added it. "}Works with Claude Code and other agents, not with an API key.</p>
+            {plugin.installed ? <button type="button" className={plugin.programs_allowed ? "strong" : "done"} onClick={() => void does.allow(plugin, !plugin.programs_allowed)}>{plugin.programs_allowed ? "Allowed. Take it back" : "Allow it"}</button> : null}
+            <p className="hint">{plugin.installed ? "" : "You allow it here after you added it. "}It needs Claude Code or another agent, not an API key. Codex may refuse it.</p>
           </div>
         ) : null}
         <dl>

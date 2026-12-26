@@ -89,7 +89,7 @@ export const api = {
   remove: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/remove", { name }),
   stopPlugin: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/stop", { name }),
   switchPlugin: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/switch", { name, yes }),
-  allow: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/allow", { name, yes }),
+  allow: (name: string, yes: boolean, starts: string[]) => ask<{ plugins: Plugin[] }>("/api/plugins/allow", { name, yes, starts }),
   /** Fetch the newest version and try it. The one that runs goes on. */
   update: () => ask<Update>("/api/update", {}),
   /** Start again with the new version, as soon as nothing is being drawn. */

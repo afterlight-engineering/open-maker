@@ -272,7 +272,7 @@ describe("a plugin", () => {
     state.next = change("threads", { ...connects, installed: true, on: true });
     await userEvent.click(sheet.getByRole("button", { name: "Add threads" }));
     await userEvent.click(await sheet.findByRole("button", { name: "Allow it" }));
-    expect(state.asked.at(-1)).toEqual(["/api/plugins/allow", { name: "threads", yes: true }]);
+    expect(state.asked.at(-1)).toEqual(["/api/plugins/allow", { name: "threads", yes: true, starts: ["uvx mcp-for-blender==2.7.0"] }]);
   });
 
   it("that is built in has a switch, and nothing to remove", async () => {

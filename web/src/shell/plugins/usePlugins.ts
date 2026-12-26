@@ -57,7 +57,7 @@ export function usePlugins(onChanged: () => void) {
     stop: (name: string) => work(() => api.stopPlugin(name)),
     remove: (name: string) => work(() => api.remove(name)),
     turn: (name: string, on: boolean) => work(() => api.switchPlugin(name, on)),
-    allow: (name: string, yes: boolean) => work(() => api.allow(name, yes)),
+    allow: (plugin: Plugin, yes: boolean) => work(() => api.allow(plugin.name, yes, plugin.programs.map((one) => one.starts))),
   };
 }
 

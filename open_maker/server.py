@@ -378,7 +378,7 @@ class Maker:
         if path == "/api/plugins/stop":
             return {"plugins": self.plugins.stop(given.get("name"))}
         if path == "/api/plugins/allow":
-            return {"plugins": self.plugins.allow(given.get("name"), given.get("yes"))}
+            return {"plugins": self.plugins.allow(given.get("name"), given.get("yes"), given.get("starts"))}
         if path == "/api/plugins/switch":
             return {"plugins": self.plugins.switch(given.get("name"), given.get("yes"))}
         if path.startswith("/api/filaments"):
