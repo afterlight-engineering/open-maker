@@ -28,6 +28,7 @@ import json
 import re
 import secrets
 import shutil
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -72,8 +73,10 @@ _ELECTRONICS = (
 
 
 class Plugins:
-    def __init__(self, settings: Settings, get: github.Get = fetch, marketplace: Path = MARKETPLACE) -> None:
-        self.settings, self.marketplace = settings, marketplace
+    def __init__(self, settings: Settings, get: github.Get = fetch, marketplace: Path = MARKETPLACE, own_computer: bool = True) -> None:
+        """Without a computer of one's own, on a server, nothing is fetched and no program starts. There only those are that work without both."""
+
+        self.settings, self.marketplace, self.own_computer = settings, marketplace, own_computer
         self.folder = settings.folder / "plugins"
         self.jobs = Jobs()
         self._get = get
@@ -113,6 +116,12 @@ class Plugins:
             *(self._coming(repo, job) for repo, job in jobs.items() if "/" in repo),
         ]
 
+    def when(self) -> dict[str, list[str]]:
+        """Which words call for one that isn't on yet. With them the page notices while somebody types, and asks for its card only then."""
+
+        on = self._on()
+        return {name: _when(one) for name, one in self._listed().items() if name not in on and _when(one)}
+
     def on(self, name: str) -> bool:
         return name in self._on()
 
@@ -132,7 +141,7 @@ class Plugins:
 
     def _listed(self) -> dict[str, dict[str, Any]]:
         listed = json.loads((self.marketplace / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))["plugins"]
-        return {one["name"]: one for one in listed}
+        return {one["name"]: one for one in listed if self.own_computer or (_ships(one) and not _needs_a_computer(one))}
 
     def _folder_of(self, name: str, kept: dict[str, Any]) -> Path:
         """Where its files lie: with Open Maker, or in the settings, in a folder that only this version of it has."""
@@ -153,7 +162,7 @@ class Plugins:
         about = listed or (self._manifest(root) if root else {})
         more, author = _more(listed), about.get("author")
         pages = list(self._pages(root, kept)) if root and kept else more.get("pages") or []
-        programs = self._programs(root) if root else _servers((listed or {}).get("mcpServers"), None)
+        programs = self._programs(root) if root else _servers(_starts(listed), None)
         theme = _theme(root) if root else None
         return {
             "name": name,
@@ -165,6 +174,8 @@ class Plugins:
             "wish": str(more.get("wish") or "")[:120],
             "stars": more["stars"] if is_number(more.get("stars")) else None,
             "needs": [str(step)[:200] for step in more["needs"]][:6] if isinstance(more.get("needs"), list) else [],
+            "when": _when(listed),
+            "needs_a_computer": _needs_a_computer(listed),
             "teaches": str(more.get("about") or "")[:400],
             "note": str(more.get("note") or "")[:400],
             "tried": str(more.get("tried") or "")[:400],
@@ -183,7 +194,7 @@ class Plugins:
             "comes_along": _ships(listed),
             "installed": kept is not None,
             "on": kept is not None and not kept.get("off"),
-            "newer": bool(kept and isinstance(source, dict) and not _ships(listed) and (kept.get("commit") != source.get("sha") or (_wanted(listed) and (kept.get("pages") != _wanted(listed) or programs != _servers(listed.get("mcpServers"), root))))),
+            "newer": bool(kept and isinstance(source, dict) and not _ships(listed) and (kept.get("commit") != source.get("sha") or (_wanted(listed) and (kept.get("pages") != _wanted(listed) or programs != _servers(_starts(listed), root))))),
             "pages": pages,
             "words": _words(root, tuple(pages)) if root else more.get("words"),
             "programs": [{"name": server, "starts": _in_words(what)} for server, what in programs.items()],
@@ -255,13 +266,14 @@ class Plugins:
             # A page never leaves its folder, and is never anything else than text.
             if not (isinstance(page, str) and stays(page) and page.endswith(".md") and (not folder or stays(folder)) and below + page in files):
                 raise MakerError(422, "bad_plugin", f"There is no page “{page}” in this plugin.")
-        licence = next((path for path in files if "/" not in path and path.upper().startswith("LICEN")), None)
+        licences = [path for path in files if path.rpartition("/")[2].upper().startswith("LICEN")]
+        licence = next((path for at in (below, "") for path in licences if path.rpartition("/")[0] == at.rstrip("/")), None)  # its own folder may have one of its own
         taken = github.take(repo, commit, files, [below + page for page in pages] + ([licence] if licence else []), get, lambda number, _of: job.step(min(number, len(pages)), len(pages)), job.comparing)
         for page in pages:
             _text(page, taken[below + page])
         contents = {page: taken[below + page] for page in pages} | ({"LICENSE": taken[licence]} if licence else {})
-        if listed.get("mcpServers"):  # kept beside its pages, so that what one allowed stays what starts, also when a newer list names another one
-            contents[".mcp.json"] = json.dumps({"mcpServers": listed["mcpServers"]}, indent=2).encode()
+        if starts := _starts(listed):  # kept beside its pages, so that what one allowed stays what starts, also when a newer list names another one
+            contents[".mcp.json"] = json.dumps({"mcpServers": starts}, indent=2).encode()
         self._put(contents, name, {"repo": repo, "commit": commit, "listed": True, "pages": about.get("pages") or pages}, job)
         return None
 
@@ -491,8 +503,29 @@ def _more(listed: dict[str, Any] | None) -> dict[str, Any]:
     return more if isinstance(more, dict) else {}
 
 
+def _starts(listed: dict[str, Any] | None) -> dict[str, Any]:
+    """The programs that our list names, as they start on this computer. The same one may lie elsewhere on Windows or Linux: ``elsewhere``
+    says so, by `sys.platform`. No shell stands between, so ``${HOME}`` is filled in here, and only for our own list."""
+
+    here, elsewhere = (listed or {}).get("mcpServers"), _more(listed).get("elsewhere")
+    there = elsewhere.get(sys.platform) if isinstance(elsewhere, dict) else None
+    named = {**(here if isinstance(here, dict) else {}), **(there if isinstance(there, dict) else {})}
+    return json.loads(json.dumps(named).replace("${HOME}", json.dumps(str(Path.home()))[1:-1]))
+
+
 def _wanted(listed: dict[str, Any] | None) -> list[str] | None:
     return _more(listed).get("pages") or None
+
+
+def _when(listed: dict[str, Any] | None) -> list[str]:
+    when = _more(listed).get("when")
+    return [str(words)[:60] for words in when][:12] if isinstance(when, list) else []
+
+
+def _needs_a_computer(listed: dict[str, Any] | None) -> bool:
+    """It starts a program, or teaches one that only runs on a computer of one's own. Our list says so in ``needs_a_computer``."""
+
+    return bool(listed and (listed.get("mcpServers") or _more(listed).get("needs_a_computer") is True))
 
 
 def _ships(listed: dict[str, Any] | None) -> bool:

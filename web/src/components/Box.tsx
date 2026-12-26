@@ -3,6 +3,8 @@ import type { AreaSelection, Health } from "../api/types";
 import { Cards, PlusMenu, useAround, useSlash } from "../bring";
 import { useTyped } from "../lib/typed";
 import { wholeUndo } from "../lib/wholeUndo";
+import { Offer, isSent, justSent } from "../shell/plugins/Offer";
+import { isCalled } from "../shell/plugins/fits";
 import type { Maker } from "../state";
 import { Icon } from "./Icon";
 import { PickAI, usable } from "./PickAI";
@@ -37,6 +39,7 @@ export interface BoxProps {
 export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", back = null, spot, onSpot, onSettings, onSend, onWait, onStop, children }: BoxProps) {
   const [words, setWords] = useState(given);
   const gone = useTyped(`box:${of}`, words, setWords);
+  const [asked, setAsked] = useState(() => (large ? "" : justSent())); // an offer stays while its message is being answered
   const [needed, setNeeded] = useState(false); // somebody wrote, and there is no AI that could answer
   const field = useRef<HTMLTextAreaElement>(null);
   const model = useRef<HTMLButtonElement>(null);
@@ -77,6 +80,8 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     if (!usable(ai)) return setNeeded(true); // the words stay, and can be sent once there is one
     sent.current = Date.now();
     setWords("");
+    setAsked(message);
+    isSent(message);
     gone();
     if (working) return onWait?.(message);
     if (await onSend(message)) return;
@@ -91,6 +96,8 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   });
   const adds = working && onWait !== undefined && words.trim() !== ""; // then there are two round buttons
   const wrong = brought.waiting.some((card) => card.trouble !== "");
+  const about = words.trim() ? words : asked;
+  const offer = !slash.list && isCalled(health?.plugins_when, about) ? <Offer words={about} own={ai?.id !== "api-key"} /> : null;
   useEffect(() => {
     if (brought.reading || !soon.current) return;
     soon.current = false;
@@ -98,6 +105,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   }, [brought.reading, wrong]);
   return (
     <div className="box" data-large={large || undefined}>
+      {large ? null : offer}
       <form onSubmit={(event) => { event.preventDefault(); void send(); }}>
         <Cards />
         {spot ? (
@@ -130,6 +138,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
         </div>
       </form>
       {slash.list}
+      {large ? offer : null}
       {ai?.state === "failed" ? (
         <p className="under-box red" role="alert">{ai.says} <button type="button" className="link" onClick={() => void does.test(ai.id).catch(() => undefined)}>Try it again</button></p>
       ) : ai?.state === "signed_out" ? (

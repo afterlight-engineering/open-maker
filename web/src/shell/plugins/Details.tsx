@@ -12,7 +12,7 @@ const comesFrom = (plugin: Plugin) => (plugin.built_in ? "A part of Open Maker" 
 /** What it may do here, in a sentence. */
 function mayDo(plugin: Plugin): string {
   if (plugin.built_in) return "It belongs to Open Maker and has nothing to install.";
-  const reads = `Your AI may read ${plugin.pages.length ? count(plugin.pages.length, "page") : "its pages"} of text, when it needs them.`;
+  const reads = `Your AI may read ${plugin.pages.length ? count(plugin.pages.length, "page") : "its pages"} of text, when it needs ${plugin.pages.length === 1 ? "it" : "them"}.`;
   return plugin.programs.length ? `${reads} It also wants to start ${plugin.programs.length === 1 ? "a program" : "programs"}, see below.` : `${reads} It starts no programs.`;
 }
 

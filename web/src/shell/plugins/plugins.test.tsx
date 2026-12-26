@@ -11,7 +11,7 @@ import { FOLDERS } from "../../test/folders";
 
 const COMMIT = "0123456789".repeat(4);
 const plugin: Plugin = {
-  name: "threads", title: "threads", kind: "make", description: "Screw threads that print.", says: "It knows every thread.", wish: "A jar with a lid", stars: 29398, needs: [], note: "Print a small piece first.", version: "1", by: "Somebody", license: "MIT", from: "https://github.com/a/threads",
+  name: "threads", title: "threads", kind: "make", description: "Screw threads that print.", says: "It knows every thread.", wish: "A jar with a lid", stars: 29398, needs: [], when: ["thread", "screw cap"], needs_a_computer: false, note: "Print a small piece first.", version: "1", by: "Somebody", license: "MIT", from: "https://github.com/a/threads",
   link: `https://github.com/a/threads/tree/${COMMIT}/skills`, commit: COMMIT, mark: "not_checked", mark_says: "Not checked by us", listed: true, built_in: false, from_the_start: false, comes_along: false,
   installed: false, on: false, newer: false, sign: "screw", tried: "With it the thread fits; without it, it didn't.", teaches: "Which threads print, and which don't.", pages: ["SKILL.md", "sizes.md"], words: 1344, programs: [], programs_allowed: false, job: null,
 };
@@ -58,7 +58,7 @@ describe("the plugins", () => {
     await card("threads");
     expect(screen.getAllByRole("heading", { level: 2 }).map((one) => one.textContent)).toEqual(["Added", "More to add"]);
     expect([names("Added"), names("More to add")]).toEqual([["sizes", "strange"], ["boards", "threads"]]); // in the order of the list
-    expect(screen.getByText(/an AI of ours has read them, none of us has printed with them yet/)).toBeVisible();
+    expect(screen.getByText("They teach your AI new things, or connect it to a program that you have.")).toBeVisible();
     expect(screen.queryByText(/checked|recommend/i)).toBeNull();
     for (const role of ["tab", "searchbox"]) expect(screen.queryByRole(role)).toBeNull(); // four of them one sees at once
   });
@@ -116,8 +116,10 @@ describe("the plugins", () => {
   it("of our list have the exact name that their authors gave them, a picture, and words that say what they are", () => {
     const { plugins } = JSON.parse(listed) as { plugins: { name: string; displayName: string; description: string; source: { repo: string }; metadata: { sign: string; says: string; wish: string } }[] };
     const letters = (words: string) => words.toLowerCase().replace(/[^a-z0-9]/g, "");
+    /** The name of their repository says nothing, so these have the name that they have in it, and the one of the project. */
+    const inside: Record<string, string> = { "Autodesk/ai-integrations": "Autodesk Fusion MCP", "tscircuit/skill": "tscircuit" };
     for (const one of plugins) {
-      expect(letters(one.displayName), one.name).toBe(letters(one.source.repo.split("/")[1]!)); // people look for this name, so we never give them another one
+      expect(letters(one.displayName), one.name).toBe(letters(inside[one.source.repo] ?? one.source.repo.split("/")[1]!)); // people look for this name, so we never give them another one
       expect(one.description.length, one.name).toBeLessThanOrEqual(72);
       expect(one.metadata.says.length, one.name).toBeGreaterThan(80);
       expect(one.metadata.wish, one.name).toMatch(/^[A-Z]/);
@@ -252,7 +254,7 @@ describe("a plugin", () => {
     expect(state.asked.at(-1)).toEqual(["/api/plugins/install", { repo: "some/body" }]);
     expect(await within(await card("some/body")).findByRole("alert")).toHaveTextContent("There is no plugin here");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(names("From GitHub")).toEqual(["some/body"]); // not among those that an AI of ours has read
+    expect(names("From GitHub")).toEqual(["some/body"]); // not among those on our list
     expect(scrolled).toHaveBeenCalled(); // it comes at the end of a long list, and one sees it
     await userEvent.click(screen.getByRole("button", { name: "Try again: some/body" }));
     expect(state.asked.at(-1)).toEqual(["/api/plugins/install", { repo: "some/body" }]);

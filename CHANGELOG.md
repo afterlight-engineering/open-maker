@@ -1,13 +1,17 @@
 # What changed
 
-## Not released yet
+## 0.1.7, December 2026
 
 - **Every plugin has its own name now,** the one its author gave it, with a picture, who made it, what it is in plain words and one thing to ask for. *Bent sheet metal* is text-to-cad again.
-- **Seven plugins are new or have more in them:** MCP for Blender, FreeCAD MCP, Mesh Repair MCP, Amagine3D, Bambu Studio AI, mcu-skills, and two more pages of text-to-cad. The three with MCP in their name start a program on your computer. They do that only after you allowed it, and Open Maker shows you the exact command first.
+- **Twenty plugins are new.** Fourteen connect your AI to a program on your computer: MCP for Blender, Autodesk Fusion MCP, Sculta, SolidCraft, FreeCAD MCP, SolidworksMCP-python, RhinoMCP, OpenSCAD MCP, OrcaSlicer MCP, PancakeSlicer, Bob, Mesh Repair MCP, KiCad MCP Pro and PlatformIO MCP. They start it only after you allowed it, and Open Maker shows you the exact command first.
+- **Six teach your AI something:** MuJoCo, tscircuit, atopile, Amagine3D, Bambu Studio AI and mcu-skills. text-to-cad has two more pages.
+- **Open Maker tells you when a plugin could help.** Write about Fusion, a Gridfinity bin or a shelf for 5 kg, and one line beside the box names the plugin for it. One press adds it, or shows you what it needs. Nothing is added by itself, and one that you send away doesn't come again.
 - **A plugin that you added stays.** When two Open Makers were open, such as the app and the one in the Terminal, one could take away what you had added in the other.
 - **What Claude or another agent designs for you opens in the app,** if you have it, and otherwise in your browser. The app starts for it when it is closed. While you're in the middle of something there, it stays where it is, and a line says that the design is ready.
 - An open design goes on by itself when an agent outside changes it: the new version, the chat and the list.
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
+- An AI that draws, looks and checks in one go gets all of its tries. Until now it had to give up after two drawings that failed.
+- People, animals and characters are drawn smooth, unless you ask for facets.
 - *Have it printed* is called *Order a print* now, and *Notices* in the settings are *Notifications*.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
 - **A picture is only seen when all of it is there,** and then comes softly. When one doesn't come, Open Maker asks for it again by itself, and there is never a browser's empty square or a shadow without its design.

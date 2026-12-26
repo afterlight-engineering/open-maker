@@ -691,18 +691,88 @@ def test_every_card_says_enough_in_few_words(tmp_path: Path) -> None:
         assert f"/tree/{card['commit']}" in card["link"], card["name"]
         assert card["words"] and card["teaches"], card["name"]  # how much there is, before one installs it
         assert card["says"] and card["wish"] and card["sign"], card["name"]  # what it is, for people, and one thing to ask for
-        assert all(re.match(r"([A-Z_]+=\S+ )*uvx --exclude-newer \d{4}-\d\d-\d\dT00:00:00Z [a-z0-9-]+==\d+(\.\d+)+( |$)", program["starts"]) for program in card["programs"]), card["name"]  # one exact version, and what it needs as it was that day
         assert not card["programs"] or not card["installed"], card["name"]  # one that is on from the start never starts anything
         assert bool(card["needs"]) == bool(card["programs"]), card["name"]
     for listed in our_list():
         more = listed.get("metadata", {})
         if more.get("pages"):
             folder = "" if more.get("folder", ".") == "." else f"{more['folder']}/"
-            assert {folder + page for page in more["pages"]} == {path for path in more["fingerprints"] if "/" in path}, listed["name"]
-            assert sum("/" not in path for path in more["fingerprints"]) == 1  # its licence comes along
+            licence = [path for path in more["fingerprints"] if path.rpartition("/")[2].startswith("LICENSE")]
+            assert len(licence) == 1 and {folder + page for page in more["pages"]} == set(more["fingerprints"]) - {*licence}, listed["name"]  # its licence comes along
         if listed.get("metadata", {}).get("on_from_the_start"):
             pages = [(MARKETPLACE / "theirs" / listed["name"] / page).read_text(encoding="utf-8") for page in listed["metadata"]["pages"]]
             assert listed["metadata"]["words"] == sum(len(page.split()) for page in pages)
+
+
+# What our list may start: one exact version, with what it needs as it was that day, or a program that the person put on this computer, at its full path.
+MAY_START = re.compile(
+    r"([A-Z_]+=\S+ )*("
+    r"uvx --exclude-newer \d{4}-\d\d-\d\dT00:00:00Z [a-z0-9-]+==\d+(\.\d+)+( mcp| --transport stdio| --core --workspace HOME[/\\]\.mesh-repair-workspace)?"
+    r"|(cmd /c )?npx -y -p [a-z0-9-]+@\d+\.\d+\.\d+ [a-z-]+ --root HOME[/\\]Downloads"  # and only in this folder
+    r"|(cmd /c )?npx -y -p platformio-mcp@\d+\.\d+\.\d+ platformio-mcp serve"
+    r"|(cmd /c )?npx -y -p mcp-remote@\d+\.\d+\.\d+ mcp-remote http://127\.0\.0\.1:\d+/mcp --transport http-only"  # a bridge to a program on this computer, never to one elsewhere
+    r"|(python3 |py -3 )?(/Applications|/opt|HOME)[/\\][^ ]+( mcp)?"
+    r")"
+)
+
+
+@pytest.mark.parametrize("system", ["darwin", "win32", "linux"])
+def test_our_list_starts_nothing_that_could_be_something_else_tomorrow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, system: str) -> None:
+    monkeypatch.setattr("open_maker.plugins.sys.platform", system)
+    monkeypatch.setattr(Path, "home", lambda: Path("HOME"))
+    starts = {card["name"]: program["starts"] for card in plugins(tmp_path)[0].all() for program in card["programs"]}
+    assert len(starts) > 5 and [start for start in starts.values() if not MAY_START.fullmatch(start)] == []
+    assert starts["sculta"].startswith("cmd /c npx") == (system == "win32")  # npx is no program there, but a script
+    assert {"darwin": "/Applications/", "win32": "HOME\\AppData\\", "linux": "/opt/"}[system] in starts["pancakeslicer"]
+
+
+def test_a_program_may_lie_elsewhere_on_another_system(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    here, there = ({"bend": {"command": f"${{HOME}}/{name}/bend", "args": ["mcp"]}} for name in ("here", "there"))
+    listed = {**ENTRY, "strict": False, "mcpServers": here, "metadata": {**ENTRY["metadata"], "elsewhere": {"win32": there}}}
+    for system, name in (("darwin", "here"), ("win32", "there")):
+        monkeypatch.setattr("open_maker.plugins.sys.platform", system)
+        mine, _ = plugins(tmp_path / system, LOOSE, [listed])
+        before = one(mine.all(), "hinges")["programs"]
+        install(mine, "hinges")
+        allow(mine, "hinges")
+        assert before == [{"name": "bend", "starts": f"{Path.home()}/{name}/bend mcp"}] == one(mine.all(), "hinges")["programs"] and not one(mine.all(), "hinges")["newer"]
+        assert mine.programs() == {"hinges-bend": {"command": f"{Path.home()}/{name}/bend", "args": ["mcp"], "env": {}}}
+
+
+def test_a_licence_in_its_own_folder_comes_along(tmp_path: Path) -> None:
+    """One repository may hold many things, each with a licence of its own, and then there may be none at its root."""
+
+    for own in (True, False):
+        files = {path: text for path, text in LOOSE.items() if path != "LICENSE" or not own} | ({"kit/skill/LICENSE": "MIT, its own\n"} if own else {"other/LICENSE": "Not this one\n"})
+        mine, _ = plugins(tmp_path / str(own), files, [ENTRY])
+        install(mine, "hinges")
+        kept = Settings(tmp_path / str(own) / "settings").get("plugins")["hinges"]
+        assert [path.read_text() for path in mine._folder_of("hinges", kept).rglob("LICENSE*")] == ["MIT, its own\n" if own else "MIT, by Somebody\n"]
+
+
+def test_without_a_computer_of_ones_own_only_those_are_there_that_work_there(tmp_path: Path) -> None:
+    """On a server nothing is fetched and no program starts. Whatever needs either isn't offered, and can't be asked for."""
+
+    here, github = plugins(tmp_path)
+    needs = {card["name"] for card in here.all() if card["needs_a_computer"]}
+    assert needs >= {card["name"] for card in here.all() if card["programs"]} and "mujoco" in needs and "workshop" not in needs
+    there = Plugins(Settings(tmp_path / "there"), github, own_computer=False)
+    assert there.all() and all(card["installed"] and not card["programs"] and not card["needs_a_computer"] for card in there.all())
+    assert there.when() == {}
+    for name in ("mcp-for-blender", "workshop"):
+        with pytest.raises(MakerError, match="not on the list"):
+            there.install(name)
+
+
+def test_the_page_hears_which_words_call_for_one_that_is_not_on(tmp_path: Path) -> None:
+    listed = {**ENTRY, "metadata": {**ENTRY["metadata"], "when": ["hinge", "folding lid"]}}
+    mine, _ = plugins(tmp_path, LOOSE, [listed])
+    assert mine.when() == {"hinges": ["hinge", "folding lid"]} and one(mine.all(), "hinges")["when"] == ["hinge", "folding lid"]
+    install(mine, "hinges")
+    assert mine.when() == {}
+    mine.switch("hinges", False)
+    assert mine.when() == {"hinges": ["hinge", "folding lid"]}  # it is there, and switched off
+    assert plugins(tmp_path / "ours")[0].when()["autodesk-fusion-mcp"]
 
 
 def test_each_sentence_of_our_list_says_when_to_read_it() -> None:

@@ -263,6 +263,10 @@ export interface Plugin {
   stars: number | null;
   /** What to install before its program can start, step by step. What stands between ` is typed or copied. */
   needs: string[];
+  /** Words that call for it, when somebody types them. A # stands for any number. Only from our list. */
+  when: string[];
+  /** It works only where Open Maker runs on a computer of one's own. */
+  needs_a_computer: boolean;
   /** What stands in its pages, and what one should know before using it. Only from our list. */
   teaches: string;
   note: string;
@@ -370,6 +374,8 @@ export interface Health extends Limits {
   filaments?: boolean;
   /** A plugin is being fetched or removed. */
   plugins_busy?: boolean;
+  /** For each plugin on our list that isn't on: the words that call for it. */
+  plugins_when?: Record<string, string[]>;
   examples: OurDesign[];
   /** Our designs come from our server when the page is opened for the first time. */
   examples_state: "here" | "coming" | "missing";

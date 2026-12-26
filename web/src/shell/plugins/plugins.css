@@ -81,3 +81,15 @@
   .press.going i { transition: background-size 0.14s; }
   .list .fetches { animation: dot 1.4s infinite; }
 }
+
+/* beside the box: the one that somebody's words call for (Offer.tsx). In a design it stands above the box, which stays where it is; on the start page it lies over the shelf, so that nothing there moves */
+.offer { position: relative; display: flex; align-items: center; gap: var(--x12); padding: var(--x6) var(--x4) var(--x8) var(--x8); }
+.offer .its-picture { width: var(--row); border-radius: var(--r); }
+.offer .its-picture .icon { width: var(--icon); height: var(--icon); }
+.offer > p { flex: 1; min-width: 0; font-size: var(--text-small); line-height: 1.4; }
+.offer small { display: block; overflow: hidden; color: var(--soft); font-size: var(--text-small); text-overflow: ellipsis; white-space: nowrap; }
+.offer small.red { color: var(--red); white-space: normal; }
+.offer > .icon-button { z-index: 1; margin-left: calc(-1 * var(--x8)); }
+.box[data-large] .offer { position: absolute; z-index: 3; top: calc(100% + var(--x8)); right: 0; left: 0; padding: var(--x8) var(--x8) var(--x8) var(--x12); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+.chat .offer .opens { white-space: normal; }
+.chat .offer small { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
