@@ -57,7 +57,8 @@ describe("a question on a phone", () => {
     expect(sent).toEqual([]);
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(sent).toEqual(["How wide is it? 40 mm\nWhich colour? Black"]));
-    expect(box()).not.toBeNull(); // everything as usual again
+    expect(chat()).toBeNull(); // the design has the room while the AI is at work
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
   });
 
   it("can be put away and stays away, and leaves the box to whoever wants to write something else", async () => {

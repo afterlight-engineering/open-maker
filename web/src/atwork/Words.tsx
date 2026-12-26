@@ -33,7 +33,7 @@ function For({ since }: { since: number }) {
 }
 
 /** Right after an install the drawing library is slow once, and one should know why. */
-function Slow() {
+export function Slow() {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), PATIENCE * 1000);

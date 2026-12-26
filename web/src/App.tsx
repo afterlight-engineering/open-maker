@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { api } from "./api/client";
 import type { AreaSelection, BuiltRevision } from "./api/types";
@@ -21,6 +22,7 @@ import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
 import { Program } from "./components/Program";
 import { Sheet } from "./components/Sheet";
 import { Start } from "./components/Start";
+import { Stays } from "./components/Stays";
 import { YourAI } from "./components/YourAI";
 import { keys } from "./bring/context";
 import { useOlder } from "./lib/awake";
@@ -28,7 +30,7 @@ import { useStepKeys } from "./lib/keyboard";
 import { NO_TRAIL, walk } from "./lib/trail";
 import { size } from "./lib/sizes";
 import { giveBack } from "./lib/typed";
-import { HALF, highOf, roomInSmall, shareOf, useKeyboard, useSmall } from "./lib/small";
+import { HALF, highOf, MOST, roomInSmall, shareOf, useKeyboard, useSmall, useTall } from "./lib/small";
 import { useFollow, useWidths } from "./lib/widths";
 import { ago, ideasIn } from "./lib/words";
 import { useChanges, useSeen } from "./live/live";
@@ -55,6 +57,8 @@ const ROOMY = 1360;
 /** With less than this, the chat begins folded as well. */
 const HARDLY = 760;
 const NO_FACINGS = {};
+/** On a phone nothing is open then, and in a wider window what there is room for. */
+const AWAY = { adjust: null, chat: null };
 
 export function App() {
   const maker = useMaker();
@@ -64,9 +68,12 @@ export function App() {
   const [place, setPlace] = useState<Place>("make");
   const [part, setPart] = useState<Section | null>(null); // of the settings, while they are open
   const small = useSmall();
+  const phone = small === "below";
   const keyboard = useKeyboard(small);
   const [share, setShare] = useState(HALF); // of the sheet
-  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null }, small !== null);
+  const [reads, setReads] = useState<number | null>(null); // the same while somebody reads the last answer
+  const [tall, staysRef] = useTall(); // what stays below while the sheet is away
+  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null }, small !== null, phone && !talk.at(-1)?.trouble);
   const [picking, setPicking] = useState(false);
   const [spot, setSpot] = useState<AreaSelection | null>(null);
   /** "Will it print?" is open. It goes up each time somebody types the command, so that it comes into view again. */
@@ -120,20 +127,33 @@ export function App() {
     setAsked(asks);
     if (asks) setFolded({ adjust: true, chat: false });
   }
-  const high = highOf(share, keyboard, asks && chat);
-  const room: Room = small ? roomInSmall(small, adjust || chat, high, keyboard, version !== null) : { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
+  // The same for a permission. After that the sheet is away again, and the AI goes on.
+  const may = phone && now.permission !== null;
+  const [wanted, setWanted] = useState(false);
+  if (wanted !== may) {
+    setWanted(may);
+    setFolded(may ? { adjust: true, chat: false } : AWAY);
+  }
+  const high = highOf(reads ?? share, keyboard, asks && chat);
+  const away = phone && making && !adjust && !chat;
+  const room: Room = small ? roomInSmall(small, adjust || chat, high, keyboard, tall) : { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
 
   const settings = (section?: Section) => {
     void maker.refresh();
     setPart((is) => section ?? is ?? "ai");
   };
+  const sheet = (which: "adjust" | "chat" | null, read = false) => {
+    setReads(read ? Math.max(share, MOST) : null);
+    setFolded({ adjust: which !== "adjust", chat: which !== "chat" });
+  };
   const send = async (message: string) => {
-    setFolded((is) => ({ ...is, chat: false }));
+    setFolded((is) => (phone && health?.left?.share !== 0 ? AWAY : { ...is, chat: false })); // the box says when nothing is left
     setSpot(null);
     const cards = brought.take();
     brought.lend(cards);
     const sent = await maker.send(message, here, cards, into);
     if (!sent) brought.giveBack(cards);
+    if (!sent && design && phone) sheet("chat"); // there the words are again
     if (!sent && !design) giveBack("box:start", message); // the start page went when it was sent, and comes back without its words
     return sent;
   };
@@ -281,9 +301,14 @@ export function App() {
       onFold={() => setFolded({ ...folded, chat: true })}
       opening={design === null && now.drawing}
       asks={asks}
+      reads={reads !== null}
     />
   ) : null;
-  const sheet = (which: "adjust" | "chat" | null) => setFolded({ adjust: which !== "adjust", chat: which !== "chat" });
+  /** In the same press, or an iPhone doesn't bring its keyboard. */
+  const write = () => {
+    flushSync(() => sheet("chat"));
+    document.querySelector<HTMLTextAreaElement>(".chat .box textarea")?.focus();
+  };
   /** What the bar has no room for on a phone. */
   const others: ComponentProps<typeof DesignMenu>["more"] = version ? [
     { sign: <Icon name="undo" />, says: "Undo", press: undo },
@@ -299,7 +324,7 @@ export function App() {
         <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
         {inUse.scene}
       </Without3D>
-      {open3d ? <Words style={{ left: room.left, right: room.right }} /> : null}
+      {open3d && !(away && (now.working || talk.at(-1)?.trouble)) ? <Words style={{ left: room.left, right: room.right }} /> : null}
       <div className="told" style={{ left: room.left }} aria-live="polite">
         {now.trouble && panel !== "program" ? <p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p> : null}
       </div>
@@ -326,6 +351,26 @@ export function App() {
       {health?.print_page ? <div className="group"><Printed key={version.design} version={version} title={design.title} page={health.print_page} onOpen={() => void maker.save()} wait={wait} /></div> : null}
     </>
   ) : null;
+
+  const stays = phone ? (
+    <Stays
+      ref={staysRef}
+      health={health}
+      does={maker.ai}
+      doing={now.working ? doingOf(now) : null}
+      last={talk.at(-1)}
+      waits={waits}
+      field={here ? "What should change here?" : "What should change?"}
+      onSettings={() => settings()}
+      onChat={() => sheet("chat")}
+      onRead={() => sheet("chat", true)}
+      onWrite={write}
+      onAdjust={() => sheet("adjust")}
+      onStop={() => maker.stop()}
+    >
+      {taking}
+    </Stays>
+  ) : undefined;
 
   return (
     <AroundTheBox value={{ brought, commands, designs: designs?.filter((one) => one.id !== design?.id && one.versions > 0 && !one.archived) ?? [], onFiles: () => files.current?.click(), onPlugins: () => setPlace("plugins"), onSwitched: () => void maker.refresh() }}>
@@ -360,7 +405,7 @@ export function App() {
                   ))}
                 </Pop>
               </div>
-              {small === "below" ? null : taking}
+              {phone ? null : taking}
             </>
           ) : null}
         </>
@@ -373,12 +418,12 @@ export function App() {
       {line}
       {health?.designs.note ? <p className="card news note" role="status">{health.designs.note} <IconButton icon="close" label="Close" onClick={() => void api.noted().then(maker.refresh)} /></p> : null}
       {place === "community" ? <CommunityPage examples={health?.examples ?? []} onExample={example} onClose={back} /> : null}
-      <main className={`maker${making ? "" : " frame"}`} data-sheet={(small && making && (adjust || chat)) || undefined} style={small === "below" && (adjust || chat) ? ({ "--covered": `${high + keyboard}px` } as CSSProperties) : undefined} data-settling={now.settling || undefined} data-asks={(small === "below" && asks && chat) || undefined} inert={place !== "make" || gone}>
+      <main className={`maker${making ? "" : " frame"}`} data-sheet={(small && making && (adjust || chat)) || undefined} style={phone && making && (!away || tall) ? ({ "--covered": `${away ? tall : high + keyboard}px` } as CSSProperties) : undefined} data-settling={now.settling || undefined} data-asks={(phone && asks && chat) || undefined} inert={place !== "make" || gone}>
         {making ? (
           <>
             {viewing}
             {small ? (
-              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} working={now.working} high={high} onOpen={sheet} onHigh={(to) => { const share = asks ? (to < high / 2 ? null : HALF) : shareOf(to, keyboard); if (share) setShare(share); else sheet(null); }} below={small === "below" ? taking : undefined}>{adjusting}{chatting}</Sheet></div>
+              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} working={now.working} high={high} onOpen={sheet} onHigh={(to) => { const share = asks ? (to < high / 2 ? null : HALF) : shareOf(to, keyboard); if (share) (reads === null ? setShare : setReads)(share); else sheet(null); }} stays={stays}>{adjusting}{chatting}</Sheet></div>
             ) : columns ? (
               <Group orientation="horizontal" className="columns" onLayoutChanged={onLayoutChanged}>
                 {adjusting ? <Panel key="adjust" id="adjust" panelRef={adjustPanel} defaultSize={adjustWidth} minSize={size("--adjust-least")} maxSize={size("--side-most")} groupResizeBehavior="preserve-pixel-size"><div className="side left">{adjusting}</div></Panel> : null}

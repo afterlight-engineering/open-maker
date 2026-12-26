@@ -5,15 +5,15 @@ import { inWords, useWaiting } from "../lib/awake";
 import { useTyped } from "../lib/typed";
 import { Thumb } from "../shell/Thumb";
 import type { Maker } from "../state";
-import { Row, type Waits } from "../waits";
+import { Elsewhere, Row, type Waits } from "../waits";
 import { Box } from "./Box";
 import { Icon, IconButton } from "./Icon";
 import { GoodFor, inCredits } from "./PickIncluded";
 import { RichText } from "./RichText";
 
 const CHANGES = ["Rounder edges", "A bit bigger", "Add my name to it"]; // where nobody knows better
-const AIR = 12; // above a question that is read from its beginning
-const LONG = 300; // seconds, after which it is asked whether to go on
+const AIR = 12; // above an answer that is read from its beginning
+export const LONG = 300; // seconds, after which it is asked whether to go on
 
 interface ChatProps {
   health: Health | null;
@@ -39,10 +39,12 @@ interface ChatProps {
   opening?: boolean;
   /** On a phone: the AI has a question, and nothing else needs room until it is answered. */
   asks?: boolean;
+  /** On a phone: somebody pressed the last answer, to read all of it. */
+  reads?: boolean;
 }
 
 /** What one says in words. It is a conversation and nothing else: no slider, no colour, no tool. */
-export function Chat({ health, does, design, talk, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold, opening = false, asks = false }: ChatProps) {
+export function Chat({ health, does, design, talk, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold, opening = false, asks = false, reads = false }: ChatProps) {
   const list = useRef<HTMLDivElement>(null);
   const follows = useRef(true); // it stays at the end, but nobody who reads further up is pulled away
   const last = talk.at(-1);
@@ -63,10 +65,10 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
   const toTheEnd = () => {
     const box = list.current;
     if (!follows.current || !box) return;
-    const question = alone ? box.querySelector(":scope > .ai:last-of-type") : null; // it is read from its beginning
-    box.scrollTo?.({ top: question ? box.scrollTop + question.getBoundingClientRect().top - box.getBoundingClientRect().top - AIR : box.scrollHeight });
+    const answer = alone || (reads && !working) ? [...box.querySelectorAll(":scope > .ai")].at(-1) : null; // it is read from its beginning
+    box.scrollTo?.({ top: answer ? box.scrollTop + answer.getBoundingClientRect().top - box.getBoundingClientRect().top - AIR : box.scrollHeight });
   };
-  useLayoutEffect(toTheEnd, [last, permission, long, working, design, alone]);
+  useLayoutEffect(toTheEnd, [last, permission, long, working, design, alone, reads]);
   // A phone's keyboard takes half of the room. The field that somebody types in stays in sight, with its question.
   useEffect(() => {
     const [box, seen] = [list.current, window.visualViewport];
@@ -116,7 +118,7 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
         <Row {...waits} onChange={(key) => setBack({ text: waits.onChange(key) })} />
         {alone ? <button type="button" className="link" onClick={() => setOther(long)}>Write something else</button> : null}
       </div>
-      {waits.elsewhere ? <p className="under-box">A message waits for “{waits.elsewhere.title}”. It goes when you <button type="button" className="link" onClick={waits.elsewhere.open}>open it</button>.</p> : null}
+      {waits.elsewhere ? <Elsewhere {...waits.elsewhere} /> : null}
       {alone ? null : <Box of={design?.id ?? "new"} health={health} does={does} working={working} back={back} placeholder={spot ? "What should change here?" : "What should change?"} spot={spot} onSpot={onSpot} onSettings={onSettings} onSend={onSend} onWait={waits.onAdd} onStop={onStop} />}
     </section>
   );

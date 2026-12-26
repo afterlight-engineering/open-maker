@@ -33,7 +33,7 @@ export interface Room {
   bottom: number;
   /** So much of the left is only covered for a moment, by a card that somebody opened. */
   briefly?: number;
-  /** The same for the bottom: a sheet that somebody opened on a phone. */
+  /** The same for the bottom: on a phone, the sheet or what stays below the design. Whatever its height becomes, the design is as large as it fits over it. */
   sheet?: number;
   /** Only on a phone: where its sheet comes from, which says how it is held. */
   held?: string;
@@ -136,11 +136,11 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
     const sides = geometry ? sizeOf(geometry.box) : new Vector3(80, 80, 60);
     const radius = Math.max(sides.length() / 2, 8);
     stepped.current = back;
-    const away = (radius * 1.12) / (Math.tan((FIELD * Math.PI) / 360) * free) * stands * seen.current.far;
+    const away = (radius * (room.held === "below" ? 1 : 1.12)) / (Math.tan((FIELD * Math.PI) / 360) * free) * stands * seen.current.far;
     const target = new Vector3(0, sides.z / 2, 0).add(seen.current.shift);
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(EYES[look.from], away)], t: still || first ? 1 : 0 };
     invalidate();
-  }, [back, camera, controls, free, geometry, invalidate, key, look.from, stands, still]);
+  }, [back, camera, controls, free, geometry, invalidate, key, look.from, room.held, stands, still]);
 
   useEffect(() => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
