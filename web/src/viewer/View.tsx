@@ -33,6 +33,10 @@ export interface Room {
   bottom: number;
   /** So much of the left is only covered for a moment, by a card that somebody opened. */
   briefly?: number;
+  /** The same for the bottom: a sheet that somebody opened on a phone. */
+  sheet?: number;
+  /** Only on a phone: where its sheet comes from, which says how it is held. */
+  held?: string;
 }
 
 export interface ViewProps {
@@ -75,16 +79,15 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
   const { camera, controls, size, invalidate } = useThree();
   const store = useStore();
   const flight = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number } | null>(null);
-  const key = `${look.from}|${look.turn}|${geometry ? of : "none"}`; // another design is looked at anew
+  const key = `${look.from}|${look.turn}|${geometry ? of : "none"}|${room.held ? `${room.held} ${size.width > size.height}` : ""}`; // another design is looked at anew, and so is one on a phone that was turned, once the picture has its new shape
   const shown = useRef("");
   const offset = useRef<{ x: number; y: number } | null>(null);
   const stepped = useRef(1);
   const seen = useRef(together()); // how far apart the parts of the design are, as the camera knows it
-  const high = Math.max(0.3, (size.height - room.top - room.bottom) / size.height);
-  const fits = (left: number) => Math.min(Math.max(0.3, (size.width - left - room.right) / size.width) * (size.width / size.height), high);
+  const fits = (left: number, bottom = room.bottom) => Math.min(Math.max(0.3, (size.width - left - room.right) / size.width) * (size.width / size.height), Math.max(0.3, (size.height - room.top - bottom) / size.height));
   const free = fits(room.left);
   // The lines of the sizes stand around the design, and a card that is open for a moment takes room beside it. So one takes a step back, and the same step forward again.
-  const back = stands * (room.briefly ? fits(room.left - room.briefly) / free : 1);
+  const back = stands * (room.briefly || room.sheet ? fits(room.left - (room.briefly ?? 0), room.bottom - (room.sheet ?? 0)) / free : 1);
 
   useEffect(() => {
     const eye = camera as PerspectiveCamera;

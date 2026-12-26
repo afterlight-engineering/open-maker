@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import type { Version } from "../api/types";
 import { fileName } from "../lib/words";
 import { Sign } from "../shell/signs";
@@ -14,12 +14,12 @@ function save(address: string, name: string) {
 }
 
 /** The way to a printed one. `wait`: what stands here until the version is the one that is on the screen. Nothing is saved or opened before "Continue", and afterwards the card stays: whoever comes back has to know what is next. */
-export function Printed({ version, title, page, onOpen, wait }: { version: Version; title: string; page: string; onOpen: () => void; wait: ReactNode }) {
+export function Printed({ version, title, page, onOpen, wait, opener }: { version: Version; title: string; page: string; onOpen: () => void; wait: ReactNode; opener?: RefObject<HTMLButtonElement | null> }) {
   const [saved, setSaved] = useState("");
   const address = `/api/designs/${version.design}/${version.number}.3mf`;
   const file = fileName(title, version.number, "3mf");
   return (
-    <Pop className="text-button" listClass="have" label="Have it printed" hint="Afterlight Engineering prints it and sends it to you" onOpen={() => { setSaved(""); onOpen(); }} stays button={<><Sun /> Have it printed</>}>
+    <Pop opener={opener} className="text-button" listClass="have" label="Have it printed" hint="Afterlight Engineering prints it and sends it to you" onOpen={() => { setSaved(""); onOpen(); }} stays button={<><Sun /> Have it printed</>}>
       {(close) => wait ?? (saved ? (
         <>
           <h3>Your file is saved</h3>
