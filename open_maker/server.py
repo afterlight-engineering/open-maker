@@ -168,7 +168,7 @@ class Maker:
                 self.ais.work(ai, how, turn)
             except MakerError as exc:
                 turn.fail(str(exc))
-            except Exception as exc:  # what went wrong stays on this computer, in the Terminal
+            except Exception as exc:  # what went wrong stays on this computer, in the Terminal  # noqa: BLE001
                 print(f"[open-maker] {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 turn.fail("Your AI stopped unexpectedly. Send the message again. The Terminal shows why.")
             finally:
@@ -531,7 +531,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(exc.status, error_payload(exc))
         except ConnectionError:
             self.close_connection = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self._went_wrong(path, exc)
 
     def _went_wrong(self, path: str, exc: Exception) -> None:
@@ -646,7 +646,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(exc.status, error_payload(exc))
         except ConnectionError:
             self.close_connection = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self._went_wrong(path, exc)
 
     def _stream(self, events: Iterator[tuple[str, dict[str, Any]]]) -> None:

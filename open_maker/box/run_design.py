@@ -295,7 +295,7 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         if sizes is None and request.get("step") and not _step(_named(given, request["name"]), request["step"]):
             raise ValueError("build123d could not write the STEP file")
         result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts}
-    except Exception as exc:  # Child sends a structured, parent-sanitised failure only.
+    except Exception as exc:  # Child sends a structured, parent-sanitised failure only.  # noqa: BLE001
         result = {"ok": False, "exception": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
     beside = result_path.with_suffix(".new")
     beside.write_text(json.dumps(result), encoding="utf-8")

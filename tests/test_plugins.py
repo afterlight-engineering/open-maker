@@ -163,7 +163,7 @@ def test_a_plugin_cannot_give_itself_a_mark(tmp_path: Path) -> None:
 
 def test_paths_that_lead_out_are_left_out(tmp_path: Path) -> None:
     out = (tmp_path / "out.md").as_posix()  # with the disk at the front on Windows, where that alone is a way out
-    mine, _ = plugins(tmp_path, {**FILES, ".mcp.json": "{}", "skills/../../../out.md": "x", "/skills/absolute.md": "x", out: "x", **{path: "x" for path in LEADS_OUT}})
+    mine, _ = plugins(tmp_path, {**FILES, ".mcp.json": "{}", "skills/../../../out.md": "x", "/skills/absolute.md": "x", out: "x", **dict.fromkeys(LEADS_OUT, "x")})
     install(mine, None, "somebody/threads")
     (folder,) = (one for one in mine.folder.iterdir() if one.name.startswith("threads-"))
     assert {file.relative_to(folder).as_posix() for file in folder.rglob("*") if file.is_file()} <= {*FILES, ".mcp.json"}

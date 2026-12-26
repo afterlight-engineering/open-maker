@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import in_the_apps  # noqa: E402
 
-ONLY_FOR_WORKING_ON_IT = {"iniconfig", "pytest", "ruff"}
+ONLY_FOR_WORKING_ON_IT = {"basedpyright", "iniconfig", "nodejs-wheel-binaries", "pytest", "ruff", "zizmor"}  # no app has them
 
 
 def test_each_text_is_there_and_belongs_to_somebody() -> None:
@@ -31,12 +31,12 @@ def test_the_list_that_people_read_is_the_newest() -> None:
 def test_nothing_on_this_computer_is_unknown() -> None:
     """A newer library may bring others inside it. Here that shows in the pull request, on every system that has an app, and not only in a finished app."""
 
-    names = [f"site-packages/{file.as_posix()}" for one in metadata.distributions() for file in one.files or [] if "Scripts" not in file.parts]  # these only start a package
+    names = [f"site-packages/{file.as_posix()}" for one in metadata.distributions() if one.name.lower() not in ONLY_FOR_WORKING_ON_IT for file in one.files or [] if "Scripts" not in file.parts]  # these only start a package
     python = Path(sys.base_prefix)
     names += [path.relative_to(python).as_posix() for path in python.rglob("*") if path.is_file()]
     assert len(names) > 1000
     assert in_the_apps.unknown(names) == []
-    assert in_the_apps.packages(names) - in_the_apps.listed() <= ONLY_FOR_WORKING_ON_IT
+    assert in_the_apps.packages(names) <= in_the_apps.listed()
 
 
 @pytest.mark.parametrize(

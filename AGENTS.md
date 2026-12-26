@@ -60,6 +60,13 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It holds for you as it does for e
 
 - **Write the least code that does it.** Search for a function that already does the job before you write one. Don't add an option, a layer, a library or a fallback for a case that nobody has yet, and don't rewrite what works.
 - **What comes from outside passes one place.** A path from a plugin, a file, a design or a request goes through `open_maker/paths.py` before it is joined to a folder, and the tests try `LEADS_OUT` on it. A new address of the server needs nothing more, because everybody has to be let in: `tests/test_let_in.py` walks them all.
+- **JSON that may be from anybody is read by `understood`** in `open_maker/words.py`, which gives a `ValueError` for whatever is wrong with it. A new file of a design belongs into `FILES` in `tests/test_from_elsewhere.py`.
+- **What a person made is written by `put`** in `open_maker/system.py`, so that it lies on the disk before it counts. What can't be read is put aside, and never written over.
+- **Whoever allows something sees all of it.** Show it with `whole`, never cut without a word, and answer a question only by its own number.
+- **"Couldn't be measured" is not "good".** A check of a print says when it isn't sure.
+- **A program that is started ends with everything it started,** by `end` or `end_tree`, and from its first moment. It comes from `programs.find`, never by its name alone.
+- **Whatever is fetched has its exact version,** and a checksum where there can be one.
+- **A hole is no matter for a pull request.** If you find one, tell the person you work for, and point them to [SECURITY.md](SECURITY.md). Nothing about it goes into a commit, an issue or a pull request before it is mended and released.
 - **Don't open the locked box.** No drawing without it, and nothing new beside `open_maker/box/run_design.py`.
 - **A change of behaviour comes with a test** that fails without it. Don't weaken a test to get past it.
 - **Write in plain words,** on the page, in errors and in comments. Say what happens and what to do next.
@@ -67,6 +74,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It holds for you as it does for e
 - **Don't publish anything.** No pushing, no releases, no messages to anyone, unless the person you work for asked for exactly that.
 
 ```sh
-uv sync --group dev && uv run pytest && uv run ruff check .
-cd web && npm ci && npm run typecheck && npm run lint && npm test && npm run build
+uv sync --group dev && uv run pytest && uv run ruff check . && uv run basedpyright
+cd web && npm ci && npm run typecheck && npm run lint && npm run unused && npm test && npm run build
 ```

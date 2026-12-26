@@ -31,7 +31,7 @@ dependencies = [
 open-maker = "open_maker.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=9", "ruff>=0.14"]
+dev = ["pytest>=9", "ruff>=0.14", "basedpyright==1.40.2", "zizmor==1.33.1"]
 
 [tool.uv]
 default-groups = []
@@ -58,14 +58,25 @@ line-length = 130
 extend-exclude = ["tests/hinges"]  # programs as an AI wrote them
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "S", "SIM"]
-ignore = ["E501", "S603", "S607", "S310"]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "BLE", "RUF", "PLE", "A", "C4", "PIE", "DTZ", "ASYNC", "T10", "PGH", "LOG"]
+ignore = ["E501", "S603", "S607", "S310", "RUF001", "RUF002", "RUF003", "RUF021", "RUF100"]  # the RUF ones: signs that we write on purpose, and brackets that nobody misses
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S", "B018"]
+"tests/*" = ["S", "B018", "RUF005", "RUF012", "RUF015", "RUF043", "RUF059", "C416"]
+"open_maker/connect.py" = ["RUF028", "RUF071"]
 "open_maker/engine/picture.py" = ["UP035"]
 "open_maker/engine/program.py" = ["B905"]
 "open_maker/engine/solid.py" = ["UP037"]
+
+# Whether the kinds of values fit together. What it found in the code that was there stands in .basedpyright/baseline.json, and only what is new
+# stops a pull request. See CONTRIBUTING.md.
+[tool.basedpyright]
+include = ["open_maker", "tools"]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
+pythonPlatform = "Linux" # the same everywhere, or the list would be another one on each computer
+reportMissingImports = false # Pillow is only there on Windows, and the tests find a wrong name
+reportMissingModuleSource = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

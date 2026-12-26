@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import tomllib
 from importlib import metadata
@@ -50,7 +51,7 @@ def python_packages() -> list[tuple[str, str, str, str]]:
     return found
 
 
-DEV = {"pytest", "ruff", "iniconfig", "pluggy", "packaging"}
+DEV = {"pytest", "ruff", "basedpyright", "nodejs-wheel-binaries", "zizmor", "iniconfig", "pluggy", "packaging"}
 
 
 def licence_of(name: str, about: metadata.PackageMetadata) -> str:
@@ -66,7 +67,7 @@ def licence_of(name: str, about: metadata.PackageMetadata) -> str:
 def page_packages() -> list[tuple[str, str, str, str, str]]:
     """What stands in the page's program, with the text of its licence."""
 
-    listed = subprocess.run(["npm", "ls", "--omit=dev", "--all", "--parseable"], cwd=ROOT / "web", capture_output=True, text=True, check=False).stdout
+    listed = subprocess.run([shutil.which("npm") or "npm", "ls", "--omit=dev", "--all", "--parseable"], cwd=ROOT / "web", capture_output=True, text=True, check=False).stdout
     found = {}
     for line in listed.splitlines()[1:]:
         folder = Path(line)

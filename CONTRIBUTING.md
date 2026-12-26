@@ -39,6 +39,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 uv sync --group dev                 # once
 uv run pytest                       # the tests; they don't contact any AI or the internet
 uv run ruff check .
+uv run basedpyright                 # whether the kinds of values fit together
 ./start                             # Open Maker itself. On Windows: start.cmd
 ```
 
@@ -48,7 +49,7 @@ To work on the page, open a second Terminal window while Open Maker is running. 
 cd web
 npm ci
 npm run dev                         # http://127.0.0.1:5173
-npm run typecheck && npm run lint && npm test
+npm run typecheck && npm run lint && npm run unused && npm test
 npm run build                       # before you commit, because the built page is part of the repository
 ```
 
@@ -62,15 +63,21 @@ It goes onto `main` as one single commit, and the title and the text of your pul
 
 You only wait for what your change can break. `tools/what_changed.sh` decides that:
 
-- **Always:** ruff, the Python tests that don't draw anything, and your commits. You can check your commits yourself with `python3 tools/commits.py origin/main`. No AI may be named as an author, and our name has to be complete: Afterlight Engineering or Afterlight Studio.
+- **Always:** ruff, the kinds of values (basedpyright), the workflows themselves (zizmor), the Python tests that don't draw anything, and your commits. You can check your commits yourself with `python3 tools/commits.py origin/main`. No AI may be named as an author, and our name has to be complete: Afterlight Engineering or Afterlight Studio.
 - **When you change the page:** its tests, and whether the built page matches its source.
-- **When you change a library:** whether the list of licences is complete.
+- **When you change a library:** whether the list of licences is complete, and whether anybody knows of a hole in one that we ship.
 - **When you change anything that runs:** all tests on a Mac, including the ones that draw and the ones that try to get out of the locked box. Four Macs share them. If one stays "queued" for a long time, GitHub has no Mac free at the moment. That's not your fault.
 - **When you change the app or anything it shows:** the app's own tests on two more Macs, on Windows and on Linux. They don't open a window. The installer for Windows and the package for Linux are made, installed, tried and removed again, too. You can run them yourself with `npm ci && npm test` in `desktop`.
 - **And all tests on Linux and on Windows,** for the same changes, on four more computers each. If you change `engine/box_windows.py` or `system.py` and have Windows yourself, `tests/test_box.py` and `tests/test_windows.py` tell you the most, and sooner.
 - **When you change code:** GitHub's own search for security holes. It reports what it finds, but it doesn't block the merge.
 
 Once a week we run all of it on `main`, because GitHub's computers change even when our code doesn't. Once a week and after every release, `tools/from_zero.sh` also installs the published version on a Mac that has never seen Open Maker, draws something and removes it again.
+
+## New code is checked strictly, old code step by step
+
+When basedpyright came, it found 192 places in the code that was there. They stand in `.basedpyright/baseline.json`, and only what is new stops a pull request. So nothing new comes in, and nobody has to mend everything at once. If you change an old place, please mend it, and run `uv run basedpyright --writebaseline`: that list may only get shorter. The same holds for `OWN` in `tests/test_standard.py` and for what `web/knip.json` leaves out.
+
+[AGENTS.md](AGENTS.md) has the rules that the tests hold: what comes from outside, what is kept, and what somebody allows. They hold for people, too.
 
 ## What we look for
 

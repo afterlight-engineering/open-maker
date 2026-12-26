@@ -36,6 +36,7 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+          package-manager-cache: false # nothing that another run has left goes into what is published
       - name: The tag has the number of the package, and stands on main
         env:
           TAG: ${{ github.ref_name }}
