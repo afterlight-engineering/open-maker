@@ -1,4 +1,4 @@
-# How the app is packed. `npm run mac` and `npm run win` use it.
+# How the app is packed. `npm run mac`, `npm run win` and `npm run linux` use it.
 # For good: updates, and later Windows itself, know the app by this name. It never changes, whatever the app is called.
 appId: engineering.afterlight.openmaker
 productName: Open Maker
@@ -37,6 +37,28 @@ win:
   target:
     - target: nsis
       arch: x64
+
+# A package for Ubuntu and Debian. Not an AppImage: newer Ubuntus let a program put its pages into a box of their own only when it was
+# installed properly, and without that box this app shows no page.
+linux:
+  icon: resources/icons # in every size that a desktop looks for. A single large one is not found
+  category: Graphics
+  synopsis: Design real things with your own AI
+  maintainer: Afterlight Engineering <hello@afterlight.engineering>
+  executableName: open-maker-app # `open-maker` is the command in the Terminal
+  # What Open Maker's installer needs: see scripts/bring.mjs
+  extraResources:
+    - from: build.noindex/open-maker
+      to: open-maker
+  target:
+    - target: deb
+      arch: x64
+
+deb:
+  artifactName: Open-Maker-${version}-linux-${arch}.${ext}
+  # openssh-client looks at our signature, and zenity shows the window to choose a folder. Ubuntu has both already.
+  depends: [libgtk-3-0t64 | libgtk-3-0, libnotify4, libnss3, libxss1, libxtst6, xdg-utils, libatspi2.0-0t64 | libatspi2.0-0, libuuid1, libsecret-1-0, openssh-client]
+  recommends: [zenity]
 
 # One file that somebody starts. It asks no administrator, and puts the app into the person's own folder for programs. There, too, the locked
 # box may be given its right to read Python: in the folder for everybody's programs, Open Maker would change nothing.

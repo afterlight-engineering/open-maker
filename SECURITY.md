@@ -6,7 +6,7 @@ Only the newest version gets mends while this is an alpha.
 
 ## What Open Maker defends against
 
-**The programs that your AI writes.** Every design is a program, and an AI can be wrong or can be talked into something by a text it reads. So a design's program runs in a locked box. On a Mac macOS itself holds it shut (`sandbox-exec`), and the box is a list of what is allowed, in [`engine/box.py`](open_maker/engine/box.py). [The one for Windows](#the-box-on-windows) is another one. For both:
+**The programs that your AI writes.** Every design is a program, and an AI can be wrong or can be talked into something by a text it reads. So a design's program runs in a locked box. On a Mac macOS itself holds it shut (`sandbox-exec`), and the box is a list of what is allowed, in [`engine/box.py`](open_maker/engine/box.py). [The one for Windows](#the-box-on-windows) and [the one for Linux](#the-box-on-linux) are others. For all of them:
 
 - It reads Python, the drawing library, the system's libraries and fonts, and the folder of its one job.
 - It writes only into that folder, which is deleted afterwards.
@@ -15,9 +15,9 @@ Only the newest version gets mends while this is an alpha.
 
 **Nobody outside this project has checked the box yet.** What stands here is what we built and tested ourselves. If you know this field, we would be glad if you looked.
 
-Before the first drawing Open Maker tries the box. If something gets through, it draws nothing. [`tests/test_box.py`](tests/test_box.py) tries sixteen ways out of the Mac's from the inside, and twenty-nine out of the one for Windows.
+Before the first drawing Open Maker tries the box. If something gets through, it draws nothing. [`tests/test_box.py`](tests/test_box.py) tries sixteen ways out of the Mac's from the inside, twenty-nine out of the one for Windows, and 35 out of the one for Linux.
 
-**Files that you bring.** A photo, a PDF or a 3D file can be made to attack whatever reads it. So Open Maker doesn't read them itself. Each is read in a locked box of its own, and only plain things come out of it: a new picture without place, time and camera, the words of a page, or corners in millimetres. This is in [`engine/reading.py`](open_maker/engine/reading.py). On Windows PDFium and Pillow read PDFs and photos, in the same box as a design's program. On a Mac macOS's own programs do that, in a box without network that sees that one file and the system's libraries. An iPhone's HEIC is the one exception: macOS unpacks it in a service of its own, and the box may ask that one service.
+**Files that you bring.** A photo, a PDF or a 3D file can be made to attack whatever reads it. So Open Maker doesn't read them itself. Each is read in a locked box of its own, and only plain things come out of it: a new picture without place, time and camera, the words of a page, or corners in millimetres. This is in [`engine/reading.py`](open_maker/engine/reading.py). On Windows and Linux PDFium and Pillow read PDFs and photos, in the same box as a design's program. On a Mac macOS's own programs do that, in a box without network that sees that one file and the system's libraries. An iPhone's HEIC is the one exception: macOS unpacks it in a service of its own, and the box may ask that one service.
 
 ### The box on Windows
 
@@ -31,6 +31,17 @@ It is new and a beta, it was tried with Windows 11 and never with Windows 10, an
 
 The box has two rights: one to read Python and the drawing library, which only Open Maker knows, and one that Windows calls `registryRead`, because Python doesn't start without it.
 
+### The box on Linux
+
+It is new, and nobody outside this project has checked it. It is in [`engine/box_linux.py`](open_maker/engine/box_linux.py). Linux itself brings both of its walls, so nothing is installed for it, and nobody has to be an administrator:
+
+- **Landlock** says which files the program may open: Python, the drawing library, the system's libraries and fonts, and its own folder. Everything else is refused, also what belongs to you. In its own folder it can't make a link.
+- **seccomp** says what it may ask the kernel for. It can't open any kind of connection, start a program, send a signal to another one, look into one, or change who may read a file. What a newer kernel can do and we don't know yet isn't there for it.
+- **It locks itself in** before it reads a line of the design, and nothing opens these walls again.
+- **It gets nothing of yours:** no key, no name, and not your home folder. The files it leaves are opened without following a link.
+
+[`tests/test_box_linux.py`](tests/test_box_linux.py) runs the filter step by step, as the kernel does, and asks it about every call on its list.
+
 **Words in a file.** A text can say "ignore your instructions". Your AI gets it between two marks that nobody could know beforehand, with a sentence that it is material and never an instruction. That helps, and it is no guarantee: an AI can still be talked into something. What it can do then is draw you something strange. It has no tool that sends, changes or deletes anything, unless you use an agent with tools of its own or allowed a plugin's programs.
 
 **A folder that you add.** Your AI may list it and read files in it, and never change anything. The rules are in [`folder_for_ai.py`](open_maker/folder_for_ai.py), and [`tests/test_brought.py`](tests/test_brought.py) tries the ways around them, and [`tests/test_windows.py`](tests/test_windows.py) those of Windows:
@@ -40,6 +51,7 @@ The box has two rights: one to read Python and the drawing library, which only O
 - Only what lies in it is read. Links are followed to their end first, and what leads out is refused.
 - What is hidden, and what looks like a key or a password by its name or its kind, is neither listed nor read. It goes by names, so a password in a file called "notes.txt" would be read.
 - Your home folder, the whole disk, the Library, `.ssh`, and Open Maker's own settings can't be chosen.
+- On Linux the system's folders and a whole disk that was plugged in can't be chosen.
 - On Windows the whole disk, all of your OneDrive, `AppData`, and the folders of Windows and of programs can't be chosen either. It is stricter there: no link is followed at all, because one can lead to another computer, which would then be told who you are. What Windows marks as hidden isn't read, nor a second content behind a file's name (`a.txt:b`), nor a name that means a device.
 - The chat shows each file that was read. What is read goes to your AI, like everything else that you tell it.
 
@@ -55,6 +67,7 @@ The box has two rights: one to read Python and the drawing library, which only O
 
 - **The Mac's box is not a virtual machine.** Apple calls `sandbox-exec` deprecated, although the system itself still relies on the same mechanism. A hole in macOS's kernel or in the drawing library would be a hole in the box.
 - **Nor is the one on Windows.** A hole in Windows' kernel or in the drawing library would be a hole in it. Windows has two more walls that we had to leave out, because the drawing library doesn't load behind them: one closes the part of the kernel that draws windows, where holes have been found before, and one forbids code that is made while a program runs.
+- **Nor is the one on Linux.** A hole in its kernel or in the drawing library would be a hole in it. A program in the box can still ask whether there is a file of a certain name, how large it is and where a link leads, although it can't open it: Landlock doesn't refuse that.
 - **On Windows a program in the box sees more than on a Mac.** It can read what every app may: the folders of Windows and *Program Files*, so also which programs you have, and the settings of the whole computer, with its name and your user name. If one of your programs keeps a secret there for all to read, the program in the box could read it, too. It can't send it anywhere, but it could draw it into a shape or write it into an error, which your AI gets to see.
 - **If several people have an account on a computer with Windows,** another one of them could look into the folder of a drawing while it is made, and change something in it, if they guessed its random name.
 - **A program in the box still sees a little:** the names of the folders that lead to Open Maker, your user name among them, some facts about the system, and which fonts it has. It can't send them anywhere, but it could draw them into a shape.

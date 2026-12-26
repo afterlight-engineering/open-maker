@@ -1,4 +1,4 @@
-"""What the apps for Mac and Windows carry of other people, and the texts of their licences.
+"""What the apps for Mac, Windows and Linux carry of other people, and the texts of their licences.
 
     uv run python tools/in_the_apps.py --fetch          brings the texts that third_party/parts.toml names, each from its maker
     uv run python tools/in_the_apps.py <app or folder>  looks through an app that was made
@@ -33,9 +33,10 @@ def parts() -> list[dict[str, Any]]:
 
 
 def bare(name: str) -> str:
-    """``libpng16.16.dylib`` and ``libpng16-<checksum>.dll`` are both ``png16``."""
+    """``libpng16.16.dylib``, ``libpng16-<checksum>.dll`` and ``libpng16-<short checksum>.so.16.58.0`` are all ``png16``."""
 
     name = re.sub(r"-[0-9a-f]{32}(?=\.)", "", PurePosixPath(name).name.lower())
+    name = re.sub(r"(-[0-9a-f]{8})+(?=\.)", "", name)
     name = LIBRARY.sub("", name)
     name = re.sub(r"^lib(?=.)", "", name)
     return re.sub(r"(\.\d+)+$", "", name) or name

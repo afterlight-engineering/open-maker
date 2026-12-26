@@ -8,6 +8,7 @@
 - **Open Maker tells you when a plugin could help.** Write about Fusion, a Gridfinity bin or a shelf for 5 kg, and one line beside the box names the plugin for it. One press adds it, or shows you what it needs. Nothing is added by itself, and one that you send away doesn't come again.
 - **A plugin that you added stays.** When two Open Makers were open, such as the app and the one in the Terminal, one could take away what you had added in the other.
 - **Open Maker runs in your browser, too,** at [open-maker.app](https://open-maker.app), with an AI that is already there. The code for it is part of Open Maker now. On your own computer nothing changes.
+- **Open Maker runs on Linux:** Ubuntu 22.04 and newer, as an app and from the Terminal. Every design is drawn in a locked box there, too, which the kernel of Linux holds shut. [How to get it](docs/install.md#on-linux). [JeevanV24](https://github.com/JeevanV24) made that.
 - **On a phone** the design has the upper part of the screen, and Adjust and the chat come as one sheet from below.
 - **What Claude or another agent designs for you opens in the app,** if you have it, and otherwise in your browser. The app starts for it when it is closed. While you're in the middle of something there, it stays where it is, and a line says that the design is ready.
 - An open design goes on by itself when an agent outside changes it: the new version, the chat and the list.
@@ -17,6 +18,7 @@
 - *Have it printed* is called *Order a print* now, and *Notices* in the settings are *Notifications*.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
 - **A picture is only seen when all of it is there,** and then comes softly. When one doesn't come, Open Maker asks for it again by itself, and there is never a browser's empty square or a shadow without its design.
+- When your computer goes off while Open Maker is installed for the first time, or while it brings a new version, it begins afresh the next time. Until now it could go on failing.
 
 ## 0.1.6, December 2026
 
