@@ -1,5 +1,10 @@
 # What changed
 
+## Not released yet
+
+- On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
+- An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
+
 ## 0.1.6, December 2026
 
 **Safer.** We looked through all of Open Maker for holes and mended several. Please update today.
