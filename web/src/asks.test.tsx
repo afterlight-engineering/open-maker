@@ -107,7 +107,7 @@ describe("a question on a phone", () => {
 describe("the line for phones", () => {
   const does = { look: vi.fn(), change: vi.fn(), test: vi.fn() };
   const start = (its: Health) => render(<Start health={its} does={does as never} onExample={vi.fn()} onMore={vi.fn()} onSettings={vi.fn()} onSend={vi.fn()} />);
-  const line = () => screen.queryByText(/works best on a computer/);
+  const line = () => screen.queryByText("Best on a computer. The phone version is still being worked on.");
 
   it("stands there until somebody presses its cross, and then never again", async () => {
     phone(true);
