@@ -1,45 +1,52 @@
-# Puts a new version of `npx open-maker` in front of npm, where one of us looks at it and approves it with a second factor.
-# Until then nobody gets it. So whoever got into this repository alone could still not publish anything.
+# Publishes `npx open-maker` on npm, by itself, whenever a release of Open Maker is published here. It is only for the small file in
+# npm/, which has the same number as Open Maker.
 #
-# It is only for the small file in npm/, which has the same number as Open Maker. The line that publishes a version pushes the tag for
-# it, too, such as npm-0.1.6 (tools/release.py). There is no password for npm here: npm knows this file by its name. If nobody approves
-# it, nothing breaks: the one before brings the newest Open Maker as well.
+# Who can start that? Whoever can publish Open Maker, and nobody else:
+#   - What goes to npm comes out of the archive that we signed, and not out of this repository (tools/to_npm.py).
+#   - npm takes it only from this file, and only in the environment `npm`. The settings of the repository open that one for nothing but
+#     tags like v0.1.7, and only an administrator can make such a tag. So it helps nobody to change this file on a branch.
+#   - There is no password for npm here. npm knows this file by its name, and gives it a key that is good for a few minutes.
+#
+# If it fails, nothing breaks: the one before brings the newest Open Maker as well. Then "Re-run jobs" does it once more.
 name: npm
 
 on:
-  push:
-    tags: ["npm-*"]
+  release:
+    types: [published] # never for a draft. The signed files lie there by then
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}
+
 jobs:
-  stage:
-    name: Hand it to npm
-    if: github.repository == 'afterlight-engineering/open-maker'
+  publish:
+    name: Publish it on npm
+    if: github.repository == 'afterlight-engineering/open-maker' && startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: npm
     permissions:
       contents: read
       id-token: write # this is how npm sees that it is this file that asks
-    defaults:
-      run:
-        working-directory: npm
-    env:
-      NPM: npm@11.21.3 # the one that comes with Node 24 can't do this yet
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          sparse-checkout: |
+            npm
+            tools
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: The tag has the number of the package, and stands on main
+      - name: Take it out of what we signed
+        id: signed
         env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          test "$TAG" = "npm-$(node -p 'require("./package.json").version')"
-          git merge-base --is-ancestor HEAD origin/main
-      - run: npx --yes "$NPM" stage publish --tag latest # said aloud, because npm once had higher numbers, 1.0.0 and 1.0.1
+          TAG: ${{ github.event.release.tag_name }}
+        run: python3 tools/to_npm.py "$TAG" package
+      - name: Publish it, unless npm has it already
+        if: steps.signed.outputs.new == 'yes'
+        working-directory: package
+        run: npm publish --tag latest --ignore-scripts # the tag said aloud, because npm once had higher numbers, 1.0.0 and 1.0.1

@@ -14,6 +14,8 @@ import time
 from pathlib import Path
 
 import pytest
+import release
+import to_npm
 from conftest import a_program
 from test_updates import Ours, Person
 
@@ -264,8 +266,6 @@ def test_it_looks_for_the_app_where_its_installer_puts_it() -> None:
 
 def test_the_package_has_the_number_of_open_maker() -> None:
     assert json.loads((PACKAGE / "package.json").read_text(encoding="utf-8"))["version"] == __version__
-    hands = (ROOT / ".github" / "workflows" / "npm.yml").read_text(encoding="utf-8")
-    assert "stage publish --tag latest" in hands  # npm had 1.0.1 before, and would make nothing lower the newest by itself
 
 
 def test_the_page_on_npm_says_what_windows_does_not_know() -> None:
@@ -288,3 +288,101 @@ def test_everybody_knows_the_same_key() -> None:
     known = re.search(r'SIGNED_BY = "([^"]+)"', (PACKAGE / "open-maker.js").read_text(encoding="utf-8"))
     installer = re.search(r"^  signed_by='([^']*)'$", (ROOT / "install.sh").read_text(encoding="utf-8"), re.MULTILINE)
     assert known and installer and known[1] == SIGNER and installer[1] in ("", SIGNER)  # empty before the first release
+
+
+# How it gets to npm: by itself with every release, out of what we signed
+
+
+class Npm:
+    """Our releases on GitHub, and what npm has already."""
+
+    def __init__(self, ours: Ours, folder: Path) -> None:
+        self.ours, self.releases, self.registry = ours, folder / "releases", folder / "registry.json"
+        self.releases.mkdir(parents=True)
+        shutil.copytree(PACKAGE, ours.code / "npm")
+        self.has("0.1.5")
+
+    def has(self, *versions: str) -> None:
+        self.registry.write_text(json.dumps({"versions": dict.fromkeys(versions, {}), "dist-tags": {"latest": versions[-1]}}))
+
+    def publishes(self, version: str, tag: str = "", says: str = "", key: Path | None = None) -> Path:
+        about = self.ours.code / "npm" / "package.json"
+        about.write_text(re.sub(r'"version": "[^"]*"', f'"version": "{says or version}"', about.read_text(encoding="utf-8")), encoding="utf-8")
+        return self.ours.release(version, "New", key=key).rename(self.releases / (tag or f"v{version}"))
+
+    def gets(self, tag: str, into: Path) -> dict[str, bytes]:
+        kind, letters, _ = self.ours.key.with_name("key.pub").read_text().split()
+        to_npm.main(tag, into, self.releases.as_uri(), self.registry.as_uri(), f"open-maker {kind} {letters}")
+        return {path.name: path.read_bytes() for path in into.iterdir()}
+
+
+@pytest.fixture
+def on_npm(ours: Ours, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Npm:
+    monkeypatch.setattr(to_npm, "PAUSES", ())
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "said"))
+    return Npm(ours, tmp_path / "github")
+
+
+@not_on_windows
+def test_npm_gets_the_files_that_we_signed(on_npm: Npm, tmp_path: Path) -> None:
+    on_npm.publishes("0.1.7")
+    got = on_npm.gets("v0.1.7", tmp_path / "package")
+    assert (tmp_path / "said").read_text() == "new=yes\n"
+    assert got == {path.name: path.read_bytes() for path in (on_npm.ours.code / "npm").iterdir()} and json.loads(got["package.json"])["version"] == "0.1.7"
+    assert (tmp_path / "package" / "open-maker.js").stat().st_mode & 0o111
+
+
+@not_on_windows
+def test_nothing_happens_when_npm_has_that_number(on_npm: Npm, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    on_npm.publishes("0.1.7")
+    on_npm.has("0.1.5", "0.1.7", "0.1.8")
+    on_npm.gets("v0.1.7", tmp_path / "package")
+    assert (tmp_path / "said").read_text() == "new=no\n" and "has 0.1.7 already" in capsys.readouterr().out
+
+
+@not_on_windows
+def test_nothing_goes_to_npm_that_we_did_not_sign(on_npm: Npm, tmp_path: Path) -> None:
+    def stops(tag: str, why: str) -> None:
+        with pytest.raises(SystemExit, match=why):
+            on_npm.gets(tag, tmp_path / "package")
+        assert not (tmp_path / "package").exists() and not (tmp_path / "said").exists()
+
+    on_npm.publishes("0.1.7", key=Ours(tmp_path / "others").key)
+    stops("v0.1.7", "not signed by us")
+    with (on_npm.publishes("0.1.8") / "latest").open("a") as file:
+        file.write("what more\n")
+    stops("v0.1.8", "not signed by us")
+    with (on_npm.publishes("0.1.9") / "open-maker-0.1.9.tar.gz").open("ab") as file:
+        file.write(b"more")
+    stops("v0.1.9", "not the one that we signed")
+    on_npm.publishes("0.1.6", tag="v0.2.0")  # an older one of ours, under a new tag
+    stops("v0.2.0", "another version than 0.2.0")
+    on_npm.publishes("0.2.1", says="0.2.2")
+    stops("v0.2.1", "says that it is open-maker 0.2.2")
+    (on_npm.ours.code / "npm" / "more.js").touch()
+    on_npm.publishes("0.2.3")
+    stops("v0.2.3", "holds LICENSE, README.md, more.js")
+    stops("v0.2.4", "could not be fetched")
+    for tag in ("0.1.7", "npm-0.1.7", "v0.1.7-rc.1", "v0.1", "v0.1.07", "v0.1.7\n", "../v0.1.7", ""):
+        stops(tag, "looks like v0.1.7")
+
+
+@not_on_windows
+def test_npm_never_goes_back(on_npm: Npm, tmp_path: Path) -> None:
+    on_npm.publishes("0.1.7")
+    on_npm.has("0.1.5", "0.1.10")
+    with pytest.raises(SystemExit, match="0.1.7 is older"):
+        on_npm.gets("v0.1.7", tmp_path / "package")
+
+
+def test_only_a_release_puts_something_on_npm() -> None:
+    hands = (ROOT / ".github" / "workflows" / "npm.yml").read_text(encoding="utf-8")
+    starts = hands.split("\non:\n")[1].split("\npermissions:")[0]
+    assert re.findall(r"^  (\w+):", starts, re.MULTILINE) == ["release"] and "types: [published]" in starts and "!github.event.release.prerelease" in hands
+    assert "\n    environment: npm\n" in hands  # npm takes nothing from any other place, and the settings of GitHub open this one only for our tags
+    sets = (ROOT / "tools" / "protect-releases.sh").read_text(encoding="utf-8")
+    assert "send POST environments/npm/deployment-branch-policies" in sets and '{ "name": "v*", "type": "tag" }' in sets and '"include": ["refs/tags/v*"]' in sets
+    assert "secrets." not in hands and "TOKEN" not in hands
+    looks, publishes = hands.index("tools/to_npm.py \"$TAG\" package"), hands.index("npm publish --tag latest")  # npm had 1.0.1 before, and would make nothing lower the newest by itself
+    assert looks < hands.index("if: steps.signed.outputs.new == 'yes'") < hands.index("working-directory: package") < publishes
+    assert f"https://github.com/{release.REPO}/releases/download" == to_npm.RELEASES and to_npm.our_key() == SIGNER
