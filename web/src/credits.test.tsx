@@ -68,7 +68,7 @@ it("has the exact numbers in the settings", () => {
 });
 
 it("offers no larger plan to whoever has the largest", () => {
-  expect(says(who([month], { plan: "Studio" }), true).all[0]![1]).toBe("Studio plan | 7% used | 93 of 100 leftRenews 26 January");
+  expect(says(who([month], { largest: true }), true).all[0]![1]).toBe("Plus plan | 7% used | 93 of 100 leftRenews 26 January");
 });
 
 it("knows from the models alone what is free, where nobody says who it is", () => {

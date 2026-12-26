@@ -152,7 +152,7 @@ describe("the account", () => {
   });
 
   it("the largest plan is there to manage", async () => {
-    me = { ...me, plan: "Studio", credits: [{ name: "Monthly plan", left: 41, of: 60, until: 1, free: false }] };
+    me = { ...me, plan: "Plus", largest: true, credits: [{ name: "Monthly plan", left: 41, of: 60, until: 1, free: false }] };
     row();
     await userEvent.click(await there());
     expect(screen.getByRole("link", { name: "Manage plan" })).toHaveAttribute("href", "/account/billing");

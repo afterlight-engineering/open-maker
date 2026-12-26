@@ -14,6 +14,8 @@ export interface Me {
   picture?: string;
   /** The plan that they pay for, by its name. Empty without one. */
   plan?: string;
+  /** There is no larger one than theirs. Which ones there are, only the server knows. */
+  largest?: boolean;
   /** What is left of what they have, each kind once, and until when, in seconds. `free`: it was given, and not bought. */
   credits?: { name: string; left: number; of: number; until: number | null; free: boolean }[];
   /** One can buy something there. */
@@ -22,8 +24,8 @@ export interface Me {
   again?: string;
 }
 
-/** There is a larger plan than theirs, so "Upgrade" stands beside its name. Nobody hears it from the largest one. */
-export const canUpgrade = (me: Me | null) => Boolean(me?.sells) && me?.plan !== "Studio";
+/** There is a larger plan than theirs, so "Upgrade" stands beside its name. */
+export const canUpgrade = (me: Me | null) => Boolean(me?.sells) && !me?.largest;
 
 /** The page brings it along (`data-who`), so that nothing in the window moves when the answer comes. */
 function brought(): Me | null {
