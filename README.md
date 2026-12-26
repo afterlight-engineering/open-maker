@@ -11,7 +11,7 @@
 
 Tell [Open Maker](https://open-maker.app/) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
-It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key.
+It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key. Or [start free in your browser](https://open-maker.app/).
 
 <p align="center">
   <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
@@ -26,7 +26,7 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 
 ## Get Open Maker
 
-**On a Mac or on Windows,** paste this into the Terminal, or on Windows into the Command Prompt:
+**On your own computer,** paste this into the Terminal, or on Windows into the Command Prompt:
 
 ```sh
 npx open-maker
@@ -34,7 +34,7 @@ npx open-maker
 
 On a Mac it installs Open Maker and opens it in your browser, and your Mac doesn't stop you. On Windows it installs the app and opens that. When we tried it on Windows 11, the blue warning didn't come up. The same line starts it again later.
 
-You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal). On Windows, download the app below.
+You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal). On Windows, download the app below. On Linux, [here's how to get it](docs/install.md#on-linux).
 
 **Or let your AI do it.** Paste this into Claude Code, Codex, Cursor or whatever agent you use:
 

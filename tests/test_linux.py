@@ -6,6 +6,7 @@ import os
 import stat
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -99,7 +100,7 @@ def test_claude_desktop_is_found_where_linux_keeps_its_settings(monkeypatch: pyt
     monkeypatch.setattr(connect, "ELSEWHERE", connect.ON_LINUX)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(connect.Path, "home", lambda: tmp_path)
-    (agent,) = (one for one in connect.AGENTS if one.id == "claude-desktop")
+    (agent,) = (replace(one, signs=()) for one in connect.AGENTS if one.id == "claude-desktop")  # a Mac on which this runs may have it
     assert connect._file(agent) == (tmp_path / ".config" / "Claude" / "claude_desktop_config.json").resolve()
     assert not connect._is_here(agent)
     (tmp_path / ".config" / "Claude").mkdir(parents=True)

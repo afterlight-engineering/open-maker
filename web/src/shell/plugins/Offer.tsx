@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Plugin } from "../../api/types";
 import { IconButton } from "../../components/Icon";
@@ -24,9 +24,9 @@ const ready = (plugin: Plugin) => plugin.on && !goesOn(plugin) && (!plugin.progr
 
 /**
  * One line beside the box, when what somebody writes calls for a plugin that isn't on: what it is, and the one thing to press. Nothing is ever
- * added by itself, and one that is sent away isn't offered again.
+ * added by itself, and one that is sent away isn't offered again. `onHeld`: whether it has to stay, although no word calls for it any more.
  */
-export function Offer({ words, own }: { words: string; own: boolean }) {
+export function Offer({ words, own, onHeld }: { words: string; own: boolean; onHeld?: (held: boolean) => void }) {
   const { plugins, wrong, ...does } = usePlugins(noted, true);
   const [hushed, setHushed] = useState(() => names(kept(KEY)));
   /** The one that was pressed, and what was written then. It stays until one writes something else and nothing goes on with it any more. */
@@ -34,7 +34,12 @@ export function Offer({ words, own }: { words: string; own: boolean }) {
   const [opened, setOpened] = useState(false);
 
   const mine = plugins?.find((one) => one.listed && one.name === taken?.name);
-  const plugin = mine && (opened || mine.job || taken?.words === words) ? mine : fitting(plugins ?? [], words, own, hushed);
+  const held = mine !== undefined && (opened || mine.job !== null || taken?.words === words);
+  const plugin = held ? mine : fitting(plugins ?? [], words, own, hushed);
+  useEffect(() => {
+    onHeld?.(held);
+    return () => onHeld?.(false);
+  }, [held, onHeld]);
   if (!plugin) return null;
   const take = () => setTaken({ name: plugin.name, words });
   const hush = () => {

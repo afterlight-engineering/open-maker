@@ -99,7 +99,7 @@ def from_anthropic(rows: Iterable[Any], usual: str) -> list[dict[str, Any]]:
         can = row.capabilities
         if can and can.image_input.supported and can.effort.supported and can.thinking.types.adaptive.supported:
             levels = [level for level in ("low", "medium", "high", "xhigh", "max") if getattr(getattr(can.effort, level, None), "supported", False)]
-            more = {name: value[:200] for name in ("about", "maker", "good_for", "pot", "sign") if isinstance(value := getattr(row, name, None), str) and value}  # only where somebody stands before it who offers others, too
+            more: dict[str, Any] = {name: value[:200] for name in ("about", "maker", "good_for", "pot", "sign") if isinstance(value := getattr(row, name, None), str) and value}  # only where somebody stands before it who offers others, too
             if type(takes := getattr(row, "takes", None)) is int and takes > 0:
                 more["takes"] = takes
             found.append({**model(row.id, row.display_name, thinking=levels), **more})

@@ -480,9 +480,12 @@ def _servers(named: Any, root: Path | None) -> dict[str, dict[str, Any]]:
     programs = {}
     for server, what in named.items() if isinstance(named, dict) else ():
         if isinstance(what, dict) and isinstance(what.get("command"), str) and _NAME.match(str(server).lower()):
-            environment = what.get("env") if isinstance(what.get("env"), dict) else {}
-            arguments = what.get("args") if isinstance(what.get("args"), list) else []
-            programs[str(server).lower()] = {"command": filled(what["command"]), "args": [filled(one) for one in arguments], "env": {str(key): filled(value) for key, value in environment.items()}}
+            environment, arguments = what.get("env"), what.get("args")
+            programs[str(server).lower()] = {
+                "command": filled(what["command"]),
+                "args": [filled(one) for one in arguments] if isinstance(arguments, list) else [],
+                "env": {str(key): filled(value) for key, value in environment.items()} if isinstance(environment, dict) else {},
+            }
     return programs
 
 
@@ -518,7 +521,11 @@ def _wanted(listed: dict[str, Any] | None) -> list[str] | None:
 
 
 def _when(listed: dict[str, Any] | None) -> list[str]:
-    when = _more(listed).get("when")
+    """The words that call for it. For one that only runs on other systems there are none here: our list names its own in ``systems``."""
+
+    systems, when = _more(listed).get("systems"), _more(listed).get("when")
+    if isinstance(systems, list) and sys.platform not in systems:
+        return []
     return [str(words)[:60] for words in when][:12] if isinstance(when, list) else []
 
 

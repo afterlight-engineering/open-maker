@@ -148,6 +148,7 @@
         "fusion": {
           "command": "npx",
           "args": [
+            "--before=2026-12-27T00:00:00Z",
             "-y",
             "-p",
             "mcp-remote@0.1.49",
@@ -186,6 +187,7 @@
               "args": [
                 "/c",
                 "npx",
+                "--before=2026-12-27T00:00:00Z",
                 "-y",
                 "-p",
                 "mcp-remote@0.1.49",
@@ -458,7 +460,10 @@
           "solid works",
           "sldprt"
         ],
-        "needs_a_computer": true
+        "needs_a_computer": true,
+        "systems": [
+          "win32"
+        ]
       }
     },
     {
@@ -522,8 +527,6 @@
         "when": [
           "rhinomcp",
           "in rhino",
-          "with rhino",
-          "to rhino",
           "rhino 3d",
           "rhino3d",
           "rhino 7",
@@ -1035,8 +1038,7 @@
           "broken stl",
           "broken mesh",
           "mesh repair",
-          "non manifold",
-          "watertight"
+          "non manifold"
         ],
         "needs_a_computer": true
       }
@@ -1236,10 +1238,10 @@
           "woodworking",
           "wooden shelf",
           "wooden boards",
-          "bookshelf",
           "bookcase",
-          "cabinet",
-          "furniture"
+          "build a cabinet",
+          "build a bookshelf",
+          "wooden furniture"
         ]
       }
     },
@@ -1328,14 +1330,17 @@
           "LICENSE": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
         },
         "when": [
-          "# kg",
-          "# kilos",
-          "# lbs",
-          "# pounds",
           "shelf bracket",
           "wall bracket",
           "carry weight",
-          "strong enough"
+          "strong enough",
+          "holds # kg",
+          "hold # kg",
+          "carry # kg",
+          "carries # kg",
+          "for # kg",
+          "holds # lbs",
+          "hold # lbs"
         ]
       }
     },
@@ -1519,11 +1524,11 @@
         "platformio": {
           "command": "npx",
           "args": [
+            "--before=2026-12-27T00:00:00Z",
             "-y",
             "-p",
             "platformio-mcp@3.1.0",
-            "platformio-mcp",
-            "serve"
+            "platformio-mcp"
           ]
         }
       },
@@ -1564,11 +1569,11 @@
               "args": [
                 "/c",
                 "npx",
+                "--before=2026-12-27T00:00:00Z",
                 "-y",
                 "-p",
                 "platformio-mcp@3.1.0",
-                "platformio-mcp",
-                "serve"
+                "platformio-mcp"
               ]
             }
           }
@@ -1713,12 +1718,11 @@
           "LICENSE": "10fe214ff8c9bd6a875eb6e723ff3116cb810d18"
         },
         "when": [
-          "workbench",
-          "trolley",
           "printer stand",
           "cut list",
           "aluminium extrusion",
-          "aluminum extrusion"
+          "aluminum extrusion",
+          "build a workbench"
         ]
       }
     },
@@ -1796,7 +1800,6 @@
         "when": [
           "came out wrong",
           "came out broken",
-          "wrong shape",
           "fillet failed"
         ]
       }

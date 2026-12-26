@@ -172,7 +172,7 @@ class Left:
             if self.more and isinstance(away, dict) and away:
                 self.more["away"] = {str(one)[:80]: " ".join(back.split())[:60] for one, back in list(away.items())[:40] if isinstance(back, str)}
             line, credits_ = said.get("line"), said.get("credits")
-            return " ".join(line.split())[:200] if after and isinstance(line, str) else "", credits_ if after and _is_whole(credits_) else 0
+            return " ".join(line.split())[:200] if after and isinstance(line, str) else "", int(credits_ or 0) if after and _is_whole(credits_) else 0
         except (anthropic.AnthropicError, AttributeError, KeyError, TypeError, ValueError):
             self.share, self.more, self.full = None, None, ""
             return "", 0

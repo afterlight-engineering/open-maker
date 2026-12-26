@@ -149,6 +149,7 @@ def _closed(file: Path) -> bool:
 
 def test_claude_desktop_is_found_where_it_keeps_its_settings_on_windows(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(connect.sys, "platform", "win32")
+    monkeypatch.setattr(connect, "ELSEWHERE", connect.ON_WINDOWS)
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     claude = next(agent for agent in AGENTS if agent.id == "claude-desktop")

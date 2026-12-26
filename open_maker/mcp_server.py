@@ -291,9 +291,9 @@ class Visitors:
             said = work.use(name, given)
         return Answer(f"Design: {work.turn.design.id}\n{said.text}", said.failed, said.picture)
 
-    def _begin(self, design: Design | None, given: dict[str, Any], by: str, request: str) -> _Work:
+    def _begin(self, chosen: Design | None, given: dict[str, Any], by: str, request: str) -> _Work:
         maker = self.maker
-        design = design or maker.designs.new(_one_line(given.get("title")) or request or "New design")
+        design: Design = chosen or maker.designs.new(_one_line(given.get("title")) or request or "New design")
         turn = Turn(maker.engine, maker.designs, design, maker.plugins, request or f"(Asked in {by})", watched=False)
         last = self._last.get(design.id)
         if not request and last and last.was_only_silent(by):  # it had not finished, and says nothing of a new wish
@@ -587,8 +587,8 @@ def serve(designs: Path | None, settings: Path) -> int:
             number, method, given = message["id"], message["method"], message.get("params")
             given = given if isinstance(given, dict) else {}
             if method == "initialize":
-                client = given.get("clientInfo") if isinstance(given.get("clientInfo"), dict) else {}
-                who["name"] = _called(client) or who["name"]
+                client = given.get("clientInfo")
+                who["name"] = _called(client if isinstance(client, dict) else {}) or who["name"]
             if method == "tools/call" and not inside:
                 calls.submit(call, number, given.get("name"), given.get("arguments"))
             elif (result := _answer(method, given, inside=inside)) is not None:

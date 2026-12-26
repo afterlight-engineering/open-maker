@@ -41,7 +41,8 @@ export interface BoxProps {
 export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", back = null, spot, onSpot, onSettings, onSend, onWait, onStop, children }: BoxProps) {
   const [words, setWords] = useState(given);
   const gone = useTyped(`box:${of}`, words, setWords);
-  const [asked, setAsked] = useState(() => (large ? "" : justSent())); // an offer stays while its message is being answered
+  const [asked, setAsked] = useState(() => (large ? "" : justSent())); // an offer stays until one writes again
+  const [held, setHeld] = useState(false); // somebody took it: what it says next, and its sheet, stay although its plugin is on by now
   const [needed, setNeeded] = useState(false); // somebody wrote, and there is no AI that could answer
   const field = useRef<HTMLTextAreaElement>(null);
   const model = useRef<HTMLButtonElement>(null);
@@ -55,6 +56,11 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   if (given !== before) {
     setBefore(given);
     setWords(given);
+  }
+  const [where, setWhere] = useState(of);
+  if (of !== where) {
+    setWhere(of);
+    if (where !== "new") setAsked(""); // that was about another design
   }
   const [came, setCame] = useState(back);
   if (back !== came) {
@@ -102,7 +108,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   const adds = working && onWait !== undefined && words.trim() !== ""; // then there are two round buttons
   const wrong = brought.waiting.some((card) => card.trouble !== "");
   const about = words.trim() ? words : asked;
-  const offer = !slash.list && isCalled(health?.plugins_when, about) ? <Offer words={about} own={ai?.id !== "api-key"} /> : null;
+  const offer = !slash.list && (held || isCalled(health?.plugins_when, about)) ? <Offer words={about} own={ai?.id !== "api-key"} onHeld={setHeld} /> : null;
   useEffect(() => {
     if (brought.reading || !soon.current) return;
     soon.current = false;
