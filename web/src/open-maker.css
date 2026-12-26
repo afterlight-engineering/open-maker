@@ -374,8 +374,9 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .thinking b { flex: 1; color: var(--ink); font-size: var(--text); font-weight: 400; }
 .thinking > .choice { width: 100%; }
 .thinking > .choice > button { height: var(--press-small); padding: 0 var(--x8); font-size: var(--text-small); }
-.pop .thinking { margin-top: var(--x8); padding: var(--x12) 0 0; }
-.pop .thinking p { padding: 0 var(--x12) var(--x4); }
+.pop .thinking { gap: var(--x8); padding: var(--x8) 0; }
+.pop .thinking p { padding: 0 var(--x12); }
+.pop .rows-that-scroll + .thinking { margin-top: var(--x8); }
 .pop .thinking .link { width: auto; min-height: 0; padding: 0; background: none; }
 
 /* A design is open: the 3D view is the whole window, and bar, panels and tools float on it. */

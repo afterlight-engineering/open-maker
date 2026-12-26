@@ -8,7 +8,7 @@ import { Start } from "./components/Start";
 import { below } from "./lib/below";
 import { setHosted } from "./lib/hosted";
 import { forgetMe } from "./lib/me";
-import { AccountRow, daysLeft } from "./shell/Account";
+import { AccountRow } from "./shell/Account";
 import { IncludedAI } from "./shell/Hosted";
 import { Settings } from "./shell/Settings";
 import { Sidebar } from "./shell/Sidebar";
@@ -124,10 +124,11 @@ describe("the account", () => {
     const { onSettings, onGone } = row();
     const sign = await there();
     expect(sign).toHaveTextContent("A Anaya · Free");
-    expect(within(sign).getByRole("img", { name: "34 credits left" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "34 credits left" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing"); // beside the plan, and not inside the button
     expect(calls.map(({ path }) => path)).toEqual(["/-/me"]); // whoever gives the page is asked, and not the Open Maker behind it
     await userEvent.click(sign);
-    expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage32% used Help Send feedback Upgrade plan12 days left Get the appMac and Windows Log out");
+    expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage32% used Help Send feedback Upgrade plan Get the appMac and Windows Log out");
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
     expect(screen.getByRole("link", { name: /Upgrade plan/ })).toHaveAttribute("href", "/pricing");
     await userEvent.click(screen.getByRole("button", { name: /Usage/ }));
@@ -140,15 +141,22 @@ describe("the account", () => {
     await waitFor(() => expect(goes).toHaveBeenCalledWith("/"));
   });
 
-  it("whoever has a plan sees its name, and prices in the place of the upgrade", async () => {
+  it("whoever has a plan sees its name, and only the largest one has nothing to upgrade to", async () => {
     me = { ...me, plan: "Plus", picture: "/account/picture", credits: [{ name: "Monthly plan", left: 41, of: 60, until: 1, free: false }] };
     row();
     const sign = await there();
     expect(sign).toHaveTextContent("Anaya · Plus");
     expect(sign.querySelector("img")).toHaveAttribute("src", "/account/picture");
     await userEvent.click(sign);
-    expect(screen.getByRole("link", { name: "Pricing" })).toBeInTheDocument();
-    expect(screen.queryByText(/days left|Upgrade/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Upgrade plan" })).toHaveAttribute("href", "/pricing");
+  });
+
+  it("the largest plan is there to manage", async () => {
+    me = { ...me, plan: "Studio", credits: [{ name: "Monthly plan", left: 41, of: 60, until: 1, free: false }] };
+    row();
+    await userEvent.click(await there());
+    expect(screen.getByRole("link", { name: "Manage plan" })).toHaveAttribute("href", "/account/billing");
+    expect(screen.queryByText(/Upgrade/)).toBeNull();
   });
 
   it("help has three ways, and one of them is an email", async () => {
@@ -156,14 +164,6 @@ describe("the account", () => {
     await userEvent.click(await there());
     await userEvent.click(screen.getByRole("button", { name: "Help" }));
     expect(["Guide", "Questions", "Contact us"].map((name) => screen.getByRole("link", { name }).getAttribute("href"))).toEqual([expect.stringContaining("github.com"), expect.stringContaining("/issues"), "mailto:hello@afterlight.engineering"]);
-  });
-
-  it("counts the days only for whoever has nothing but free credits", () => {
-    const one = { name: "Claude", left: 5, of: 50, until: 10 * 86_400, free: true };
-    expect(daysLeft([one], 0)).toBe(10);
-    expect(daysLeft([{ ...one, left: 0 }], 0)).toBeNull();
-    expect(daysLeft([one, { ...one, name: "Bought credits", until: null, free: false }], 0)).toBeNull();
-    expect(daysLeft([], 0)).toBeNull();
   });
 
   it("the settings have no account of their own, and usage in the place of an AI of one's own", async () => {
@@ -200,7 +200,7 @@ describe("the account", () => {
     expect(end()).toEqual(["me-row"]);
     expect(screen.getByRole("button", { name: "Your account" })).toBeDisabled();
     expect(await screen.findByText("Anaya")).toBeInTheDocument();
-    expect(end()).toEqual(["me-row"]);
+    expect(end()).toEqual(["me-row", "up"]);
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
 

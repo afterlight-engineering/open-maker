@@ -34,7 +34,7 @@ it("has the plan first and the free ones below their own heading", () => {
   expect(says(who([claude, others, month]))).toEqual({
     all: [
       ["Plus plan", "Plus plan | 7% used | 93 credits leftRenews 26 January", 1],
-      ["Free credits", "Free credits | Claude | 60% used | Other models | 0% used", 2],
+      ["Free credits", "Free creditsUntil 25 January | Claude | 60% used | Other models | 0% used", 2],
     ],
     href: undefined,
   });
@@ -50,7 +50,7 @@ it("keeps apart what was bought, which never expires, and a plan that ends", () 
 it("says that something is used up, without an empty bar, and puts it at the end", () => {
   const { all } = says(who([{ ...month, left: 0 }, { ...claude, left: 0 }, others]));
   expect(all).toEqual([
-    ["Free credits", "Free credits | Claude | Used up | Other models | 0% used", 1],
+    ["Free credits", "Free creditsUntil 25 January | Claude | Used up | Other models | 0% used", 1],
     ["Plus plan", "Plus plan | Used up | Renews 26 January", 0],
   ]);
 });
@@ -63,8 +63,12 @@ it("offers more to whoever has nothing of their own, and only where one can buy"
 
 it("has the exact numbers in the settings", () => {
   const { all } = says(who([claude, others, month]), true);
-  expect(all[0]![1]).toBe("Plus plan | 7% used | 93 of 100 left, for all modelsRenews 26 January");
+  expect(all[0]![1]).toBe("Plus planUpgrade | 7% used | 93 of 100 left, for all modelsRenews 26 January");
   expect(all[1]![1]).toBe("Free creditsUntil 25 January | Claude | 60% used | 20 of 50 left | Other models | 0% used | 70 of 70 left");
+});
+
+it("offers no larger plan to whoever has the largest", () => {
+  expect(says(who([month], { plan: "Studio" }), true).all[0]![1]).toBe("Studio plan | 7% used | 93 of 100 leftRenews 26 January");
 });
 
 it("knows from the models alone what is free, where nobody says who it is", () => {

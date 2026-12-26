@@ -22,6 +22,9 @@ export interface Me {
   again?: string;
 }
 
+/** There is a larger plan than theirs, so "Upgrade" stands beside its name. Nobody hears it from the largest one. */
+export const canUpgrade = (me: Me | null) => Boolean(me?.sells) && me?.plan !== "Studio";
+
 /** The page brings it along (`data-who`), so that nothing in the window moves when the answer comes. */
 function brought(): Me | null {
   try {
