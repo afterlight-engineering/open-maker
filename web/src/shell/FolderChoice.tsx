@@ -7,6 +7,7 @@ import { said } from "../state";
 import { Page } from "./Page";
 import { Sign } from "./signs";
 import { APP, BIN, FILES } from "./words";
+import { isHosted } from "../lib/hosted";
 
 const many = (count: number) => (count === 1 ? "design" : `${count} designs`);
 
@@ -88,6 +89,12 @@ export function FolderChoice({ folder, onChanged }: FolderChoiceProps) {
 
 /** Instead of every page, while the folder of the designs isn't there. An empty one is never begun without a word. */
 export function FolderGone({ kept, onLook, onChanged }: { kept: Health["designs"]; onLook: () => void } & FolderChoiceProps) {
+  if (isHosted()) return (
+    <Page title="Your designs are not here right now" onClose={onLook}>
+      <p>They can’t be reached right now. Try it again in a moment.</p>
+      <p><button type="button" className="strong" onClick={onLook}>Look again</button></p>
+    </Page>
+  );
   return (
     <Page title="Your designs are not here right now" onClose={onLook}>
       <p>They are kept in <b>{kept.folder}</b>, and this folder is not there right now. If it is on a drive, plug that drive in. If you renamed or moved the folder, or another drive has its name, choose the right one.</p>

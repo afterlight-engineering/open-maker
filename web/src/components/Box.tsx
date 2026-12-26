@@ -6,9 +6,12 @@ import { wholeUndo } from "../lib/wholeUndo";
 import { Offer, isSent, justSent } from "../shell/plugins/Offer";
 import { isCalled } from "../shell/plugins/fits";
 import type { Maker } from "../state";
+import { GettingReady } from "./GettingReady";
 import { Icon } from "./Icon";
 import { PickAI, usable } from "./PickAI";
+import { GoodFor, LastOnes, PickIncluded, isIncluded } from "./PickIncluded";
 import { PickModel } from "./PickModel";
+import { OUR_APP } from "../shell/places";
 
 export interface BoxProps {
   health: Health | null;
@@ -46,6 +49,8 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   const sent = useRef(0);
   const soon = useRef(false); // sent while a file was still being read: it goes as soon as that is done
   const ai = health?.ais.find((one) => one.chosen) ?? null;
+  const hosted = health?.hosted === true;
+  const ours = hosted && ai !== null && isIncluded(ai);
 
   const [before, setBefore] = useState(given);
   if (given !== before) {
@@ -71,7 +76,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     if (spot) field.current?.focus();
   }, [spot]);
   const { brought, commands } = useAround();
-  const pickModel = () => (usable(ai) ? model.current?.click() : onSettings());
+  const pickModel = () => (usable(ai) && model.current ? model.current.click() : onSettings());
   const slash = useSlash({ words, setWords, field, below: large, say: brought.say, commands: commands.map((one) => (one.name === "model" ? { ...one, run: pickModel } : one)) });
   const send = async () => {
     const message = words.trim();
@@ -128,8 +133,8 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
           <PlusMenu below={large} backTo={field} onCommand={slash.choose} />
           {children}
           <i className="space" />
-          <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />
-          {ai && usable(ai) ? <PickModel ai={ai} backTo={field} opener={model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
+          {ours ? <PickIncluded ai={ai} left={health.left} opener={model} backTo={field} onOpen={() => void does.look().catch(() => undefined)} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} /> : hosted ? null : <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />}
+          {ai && usable(ai) ? <PickModel ai={ai} only={ours ? "thinking" : undefined} backTo={field} opener={ours ? undefined : model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
           {working ? (
             // A second tap of an impatient finger must not stop what it has just sent.
             <button type="button" className="go" data-beside={adds || undefined} aria-label="Stop" data-hint="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
@@ -139,13 +144,27 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
       </form>
       {slash.list}
       {large ? offer : null}
+      {large ? <GoodFor health={health} /> : null}
+      {hosted ? <GettingReady /> : null}
+      {health?.left?.full ? <p className="under-box" role="status">{health.left.full} Your text stays here.</p> : health?.left?.share === 0 ? <UsedUp ownKey={health.own_key === true} onSettings={onSettings} /> : ours && words.trim() ? <LastOnes ai={ai} left={health.left} /> : null}
       {ai?.state === "failed" ? (
         <p className="under-box red" role="alert">{ai.says} <button type="button" className="link" onClick={() => void does.test(ai.id).catch(() => undefined)}>Try it again</button></p>
       ) : ai?.state === "signed_out" ? (
         <p className="under-box" role="status">{ai.says} <button type="button" className="link" onClick={() => void does.look().catch(() => undefined)}>I did</button></p>
       ) : needed && !usable(ai) ? (
-        <p className="under-box" role="alert">For this it needs an AI of yours. <button type="button" className="link" onClick={onSettings}>See which ones it can use</button></p>
+        hosted ? <p className="under-box" role="alert">{ai?.says}</p> : <p className="under-box" role="alert">For this it needs an AI of yours. <button type="button" className="link" onClick={onSettings}>See which ones it can use</button></p>
       ) : null}
+    </div>
+  );
+}
+
+/** What was written stays in the box above it. */
+function UsedUp({ ownKey, onSettings }: { ownKey: boolean; onSettings: () => void }) {
+  return (
+    <div className="under-box used-up" role="status">
+      <p>You’ve used all of your credits. Your text stays here. {ownKey ? "Continue here with your own API key, or in the free app with your own AI." : "Continue in the free app with your own AI."}</p>
+      {ownKey ? <button type="button" className="done" onClick={onSettings}>Use your own API key</button> : null}
+      <a className="done" href={OUR_APP} target="_blank" rel="noopener noreferrer">Get the free app</a>
     </div>
   );
 }

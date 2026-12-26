@@ -4,6 +4,10 @@ import type { Card } from "./bring/api";
 import type { Where } from "./explorer/where";
 import { bring, isUnsaved, onTrouble, saved, toSave, written } from "./live/live";
 import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
+import { goesTo, hasAddresses, inTheAddress } from "./lib/address";
+import { BEFORE, keepUnsent, wordsAtFirst } from "./lib/first";
+import { isAhead, isHosted } from "./lib/hosted";
+import { giveBack } from "./lib/typed";
 
 /** Everything the page knows. The server has the truth: after each step it says what there is now. */
 export interface Now {
@@ -24,10 +28,24 @@ export interface Now {
   trouble: string | null;
   /** How many scenes the AI has made since the page was opened. */
   scenes?: number;
+  /** Something is there that somebody typed before they signed in (`typed` gives it). */
+  typed?: boolean;
+  /** The first words stand there already, and are only on their way to be sent. */
+  expects?: boolean;
 }
 
 const NOTHING: Now = { health: null, design: null, version: null, talk: [], working: false, drawing: false, settling: false, checks: null, permission: null, trouble: null, scenes: 0 };
 const OPENED = "open-maker.design";
+
+/** On a server the page is there before its Open Maker. So it begins with what it knows by itself, and nothing jumps when the answers come. */
+function atFirst(): Now {
+  if (!isAhead()) return NOTHING;
+  const first = wordsAtFirst();
+  const { account } = document.documentElement.dataset;
+  const health = { ...BEFORE, ...(account ? { account: { out: account } } : {}) }; // one can always sign out
+  if (first) return { ...NOTHING, health, talk: [{ who: "you", text: first.words }, { who: "ai", text: "" }], working: true, expects: true };
+  return { ...NOTHING, health, drawing: wanted() !== null };
+}
 
 /** One more thing the AI said or did, put into the talk. */
 export function heard(now: Now, event: Heard): Now {
@@ -45,6 +63,14 @@ export function heard(now: Now, event: Heard): Now {
       return { ...saying({ seconds: event.seconds, next: event.next }), design: event.design };
     case "text":
       return saying({ text: answer.text + event.piece });
+    case "model":
+      return saying({ model: event.name });
+    case "note":
+      return saying({ note: event.says });
+    case "credits":
+      return saying({ credits: event.number });
+    case "after":
+      return saying({ after: event.says });
     case "line": {
       const lines = (answer.lines ?? []).filter((line) => line.status !== "now");
       return saying({ lines: [...lines, { says: event.says, status: event.status }] });
@@ -68,6 +94,7 @@ let title: string | null = null; // of the one that is open
 
 function remember(design: Pick<Design, "id" | "title"> | null) {
   title = design?.title ?? null;
+  goesTo(design?.id ?? null);
   try {
     if (design) window.localStorage.setItem(OPENED, design.id);
     else window.localStorage.removeItem(OPENED);
@@ -91,8 +118,11 @@ function remembered(): string | null {
   }
 }
 
+/** With which design the page begins: the one in its address, or where designs have none, the one of the last time. */
+const wanted = () => (hasAddresses() ? inTheAddress() : remembered());
+
 export function useMaker() {
-  const [now, setNow] = useState<Now>(NOTHING);
+  const [now, setNow] = useState<Now>(atFirst);
   const change = useCallback((more: Partial<Now>) => setNow((before) => ({ ...before, ...more })), []);
   /** Which design is open: an answer about another one comes too late. */
   const open = useRef<string | null>(null);
@@ -113,16 +143,21 @@ export function useMaker() {
     if (whole.version) bring(whole.version, whole.design.unsaved?.[whole.version.number]);
     open.current = whole.design.id;
     remember(whole.design);
-    change({ design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, drawing: false, checks: null, permission: whole.permission, trouble: null });
+    const has = { design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, drawing: false, checks: null, permission: whole.permission, trouble: null };
+    latest.current = { ...latest.current, ...has }; // for whoever goes on in this very moment
+    change(has);
   }, [change]);
 
   const setAIs = useCallback((ais: AboutAI[]) => setNow((before) => (before.health ? { ...before, health: { ...before.health, ais } } : before)), []);
 
   const refresh = useCallback(async () => {
     try {
-      change({ health: await api.health(), trouble: null });
+      const health = await api.health();
+      change({ health, trouble: null });
+      return health;
     } catch (error) {
       change({ trouble: said(error) });
+      return null;
     }
   }, [change]);
 
@@ -130,6 +165,7 @@ export function useMaker() {
   const refreshQuietly = useCallback(async () => {
     const health = await api.health().catch(() => null);
     if (health) change({ health });
+    return health;
   }, [change]);
 
   /** One after the other, so that the last colour somebody pressed is the one that is kept. */
@@ -193,20 +229,54 @@ export function useMaker() {
     }
   }, [change, opened]);
 
+  /** What somebody typed before they signed in: the question for it, and the words until they are sent. */
+  const asked = useRef<Promise<string> | null>(null);
+  const typed = useRef("");
+  /** The design of the last time, while it is being opened. Who writes something meanwhile means this one. */
+  const opening = useRef<Promise<void> | null>(null);
+  /** Ends a message that no AI has heard yet. */
+  const leaves = useRef<AbortController | null>(null);
+
   useEffect(() => {
     let here = true;
     void (async () => {
-      await refresh();
-      void api.aiLook().then(({ ais }) => here && setAIs(ais), () => undefined); // who is signed in, before anybody writes
-      const last = remembered();
-      if (!last) return;
-      const whole = await api.open(last).catch(() => null);
-      if (here && whole && open.current === null) opened(whole);
+      const first = isAhead() ? wordsAtFirst() : null;
+      const last = first ? null : wanted();
+      const mine = turn.current;
+      if (first) { // whoever stands in front keeps the words, and needs nobody else for the answer
+        const words = first.ask ? await (asked.current ??= api.typed("/-/typed")) : first.words;
+        delete document.documentElement.dataset.typed;
+        if (!here) return;
+        if (words) {
+          keepUnsent(words);
+          typed.current = words;
+          change({ typed: true });
+        } else change({ talk: [], working: false, expects: false }); // another tab was quicker
+      }
+      const opens = async (one: string) => {
+        const whole = await api.open(one).catch(() => null);
+        if (open.current !== null || mine !== turn.current) return;
+        if (whole) return opened(whole);
+        goesTo(null, true); // it's gone, or it never was theirs
+        change({ drawing: false });
+      };
+      if (last && isAhead()) opening.current ??= opens(last).finally(() => void (opening.current = null));
+      const health = await refresh();
+      void api.aiLook().then(({ ais }) => { if (here) { setAIs(ais); if (isHosted()) void refreshQuietly(); } }, () => undefined); // who is signed in, before anybody writes, and on a server what is left
+      if (health?.typed && !isAhead()) { // or it stands in the first line already
+        const words = await (asked.current ??= api.typed(health.typed));
+        if (!here) return;
+        if (words) { // it's for a new design, whichever was open last
+          typed.current = words;
+          return change({ typed: true });
+        }
+      }
+      if (last && here && !isAhead()) await opens(last);
     })();
     return () => {
       here = false;
     };
-  }, [opened, refresh, setAIs]);
+  }, [change, opened, refresh, refreshQuietly, setAIs]);
 
   /** How far this design is, when somebody else works on it: an AI whose words go to nobody here, or an agent outside. A version with something unsaved on it stays on the screen. */
   const follow = useCallback(async (design: string) => {
@@ -245,14 +315,14 @@ export function useMaker() {
     if (!coming) return;
     const timer = window.setInterval(async () => {
       const health = await api.health().catch(() => null); // it is silent for a moment while it starts again
-      if (health && health.version !== running) window.location.reload();
+      if (health && running && health.version !== running) window.location.reload();
       else if (health) change({ health });
     }, 1000);
     return () => window.clearInterval(timer);
   }, [change, coming, running]);
 
   // Without internet at the first start our designs are missing. The server tries again, and this looks whether they came.
-  const missing = now.health?.examples_state === "missing";
+  const missing = now.health?.examples_state === "missing" && !now.health.hosted;
   useEffect(() => {
     if (!missing) return;
     const timer = window.setInterval(() => void refreshQuietly(), 20_000);
@@ -261,7 +331,21 @@ export function useMaker() {
 
   /** Says whether it was sent: when it was not, the words stay where they were typed. `into`: the folder for a new design. */
   const send = async (message: string, spot: AreaSelection | null, files: Card[], into: Where | null = null): Promise<boolean> => {
-    const { design, version, talk } = now;
+    if (opening.current) { // its words stand there at once, and go to the design as soon as that is open
+      setNow((before) => ({ ...before, talk: [{ who: "you", text: message }, { who: "ai", text: "" }], working: true }));
+      await opening.current;
+      if (!latest.current.design) { // it is gone, so this becomes a new one
+        latest.current = { ...latest.current, talk: [] };
+        change({ talk: [], working: false });
+      }
+    }
+    const now = latest.current;
+    if (now.health?.left?.share === 0) { // used up, as far as the page knows. It may have begun anew meanwhile
+      await api.aiLook().catch(() => null);
+      if ((await refreshQuietly())?.left?.share === 0) return false;
+    }
+    const { design, version } = now;
+    const talk = now.expects ? [] : now.talk;
     const body: Message = { message };
     if (design) body.design = design.id;
     else Object.assign(body, into);
@@ -269,9 +353,12 @@ export function useMaker() {
     if (spot) body.spot = { min: spot.min, max: spot.max, facing: spot.facing, ...(spot.what ? { what: spot.what.detail } : {}) };
     const along = files.filter(({ id }) => id);
     if (along.length) body.files = along.map(({ id }) => id);
-    setNow((before) => ({ ...before, talk: [...before.talk, { who: "you", text: message, files: along }, { who: "ai", text: "" }], working: true, visitor: false, trouble: null }));
+    setNow((before) => ({ ...before, talk: [...(before.expects ? [] : before.talk), { who: "you", text: message, files: along }, { who: "ai", text: "" }], working: true, expects: false, visitor: false, trouble: null }));
+    if (isHosted() && !design) keepUnsent(message);
+    leaves.current = new AbortController();
     let mine = design?.id ?? null;
     let begun = false;
+    let made = false;
     let goesOn = false;
     if (mine) hearing.current.add(mine);
     const meant = version ? await save() : null; // whoever writes about it means what is on the screen
@@ -290,24 +377,28 @@ export function useMaker() {
           }
           mine = event.design.id;
           begun = true;
+          keepUnsent(null);
           hearing.current.add(mine);
         }
+        made ||= event.kind === "version";
         if (mine === open.current && (mine === null || hearing.current.has(mine))) setNow((before) => heard(before, event));
-      });
+      }, leaves.current.signal);
     } catch (error) {
       // Only the connection broke off: the AI goes on, and so does the page.
       const whole = begun && mine ? await api.open(mine).catch(() => null) : null;
       if (mine === open.current) {
         if (whole) opened(whole);
         else if (begun) setNow((before) => heard(before, { kind: "trouble", message: said(error) }));
-        else change({ talk, trouble: said(error) });
+        else change({ talk, trouble: leaves.current?.signal.aborted ? null : said(error) });
       }
       goesOn = whole?.busy ?? false;
     } finally {
+      if (!begun) keepUnsent(null); // its words go back into the box
       const all = mine === null || hearing.current.delete(mine);
       if (mine === open.current && all && !goesOn) change({ working: false, permission: null });
     }
-    void refreshQuietly();
+    // The free use ended with this message, and nothing came of it: then its words are there to be sent again.
+    void refreshQuietly().then((health) => void (health?.left?.share === 0 && begun && !made && mine && giveBack(`box:${mine}`, message)));
     return begun;
   };
 
@@ -321,6 +412,12 @@ export function useMaker() {
       test: (id: string) => api.aiTest(id).then(({ ais }) => setAIs(ais)),
     },
     clear: () => change({ trouble: null }),
+    /** What somebody typed before they signed in. Once: it costs them something. */
+    typed: () => {
+      const words = typed.current;
+      typed.current = "";
+      return words;
+    },
     tell: (trouble: string) => change({ trouble }),
     begin: () => {
       turn.current += 1;
@@ -361,7 +458,7 @@ export function useMaker() {
         change({ trouble: said(error) });
       }
     },
-    stop: () => now.design && void api.stop(now.design.id).catch(() => undefined),
+    stop: () => (now.design ? void api.stop(now.design.id).catch(() => undefined) : leaves.current?.abort()),
     answer: (option: string | null) => {
       if (now.design && now.permission) void api.permission(now.design.id, now.permission.id, option).catch(() => undefined);
       change({ permission: null });

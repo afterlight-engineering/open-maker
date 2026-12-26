@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { keys } from "../bring/context";
 import { OpenMaker } from "../components/Icon";
@@ -42,6 +42,12 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   useEffect(() => {
     kept.current = widths.list;
   }, [widths.list]);
+  // The columns find their width in the first moments. Until then nothing glides, or the list would be seen moving with each new load.
+  const [begins, setBegins] = useState(true);
+  useEffect(() => {
+    const then = window.setTimeout(() => setBegins(false), 600);
+    return () => window.clearTimeout(then);
+  }, []);
   const beside = !over;
   const panel = useRef<PanelImperativeHandle>(null);
   useFollow(panel, widths.list);
@@ -96,7 +102,7 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   }, [onFold, onNew, onDesigns, onSettings, onUpdates, onRelaunch]);
   const button = folded ? `Show the list${news ? `. ${news}` : ""}` : "Fold the list away";
   return (
-    <div className="window" data-app={APP} data-design={designOpen || undefined} data-busy={busy || undefined} inert={under}>
+    <div className="window" data-begins={begins || undefined} data-app={APP} data-design={designOpen || undefined} data-busy={busy || undefined} inert={under}>
       <header className="strip">
         {small && designOpen ? <button type="button" className="icon-button" aria-label="Back to my projects" onClick={onDesigns}><Sign name="back" /></button> : <button type="button" className="icon-button" data-news={(folded && news) || undefined} aria-label={button} data-hint={button} data-hotkey={keys("B")} aria-expanded={!folded} onPointerDown={(event) => event.stopPropagation()} onClick={onFold}><Sign name="list" /></button>}
         <button type="button" className="text-button brand" data-hint="A new design" onClick={onNew}><OpenMaker /> <b>Open Maker</b></button>

@@ -3,6 +3,7 @@ import type { Plugin } from "../../api/types";
 import { Press } from "./Press";
 import { ItsPicture, madeBy } from "./ItsPicture";
 import { goesOn, type Does } from "./usePlugins";
+import { useHosted } from "../../lib/hosted";
 
 const TREE = /\/tree\/[0-9a-f]{40}.*$/;
 const count = (many: number, one: string) => (many === 1 ? `one ${one}` : `${many.toLocaleString("en")} ${one}s`);
@@ -10,15 +11,17 @@ const count = (many: number, one: string) => (many === 1 ? `one ${one}` : `${man
 const comesFrom = (plugin: Plugin) => (plugin.built_in ? "A part of Open Maker" : plugin.from_the_start ? "On from the start" : plugin.listed ? "Listed by Open Maker" : "From GitHub. None of us has looked at it");
 
 /** What it may do here, in a sentence. */
-function mayDo(plugin: Plugin): string {
+function mayDo(plugin: Plugin, hosted: boolean): string {
   if (plugin.built_in) return "It belongs to Open Maker and has nothing to install.";
   const reads = `Your AI may read ${plugin.pages.length ? count(plugin.pages.length, "page") : "its pages"} of text, when it needs ${plugin.pages.length === 1 ? "it" : "them"}.`;
+  if (hosted && plugin.programs.length) return `${reads} It also has programs of its own, and those don’t run here.`;
   return plugin.programs.length ? `${reads} It also wants to start ${plugin.programs.length === 1 ? "a program" : "programs"}, see below.` : `${reads} It starts no programs.`;
 }
 
 /** Everything about one plugin, with nothing cut off. It opens over the page, in this window, and only it scrolls. */
 export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does; onClose: () => void }) {
-  const removes = plugin.installed && !plugin.comes_along && !plugin.built_in;
+  const hosted = useHosted();
+  const removes = !hosted && plugin.installed && !plugin.comes_along && !plugin.built_in;
   return (
     <Panel title={plugin.title} onClose={onClose}>
       <div className="details">
@@ -34,9 +37,9 @@ export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does;
         {plugin.tried ? <><h3>What it changes</h3><p>{plugin.tried}</p></> : null}
         {plugin.teaches && !plugin.says ? <><h3>What it teaches your AI</h3><p>{plugin.teaches}</p></> : null}
         {plugin.note ? <><h3>Good to know</h3><p>{plugin.note}</p></> : null}
-        <h3>What it may do on this computer</h3>
-        <p>{mayDo(plugin)}</p>
-        {plugin.programs.length ? (
+        <h3>{hosted ? "What it may do" : "What it may do on this computer"}</h3>
+        <p>{mayDo(plugin, hosted)}</p>
+        {plugin.programs.length && !hosted ? (
           <div className="programs">
             {plugin.needs.length ? <ol>{plugin.needs.map((step) => <li key={step}>{step.split("`").map((part, at) => (at % 2 ? <code key={part}>{part}</code> : part))}</li>)}</ol> : null}
             <p>{plugin.needs.length ? "Then this starts with your AI, with" : "With"} your rights, and outside Open Maker’s locked box:</p>

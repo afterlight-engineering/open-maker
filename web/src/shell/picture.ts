@@ -5,6 +5,7 @@ import {
 import { lit } from "../filaments/lit";
 import { AGAIN } from "../lib/again";
 import { mainOf, partsOf } from "../lib/colours";
+import { below } from "../lib/below";
 
 /** Small pictures of designs, drawn here from the design as it stands when it is opened, and with the light of the large view. */
 
@@ -39,7 +40,7 @@ export function pictureOf(design: string, number: number, colour: string, later 
     const tried = async (): Promise<boolean> => {
       try {
         if (!drawn.has(key)) {
-          const answer = await fetch(`/api/designs/${design}/${number}.stands`).catch(() => null);
+          const answer = await fetch(below(`/api/designs/${design}/${number}.stands`)).catch(() => null);
           if (!answer || answer.status === 429 || answer.status >= 500) return false;
           const corners = answer.ok ? cornersOf(await answer.arrayBuffer()) : null;
           const parts = JSON.parse(decodeURIComponent(answer.headers.get("Open-Maker-Parts") ?? "null")) as [string, number][] | null;

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Outside } from "../api/types";
 import { IconButton } from "../components/Icon";
+import { useHosted } from "../lib/hosted";
 import { isTyping } from "../lib/typed";
 import { APP } from "../shell/words";
 import "./outside.css";
@@ -33,7 +34,9 @@ export function useOutside(given: Given) {
     latest.current = given;
   });
 
+  const hosted = useHosted();
   useEffect(() => {
+    if (hosted) return; // nobody works from outside there
     const stop = new AbortController();
     // Until somebody has pressed or typed something nobody is in the middle of anything: the page has just come, with the design and the words of the last time.
     let somebody = false;
@@ -68,7 +71,7 @@ export function useOutside(given: Given) {
       }
     })();
     return () => stop.abort();
-  }, []);
+  }, [hosted]);
 
   const line = ready ? (
     <p className="card news note outside" role="status">

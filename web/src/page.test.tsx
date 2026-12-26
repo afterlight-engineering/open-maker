@@ -231,9 +231,16 @@ describe("the chat", () => {
 
   it("ends an answer with what was made, how long it took, and what one might want next", async () => {
     render(<Chat {...nothing} talk={[{ who: "you", text: "x" }, { who: "ai", text: "Here.", versions: [1], seconds: 34, next: ["Make it wider"] }]} />);
-    expect(screen.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Drawn in 34 seconds");
+    expect(screen.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Drawn in 34 seconds"); // and by whom only where there are several (hosted.py)
     await userEvent.click(screen.getByRole("button", { name: "Make it wider" }));
     expect(nothing.onSend).toHaveBeenCalledWith("Make it wider");
+  });
+
+  it("says under each answer how many credits it took, where they are counted", () => {
+    const talk = [{ who: "you", text: "x" }, { who: "ai", text: "Here.", versions: [1], seconds: 34, model: "Brio", credits: 1234 }, { who: "you", text: "y" }, { who: "ai", text: "", trouble: "You stopped it.", model: "Brio", credits: 1 }] as const;
+    render(<Chat {...nothing} talk={talk.map((one) => ({ ...one, versions: "versions" in one ? [...one.versions] : undefined }))} />);
+    expect(screen.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Brio · 1,234 credits");
+    expect(screen.getByText("Brio · 1 credit")).toBeVisible(); // also when somebody stopped it, so that the numbers add up
   });
 
   it("asks after five minutes whether to go on", () => {
@@ -334,7 +341,7 @@ describe("having it printed", () => {
     expect(onOpen).toHaveBeenCalledOnce();
     expect(screen.queryByRole("link", { name: /Continue/ })).toBeNull(); // nobody gets the sizes of before
     rerender(<Printed {...card} wait={null} />);
-    expect(screen.getByRole("heading")).toHaveTextContent("Afterlight Engineering prints it and sends it to you");
+    expect(screen.getByRole("heading")).toHaveTextContent("Afterlight Engineering prints it and ships it to you");
     expect(saved).toEqual([]);
     await userEvent.click(screen.getByRole("link", { name: /Continue/ }));
     expect(saved).toEqual(["/api/designs/tray-1/1.3mf Tray-fur-Clips-v1.3mf"]);

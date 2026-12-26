@@ -14,6 +14,8 @@ interface SheetProps {
   onOpen: (which: Which | null) => void;
   /** Somebody drew it to this height. */
   onHigh: (high: number) => void;
+  /** What one takes away: below the two names, while nothing is open. */
+  below?: ReactNode;
   children: ReactNode;
 }
 
@@ -21,7 +23,7 @@ interface SheetProps {
 const STILL = 8;
 
 /** Adjust and the chat where there is room for one of them only. Their names stay below, and what one opens comes up over them. By its head a finger draws it higher, lower, or away. */
-export function Sheet({ open, adjust, working, high, onOpen, onHigh, children }: SheetProps) {
+export function Sheet({ open, adjust, working, high, onOpen, onHigh, below, children }: SheetProps) {
   const sheet = useRef<HTMLElement>(null);
   const drawn = useRef<{ from: number; now: number | null } | null>(null);
   const show = (now: number) => sheet.current?.style.setProperty("--high", `${now}px`);
@@ -52,6 +54,7 @@ export function Sheet({ open, adjust, working, high, onOpen, onHigh, children }:
         </div>
         {open ? <IconButton icon="down" label="Put it away" onClick={() => onOpen(null)} /> : null}
       </div>
+      {!open && below ? <div className="takes">{below}</div> : null}
       {children}
     </section>
   );

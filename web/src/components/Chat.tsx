@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
 import type { AreaSelection, Design, Health, Permission, Question, Said } from "../api/types";
 import { Sent } from "../bring";
+import { inWords, useWaiting } from "../lib/awake";
 import { useTyped } from "../lib/typed";
 import { Thumb } from "../shell/Thumb";
 import type { Maker } from "../state";
 import { Row, type Waits } from "../waits";
 import { Box } from "./Box";
 import { Icon, IconButton } from "./Icon";
+import { GoodFor, inCredits } from "./PickIncluded";
 import { RichText } from "./RichText";
 
 const CHANGES = ["Rounder edges", "A bit bigger", "Add my name to it"]; // where nobody knows better
@@ -32,10 +34,12 @@ interface ChatProps {
   onAnswer: (option: string | null) => void;
   onShow: (version: number) => void;
   onFold: () => void;
+  /** The design of the last time is on its way. */
+  opening?: boolean;
 }
 
 /** What one says in words. It is a conversation and nothing else: no slider, no colour, no tool. */
-export function Chat({ health, does, design, talk, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold }: ChatProps) {
+export function Chat({ health, does, design, talk, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold, opening = false }: ChatProps) {
   const list = useRef<HTMLDivElement>(null);
   const follows = useRef(true); // it stays at the end, but nobody who reads further up is pulled away
   const last = talk.at(-1);
@@ -62,8 +66,9 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
         <b>Chat</b>
         <IconButton icon="fold" label="Fold the chat away" onClick={onFold} />
       </div>
+      <GoodFor health={health} />
       <div className="talk" ref={list} aria-live="polite" onLoadCapture={() => window.requestAnimationFrame(toTheEnd)} onScroll={scrolled}>
-        {talk.length === 0 ? (
+        {talk.length === 0 && opening ? <Opening /> : talk.length === 0 ? (
           <div className="empty">
             <p>Move a slider, or say what should change.</p>
             <div className="next">{(ideas.length ? ideas : CHANGES).map((idea) => <button key={idea} type="button" onClick={() => void onSend(idea)}>{idea}</button>)}</div>
@@ -108,6 +113,7 @@ interface AnswerProps {
 }
 
 function Answer({ one, design, now, last, shown, onShow, onSend, onStop }: AnswerProps) {
+  const took = [one.model, one.credits && inCredits(one.credits)].filter(Boolean).join(" · ");
   const steps = one.lines?.filter((line) => line.status !== "now") ?? [];
   const made = one.versions?.at(-1);
   const about = design?.versions.find((version) => version.number === made);
@@ -115,6 +121,7 @@ function Answer({ one, design, now, last, shown, onShow, onSend, onStop }: Answe
   return (
     <div className="ai">
       <span className="unseen">Your AI: </span>
+      {one.note ? <p className="note">{one.note}</p> : null}
       {one.text.trim() ? <RichText text={one.text.trim()} className="text" /> : null}
       {now ? <Working says={one.lines?.at(-1)?.says ?? "Thinking"} begun={one.seconds ?? 0} onStop={onStop} /> : null}
       {made && design && !now ? (
@@ -123,7 +130,7 @@ function Answer({ one, design, now, last, shown, onShow, onSend, onStop }: Answe
           <span>
             <b>Version {made}</b>
             {about?.why ? <em>{about.why}</em> : null}
-            {one.seconds ? <small>Drawn in {time(one.seconds)}</small> : null}
+            {one.credits ? <small>{took}</small> : one.seconds || one.model ? <small>Drawn{one.model ? ` by ${one.model}` : ""}{one.seconds ? ` in ${time(one.seconds)}` : ""}</small> : null}
           </span>
         </button>
       ) : null}
@@ -136,7 +143,9 @@ function Answer({ one, design, now, last, shown, onShow, onSend, onStop }: Answe
           </details>
         </div>
       ) : null}
+      {one.after ? <p className="note">{one.after}</p> : null}
       {one.questions?.length ? <Questions questions={one.questions} open={last} onSend={onSend} /> : null}
+      {took && !made && !now ? <p className="note">{took}</p> : null}
       {one.trouble ? <p className="red" role="alert">{one.trouble}</p> : null}
       {last && (one.next?.length || (made && before)) ? (
         <div className="next" role="group" aria-label="What next">
@@ -150,10 +159,16 @@ function Answer({ one, design, now, last, shown, onShow, onSend, onStop }: Answe
   );
 }
 
-const time = (seconds: number) => (seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`);
+const time = (seconds: number) => (seconds === 1 ? "1 second" : seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`);
+
+function Opening() {
+  const { waits } = useWaiting();
+  return <div className="ai"><p className="doing" role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{inWords(waits) ?? "Opening the design"}</p></div>;
+}
 
 /** What it does right now, and for how long already. */
 function Working({ says, begun, onStop }: { says: string; begun: number; onStop: () => void }) {
+  const { waits } = useWaiting();
   const [since] = useState(() => Date.now() - begun * 1000);
   const [seconds, setSeconds] = useState(begun);
   useEffect(() => {
@@ -162,7 +177,7 @@ function Working({ says, begun, onStop }: { says: string; begun: number; onStop:
   }, [since]);
   return (
     <>
-      <p className="doing"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{says}{seconds >= 5 ? <small aria-hidden="true">{seconds} s</small> : null}</p>
+      <p className="doing"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{inWords(waits) ?? says}{seconds >= 5 ? <small aria-hidden="true">{seconds} s</small> : null}</p>
       {seconds >= LONG ? <p className="hint">This takes long. You can let it go on, or <button type="button" className="link" onClick={onStop}>stop it</button> and ask for a simpler shape.</p> : null}
     </>
   );

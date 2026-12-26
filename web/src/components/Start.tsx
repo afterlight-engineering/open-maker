@@ -37,6 +37,7 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
   const ai = health?.ais.find((one) => one.chosen);
   const shelf = health?.examples ?? [];
   const pieces = shelf.slice(0, PIECES);
+  const coming = health?.hosted === true && health.version === ""; // their place is kept, so that nothing moves when they come
   return (
     <section className="start" aria-label="A new design">
       <Title>What should we make?</Title>
@@ -48,8 +49,9 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
       </div>
       {health?.why_not ? (
         <p className="quiet red" role="alert">Open Maker can’t draw here: {health.why_not}</p>
-      ) : health && !ai ? <p className="quiet">It draws with an AI of yours.{shelf.length ? " The designs below open without one." : ""}</p> : null}
-      <div className="pieces" role="group" aria-label="Pieces to start from">
+      ) : health && !ai && !health.hosted ? <p className="quiet">It draws with an AI of yours.{shelf.length ? " The designs below open without one." : ""}</p> : null}
+      <div className="pieces" role="group" aria-label="Pieces to start from" aria-busy={coming || undefined}>
+        {coming ? Array.from({ length: PIECES }, (_, at) => <button key={at} type="button" disabled aria-hidden="true"><span className="stands" /><b>&nbsp;<br />&nbsp;</b></button>) : null}
         {pieces.map(({ name, title, pictures }) => (
           <button key={name} type="button" onClick={() => onExample(name)}>
             <OnShow pictures={pictures} />
@@ -57,7 +59,8 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
           </button>
         ))}
       </div>
-      {health && !shelf.length ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
+      {health && !shelf.length && !health.hosted ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
+      {coming ? <p className="under-shelf" aria-hidden="true"><span className="more-there coming">&nbsp;</span></p> : null}
       {shelf.length ? <p className="under-shelf"><button type="button" className="more-there" onClick={onMore}>More in Community</button></p> : null}
     </section>
   );

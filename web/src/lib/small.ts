@@ -62,13 +62,13 @@ export const highOf = (share: number, keys: number) => Math.min(under(keys), Mat
 /** What somebody made of it with a finger: a share of the window, so that it fits when the phone is turned. `null`: away with it. The design keeps a quarter in any case. */
 export const shareOf = (high: number, keys: number) => (high < AWAY ? null : Math.min(0.75, high / under(keys)));
 
-/** What the sheet, or the two words that open it, leave to the design. `high`: how high the open sheet is. */
-export function roomInSmall(small: Exclude<Small, null>, open: boolean, high: number, keys: number): Room {
+/** What the sheet, or the two words that open it, leave to the design. `high`: how high the open sheet is. `takes`: Download and the print stand below those words. */
+export function roomInSmall(small: Exclude<Small, null>, open: boolean, high: number, keys: number, takes = false): Room {
   const [tool, air] = [size("--tool"), size("--x8")];
   const tools = tool + 3 * air;
   const all = { left: 0, right: 0, top: size("--bar") + air, held: small };
   if (small === "beside") return { ...all, right: open ? asideOf(window.innerWidth) + size("--gap") : 0, bottom: open ? air : tools };
-  const closed = tools + tool + 3 * air;
+  const closed = tools + tool + 3 * air + (takes ? size("--row") + size("--x4") : 0);
   return { ...all, bottom: open ? high + keys + air : closed, sheet: open ? Math.max(0, high + keys + air - closed) : 0 };
 }
 

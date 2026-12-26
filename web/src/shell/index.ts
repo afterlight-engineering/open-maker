@@ -4,6 +4,7 @@ export { CommunityPage } from "./CommunityPage";
 export { DesignMenu } from "./DesignMenu";
 export { DesignsPage } from "./DesignsPage";
 export { FolderGone } from "./FolderChoice";
+export { IncludedAI } from "./Hosted";
 export { useNotices } from "./notices";
 export { PluginsPage } from "./PluginsPage";
 export { useRelaunch } from "./Relaunch";

@@ -8,9 +8,12 @@ import { said } from "../state";
 import { LookSettings } from "../themes/LookSettings";
 import { FolderChoice } from "./FolderChoice";
 import { Notices } from "./notices";
-import { CODE, ON_X, PARTS, SHOP, type Section } from "./places";
+import { CODE, ON_X, PARTS, partsOf, SHOP, type Section } from "./places";
 import { Updates } from "./Updates";
 import { WITH } from "./words";
+import { below } from "../lib/below";
+import { isHosted } from "../lib/hosted";
+import { WhereTheyAre } from "./Hosted";
 
 const NAMES = Object.fromEntries(PARTS.flat()) as Record<Section, string>;
 /** So long it takes to go (shell.css). */
@@ -33,6 +36,9 @@ interface SettingsProps {
 /** A sheet over the window, with a list of its own. Behind it everything goes on. */
 export function Settings({ health, section, onSection, ai, printer, onChanged, onFolder, onClose }: SettingsProps) {
   const sheet = useRef<HTMLDivElement>(null);
+  const hosted = health.hosted === true;
+  const all = partsOf(hosted);
+  const name = all.flat().find(([id]) => id === section)?.[1] ?? "";
   const [going, setGoing] = useState(false);
   const close = () => {
     if (going) return;
@@ -54,7 +60,7 @@ export function Settings({ health, section, onSection, ai, printer, onChanged, o
     notices: () => <Notices />,
     keyboard: () => <Keyboard />,
     updates: () => <Updates health={health} onChanged={onChanged} />,
-    leaves: () => <Leaves health={health} onPart={onSection} />,
+    leaves: () => (hosted ? <WhereTheyAre account={health.account} ais={health.ais} /> : <Leaves health={health} onPart={onSection} />),
     about: () => <About version={health.version} source={health.source} />,
   };
   return (
@@ -62,16 +68,16 @@ export function Settings({ health, section, onSection, ai, printer, onChanged, o
       <div className="sheet" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={sheet}>
         <nav aria-label="Parts of the settings">
           <h2>Settings</h2>
-          {PARTS.map((group) => (
-            <ul key={group[0][0]}>
+          {all.map((group) => (
+            <ul key={group[0]?.[0]}>
               {group.map(([id, name]) => (
                 <li key={id}><button type="button" aria-current={id === section ? "page" : undefined} onClick={() => onSection(id)}><span>{name}</span> {id === "updates" && health.update.version ? <Sun /> : null}</button></li>
               ))}
             </ul>
           ))}
         </nav>
-        <section className="place settings" aria-label={NAMES[section]} key={section}>
-          <div className="top"><h1>{NAMES[section]}</h1><IconButton icon="close" label="Close" onClick={close} /></div>
+        <section className="place settings" aria-label={name} key={section}>
+          <div className="top"><h1>{name}</h1><IconButton icon="close" label="Close" onClick={close} /></div>
           <div className="scroll">{parts[section]()}</div>
         </section>
       </div>
@@ -104,7 +110,7 @@ function Knows({ text, most, onChanged }: { text: string; most: number; onChange
     <section>
       <h3><label htmlFor="knows">What my AI should always know</label></h3>
       <textarea ref={wholeUndo} id="knows" rows={7} maxLength={most} value={typed} placeholder="I print in PETG. Round all edges. Holes for M3 screws." onChange={(event) => { setTyped(event.target.value); setSays({}); }} onBlur={save} />
-      <p className="hint" role="status">{says.done ? "Saved. Your AI knows it from your next message on." : "It goes to your AI with every message. It is a plain file beside your designs, “For my AI.txt”."}</p>
+      <p className="hint" role="status">{says.done ? "Saved. Your AI knows it from your next message on." : isHosted() ? "It goes to the AI with every message." : "It goes to your AI with every message. It is a plain file beside your designs, “For my AI.txt”."}</p>
       {says.wrong ? <p className="red" role="alert">{says.wrong}</p> : null}
     </section>
   );
@@ -156,7 +162,7 @@ function About({ version, source }: { version: string; source: string }) {
   const [licences, setLicences] = useState("");
   const read = () => {
     if (licences) return;
-    fetch("/licences.txt").then((answer) => (answer.ok ? answer.text() : Promise.reject())).then(setLicences, () => setLicences("They could not be read. They are in the file THIRD_PARTY.md, beside the program."));
+    fetch(below("/licences.txt")).then((answer) => (answer.ok ? answer.text() : Promise.reject())).then(setLicences, () => setLicences(isHosted() ? "They could not be read. Try it again in a moment." : "They could not be read. They are in the file THIRD_PARTY.md, beside the program."));
   };
   return (
     <>

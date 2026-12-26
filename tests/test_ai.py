@@ -245,6 +245,32 @@ def test_after_four_failures_it_has_to_stop(ask: Ask, claude: Path) -> None:
     assert len([line for line in only("line", listed) if line["status"] == "failed"]) == 4
 
 
+def test_a_drawing_that_takes_too_long_has_to_get_plain_and_then_it_ends(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nobody waits for many minutes and gets nothing."""
+
+    from open_maker import turn as turns
+    from open_maker.engine.box import OutOfTime
+
+    def slow(*_: object) -> None:
+        raise OutOfTime
+
+    monkeypatch.setattr(maker.engine, "draw", slow)
+    turn = turns.Turn(maker.engine, maker.designs, maker.designs.new("One"), maker.plugins, "make a 3d model")
+    said = [turn.use("draw", {"program": "x"}) for _ in range(4)]
+    assert all(one.failed for one in said) and "clearly simpler" in said[0].text and "last attempt" not in said[0].text
+    assert "last attempt" in said[1].text and turn.over and said[3].text == turn.over and "can't be drawn here" in turn.over
+    assert [one["says"] for one in turn.lines] == ["That was too much for one drawing. Making it simpler"] * 3  # nobody reads about seconds and busy computers
+
+    later = turns.Turn(maker.engine, maker.designs, maker.designs.new("One more"), maker.plugins, "make a 3d model")
+    later.use("draw", {"program": "x"})
+    later._begun -= turns.HURRIES
+    assert later.use("draw", {"program": "x"}).text.startswith("Not done: this message has taken long enough") and later.over
+    honest = turns.Turn(maker.engine, maker.designs, maker.designs.new("A large one"), maker.plugins, "A house")
+    honest._begun -= 2 * turns.HURRIES
+    assert "clearly simpler" in honest.use("draw", {"program": "x"}).text  # whoever only thinks for long isn't stopped
+
+
+
 @draws
 def test_the_last_attempt_is_for_a_plain_one_and_it_counts(maker: Maker) -> None:
     turn = Turn(maker.engine, maker.designs, maker.designs.new("Stand"), maker.plugins, "A stand with my name")

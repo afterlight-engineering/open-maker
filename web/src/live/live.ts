@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { api, Trouble } from "../api/client";
 import type { BuiltRevision, Change, Version } from "../api/types";
+import { isHosted } from "../lib/hosted";
 import { follow, same, slopesFrom, type Drawn, type Slopes, type Stand } from "./follow";
 import { AS_SAVED, here, isNothing, NO_STEPS, sameChange, since, step, without, type Steps } from "./steps";
 
@@ -32,11 +33,14 @@ const KEEP = 8;
 const SLOW = 1000;
 /** But not with each step of the hand. */
 const PAUSE = 250;
+/** On a server each question goes through the internet. So while the hand is on a slider there is this much between two. */
+const APART = 400;
 
 let moving: Moving | null = null;
 let turn = 0; // goes up with each change, so that everybody looks again
 let asked: Asked[] = [];
 let again = 0;
+let last = -APART; // when a rough one was asked for
 /** The steps of each version that somebody changed, by its name. */
 const kept = new Map<string, Steps>();
 let writing: Promise<void> = Promise.resolve();
@@ -154,7 +158,7 @@ function ask() {
   if (moving.drawn.some((one) => does(one, !one.rough)) || asked.some((one) => does(one, one.fine)) || moving.refused.some((one) => same(sizes, one))) return;
   const [first, second] = asked;
   const now = performance.now();
-  const wait = Math.max(first && !fine ? first.since + SLOW - now : 0, second ? second.since + PAUSE - now : 0);
+  const wait = Math.max(first && !fine ? first.since + SLOW - now : 0, second ? second.since + PAUSE - now : 0, !fine && isHosted() ? last + APART - now : 0);
   if (wait > 0) {
     again = window.setTimeout(ask, wait);
     return;
@@ -166,6 +170,7 @@ function ask() {
 async function send(from: Version, sizes: Record<string, number>, fine: boolean) {
   const one: Asked = { sizes, fine, since: performance.now(), stop: new AbortController() };
   asked = [...asked.slice(0, 1), one];
+  if (!fine) last = one.since;
   let given = true;
   try {
     const { mesh, size_mm } = await api.moving(from.design, from.number, sizes, fine, one.stop.signal);
@@ -225,6 +230,7 @@ export function saved(before: Version, made: Version) {
 /** As if nobody had touched anything. For tests. */
 export function forget() {
   drop();
+  last = -APART;
   kept.clear();
   changed();
 }
