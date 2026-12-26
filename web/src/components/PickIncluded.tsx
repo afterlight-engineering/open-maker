@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import type { AboutAI, Health, Left, Model } from "../api/types";
-import { useMe } from "../lib/me";
+import { askAgain } from "../lib/me";
+import { CreditsLeft } from "./Credits";
 import { Icon } from "./Icon";
 import { Pop } from "./Pop";
 
@@ -40,18 +41,6 @@ export function GoodFor({ health }: { health: Health | null }) {
   return now?.good_for ? <p className="good-for">{now.name}: {now.good_for}</p> : null;
 }
 
-/** What is left for each kind of models: exactly, so that whoever adds up the numbers under the answers finds the same. */
-export function WhatIsLeft({ pots, says }: { pots: NonNullable<Left["pots"]>; says?: "status" }) {
-  const again = useMe()?.again;
-  return (
-    <div className="left-of" role={says}>
-      <dl>{pots.map(({ name, left, of }) => <div key={name}><dt>{name}</dt><dd>{left.toLocaleString("en")} of {inCredits(of)}</dd><i aria-hidden="true"><b style={{ width: `${(100 * left) / Math.max(1, of)}%` }} /></i></div>)}</dl>
-      {again ? <small>New credits on {again}</small> : null}
-      <small>What a design takes depends on the model and on how much there is to work out. You see it under each answer.</small>
-    </div>
-  );
-}
-
 interface PickIncludedProps {
   ai: AboutAI;
   left: Left | undefined;
@@ -65,7 +54,7 @@ interface PickIncludedProps {
 export function PickIncluded({ ai, left, onModel, onOpen, backTo, opener }: PickIncludedProps) {
   const now = answering(ai, left);
   return (
-    <Pop backTo={backTo} opener={opener} className="pick which" listClass="models left-open" label="Your AI" more="Choose which model draws for you" onOpen={onOpen} button={<><span>{now?.name}</span> <Icon name="down" size="small" /></>}>
+    <Pop backTo={backTo} opener={opener} className="pick which" fits listClass="models left-open" label="Your AI" more="Choose which model draws for you" onOpen={() => { askAgain(); onOpen(); }} button={<><span>{now?.name}</span> <Icon name="down" size="small" /></>}>
       {(close) => (
         <>
           <div className="rows-that-scroll">
@@ -80,7 +69,7 @@ export function PickIncluded({ ai, left, onModel, onOpen, backTo, opener }: Pick
               );
             })}
           </div>
-          {left?.pots ? <><hr /><WhatIsLeft pots={left.pots} /></> : null}
+          {left?.pots ? <><hr /><CreditsLeft left={left} /></> : null}
         </>
       )}
     </Pop>

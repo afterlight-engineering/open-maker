@@ -89,28 +89,20 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 /* Usage: what is left, and what each model takes */
 .usage { display: grid; justify-items: start; }
 .usage > * { width: 100%; }
-.usage > .done { width: auto; margin-top: var(--x16); text-decoration: none; }
-.bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--x16) var(--x24); margin: 0; }
-.bars > div { display: grid; grid-template-columns: 1fr auto; gap: var(--x4) var(--x12); }
-.bars dt { font-weight: 500; }
-.bars dd { margin: 0; color: var(--body); }
-.bars i { grid-column: 1 / -1; overflow: hidden; height: 4px; border-radius: 4px; background: var(--tile); }
-.bars i > b { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
-.bars small { grid-column: 1 / -1; color: var(--soft); }
+.credits[data-large] { gap: var(--x24); max-width: 440px; font-size: var(--text); }
+.credits[data-large] section { gap: var(--x12); }
+.credits[data-large] h4 { color: var(--ink); font-weight: 600; }
+.credits[data-large] section > dl > dt { font-weight: 600; }
+.credits[data-large] h4 ~ dl > dt { font-weight: 400; }
+.credits[data-large] dl > i { height: 6px; border-radius: 6px; }
+.credits[data-large] :is(.exact, h4 > small) { font-size: var(--text-small); font-weight: 400; }
+.usage > .ways { display: flex; align-items: center; gap: var(--x16); margin-top: var(--x24); }
+.ways > .done { text-decoration: none; }
 .settings .usage h3 { margin: calc(1.5 * var(--x24)) 0 var(--x8); color: var(--ink); font-size: var(--text); font-weight: 600; }
-.models-list { display: grid; gap: var(--x2); margin: 0 calc(-1 * var(--x12)); }
-.models-list button { display: flex; align-items: center; gap: var(--x12); width: 100%; padding: var(--x8) var(--x12); border-radius: var(--r); text-align: left; }
-.models-list button:hover:not(:disabled) { background: var(--over); }
-.models-list button:disabled { opacity: 0.5; cursor: default; }
-.models-list span { flex: 1; min-width: 0; }
-.usage .models-list b { display: block; font-weight: 500; }
-.models-list b > i { color: var(--soft); font-style: normal; font-weight: 400; }
-.models-list b > .soon { margin-left: var(--x8); font-style: normal; }
-.models-list small { color: var(--soft); }
-.models-list span > small { display: block; }
-.models-list button > small { flex: none; white-space: nowrap; }
-.models-list button > .icon { flex: none; opacity: 0; }
-.models-list [aria-pressed="true"] > .icon { opacity: 1; }
+.takes-so-much { display: grid; gap: var(--x8); max-width: 440px; margin: 0; }
+.takes-so-much > div { display: flex; justify-content: space-between; gap: var(--x12); }
+.takes-so-much dd { margin: 0; color: var(--soft); }
+.usage > .hint { max-width: 440px; margin-top: var(--x12); }
 /* a new version waits for a new start, or needs a new app: a quiet card, darker than the list by a tone */
 .list .end .relaunch { height: auto; margin-bottom: var(--x8); padding: var(--x8) var(--x12); border-radius: var(--r-tile); background: var(--deep); }
 .relaunch > span { display: grid; line-height: 1.4; }

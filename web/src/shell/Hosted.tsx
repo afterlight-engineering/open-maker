@@ -19,7 +19,7 @@ export function IncludedAI({ health, does, onChanged }: { health: Health; does: 
   const use = (api_key: string) => void does.change({ api_key }).then(does.look).then(() => (api_key && ai ? does.test(ai.id) : undefined)).then(() => { setWrong(""); onChanged(); }, (error: unknown) => setWrong(said(error)));
   return (
     <div className="your-ai">
-      {theirs ? null : <Usage health={health} onModel={(model) => void does.change({ model }).then(onChanged, (error: unknown) => setWrong(said(error)))} />}
+      {theirs ? null : <Usage health={health} />}
       {wrong && !own_key ? <p className="red" role="alert">{wrong}</p> : null}
       {own_key && ai ? (
         <>

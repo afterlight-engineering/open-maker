@@ -46,12 +46,12 @@ afterEach(() => {
 describe("Your AI, where it is included", () => {
   it("says what is left of each kind, where there are several", () => {
     render(<IncludedAI health={{ ...health, left: { share: 1, pots: [{ name: "Claude", left: 0, of: 50 }, { name: "Other models", left: 70, of: 70 }, { name: "Any model", left: 1234, of: 5000 }], over: ["one"] } }} does={does} onChanged={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Claude0 of 50 creditsOther models70 of 70 creditsAny model1,234 of 5,000 credits");
+    expect(screen.getByRole("status")).toHaveTextContent("Your credits75% used1,234 of 5,000 left, for all modelsFree creditsClaudeUsed upOther models0% used70 of 70 left");
   });
 
   it("offers nothing else, unless the server allows a key of one's own", () => {
     const { container, rerender } = render(<IncludedAI health={health} does={does} onChanged={vi.fn()} />);
-    expect(container).toHaveTextContent("Claude62 of 100 credits");
+    expect(container).toHaveTextContent("Free credits38% used62 of 100 left");
     expect(screen.queryAllByRole("button")).toEqual([]);
     rerender(<IncludedAI health={{ ...health, own_key: true, left: undefined }} does={does} onChanged={vi.fn()} />);
     expect(screen.getAllByRole("button")).toHaveLength(1);
@@ -127,7 +127,7 @@ describe("the account", () => {
     expect(within(sign).getByRole("img", { name: "34 credits left" })).toBeInTheDocument();
     expect(calls.map(({ path }) => path)).toEqual(["/-/me"]); // whoever gives the page is asked, and not the Open Maker behind it
     await userEvent.click(sign);
-    expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage34 credits left Help Send feedback Upgrade plan12 days left Get the appMac and Windows Log out");
+    expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage32% used Help Send feedback Upgrade plan12 days left Get the appMac and Windows Log out");
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
     expect(screen.getByRole("link", { name: /Upgrade plan/ })).toHaveAttribute("href", "/pricing");
     await userEvent.click(screen.getByRole("button", { name: /Usage/ }));
@@ -174,13 +174,11 @@ describe("the account", () => {
     const names = within(screen.getByRole("navigation")).getAllByRole("button").map((one) => one.textContent);
     expect(names[0]?.trim()).toBe("Usage");
     expect(names.join()).not.toMatch(/Account|Your AI/);
-    expect(await screen.findByText("Until 6 January 2027")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Claude34 of 50 credits");
-    expect(screen.getByRole("button", { name: /Juno/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Juno/ })).toHaveTextContent("Juno SampleOpenUnavailable right now, back tomorrow");
-    expect(screen.getByRole("button", { name: /Auto/ })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(screen.getByRole("button", { name: /Claude Two/ }));
-    expect(change).toHaveBeenCalledWith({ model: "two" });
+    expect(await screen.findByText("Until 6 January")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Free credits32% used34 of 50 leftUntil 6 January");
+    expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/account/billing");
+    expect(screen.getByText("What does a design take?").nextElementSibling).toHaveTextContent("Claude Twoabout 9 creditsJunoabout 8 credits");
+    expect(screen.queryByRole("button", { name: /Claude Two|Juno|Auto/ })).toBeNull(); // which one draws is chosen beside the box, and not twice
   });
 
   it("says so when it didn't work, and stays", async () => {
@@ -257,7 +255,7 @@ describe("the box", () => {
     await userEvent.click(screen.getByRole("button", { name: "Your AI" }));
     const list = screen.getByRole("group", { name: "Your AI" });
     expect(within(list).getAllByRole("button").map((one) => one.textContent)).toEqual(["Claude One", "Brio ExampleQuick", "Claude Two Anthropic"]);
-    expect(list).toHaveTextContent("Claude31 of 50 creditsOther models70 of 70 credits");
+    expect(list).toHaveTextContent("Free creditsClaude38% usedOther models0% used");
   });
 
   it("shows who answers when there is too little left for the chosen one", async () => {
@@ -267,7 +265,7 @@ describe("the box", () => {
     expect(screen.getByRole("button", { name: /Claude One/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Claude One/ })).toHaveTextContent("No credits left");
     expect(screen.getByRole("button", { name: /Brio/, pressed: true })).toBeEnabled();
-    expect(screen.getByRole("group", { name: "Your AI" })).toHaveTextContent("Claude2 of 50 credits");
+    expect(screen.getByRole("group", { name: "Your AI" })).toHaveTextContent("Claude96% used");
   });
 
   const withAuto = (model: string) => [{ ...ai, model, models: [{ ...ai.models![0]!, name: "Auto" }, { ...ai.models![1]!, id: "auto", name: "Auto", about: "Picks one" }, { ...several[0]!.models[2]!, good_for: "quick, good for exact sizes." }, several[0]!.models[3]!] }];
@@ -297,7 +295,7 @@ describe("the box", () => {
     expect(screen.getByRole("button", { name: /Claude Two/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Claude Two/ })).toHaveTextContent("Unavailable right now, back tomorrow");
     expect(screen.getByRole("button", { name: /Brio/ })).toHaveTextContent(/Unavailable right now$/);
-    expect(screen.getByRole("group", { name: "Your AI" })).toHaveTextContent("Claude50 of 50 credits"); // nobody loses theirs by it
+    expect(screen.getByRole("group", { name: "Your AI" })).toHaveTextContent("Claude0% used"); // nobody loses theirs by it
   });
 
   it("says before one sends that this may take the last credits, and only then", async () => {

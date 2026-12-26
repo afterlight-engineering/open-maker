@@ -118,7 +118,6 @@
   .box .pick > .kind + span { display: none; } /* whose AI it is says its sign, and the model needs the room */
   .box .which ~ .pick em { display: none; } /* and on a server the model's name does */
   .box :is(.which, .which ~ .pick) { gap: 2px; padding: 0 var(--x4) 0 var(--x8); }
-  .box[data-large] .left-open .rows-that-scroll { max-height: max(150px, 100dvh - 520px); }
   @media (max-width: 699px) { /* the folder and "New" in one row, and how it is shown in the next */
     .files-bar > h2 { flex: 1 1 0; }
     .files-bar > .drops-down:last-child { order: 1; }

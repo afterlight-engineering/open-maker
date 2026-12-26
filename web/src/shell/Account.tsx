@@ -3,6 +3,7 @@ import type { Health } from "../api/types";
 import { Icon } from "../components/Icon";
 import { inCredits } from "../components/PickIncluded";
 import { Pop } from "../components/Pop";
+import { creditsOf, percent } from "../lib/credits";
 import { askAgain, logsOut, useMe, useWaitsForMe, type Me } from "../lib/me";
 import { CODE, CONTACT, OUR_APP, PRICING, type Section } from "./places";
 import { Sign, type SignName } from "./signs";
@@ -40,14 +41,14 @@ export function AccountRow({ health, onSettings, onGone }: AccountRowProps) {
   if (!me) return waits ? <div className="group me"><button type="button" className="me-row" aria-label="Your account" aria-busy="true" disabled><i className="face" /> <span className="me-name"><i className="me-quiet" /></span></button></div> : null;
   const { out } = health.account;
   const [left, plan, days] = [allLeft(health.left, me), me.plan || "Free", me.plan ? null : daysLeft(me.credits)];
-  const of = (health.left?.pots ?? me.credits)?.reduce((sum, one) => sum + one.of, 0) ?? 0;
+  const first = creditsOf(me, health.left)[0]; // their own, or the free ones while they have no other
   const link = (sign: SignName, says: string, href: string, more?: ReactNode, away = false) => (
     <a className="row" href={href} {...(away ? { target: "_blank", rel: "noopener noreferrer" } : {})}><Sign name={sign} /> <b>{says}</b>{more}</a>
   );
   return (
     <div className="group me">
       <Pop className="me-row" listClass="me-menu" label="Your account" hint={me.address ?? "Your account"} onOpen={() => { setWrong(""); setHelps(false); askAgain(); }}
-        button={<><Face me={me} /> <span className="me-name"><b>{me.called || me.name || me.address?.split("@")[0]}</b><i> · {plan}</i></span> <Icon name="up" size="small" />{left === undefined ? null : <Ring share={of ? left / of : 0} says={`${inCredits(left)} left`} />}</>}>
+        button={<><Face me={me} /> <span className="me-name"><b>{me.called || me.name || me.address?.split("@")[0]}</b><i> · {plan}</i></span> <Icon name="up" size="small" />{left === undefined ? null : <Ring share={first ? first.left / Math.max(1, first.of) : 0} says={`${inCredits(left)} left`} />}</>}>
         {(close) => {
           const goes = (section?: Section) => () => { close(); onGone(); onSettings(section); };
           return (
@@ -55,7 +56,7 @@ export function AccountRow({ health, onSettings, onGone }: AccountRowProps) {
               {me.address ? <p className="me-is">{me.address}</p> : null}
               <button type="button" onClick={goes()}><Sign name="settings" /> <b>Settings</b></button>
               {link("account", "Account", out)}
-              <button type="button" onClick={goes("ai")}><Sign name="usage" /> <b>Usage</b>{left === undefined ? null : <small>{inCredits(left)} left</small>}</button>
+              <button type="button" onClick={goes("ai")}><Sign name="usage" /> <b>Usage</b>{first ? <small>{first.left > 0 ? `${percent(first)}% used` : "Used up"}</small> : null}</button>
               <button type="button" aria-expanded={helps} onClick={() => setHelps(!helps)}><Sign name="help" /> <b>Help</b><Icon name={helps ? "down" : "fold"} size="small" /></button>
               {helps ? <div className="me-help">{link("designs", "Guide", `${CODE}#readme`, undefined, true)}{link("community", "Questions", `${CODE}/issues`, undefined, true)}{link("say", "Contact us", CONTACT)}</div> : null}
               {link("say", "Send feedback", `${CONTACT}?subject=Feedback%20about%20Open%20Maker`)}
