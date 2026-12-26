@@ -35,10 +35,12 @@ from urllib.parse import quote
 
 from . import github
 from .engine.errors import MakerError
-from .github import MAX_BYTES, MAX_FILES, fetch, inside  # noqa: F401 - others fetch with it, too
+from .github import MAX_BYTES, MAX_FILES, fetch  # noqa: F401 - others fetch with it, too
 from .jobs import REMOVING, Job, Jobs
+from .paths import stays, within
 from .settings import Settings
 from .themes import MAX_THEME_BYTES, read_theme
+from .words import understood, whole
 
 MADE, CHECKED, NOT_CHECKED = "made", "checked", "not_checked"
 MARKS = {MADE: "Made by us", CHECKED: "Checked by us", NOT_CHECKED: "Not checked by us"}
@@ -232,12 +234,12 @@ class Plugins:
         # Our list may hold what git calls each page at this commit. Then GitHub has to answer no question first: it answers only
         # sixty in an hour, for everybody behind the same connection together.
         known = about.get("fingerprints")
-        files = {path: {"sha": called} for path, called in known.items() if inside(path)} if isinstance(known, dict) else github.tree(github.owner_and_name(repo), commit, get)
+        files = {path: {"sha": called} for path, called in known.items() if stays(path)} if isinstance(known, dict) else github.tree(github.owner_and_name(repo), commit, get)
         below = f"{folder}/" if folder else ""
         pages = about.get("pages") or [path.removeprefix(below) for path in files if path.startswith(below) and path.endswith(".md")]
         for page in pages:
             # A page never leaves its folder, and is never anything else than text.
-            if not (isinstance(page, str) and inside(page) and page.endswith(".md") and (not folder or inside(folder)) and below + page in files):
+            if not (isinstance(page, str) and stays(page) and page.endswith(".md") and (not folder or stays(folder)) and below + page in files):
                 raise MakerError(422, "bad_plugin", f"There is no page “{page}” in this plugin.")
         licence = next((path for path in files if "/" not in path and path.upper().startswith("LICEN")), None)
         taken = github.take(repo, commit, files, [below + page for page in pages] + ([licence] if licence else []), get, lambda number, _of: job.step(min(number, len(pages)), len(pages)), job.comparing)
@@ -281,8 +283,9 @@ class Plugins:
         folder = self.folder / f"{name[:60]}-{secrets.token_hex(4)}"
         try:
             for path, content in contents.items():
-                (folder / path).parent.mkdir(parents=True, exist_ok=True)
-                (folder / path).write_bytes(content)
+                file = within(folder, path)
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(content)
             if not self._pages(folder, about) and not self._programs(folder) and not _theme(folder):
                 raise MakerError(422, "bad_plugin", "This plugin has nothing in it that Open Maker can use.")
             with self._lock:
@@ -394,7 +397,7 @@ class Plugins:
     def _manifest(root: Path) -> dict[str, Any]:
         for path in MANIFESTS:
             try:
-                about = json.loads((root / path).read_text(encoding="utf-8"))
+                about = understood((root / path).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
             if isinstance(about, dict):
@@ -407,7 +410,7 @@ class Plugins:
 
         chosen = kept.get("pages")
         if isinstance(chosen, list):
-            paths = [root / page for page in chosen if isinstance(page, str) and inside(page)]
+            paths = [root / page for page in chosen if isinstance(page, str) and stays(page)]
         else:
             paths = sorted((root / "skills").rglob("*.md"), key=lambda path: (path.name != "SKILL.md", str(path)))
         found = {}
@@ -423,9 +426,9 @@ class Plugins:
         named: dict[str, Any] = {}
         with_servers = self._manifest(root).get("mcpServers")
         for given in (".mcp.json", with_servers):
-            if isinstance(given, str) and inside(given.removeprefix("./")):
+            if isinstance(given, str) and stays(given.removeprefix("./")):
                 try:
-                    given = json.loads((root / given).read_text(encoding="utf-8"))
+                    given = understood((root / given).read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     continue
             if isinstance(given, dict):
@@ -537,7 +540,7 @@ def _title(page: Path) -> str:
 
 def _json(content: bytes) -> dict[str, Any]:
     try:
-        about = json.loads(content.decode("utf-8"))
+        about = understood(content.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         about = None
     if not isinstance(about, dict):
@@ -563,4 +566,6 @@ def _is_page(path: str) -> bool:
 
 
 def _in_words(what: dict[str, Any]) -> str:
-    return " ".join([what["command"], *what["args"]])[:300]
+    """All that decides what it does. Somebody allows exactly this."""
+
+    return whole(" ".join([*(f"{key}={value}" for key, value in what["env"].items()), what["command"], *what["args"]]).replace("\n", "\\n"))

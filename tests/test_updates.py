@@ -461,6 +461,24 @@ def test_it_does_not_look_when_switched_off_or_not_installed(ours: Ours, person:
     assert asked == [] and from_code.describe()["possible"] is False
 
 
+def test_switched_off_it_forgets_what_it_knew_and_switched_on_it_looks_at_once(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
+    person.installs(ours.release("0.1.0"))
+    updates, asked = looks(person, ours.release("0.2.0"), monkeypatch)
+    soon(updates)
+    updates.switch(False)
+    said = updates.describe()
+    assert (said["version"], said["looked"]) == (None, None)  # or the page would say that this is the newest version
+    for times in (4, 8):
+        updates.switch(True)
+        assert at_rest(updates)["version"] == "0.2.0" and len(asked) == times
+        updates.switch(False)
+        soon(updates, 0)  # somebody pressed the button in between, and that brings nothing by itself
+    updates.settings.set(newest=None)  # an older Open Maker forgot only this
+    assert updates.describe()["looked"] is None
+    updates.settings.set(looked={"at": time.time(), "trouble": "GitHub doesn't answer at the moment."})
+    assert updates.describe()["looked"]["trouble"]
+
+
 def test_a_list_that_we_did_not_sign_is_as_if_it_were_not_there(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
     person.installs(ours.release("0.1.0"))
     new = ours.release("0.2.0")
@@ -692,6 +710,7 @@ def test_the_lines_fit_what_is_on_github(folder: Path, monkeypatch: pytest.Monke
     assert "gh repo create" in renamed and "rename" not in renamed
     assert later.startswith("git push") and "gh release create v0.1.1" in later and "gh repo" not in later
     assert "refs/heads/main" in renamed and "refs/heads" not in later  # `main` takes only pull requests by then, so only the tag goes there
+    assert later.endswith("refs/tags/v0.1.1:refs/tags/npm-0.1.1") and "npm" not in renamed  # npm hears of it last, when all of it is there
     monkeypatch.setattr(release, "on_main", lambda _root: False)
     assert commands("PUBLIC", "PRIVATE") == ""  # a version that nobody could find in `main`
     monkeypatch.setattr(release, "on_main", lambda _root: True)
@@ -787,12 +806,15 @@ def test_the_number_and_what_is_new_come_before_the_release(tmp_path: Path) -> N
     (tmp_path / "open_maker").mkdir()
     (tmp_path / "desktop").mkdir()
     (tmp_path / "open_maker/__init__.py").write_text('__version__ = "0.1.0"\n')
-    for name in ("package.json", "package-lock.json"):
-        (tmp_path / "desktop" / name).write_text((ROOT / "desktop" / name).read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "npm").mkdir()
+    for name in ("desktop/package.json", "desktop/package-lock.json", "npm/package.json"):
+        (tmp_path / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(SystemExit, match="never gives a number twice"):
+        release.set_number(tmp_path, "1.0.1")
     release.set_number(tmp_path, "7.8.9")
     assert (tmp_path / "open_maker/__init__.py").read_text() == '__version__ = "7.8.9"\n'
-    for name, times in (("package.json", 1), ("package-lock.json", 2)):  # nothing else in there moves
-        before, after = ((folder / "desktop" / name).read_text(encoding="utf-8").splitlines() for folder in (ROOT, tmp_path))
+    for name, times in (("desktop/package.json", 1), ("desktop/package-lock.json", 2), ("npm/package.json", 1)):  # nothing else in there moves
+        before, after = ((folder / name).read_text(encoding="utf-8").splitlines() for folder in (ROOT, tmp_path))
         assert [new.strip() for old, new in zip(before, after, strict=True) if old != new] == ['"version": "7.8.9",'] * times
     changes = tmp_path / "CHANGELOG.md"
     changes.write_text("# What changed\n\n## 0.2.0, May 2027\n\n- Round corners.\n\n## 0.1.0, December 2026\n\nThe first.\n")

@@ -29,6 +29,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..words import understood
 from . import box_linux
 from .errors import MakerError
 
@@ -400,7 +401,7 @@ class Box:
         try:
             if WINDOWS and self.stl.exists():
                 left(self.stl)
-            result = json.loads(left(self._result))
+            result = understood(left(self._result))
         except (OSError, ValueError) as exc:
             raise MakerError(422, "not_drawn", "The drawing ended without a result. Try again.") from exc
         if not isinstance(result, dict):

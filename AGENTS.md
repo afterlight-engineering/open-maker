@@ -25,10 +25,10 @@ On a Linux without `curl`, `wget -qO-` does the same as `curl -fsSL`. Leave `--q
 **3. Start it in the background.** It opens its page in the person's browser by itself.
 
 ```sh
-nohup ~/.open-maker/open-maker > /tmp/open-maker.log 2>&1 & sleep 5; cat /tmp/open-maker.log
+touch ~/.open-maker/last-start.log; chmod 600 ~/.open-maker/last-start.log; nohup ~/.open-maker/open-maker > ~/.open-maker/last-start.log 2>&1 & sleep 5; cat ~/.open-maker/last-start.log
 ```
 
-That shows its address, usually `http://127.0.0.1:8765`.
+That shows its address, usually `http://127.0.0.1:8765`, with a word behind it that lets a browser in. After that the browser is known, and the address without the word is enough. Don't write the word where other users of this computer can read it.
 
 **4. Tell the person,** in their language and in a few words: it's open in their browser, and at which address. They choose their AI right where they type, and say what they want to make. Next time they type `~/.open-maker/open-maker` in the Terminal, or ask you.
 
@@ -48,7 +48,7 @@ It needs Windows on an ordinary (x64) processor and 2 GB of free space. We tried
 Start-Process "https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"
 ```
 
-Then let the person open the file. Windows says that it protected their PC, because the file has no Microsoft signature yet. Whether they trust it is their decision, so don't open it for them or go around the warning. If they do: *More info*, then *Run anyway*. After that Open Maker stands in the Start menu.
+Then let the person open the file. Windows says that it protected their PC, because the file has no Microsoft signature yet. Whether they trust it is their decision, so don't open it for them or go around the warning. Don't run `npx open-maker` for them either, unless they ask for it: it installs the app without that question. If they do: *More info*, then *Run anyway*. After that Open Maker stands in the Start menu.
 
 ### On all of them
 
@@ -59,6 +59,7 @@ If something fails, show the person what it said, and don't try to go around it.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It holds for you as it does for everyone. This is what agents most often get wrong here:
 
 - **Write the least code that does it.** Search for a function that already does the job before you write one. Don't add an option, a layer, a library or a fallback for a case that nobody has yet, and don't rewrite what works.
+- **What comes from outside passes one place.** A path from a plugin, a file, a design or a request goes through `open_maker/paths.py` before it is joined to a folder, and the tests try `LEADS_OUT` on it. A new address of the server needs nothing more, because everybody has to be let in: `tests/test_let_in.py` walks them all.
 - **Don't open the locked box.** No drawing without it, and nothing new beside `open_maker/box/run_design.py`.
 - **A change of behaviour comes with a test** that fails without it. Don't weaken a test to get past it.
 - **Write in plain words,** on the page, in errors and in comments. Say what happens and what to do next.

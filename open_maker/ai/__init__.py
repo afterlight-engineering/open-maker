@@ -97,6 +97,8 @@ class AIs:
 
     def _about(self, id_: str) -> dict[str, Any]:
         state, says = self._state(id_)
+        if getattr(self.all[id_], "with_settings", False):
+            says += " It signs in with your Claude Code settings, so it uses the account or gateway that they name."
         known, how = self.known.get(id_), self._how(id_)
         about = {
             "id": id_, "state": state, "says": says, "version": self._versions.get(id_, ""), "tried": known.tried if known else False,
@@ -280,11 +282,23 @@ class AIs:
         elif not turn.watched:
             late = f"It did not finish within {TEST_SECONDS} seconds." if turn.stopped else "It answered, but it did not draw. It may not reach Open Maker's tools."
             self._keep(ai.id, {"with": tested, "failed": late})
+        elif not turn.stopped and (self._tested(ai.id) or {}).get("failed"):
+            self._keep(ai.id, None)  # it answered, so what went wrong before is over. Only a drawing says that it works
 
-    def _keep(self, id_: str, test: dict[str, Any]) -> None:
+    def _keep(self, id_: str, test: dict[str, Any] | None) -> None:
+        """``None`` forgets what was kept: then it is untested again."""
+
         with self._lock:
-            self.settings.set(tests={**(self.settings.get("tests") or {}), id_: test})
+            tests = {**(self.settings.get("tests") or {}), id_: test}
+            self.settings.set(tests={key: value for key, value in tests.items() if value})
 
     def close(self) -> None:
         for turn in list(self._testing.values()):
             turn.stop()
+
+    def end_all(self) -> None:
+        """What still runs when Open Maker ends: an agent that was only asked for its models."""
+
+        for ai in self.all.values():
+            if hasattr(ai, "end_all"):
+                ai.end_all()

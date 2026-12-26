@@ -17,6 +17,7 @@ import pytest
 from conftest import a_program
 from test_updates import Ours, Person
 
+from open_maker import __version__
 from open_maker.ours import SIGNER
 from open_maker.system import ssh_keygen
 
@@ -259,6 +260,18 @@ def test_it_looks_for_the_app_where_its_installer_puts_it() -> None:
 
 
 # The package
+
+
+def test_the_package_has_the_number_of_open_maker() -> None:
+    assert json.loads((PACKAGE / "package.json").read_text(encoding="utf-8"))["version"] == __version__
+    hands = (ROOT / ".github" / "workflows" / "npm.yml").read_text(encoding="utf-8")
+    assert "stage publish --tag latest" in hands  # npm had 1.0.1 before, and would make nothing lower the newest by itself
+
+
+def test_the_page_on_npm_says_what_windows_does_not_know() -> None:
+    says = (PACKAGE / "README.md").read_text(encoding="utf-8")
+    for word in ("connect", "update", "back", "remove"):
+        assert f"| `npx open-maker {word}` | On a Mac or Linux: " in says  # on Windows each of them only tells how it goes there
 
 
 def test_the_package_brings_no_code_of_others_and_nothing_that_runs_by_itself() -> None:

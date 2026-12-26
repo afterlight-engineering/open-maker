@@ -33,7 +33,7 @@ from .designs import Designs, write
 from .engine.errors import MakerError
 from .roots import FIRST, is_design
 from .settings import Settings
-from .system import LINUX, NO_WINDOW, OWN_TRASH, OWN_WINDOW, SYSTEM_NAME, WINDOWS, lock, may_not_look, patiently
+from .system import LINUX, NO_WINDOW, OWN_TRASH, OWN_WINDOW, SYSTEM_NAME, WINDOWS, lock, may_not_look, patiently, take_away
 
 try:
     import fcntl
@@ -287,10 +287,10 @@ class Folder:
         except (OSError, MakerError) as exc:
             # Back to how it was. What is taken away here are copies that were made a moment ago.
             for item in placed:
-                shutil.rmtree(to / item, ignore_errors=True)
+                take_away(to / item, or_leave_it=True)
             for copy in brought:
                 copy.unlink(missing_ok=True)
-            shutil.rmtree(staging, ignore_errors=True)
+            take_away(staging, or_leave_it=True)
             for group in reversed(groups):
                 with contextlib.suppress(OSError):
                     (to / group).rmdir()  # only an empty one goes
@@ -298,7 +298,7 @@ class Folder:
             with contextlib.suppress(MakerError):
                 self._notes(moving=None)
             raise self._says(exc, to, old) from exc
-        shutil.rmtree(staging, ignore_errors=True)
+        take_away(staging, or_leave_it=True)
         with contextlib.suppress(MakerError):
             self._notes(moving={**note, "stage": "switched"})
         return signs
@@ -354,10 +354,10 @@ class Folder:
                 raise OSError(errno.ENXIO, "it is not there")
         except (OSError, MakerError) as exc:
             if placed:  # a copy that was made a moment ago
-                shutil.rmtree(to, ignore_errors=True)
-            shutil.rmtree(beside, ignore_errors=True)
+                take_away(to, or_leave_it=True)
+            take_away(beside, or_leave_it=True)
             raise self._says(exc, to.parent, old.parent, "The design is still in") from exc
-        shutil.rmtree(beside, ignore_errors=True)
+        take_away(beside, or_leave_it=True)
         if not _same(old, signs):  # what somebody changed there in the last second stays
             return False
         self._throw([old])
@@ -374,7 +374,7 @@ class Folder:
                 if not self.designs.gone(root):
                     for one in root.folder.glob(f"{STAGING}*"):
                         if _CUT_OFF.fullmatch(one.name) and one.is_dir() and not one.is_symlink():
-                            shutil.rmtree(one, ignore_errors=True)
+                            take_away(one, or_leave_it=True)
         except OSError:
             pass  # at the next start, then
         finally:
@@ -421,7 +421,7 @@ class Folder:
                     self._switch(to)
                     stage = "switched"
             if to.is_dir():
-                shutil.rmtree(staging, ignore_errors=True)
+                take_away(staging, or_leave_it=True)
             if stage == "copying":
                 _drop_mark(to, bool(note.get("made")))
         if stage == "switched":

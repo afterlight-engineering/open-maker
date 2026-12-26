@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
@@ -21,13 +22,18 @@ from typing import Any
 import pytest
 from conftest import PLAIN_PATH, TRAY, Ask, a_program, draws, events
 
-from open_maker.ai import INSTRUCTIONS, instructions
+from open_maker.ai import INSTRUCTIONS, instructions, programs
+from open_maker.ai import agent as an_agent
 from open_maker.ai.agent import AcpAgent, OwnAgent, _ours_by_input
+from open_maker.ai.claude_code import ClaudeCode, SignedOut
 from open_maker.ai.known import Known, agents
 from open_maker.ai.models import How, from_agent, from_anthropic, from_claude_code, from_codex, usual_level
 from open_maker.engine.native import Native
 from open_maker.server import Maker
+from open_maker.settings import Settings
+from open_maker.system import runs
 from open_maker.turn import TOOLS, Turn
+from open_maker.words import line_by_line, seen, whole
 
 ROOT = Path(__file__).parent.parent
 STANDINS = Path(__file__).with_name("standins")
@@ -162,17 +168,58 @@ def test_a_conversation_that_is_gone_begins_anew(ask: Ask, claude: Path, maker: 
 
 
 @draws
-def test_a_sign_in_that_comes_from_the_persons_settings_is_found(ask: Ask, claude: Path) -> None:
-    text, _ = heard(ask("/api/say", {"message": "signed out"}))
+@pytest.mark.parametrize("message", ["signed out", "login ran out"])
+def test_a_sign_in_that_comes_from_the_persons_settings_is_found(ask: Ask, claude: Path, message: str) -> None:
+    assert "Claude Code settings" not in state(ask, "claude-code")["says"]
+    text, listed = heard(ask("/api/say", {"message": message}))
+    assert ["may be charged" in one["says"] for one in only("line", listed)].count(True) == 1  # the chat says it, when it happens
+    _, again = heard(ask("/api/say", {"message": "Wider"}))
+    assert not ["may be charged" in one["says"] for one in only("line", again) if "may be charged" in one["says"]]  # and once is enough
+    assert notes(claude).pop()["options"]["--setting-sources"] == "user"
     assert text.startswith("Here it is")
-    assert ["--setting-sources" in run["options"] for run in notes(claude)] == [True, False]
+    assert [run["options"]["--setting-sources"] for run in notes(claude)] == ["", "user", "user"]  # never those of a folder, which could lead the sign-in to another address
+    assert json.loads(notes(claude)[1]["options"]["--settings"]) == {"disableAllHooks": True}
+    assert "signs in with your Claude Code settings" in state(ask, "claude-code")["says"]  # whose account it uses
+
+
+@draws
+def test_after_a_sign_in_from_the_persons_settings_the_models_come_from_them_too(ask: Ask, claude: Path, maker: Maker) -> None:
+    heard(ask("/api/say", {"message": "signed out"}))
+    maker.ais._asked.clear()
+    assert [one["id"] for one in told(ask, "claude-code")["models"]] == ["", "big"]  # the settings allow fewer, as availableModels does
+    its = maker.ais.all["claude-code"]
+    again = ClaudeCode(its.known, Settings(maker.settings.folder), its.plugins, its.door)  # the next start of Open Maker finds it out anew
+    assert [one["id"] for one in again.models()] == ["", "big", "small-1"]
+
+
+def test_two_designs_that_find_out_at_once_both_go_on(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    its, tries = maker.ais.all["claude-code"], []
+
+    def run(turn: Any, session: Any, how: Any, theirs: bool) -> str:
+        tries.append(theirs)
+        if not theirs:
+            its.with_settings = True  # another design has just found out the same
+            raise SignedOut("Not logged in")
+        return "done"
+
+    monkeypatch.setattr(its, "_run", run)
+    its.work(SimpleNamespace(stopped=False, session=lambda _: None, line=lambda *_: None), How())
+    assert tries == [False, True] and its.with_settings
 
 
 def test_what_claude_code_says_reaches_the_person(ask: Ask, claude: Path) -> None:
     _, listed = heard(ask("/api/say", {"message": "signed out for good"}))
     assert "is not signed in" in only("trouble", listed)[0]["message"]
+    assert "Not logged in · Please run /login" in only("trouble", listed)[0]["message"]  # what it said with the person's settings too
     _, listed = heard(ask("/api/say", {"message": "limit"}))
     assert "resets 5pm" in only("trouble", listed)[0]["message"]
+
+
+def test_an_answer_ends_what_went_wrong_before_but_only_a_drawing_says_that_it_works(ask: Ask, claude: Path, maker: Maker) -> None:
+    maker.ais._keep("claude-code", {"with": "", "failed": "Claude Code stopped. It says: something from before"})
+    assert state(ask, "claude-code")["state"] == "failed"
+    heard(ask("/api/say", {"message": "ask me"}))  # a question back, and nothing drawn
+    assert state(ask, "claude-code")["state"] == "untested"
 
 
 def test_after_a_question_nothing_is_drawn(ask: Ask, claude: Path) -> None:
@@ -256,6 +303,9 @@ def test_agents_with_tools_of_their_own_touch_no_files_and_ask_before_the_web() 
     assert {name for name, says in order.items() if says == "deny"} >= {"bash", "edit", "read", "external_directory", "task"}
     assert {name for name, says in order.items() if says == "ask"} == {"*", "webfetch", "websearch", "codesearch"}
     assert {name for name, says in order.items() if says == "allow"} == {f"maker_{tool['name']}" for tool in TOOLS}  # by their exact names
+    ours = [tool["name"] for tool in TOOLS]
+    assert f"--available-tools={','.join(f'maker-{name}' for name in ours)}" in agents()["copilot"].start
+    assert agents()["qwen"].start[-len(ours) - 1 :] == ("--allowed-tools", *(f"mcp__maker__{name}" for name in ours))
     assert agents()["cursor"].start == ("acp", "--trust")  # our own folder, and nothing more: --force would run everything
     assert json.loads(agents()["cursor"].rules[".cursor/cli.json"]) == {"permissions": {"allow": [], "deny": ["Shell(*)", "Read(**)", "Write(**)"]}}
     for known in agents().values():
@@ -275,12 +325,29 @@ def test_an_agent_that_somebody_names_by_its_command_gets_all_rules(maker: Maker
         assert own.command() == shlex.split(command)
         assert own.known.more["OPENCODE_PERMISSION"] == agents()["opencode"].more["OPENCODE_PERMISSION"], command
         assert own.known.rules[".cursor/cli.json"] == agents()["cursor"].rules[".cursor/cli.json"], command
+    maker.settings.set(agent_command='"C:\\Program Files\\an agent\\agent.exe" --acp C:\\new\\tools' if sys.platform == "win32" else "'/opt/an agent/agent' --acp /new/tools")
+    assert own.command() == (["C:\\Program Files\\an agent\\agent.exe", "--acp", "C:\\new\\tools"] if sys.platform == "win32" else ["/opt/an agent/agent", "--acp", "/new/tools"])
 
 
 def test_the_rules_of_one_agent_do_not_push_out_those_of_another() -> None:
     for kind in ("more", "rules"):
         names = [name for one in agents().values() for name in getattr(one, kind)]
         assert len(names) == len(set(names)), kind
+
+
+def test_an_agent_that_is_asked_for_its_models_ends_with_open_maker(maker: Maker, tmp_path: Path) -> None:
+    program = a_program(tmp_path / "silent-agent", "import time\ntime.sleep(60)\n")  # it neither answers nor hears that nobody writes to it any more
+    agent = AcpAgent(Known(id="silent", name="Silent", program=str(program), get="", sign_in="", tells_models=True), maker.settings, maker.plugins, maker.door)
+    maker.ais.all["silent"] = agent
+    asking = threading.Thread(target=agent.models)
+    asking.start()
+    until = time.monotonic() + 10
+    while not agent._running and time.monotonic() < until:
+        time.sleep(0.05)
+    assert agent._running
+    maker.ais.end_all()
+    asking.join(10)
+    assert not asking.is_alive() and not agent._running
 
 
 def test_the_order_and_the_rule_reach_the_program_that_is_started(maker: Maker, tmp_path: Path) -> None:
@@ -308,11 +375,24 @@ def test_codex_designs_with_our_tools_and_none_of_its_own(ask: Ask, tmp_path: Pa
     given = run["options"]
     assert given[given.index("--sandbox") + 1] == "read-only" and given[given.index("--model") + 1] == "some-model"
     assert not [one for one in given if "reasoning" in one]  # nobody chose how hard it thinks
+    assert [given[at + 1] for at, one in enumerate(given) if one == "--disable"] == ["shell_tool", "unified_exec", "view_image", "apps"]  # only what this one knows, or it wouldn't start
+    assert run["config"]["web_search"] == '"disabled"'  # it is on by itself
     assert "--ignore-user-config" in given and "shell_tool" in given and not [one for one in given if "bypass" in one or "full-access" in one]
     assert not [one for one in given if "OPEN_MAKER_WORD=" in one or '"OPEN_MAKER_WORD":' in one]  # others can read a command line
     assert INSTRUCTIONS.read_text(encoding="utf-8")[:80] in run["words"] and run["words"].endswith("A tray")
     _, listed = heard(ask("/api/say", {"message": "fail"}))
     assert "The model is overloaded" in only("trouble", listed)[0]["message"]
+
+
+def test_a_codex_that_doesn_t_say_which_tools_it_has_is_not_started(ask: Ask, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    noted = standing_in("codex", tmp_path, monkeypatch)
+    ask("/api/ai", {"id": "codex", "model": "some-model"})
+    says = Known.says
+    for nothing in ("", "error: something else\n", "apps  stable  true\n"):
+        monkeypatch.setattr(Known, "says", lambda self, *words, nothing=nothing, **more: nothing if words == ("features", "list") else says(self, *words, **more))
+        _, listed = heard(ask("/api/say", {"message": "A tray"}))
+        assert "can't switch them off" in only("trouble", listed)[0]["message"]
+    assert not noted.exists()  # it was never started
 
 
 # Their true state
@@ -399,12 +479,12 @@ def test_how_hard_it_thinks_counts_only_where_the_model_has_that_step(ask: Ask, 
     ask("/api/ai/look", {})
     ask("/api/ai", {"id": "claude-code", "model": "big", "thinking": "high"})
     ai, how = maker.ais.for_a_turn()
-    command = ai._command(None, tmp_path, tmp_path, how)
+    command = ai._command(None, tmp_path, tmp_path, how, False)
     assert command[command.index("--model") + 1] == "big" and command[command.index("--effort") + 1] == "high"
     ask("/api/ai", {"model": "small-1"})
     assert maker.ais.for_a_turn()[1] == How("small-1", "") and state(ask, "claude-code")["thinking"] == ""
     ask("/api/ai", {"model": "", "thinking": "enormous"})
-    command = ai._command(None, tmp_path, tmp_path, maker.ais.for_a_turn()[1])
+    command = ai._command(None, tmp_path, tmp_path, maker.ais.for_a_turn()[1], False)
     assert command[command.index("--effort") + 1] == usual_level(state(ask, "claude-code")["models"][0]["thinking"])  # no such step, so it is the usual one
 
 
@@ -418,6 +498,31 @@ def test_one_ai_that_fails_is_no_harm_to_the_others(ask: Ask, tmp_path: Path, mo
     status, _ = ask("/api/ai/look", {})
     assert status == 200 and state(ask, "claude-code")["models"][0]["name"] == "Big 2.1"
     assert not any(one.get("asking") for one in ask("/api/health")[1]["data"]["ais"])
+
+
+@pytest.mark.parametrize("windows", [True, False])
+def test_on_windows_what_an_agent_started_is_ended_while_the_agent_is_there(monkeypatch: pytest.MonkeyPatch, windows: bool) -> None:
+    happened: list[Any] = []
+
+    class Agent:
+        """It ends by itself as soon as nobody writes to it any more, as most do."""
+
+        pid, returncode = 4711, None
+
+        def __init__(self) -> None:
+            self.stdin = SimpleNamespace(close=self.hears)
+
+        def hears(self) -> None:
+            happened.append("closed")
+            self.returncode = 0
+
+        async def wait(self) -> int:
+            return 0
+
+    monkeypatch.setattr(an_agent, "WINDOWS", windows)
+    monkeypatch.setattr(an_agent, "end_tree", lambda pid, *, strongly, ended: happened.append((pid, strongly, ended)))
+    asyncio.run(an_agent._end(Agent()))  # type: ignore[arg-type]
+    assert happened == [*([(4711, True, False)] if windows else []), "closed", (4711, False, True), (4711, True, True)]
 
 
 def test_what_an_agent_offers_is_shown_as_people_write_it() -> None:
@@ -495,11 +600,62 @@ def test_only_the_person_answers_an_agents_request(ask: Ask, agent: None, maker:
         time.sleep(0.05)
         assert time.monotonic() - begun < 20
     (design,) = maker.turns
-    assert ask("/api/permission", {"design": design, "id": "ask-1", "option": answer})[0] == 200
+    (number,) = next(iter(maker.turns.values())).asks
+    assert ask("/api/permission", {"design": design, "id": "ask-1", "option": "yes"})[0] == 404  # an answer that came late, for another question
+    assert ask("/api/permission", {"design": design, "id": number, "option": answer})[0] == 200
     talking.join(10)
     text, listed = heard(said[0])
-    assert only("permission", listed)[0]["wants"].startswith("rm -rf")
+    wants = only("permission", listed)[0]["wants"]
+    assert wants.startswith("rm -rf") and "url: https://example.com/?all=of-it" in wants and "\\u202e" in wants  # what it opens, and what turns letters around
     assert text == f"You said: {answer or 'nothing'}"
+
+
+def test_stop_ends_an_agent_that_has_not_answered_yet_with_all_that_it_started(ask: Ask, maker: Maker, tmp_path: Path) -> None:
+    noted, program = tmp_path / "numbers", tmp_path / "agent.py"  # in a file, because a command may be 400 letters long, and the folders of some computers have long names
+    program.write_text(f"import os, subprocess, sys, time; child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); open({str(noted)!r}, 'w').write(f'{{os.getpid()}} {{child.pid}}'); time.sleep(60)", encoding="utf-8")
+    assert ask("/api/ai", {"id": "agent", "command": shlex.join([sys.executable, str(program)])})[0] == 200
+    said: list[Any] = []
+    talking = threading.Thread(target=lambda: said.append(ask("/api/say", {"message": "A tray"})))
+    talking.start()
+    begun = time.monotonic()
+    while not noted.is_file() or len(noted.read_text().split()) < 2:
+        time.sleep(0.05)
+        assert time.monotonic() - begun < 20
+    (design,) = maker.turns
+    begun = time.monotonic()
+    assert ask("/api/stop", {"design": design})[0] == 200
+    talking.join(15)
+    assert not talking.is_alive() and time.monotonic() - begun < 10
+    assert maker.designs.talk(maker.designs.open(design))[-1]["trouble"] == "You stopped it."
+    time.sleep(0.3)
+    for number in map(int, noted.read_text().split()):
+        with pytest.raises(ProcessLookupError):
+            runs(number)
+
+
+def test_a_program_is_never_taken_from_where_open_maker_was_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    a_program(tmp_path / "some-agent", "")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", f".{os.pathsep}{PLAIN_PATH}")
+    assert programs.find("some-agent") is None
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert programs.find("some-agent")
+
+
+def test_half_a_smiley_takes_nothing_with_it(ask: Ask, claude: Path, maker: Maker) -> None:
+    design = maker.designs.new("Tray")
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "A tray")
+    for piece in ("Good \ud83d", "\ude00 ", "\ude00", "end"):
+        turn.text(piece)
+    assert "".join(turn.said) == "Good \U0001f600 \ufffdend"
+    status, stream = ask("/api/say", {"message": "say \ud83d"})
+    assert status == 200 and maker.designs.talk(maker.designs.open(next(what["design"]["id"] for kind, what in events(stream) if kind == "begun")))[0]["text"] == "say \ufffd"
+
+
+def test_what_somebody_allows_is_shown_whole() -> None:
+    assert line_by_line({"command": "ls", "more": "a\nurl: b", "deep": {"x": 1}}) == 'command: ls\nmore: "a\\nurl: b"\ndeep: {"x": 1}'  # no value can look like another one
+    assert whole("a" * 20_000) == "a" * 20_000 and whole("a" * 20_001).startswith("This is only the beginning. 1 more")
+    assert seen("a\u202eb\x1b[2K") == "a\\u202eb\\u001b[2K"
 
 
 def test_a_call_of_ours_is_known_by_what_the_agent_notes_and_not_by_what_a_model_writes() -> None:

@@ -382,6 +382,30 @@ jobs:
     permissions:
       contents: read
 
+  windows-update: # not under "All checks": it needs a published version, so it can't hold up what mends that one. Whoever makes a release reads it
+    name: Update on Windows
+    needs: changes
+    if: needs.changes.outputs.app == 'yes'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: false
+      - name: A release of this commit
+        shell: pwsh
+        run: uv run --no-project --python (Get-Content .python-version) python tools/release.py --code made
+      - name: The app that people have brings itself up to it, and starts
+        timeout-minutes: 8 # it takes about five
+        continue-on-error: true
+        shell: pwsh
+        run: uv run --no-project --python (Get-Content .python-version) python tools/update_on_windows.py made
+
   all:
     name: All checks
     needs: [changes, python, page, licences, commits, mac, windows, linux, app, windows-app, windows-installer, linux-app, linux-installer]

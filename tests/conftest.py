@@ -141,6 +141,12 @@ def server(maker: Maker) -> Iterator[Server]:
     listening.server_close()
 
 
+# What leads out of a folder on one system or another. Every place that takes a path from elsewhere has to refuse all of it, on each of them.
+LEADS_OUT = (
+    "", ".", "..", "../out", "a/../../out", "a/./b", "a//b", "/etc/passwd", "a/", "//evil/share/x", "\\\\evil\\share\\x", "a\\..\\..\\out", "..\\out",
+    "C:/out", "C:out", "c:\\out", "a/C:/out", "file.txt:stream", "a:b/c", "NUL", "nul.txt", "a/con", "COM1.md", "lpt\u00b9", "conin$", "name.", "name ", "a./b", "a\0b", "a\nb",
+)  # fmt: skip
+
 Ask = Callable[..., tuple[int, Any]]
 
 
@@ -151,7 +157,7 @@ def ask(server: Server) -> Ask:
     def asked(path: str, body: Any = None, **headers: str) -> tuple[int, Any]:
         sent = None if body is None else json.dumps(body).encode()
         names = {name.replace("_", "-"): value for name, value in headers.items()}
-        request = urllib.request.Request(server.address.rstrip("/") + path, data=sent, headers={**({"Content-Type": "application/json"} if sent else {}), **names})
+        request = urllib.request.Request(server.address.rstrip("/") + path, data=sent, headers={"Cookie": server.cookie, **({"Content-Type": "application/json"} if sent else {}), **names})
         try:
             with urllib.request.urlopen(request, timeout=60) as answer:
                 status, content, kind = answer.status, answer.read(), answer.headers["Content-Type"]

@@ -4,7 +4,7 @@ Open Maker works with an AI you already have. You choose it right where you type
 
 | | How it works | Have we tried it? |
 | --- | --- | --- |
-| **Claude Code** | Open Maker starts the Claude Code you've installed and signed in to. It never sees your sign-in | Yes |
+| **Claude Code** | Open Maker starts the Claude Code you've installed and signed in to. It never sees your sign-in. A sign-in from your Claude Code settings, such as a company gateway, works too | Yes |
 | **Codex** | The same | Yes |
 | **Cursor, OpenCode** | Open Maker starts them through the [Agent Client Protocol](https://agentclientprotocol.com) | Yes |
 | **Copilot CLI, Qwen Code** | The same. They only get Open Maker's tools and none of their own | Not with a real design yet |

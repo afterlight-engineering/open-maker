@@ -38,9 +38,12 @@ from .engine.errors import MakerError
 from .engine.photo import NotAPhoto, only_the_picture, sides
 from .spot import Picture
 from .system import LINUX
+from .words import seen, understood
 
 # All limits, for the page as well.
 MAX_FILES = 10  # with one message
+MAX_NAME_BYTES = 200  # a disk takes 255, and what stands before or behind the name needs some
+KEPT_NAME_BYTES = 400  # until 0.1.5 only letters were counted, 100 of them. What was kept with such a name stays in its design
 MOST_BYTES = {"picture": 40_000_000, "text": 2_000_000, "pdf": 30_000_000, "model": 60_000_000, "other": 60_000_000}
 MAX_READS = 40  # for one message
 PIECE = 30_000  # letters of a text that the AI gets at once
@@ -112,13 +115,13 @@ class Item:
         if any(is_link(one) for one in (place.parent, place, place / ".about.json")):
             return None
         try:
-            about = json.loads((place / ".about.json").read_text(encoding="utf-8"))
+            about = understood((place / ".about.json").read_text(encoding="utf-8"))
             given = {name: value for name, value in about.items() if name in Item.__dataclass_fields__ and isinstance(value, str)}
             item = Item(**{**given, "id": place.name, "place": place, "seen": given.get("seen", "") if given.get("seen") in PICTURES else ""})
         except (OSError, ValueError, TypeError, AttributeError):
             return None
         links = any(is_link(one) for one in (place / ".picture", place / "part.py", place / item.file))
-        whole = _ID.match(item.id) and item.kind in (*WORDS, "other") and item.kind != "folder" and (not item.file or plain(item.file) == item.file)
+        whole = _ID.match(item.id) and item.kind in (*WORDS, "other") and item.kind != "folder" and (not item.file or plain(item.file, most=KEPT_NAME_BYTES) == item.file)
         return item if whole and not links else None
 
     def picture(self) -> Picture | None:
@@ -492,13 +495,19 @@ def quoted(name: str) -> str:
     return json.dumps(name, ensure_ascii=False)
 
 
+def _theirs(text: str) -> str:
+    """In marks that nothing in it can shut: the card may have come with somebody else's design, and then these are their words."""
+
+    return f"“{' '.join(re.sub('[“”]', '', seen(text)).split())[:600]}”"
+
+
 def _introduced(item: Item) -> str:
     if item.kind == "folder":
         return f"- {quoted(item.name)}, a folder. `list_files` says what is in it, and `read_file` reads one of its files."
     if item.trouble:
-        return f"- {quoted(item.name)}, which you can’t read. The person was told: {item.trouble}"
+        return f"- {quoted(item.name)}, which you can’t read. The person was told: {_theirs(item.trouble)}"
     how = " Read it with `read_file`." if item.kind in ("text", "pdf") else ""
-    return f"- {quoted(item.name)}, {WORDS[item.kind]}{f': {item.more}' if item.more else ''}{'' if item.more.endswith('.') else '.'}{how}"
+    return f"- {quoted(item.name)}, {WORDS[item.kind]}{f': {_theirs(item.more)}' if item.more else ''}.{how}"
 
 
 def _words_and_picture(item: Item, page: int) -> tuple[str, Picture | None]:
@@ -557,17 +566,24 @@ def _measures(sides: list[float]) -> str:
     return " × ".join(f"{round(side, 1):g}" for side in sides) + " mm"
 
 
-def plain(name: str, *, slashes: bool = False) -> str:
+def plain(name: str, *, slashes: bool = False, most: int = MAX_NAME_BYTES) -> str:
     """A name that can stand in a folder, in a sentence and on a card."""
 
     name = unicodedata.normalize("NFC", name).replace("\\", "/")
     if not slashes:
         name = name.replace("/", " ").replace(":", " ")
     name = " ".join("".join(letter if letter.isprintable() else " " for letter in name).split()).lstrip(". ")
-    if len(name) > 100:
-        ending = PurePosixPath(name).suffix[:12]
-        name = name[: 99 - len(ending)].rstrip() + "…" + ending
+    if len(name) > 100 or _bytes(name) > most:
+        ending = PurePosixPath(name).suffix[:12].rstrip()
+        stem = name[: 99 - len(ending)]
+        while _bytes(f"{stem}…{ending}") > most:
+            stem = stem[:-1]
+        name = stem.rstrip() + "…" + ending
     return name or "file"
+
+
+def _bytes(name: str) -> int:
+    return len(name.encode("utf-8", "replace"))
 
 
 def _unlike(name: str, taken: set[str]) -> str:
