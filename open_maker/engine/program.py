@@ -440,7 +440,7 @@ def _choice(name: str, item: dict[str, Any]) -> dict[str, Any]:
 
 
 def _only(name: str, said: Any, choices: list[str]) -> dict[str, dict[str, list[float]]] | None:
-    """``{"MagSafe big": {"size": 0}}``: a choice that is offered only while other sizes are so, one number or a list of them.
+    """``{"Big tablet": {"size": 0}}``: a choice that is offered only while other sizes are so, one number or a list of them.
 
     Kept by the number of the choice, ``{"5": {"size": [0.0]}}``. The first choice is always offered, so that one that isn't
     can move to the nearest one before it (:func:`offered`). Whether those sizes are there is looked at in :func:`_param_schema`.
@@ -448,7 +448,7 @@ def _only(name: str, said: Any, choices: list[str]) -> dict[str, dict[str, list[
 
     if said is None:
         return None
-    wrong = f"PARAMS.{name}.only names a choice and the sizes it is offered with, like {{\"MagSafe big\": {{\"size\": 0}}}}. The first choice is always offered."
+    wrong = f"PARAMS.{name}.only names a choice and the sizes it is offered with, like {{\"Big tablet\": {{\"size\": 0}}}}. The first choice is always offered."
     if not isinstance(said, dict) or not said:
         _refuse(wrong)
     only: dict[str, dict[str, list[float]]] = {}
@@ -462,7 +462,7 @@ def _only(name: str, said: Any, choices: list[str]) -> dict[str, dict[str, list[
 
 def offered(schema: dict[str, dict[str, Any]], values: dict[str, Any]) -> dict[str, Any]:
     """The sizes, where a choice that isn't offered with the others (its ``only``) has moved to the nearest one before it that is:
-    MagSafe big becomes MagSafe on a lamp that has one stand for every phone."""
+    Big tablet becomes Tablet on a stand that holds every tablet."""
 
     moved = dict(values)
     for name, spec in schema.items():

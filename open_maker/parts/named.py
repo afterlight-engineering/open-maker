@@ -48,7 +48,7 @@ class Part(NamedTuple):
     relief: dict[str, Any] | None = None  # where a photo's panel stands, when a photo may go into it (relief.py)
     seam: int = 0  # its first triangles, where a slicer puts its seam: the end of a lithophane that goes into the slot (relief.py)
     locked: str | None = None  # why its colour is the one the program gives, whatever the person chooses: "Light comes through white only"
-    label: str | None = None  # a shorter name for the list, like "MagSafe stand" in the group "Left side". The name stays the one everything else knows
+    label: str | None = None  # a shorter name for the list, like "Phone stand" in the group "Left side". The name stays the one everything else knows
 
 
 def read(said: Any, triangles: int, most: int = MOST) -> list[dict[str, Any]]:
@@ -265,13 +265,13 @@ def _locked(name: str, said: Any) -> str | None:
 
 
 def _label(name: str, said: Any) -> str | None:
-    """What the list calls it, when its group already says the rest: "MagSafe stand" for "Left: MagSafe stand" in "Left side"."""
+    """What the list calls it, when its group already says the rest: "Phone stand" for "Left: Phone stand" in "Left side"."""
 
     if said is None:
         return None
     label = _word(said)
     if not 1 <= len(label) <= LONGEST_NAME:
-        raise _odd(f"“{name}”: a label is a shorter name of 1 to {LONGEST_NAME} letters for the list, like \"MagSafe stand\".")
+        raise _odd(f"“{name}”: a label is a shorter name of 1 to {LONGEST_NAME} letters for the list, like \"Phone stand\".")
     return label
 
 

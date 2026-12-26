@@ -193,8 +193,8 @@ describe("what one needs", () => {
   });
 
   it("counts what is bought twice", () => {
-    const charger = (name: string) => ({ name, bought: "Apple MagSafe charger" });
-    expect(needsOf([step({})], [{ name: "Base" }, charger("Left: MagSafe charger"), charger("Right: MagSafe charger")], () => undefined)[0]).toEqual(["To buy", ["2 × Apple MagSafe charger"]]);
+    const charger = (name: string) => ({ name, bought: "Wireless phone charger" });
+    expect(needsOf([step({})], [{ name: "Base" }, charger("Left: Phone charger"), charger("Right: Phone charger")], () => undefined)[0]).toEqual(["To buy", ["2 × Wireless phone charger"]]);
   });
 
   it("is a text that one can take along", () => {
@@ -237,24 +237,24 @@ describe("the list", () => {
   });
 
   it("calls a part by its short label, with its group beside it, and keeps the name for what was written", () => {
-    const steps = [step({ parts: [0] }), step({ parts: [1, 2], from: [0, 0, 9] }), step({ parts: [3], from: [9, 0, 0], says: "Slide in Left: MagSafe stand." })];
-    const list = [{ name: "Lamp base", group: "Lamp" }, { name: "Left: Phone spacer", label: "Phone spacer", group: "Left side" }, { name: "Right: Phone spacer", label: "Phone spacer", group: "Right side" }, { name: "Left: MagSafe stand, any phone", label: "MagSafe stand", group: "Left side" }];
+    const steps = [step({ parts: [0] }), step({ parts: [1, 2], from: [0, 0, 9] }), step({ parts: [3], from: [9, 0, 0], says: "Slide in Left: Phone stand." })];
+    const list = [{ name: "Lamp base", group: "Lamp" }, { name: "Left: Phone spacer", label: "Phone spacer", group: "Left side" }, { name: "Right: Phone spacer", label: "Phone spacer", group: "Right side" }, { name: "Left: Phone stand, any phone", label: "Phone stand", group: "Left side" }];
     render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version: null }, trouble: "", version: 3, names: list.map(({ name }) => name), walk: new Walk(steps, true), parts: { list } as unknown as Parts }} right={0} rests={false} onClose={vi.fn()} title="Lamp" filament={() => undefined} onAsk={vi.fn()} />);
     expect(screen.getByRole("button", { name: /^1/ })).toHaveTextContent(/^1Lamp base$/); // no label, so its own name and no group
     expect(screen.getByRole("button", { name: /^2/ })).toHaveTextContent("2Phone spacer Left side, Phone spacer Right side");
-    expect(screen.getByRole("button", { name: /^3/ })).toHaveTextContent("3Slide in Left: MagSafe stand.");
-    expect(needsOf([step({})], list, () => undefined)).toEqual([["To print", ["Lamp base", "Phone spacer (Left side)", "Phone spacer (Right side)", "MagSafe stand (Left side)"]]]);
+    expect(screen.getByRole("button", { name: /^3/ })).toHaveTextContent("3Slide in Left: Phone stand.");
+    expect(needsOf([step({})], list, () => undefined)).toEqual([["To print", ["Lamp base", "Phone spacer (Left side)", "Phone spacer (Right side)", "Phone stand (Left side)"]]]);
     expect(calledInWords({ name: "Puck light", label: "Puck light" })).toBe("Puck light");
   });
 
   it("marks what is bought: under a heading, with a cart and what it is, and as a ring on the line", () => {
     const steps = [step({ parts: [0] }), step({ parts: [1], from: [0, 0, 9] }), step({ parts: [2], from: [0, 0, 20] }), step({ parts: [3], from: [9, 0, 0], says: "Press the charger into its pocket." })];
-    const list = [{ name: "Base" }, { name: "Stand" }, { name: "Puck light", bought: "Battery LED puck light, 71 mm" }, { name: "Charger", bought: "Apple MagSafe charger" }];
+    const list = [{ name: "Base" }, { name: "Stand" }, { name: "Puck light", bought: "Battery LED puck light, 71 mm" }, { name: "Charger", bought: "Wireless phone charger" }];
     const walk = new Walk(steps, true);
     render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version: null }, trouble: "", version: 3, names: list.map(({ name }) => name), walk, parts: { list } as unknown as Parts }} right={0} rests={false} onClose={vi.fn()} title="Lamp" filament={() => undefined} onAsk={vi.fn()} />);
     expect(screen.getAllByText("Bought parts")).toHaveLength(1); // once, above both
     expect(screen.getByRole("button", { name: /^3Puck light/ })).toHaveTextContent("3Puck light Bought part: Battery LED puck light, 71 mm");
-    expect(screen.getByRole("button", { name: /^4Press the charger/ })).toHaveTextContent("Bought part: Apple MagSafe charger");
+    expect(screen.getByRole("button", { name: /^4Press the charger/ })).toHaveTextContent("Bought part: Wireless phone charger");
     expect(screen.getByRole("button", { name: /^2Stand/ })).not.toHaveTextContent("Bought");
     expect(boughtIn(step({ do: "fasten", parts: [2] }), list)).toEqual([]); // fastening with it moves nothing
     const { container } = render(<StepLine walk={walk} onDone={vi.fn()} bought={steps.map((one) => boughtIn(one, list).length > 0)} />);

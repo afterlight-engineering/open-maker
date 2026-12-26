@@ -33,10 +33,10 @@ export const asText = (title: string, version: number, groups: Group[]) =>
 
 type Named = { name: string; label?: string | undefined; group?: string | undefined };
 
-/** What a part is called in the steps: its short label when it has one, with its group beside it, so that “MagSafe stand” says which side. */
+/** What a part is called in the steps: its short label when it has one, with its group beside it, so that “Phone stand” says which side. */
 export const called = ({ name, label, group }: Named): { name: string; side: string } => (label ? { name: label, side: group ?? "" } : { name, side: "" });
 
-/** The same in one line of text: “MagSafe stand (Left side)”. */
+/** The same in one line of text: “Phone stand (Left side)”. */
 export const calledInWords = (part: Named) => {
   const { name, side } = called(part);
   return side ? `${name} (${side})` : name;

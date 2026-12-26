@@ -94,16 +94,16 @@ def test_a_choice_may_put_its_choices_under_headings() -> None:
     assert "groups" not in validate_source(STAND)["side"]
 
 
-SIDES = '{"size": {"label": "Size", "choices": ["Small", "Medium"], "value": 0}, "left": {"label": "Left", "choices": ["None", "Pens", "MagSafe", "MagSafe big"], "value": 3, "picks": True, "only": {"MagSafe big": {"size": 0}}}}'
+SIDES = '{"size": {"label": "Size", "choices": ["Small", "Medium"], "value": 0}, "left": {"label": "Left", "choices": ["None", "Pens", "Tablet", "Big tablet"], "value": 3, "picks": True, "only": {"Big tablet": {"size": 0}}}}'
 
 
 def test_a_choice_may_be_offered_only_with_other_sizes_and_moves_to_the_one_before_it_otherwise() -> None:
     schema = validate_source(program(SIDES))
     assert schema["left"]["only"] == {"3": {"size": [0.0]}}
     assert params_for(schema, None) == {"size": 0.0, "left": 3.0}
-    assert params_for(schema, {"size": 1, "left": 3}) == {"size": 1.0, "left": 2.0}  # the medium lamp has one MagSafe stand for every phone
+    assert params_for(schema, {"size": 1, "left": 3}) == {"size": 1.0, "left": 2.0}  # the medium stand holds every tablet
     assert params_for(schema, {"size": 1, "left": 1}) == {"size": 1.0, "left": 1.0}
-    both = validate_source(program(SIDES.replace('{"MagSafe big": {"size": 0}}', '{"MagSafe": {"size": [0, 1]}, "MagSafe big": {"size": 0}}')))
+    both = validate_source(program(SIDES.replace('{"Big tablet": {"size": 0}}', '{"Tablet": {"size": [0, 1]}, "Big tablet": {"size": 0}}')))
     assert params_for(both, {"size": 1, "left": 3}) == {"size": 1.0, "left": 2.0}
 
 
@@ -112,16 +112,16 @@ def test_a_choice_may_be_offered_only_with_other_sizes_and_moves_to_the_one_befo
     [
         ('{"None": {"size": 0}}', "The first choice is always offered"),
         ('{"Huge": {"size": 0}}', "names a choice"),
-        ('{"MagSafe big": {}}', "names a choice"),
-        ('{"MagSafe big": {"size": "small"}}', "names a choice"),
-        ('{"MagSafe big": {"left": 0}}', "names a choice"),
-        ('{"MagSafe big": {"tall": 0}}', "which is no slider or choice"),
+        ('{"Big tablet": {}}', "names a choice"),
+        ('{"Big tablet": {"size": "small"}}', "names a choice"),
+        ('{"Big tablet": {"left": 0}}', "names a choice"),
+        ('{"Big tablet": {"tall": 0}}', "which is no slider or choice"),
         ('[3]', "names a choice"),
     ],
 )
 def test_an_only_that_makes_no_sense_is_refused(only: str, says: str) -> None:
     with pytest.raises(MakerError, match=says):
-        validate_source(program(SIDES.replace('{"MagSafe big": {"size": 0}}', only)))
+        validate_source(program(SIDES.replace('{"Big tablet": {"size": 0}}', only)))
 
 
 def test_a_choice_takes_only_the_number_of_one_of_its_choices() -> None:

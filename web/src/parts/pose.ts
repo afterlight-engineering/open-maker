@@ -12,7 +12,7 @@ export interface PartOfDesign {
   bends?: Bends | null;
   /** Where it stands in the list of parts, like "Left side". Nothing else knows it. */
   group?: string;
-  /** What the list calls it, shorter than its name because its group says the rest: "MagSafe stand" in "Left side". */
+  /** What the list calls it, shorter than its name because its group says the rest: "Phone stand" in "Left side". */
   label?: string;
   /** What one buys instead of printing it, like "Battery LED puck light, 71 mm". Such parts come after the printed ones. */
   bought?: string;

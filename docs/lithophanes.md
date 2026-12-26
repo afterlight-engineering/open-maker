@@ -96,5 +96,4 @@ Its framing is kept with it (`framing` in `about.json`: `x`, `y`, `zoom`, `fill`
 | `tests/test_lithophanes.py`, `web/src/components/photo.test.tsx` | Kept with their panel and size, fit every panel of their kind, listed with those for another kind of lamp, made first, two rows and the library, added like any picture |
 | `tests/test_lithophane_part.py` | The photo in PARAMS, `relief` on a part, the panel in its place without the box, shown, checked and saved |
 | `tests/test_relief.py`, `tests/test_windows.py` | Closed, thick and thin, upright and not mirrored, in the place of the plain band, as big as on our lamps, the seam's end first, refused in plain words |
-| `open_maker/product_lines.py`, `tests/test_product_lines.py` | Our product lines that come with Open Maker: listed, their pictures, opened as one's own design from their program |
 | `tests/test_stl.py` | STL written and read all at once, with the same bytes and numbers as one by one |

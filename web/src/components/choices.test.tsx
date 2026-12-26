@@ -4,7 +4,7 @@ import type { Version } from "../api/types";
 import { paintedKey, picturesOf } from "./Adjust";
 import { Choices, linesOf, offeredAt } from "./Choices";
 
-const SIDES = ["None", "Pens", "Cards and pens", "Phone", "MagSafe", "MagSafe big"];
+const SIDES = ["None", "Pens", "Cards and pens", "Phone", "Tablet", "Big tablet"];
 const GROUPS = { Holders: [1, 2], "Phone stands": [3, 4, 5] };
 
 describe("a choice", () => {
@@ -23,9 +23,9 @@ describe("a choice", () => {
     expect(within(all).getAllByRole("radio").map((one) => one.textContent)).toEqual(SIDES);
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(screen.queryByRole("button", { expanded: false })).toBeNull();
-    expect(within(all).getByRole("group", { name: "Phone stands" })).toContainElement(within(all).getByRole("radio", { name: "MagSafe big" }));
+    expect(within(all).getByRole("group", { name: "Phone stands" })).toContainElement(within(all).getByRole("radio", { name: "Big tablet" }));
     expect(within(all).getByRole("group", { name: "Holders" })).toContainElement(within(all).getByRole("radio", { name: "Pens" }));
-    expect(within(all).getByRole("radio", { name: "MagSafe" })).toHaveAttribute("aria-checked", "true");
+    expect(within(all).getByRole("radio", { name: "Tablet" })).toHaveAttribute("aria-checked", "true");
     expect(within(all).getByRole("radio", { name: "Pens" })).toHaveAttribute("aria-checked", "false");
     await userEvent.click(within(all).getByRole("radio", { name: "Cards and pens" }));
     expect(chosen).toEqual([2]);
@@ -59,7 +59,7 @@ describe("a choice", () => {
   it("doesn't choose again what is chosen already, and nothing while it waits", async () => {
     const chosen: number[] = [];
     const { rerender } = render(<Choices label="Left side" choices={SIDES} groups={GROUPS} value={4} onChoose={(at) => chosen.push(at)} />);
-    await userEvent.click(screen.getByRole("radio", { name: "MagSafe" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Tablet" }));
     rerender(<Choices label="Left side" choices={SIDES} groups={GROUPS} value={4} disabled onChoose={(at) => chosen.push(at)} />);
     await userEvent.click(screen.getByRole("radio", { name: "Pens" }));
     expect(chosen).toEqual([]);
@@ -108,7 +108,7 @@ describe("a choice", () => {
     const { offered, moved } = offeredAt(side, { size: 1 });
     render(<Choices label="Left side" choices={SIDES} value={moved(5)} pictureOf={(at) => `/pictures/${at}.png`} offered={offered} onChoose={() => undefined} />);
     expect(screen.getAllByRole("radio").map((one) => one.textContent)).toEqual(SIDES.slice(0, 5));
-    expect(screen.getByRole("radio", { name: "MagSafe" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Tablet" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("knows what the parts are printed in by a few letters, which change with any colour", () => {
