@@ -1,5 +1,5 @@
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Outside, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
@@ -33,6 +33,10 @@ export const api = {
   health: () => ask<Health>("/api/health"),
   designs: () => ask<AllDesigns>("/api/designs"),
   open: (design: string) => ask<WholeDesign>(`/api/designs/${design}`),
+  /** What agents outside did since `after`. The answer waits until there is something, for half a minute at most. */
+  outside: (after: number | undefined, signal: AbortSignal) => ask<Outside>("/api/outside", { after }, signal),
+  /** What came of the wish to show a design of theirs. `null`: it could not be opened. */
+  wentThere: (number: number, went: boolean | null) => ask<object>("/api/outside", { number, went }),
   example: (name: string, into: Where | null) => ask<WholeDesign>("/api/examples", { name, ...into }),
   show: (design: string, number: number) => ask<Added>("/api/show", { design, number }),
   /** One version with all that was changed by hand. */

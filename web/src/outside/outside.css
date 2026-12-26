@@ -1,0 +1,2 @@
+/* it stays until somebody presses, so it stands over the tools of the view and not on them */
+.room > .note.outside { margin-bottom: calc(var(--tool) + 3 * var(--x16)); }

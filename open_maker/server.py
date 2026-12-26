@@ -36,6 +36,7 @@ from .filaments.shelf import CARD, Filaments
 from .folder import WHICH, Folder, shown, usual
 from .moving import Moving
 from .ours import OurDesigns
+from .outside import Outside
 from .parts import named
 from .parts import page as several
 from .parts import turn as parts
@@ -101,6 +102,7 @@ class Maker:
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
+        self.outside = Outside()
         self.ais = AIs(self.settings, self.plugins, self.door, self.engine)
         self.turns: dict[str, Turn] = {}  # one for each design that an AI is working on
         self._lock = threading.Lock()
@@ -127,7 +129,7 @@ class Maker:
         talk = self.designs.talk(design)
         if turn:
             talk = [*(talk[:-1] if turn.before else talk), *turn.so_far()]
-        return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "permission": turn.waits if turn else None}
+        return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "visitor": turn is not None and not turn.watched, "permission": turn.waits if turn else None}
 
     def step(self, design: Design, version: Version) -> bytes:
         """The exact shape. It is made when somebody wants it for the first time, and then it lies beside the STL."""
@@ -268,6 +270,8 @@ class Maker:
     # What the page asks for
 
     def post(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
+        if path == "/api/outside":
+            return self.outside.hear(given)
         if path == "/api/stop":
             self._turn(given).stop()
             return {}

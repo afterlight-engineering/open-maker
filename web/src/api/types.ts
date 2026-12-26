@@ -180,6 +180,8 @@ export interface WholeDesign {
   talk: Said[];
   /** An AI is working on it, and maybe asks for a permission. */
   busy: boolean;
+  /** The one at work is an agent from outside, such as Claude in its own window. */
+  visitor?: boolean | undefined;
   permission: Permission | null;
 }
 
@@ -330,6 +332,14 @@ export interface FolderPlan {
   /** How many designs would go there, and how many are there already. */
   here: number;
   there: number;
+}
+
+/** What agents outside did, such as Claude in its own window (`open_maker/outside.py`). */
+export interface Outside {
+  at: number;
+  changed: string[];
+  /** One has finished, and its design should be shown. */
+  wish: { number: number; design: string; title: string; by: string } | null;
 }
 
 export interface Health extends Limits {

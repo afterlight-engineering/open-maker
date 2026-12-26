@@ -209,6 +209,9 @@ export function toSave(version: Version): Change | null {
   return version.ours && !isNothing(now) ? now : null;
 }
 
+/** The same as a question only. A hand that is still moving isn't told to let go. */
+export const isUnsaved = (version: Version) => version.ours && !isNothing(belongs(version) ? moving!.now : here(stepsOf(version)));
+
 /** The versions that came of a hand here. Whatever else changes a size, somebody else did. */
 const byHand = new Set<string>();
 export const madeByHand = (version: Version) => byHand.has(nameOf(version));
@@ -245,7 +248,7 @@ export function useChanges(version: Version | null): Changes {
     take(to);
   };
   return {
-    unsaved: !isNothing(belongs(version) ? moving!.now : here(steps)),
+    unsaved: isUnsaved(version),
     undo: steps.at > 0 ? go({ ...steps, at: steps.at - 1 }) : undefined,
     redo: steps.at < steps.all.length - 1 ? go({ ...steps, at: steps.at + 1 }) : undefined,
     reset: go(step(steps, AS_SAVED)), // a step like any other, so it can be undone, too
