@@ -35,7 +35,8 @@ function advice() {
   if (process.platform === "darwin" || process.platform === "win32") {
     return `Open Maker isn't installed on this computer. It is a free app, and this plugin needs it. The person can get it here: ${PAGE}\nOnce it is installed and was opened, its tools are there in the next session.`;
   }
-  return `Open Maker isn't installed on this computer. This page says for which systems there is one: ${PAGE}`;
+  // Claude may have started this in its own cloud, which is a Linux, and not on the computer of the person.
+  return `Open Maker isn't installed on this computer. If this is a session in the cloud, the person opens the Claude app on the computer where Open Maker is, leaves it open, and starts a new conversation. This page says for which systems there is an Open Maker: ${PAGE}`;
 }
 
 function answer(method, given) {

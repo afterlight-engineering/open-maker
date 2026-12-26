@@ -518,7 +518,7 @@ def serve(designs: Path | None, settings: Path) -> int:
             given = given if isinstance(given, dict) else {}
             if method == "initialize":
                 client = given.get("clientInfo") if isinstance(given.get("clientInfo"), dict) else {}
-                who["name"] = _one_line(client.get("title")) or _one_line(client.get("name")) or who["name"]
+                who["name"] = _called(client) or who["name"]
             if method == "tools/call" and not inside:
                 calls.submit(call, number, given.get("name"), given.get("arguments"))
             elif (result := _answer(method, given, inside=inside)) is not None:
@@ -550,6 +550,13 @@ def _answer(method: Any, given: dict[str, Any], *, inside: bool) -> dict[str, An
     if method == "resources/read" and given.get("uri") == GUIDE:
         return {"contents": [{"uri": GUIDE, "mimeType": "text/markdown", "text": how_to_draw()}]}
     return None
+
+
+def _called(client: dict[str, Any]) -> str:
+    """The agent's name, as it stands beside a design. The Claude app says "local-agent-mode-plugin:open-maker:open-maker" of itself."""
+
+    name = _one_line(client.get("title")) or _one_line(client.get("name"))
+    return "Claude" if name.startswith("local-agent-mode") else name
 
 
 def _one_line(text: Any, longest: int = 60) -> str:

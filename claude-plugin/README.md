@@ -6,7 +6,8 @@ Say what you want to make, and Claude designs it for you in [Open Maker](https:/
 
 - **The Open Maker app,** which is free and open source, for a Mac or for Windows: [get it here](https://open-maker.app/). Open it once after installing. This plugin doesn't bring it. If it is missing, Claude tells you so.
 - **[Node.js](https://nodejs.org) 18 or newer,** which starts the small file `server.mjs`.
-- **Claude Code, or Cowork on your own computer.** In an ordinary chat, on the web and on a phone, Claude can't reach programs on your computer.
+- **Claude Code, or the Claude app on your computer,** with a paid plan. If your app still has *Cowork* beside the message, choose that: an ordinary chat of the older kind can't reach programs on your computer.
+- **From your phone** it works, too, as long as the Claude app is open on the computer where Open Maker is.
 
 ## Try it
 
@@ -33,6 +34,7 @@ Say what you want to make, and Claude designs it for you in [Open Maker](https:/
 ## If something doesn't work
 
 - **Claude only knows `how_to_get_open_maker`:** Open Maker isn't installed, or on a Mac it was never opened. Do that, and then start a new session.
+- **Claude doesn't find Open Maker from your phone:** open the Claude app on your computer, leave it open, and start a new conversation.
 - **The server doesn't start:** look whether `node --version` says 18 or more.
 - **Anything else:** [tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) or write to hello@afterlight.engineering. For a security hole, please follow [SECURITY.md](https://github.com/afterlight-engineering/open-maker/blob/main/SECURITY.md) and don't open an issue.
 

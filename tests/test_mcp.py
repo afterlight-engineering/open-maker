@@ -80,6 +80,11 @@ def test_each_tool_says_what_it_does_to_a_design() -> None:
     assert {name for name, hint in hints.items() if hint["destructiveHint"]} == {"filaments", "in_use", "steps"}  # what was there before is gone
 
 
+@pytest.mark.parametrize(("client", "called"), [({"name": "claude-code", "title": "Claude Code"}, "Claude Code"), ({"name": "local-agent-mode-plugin:open-maker:open-maker"}, "Claude"), ({"name": "codex"}, "codex"), ({}, ""), ({"name": 3}, "")])
+def test_beside_a_design_stands_a_name_that_one_knows(client: dict[str, Any], called: str) -> None:
+    assert mcp_server._called(client) == called
+
+
 def test_an_agent_from_outside_gets_no_advertisement() -> None:
     page = how_to_draw()
     assert "“Download” has the files, STL and 3MF" in page

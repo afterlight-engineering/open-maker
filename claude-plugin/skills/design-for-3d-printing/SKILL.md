@@ -26,4 +26,4 @@ To change something that is there: `list_designs`, then `read_design`. `resize` 
 ## If the tools aren't there
 
 - If there is only `how_to_get_open_maker`, Open Maker isn't installed. Use that tool and pass on what it says.
-- If there is none at all, this is a place where Claude can't reach programs on the person's computer. It works in Claude Code, and in Cowork when it runs on their computer. The app also works by itself: https://open-maker.app/
+- If there is none at all, Claude can't reach the person's computer from here. It works in Claude Code, and in the Claude app. From a phone, the Claude app has to be open on the computer where Open Maker is installed. Open Maker also works by itself: https://open-maker.app/
