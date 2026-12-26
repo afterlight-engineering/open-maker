@@ -42,8 +42,6 @@ It is kept like a text that only picks: the number of one of My lithophanes (twe
 
 **Our sample.** Open Maker comes with one lithophane of its own, so that a lamp can be tried before anybody adds a photo: two dogs, a photo of ours (Afterlight Engineering's) that we print in our lamps, under Open Maker's licence like the rest of it (`open_maker/samples/lithophane.jpg`, 1600 pixels wide, without what the camera wrote into it). It comes into *My lithophanes* the first time a panel asks for the list, as `5a3b1e000001`, says `"sample": true`, stands after the person's own, goes into a panel of any kind and is framed as a photo one adds. Taken away, it stays away. A photo in `PARAMS` may start with it: `"start": "sample"`, so a new design opens with a lithophane in it, lit.
 
-**Our lithophane lamp** comes with Open Maker, too, as a product line of ours (`open_maker/lines/lithophane-lamp/`): its program, as it draws the lamps we print and sell, and three pictures of it that we made from that program, under Open Maker's licence like the rest. It stands among our designs on the start page and in Community, first, with its tag *Product line*, without internet and also when designs of ours are turned off in Settings. Opened, it is drawn in the box once, into a new design of one's own, in the colours its program gives. One that nobody changed yet opens again instead of a second.
-
 A lamp is made around its lithophane, so a photo may name the choice that sets how big its panel is: `"sized_by": "size"`, a choice that draws the design anew. That choice then stands with the photo, at the top of Adjust, and each lithophane keeps the size it was made at (`size` in `about.json`): choosing it sets that size again, as one step.
 
 ## In the view
