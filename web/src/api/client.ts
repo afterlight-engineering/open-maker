@@ -34,6 +34,7 @@ export const api = {
   designs: () => ask<AllDesigns>("/api/designs"),
   open: (design: string) => ask<WholeDesign>(`/api/designs/${design}`),
   example: (name: string, into: Where | null) => ask<WholeDesign>("/api/examples", { name, ...into }),
+  line: (name: string, into: Where | null) => ask<WholeDesign>("/api/lines", { name, ...into }),
   show: (design: string, number: number) => ask<Added>("/api/show", { design, number }),
   /** One version with all that was changed by hand. */
   resize: (design: string, number: number, change: Change) => ask<Added>("/api/resize", { design, number, ...change }),
