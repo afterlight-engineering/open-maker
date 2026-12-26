@@ -4,7 +4,7 @@ export type Place = "make" | "designs" | "plugins" | "community";
 /** The parts of the settings, as they stand in their own list: what one does every day, what belongs to this window, and what there is to know. */
 export const PARTS = [
   [["ai", "Your AI"], ["workshop", "My workshop"]],
-  [["designs", "Folder"], ["look", "Themes"], ["notices", "Notices"], ["keyboard", "Keyboard"]],
+  [["designs", "Folder"], ["look", "Themes"], ["notices", "Notifications"], ["keyboard", "Keyboard"]],
   [["updates", "Updates"], ["leaves", "What leaves this computer"], ["about", "About"]],
 ] as const;
 export type Section = (typeof PARTS)[number][number][0];

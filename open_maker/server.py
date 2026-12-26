@@ -51,7 +51,7 @@ from .updates import SIX_HOURS, Updates
 from .words import understood
 
 API = 1  # goes up only when an older page or app could not work with this server any more
-PRINT_PAGE = "https://afterlight.engineering/custom"  # where "Have it printed" leads. Empty, and there is no button
+PRINT_PAGE = "https://afterlight.engineering/custom"  # where "Order a print" leads. Empty, and there is no button
 APP_HEADER = "X-Afterlight-App"
 WORD = "word="  # in an address, for a browser that isn't known yet
 KNOWN_SECONDS = 365 * 24 * 3600

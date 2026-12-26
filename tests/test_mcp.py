@@ -88,7 +88,7 @@ def test_beside_a_design_stands_a_name_that_one_knows(client: dict[str, Any], ca
 def test_an_agent_from_outside_gets_no_advertisement() -> None:
     page = how_to_draw()
     assert "“Download” has the files, STL and 3MF" in page
-    for offer in ("Have it printed", "prints things to order", "you know no dates"):
+    for offer in ("Order a print", "prints things to order", "you know no dates"):
         assert offer in INSTRUCTIONS.read_text(encoding="utf-8") and offer not in page
 
 

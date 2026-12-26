@@ -30,4 +30,4 @@
 
 ## Having something printed
 
-*Have it printed* saves your file and opens [our website](https://afterlight.engineering/custom) in your browser. We only get what you attach and write there, and only once you send it.
+*Order a print* saves your file and opens [our website](https://afterlight.engineering/custom) in your browser. We only get what you attach and write there, and only once you send it.

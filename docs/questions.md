@@ -36,4 +36,4 @@ What you type goes from your computer straight to the AI you chose. We don't see
 
 ## What does a print cost, and where do you ship?
 
-That depends on the size and the plastic. Press *Have it printed* and attach your file on [our website](https://afterlight.engineering/custom). One of us emails you a price and a date before you pay anything. We can print things up to 256 mm. [Here's where we ship to.](https://afterlight.engineering/shipping)
+That depends on the size and the plastic. Press *Order a print* and attach your file on [our website](https://afterlight.engineering/custom). One of us emails you a price and a date before you pay anything. We can print things up to 256 mm. [Here's where we ship to.](https://afterlight.engineering/shipping)

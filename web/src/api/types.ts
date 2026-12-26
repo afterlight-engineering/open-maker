@@ -346,7 +346,7 @@ export interface Health extends Limits {
   ais: AboutAI[];
   message_chars: number;
   takes: Takes;
-  /** Where “Have it printed” leads; without it there is no such button. */
+  /** Where “Order a print” leads; without it there is no such button. */
   print_page: string | null;
   update: Update;
   /** The plugin “Filament colours” is switched on. */

@@ -282,7 +282,7 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .news { display: flex; align-items: flex-start; gap: var(--x8); padding: var(--x8) var(--x6) var(--x8) var(--x16); }
 .news .icon-button { width: var(--press-small); height: var(--press-small); color: var(--ink); }
 
-/* "Have it printed": what happens, before it happens, and what is next */
+/* "Order a print": what happens, before it happens, and what is next */
 .pop.have { top: calc(100% + var(--x6)); right: 0; display: block; width: calc(1.2 * var(--menu)); max-width: calc(100vw - 40px); padding: var(--x16) var(--x16) var(--x16); }
 .have h3 { padding-right: var(--press-small); line-height: 1.4; }
 .have p { padding: 0; margin-top: var(--x4); color: var(--body); font-size: var(--text); line-height: 1.45; text-wrap: pretty; }

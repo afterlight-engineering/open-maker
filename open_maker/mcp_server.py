@@ -148,7 +148,7 @@ def how_to_draw() -> str:
 def _without_offers(line: re.Match[str]) -> str:
     """The files to download are worth knowing from outside, too."""
 
-    files = line[0].partition(" “Have it printed”")[0]
+    files = line[0].partition(" “Order a print”")[0]
     return f"{files}\n" if files != line[0] else ""
 
 
