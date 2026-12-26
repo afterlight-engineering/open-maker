@@ -116,6 +116,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .held > div { position: absolute; top: 0; }
 .canvas { position: absolute !important; inset: 0; cursor: grab; }
 .canvas:active { cursor: grabbing; }
+.stage[data-glows] .canvas { background: radial-gradient(ellipse at 50% 55%, #2b2620 0%, #15130f 60%, #0d0c0a 100%); transition: background 0.4s; } /* "Light it": the room is dark */
 .no-view { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
 .size-mark { padding: 0 var(--x6); border-radius: var(--in); background: var(--stage); color: var(--blue); font-size: var(--text-small); line-height: 1.5; white-space: nowrap; pointer-events: none; }
 
@@ -140,7 +141,7 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 
 /* where there is no room for columns, Adjust and the chat lie on the design as cards */
 .over > .adjust, .over > .chat { position: absolute; z-index: 3; top: 0; bottom: var(--gap); }
-.over > .adjust { bottom: auto; left: var(--gap); width: max(var(--side), var(--adjust-least)); max-height: calc(100% - var(--gap)); }
+.over > .adjust { bottom: auto; left: var(--gap); width: max(var(--adjust), var(--adjust-least)); max-height: calc(100% - var(--gap)); }
 .over > .chat { right: var(--gap); width: min(var(--chat), 100% - 2 * var(--gap)); height: auto; }
 .over > .chat[data-quiet] { top: auto; }
 /* folded away: a button where the panel was, its sign under the first one of the bar */

@@ -27,6 +27,7 @@ class Drawing(NamedTuple):
     stl: bytes
     notes: tuple[str, ...]  # what the engine did differently from what was asked
     parts: tuple[Part, ...] = ()  # only when the program names several. Each is a closed solid of its own
+    bought: tuple[Part, ...] = ()  # what one buys and puts in, where it goes. Shown with it, and in nothing that is printed, checked or measured
 
 
 class Rough(NamedTuple):
@@ -42,6 +43,8 @@ def never() -> bool:
 
 class Engine(Protocol):
     id: str
+    # How bright one of My lithophanes is in a panel's window, set by whoever keeps them (``Native.photos``)
+    photos: Callable[[str, Any], Any] | None
 
     @property
     def at_work(self) -> bool: ...
@@ -60,6 +63,10 @@ class Engine(Protocol):
 
         ``newer``: whether other sizes are wanted by now. Then it may give up, and says so with ``None``.
         """
+
+    def picture_of_choice(self, program: Any, sizes: Any, choice: str, at: int, colours: dict[str, str] | None = None) -> bytes | None:
+        """A small PNG of the parts that choice ``at`` of the picker ``choice`` brings, from the drawing of all parts, each part in
+        its colour: chosen in ``colours`` (by name, as "#8b97a3", and "" for the rest of the design), or as its program says. Without ``colours`` all is clay. ``None`` when it brings none."""
 
     def soon(self) -> None:
         """Somebody is about to draw. A chance to get ready; it may do nothing."""

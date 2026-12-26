@@ -69,10 +69,10 @@ interface Plane {
 }
 
 function find(mesh: Mesh): Features {
-  const { solid, surface } = partGeometry(mesh);
+  const { solid, flat } = partGeometry(mesh);
   const { indices, across } = solid;
   const { vertices } = mesh;
-  const [normals, count] = [surface.getAttribute("normal").array as Float32Array, indices.length / 3];
+  const [normals, count] = [flat, indices.length / 3];
   const corner = (at: number) => new Vector3(vertices[at * 3], vertices[at * 3 + 1], vertices[at * 3 + 2]);
   const normalOf = (triangle: number) => new Vector3(normals[triangle * 9], normals[triangle * 9 + 1], normals[triangle * 9 + 2]);
   const lean = (a: number, b: number) => normals[a * 9]! * normals[b * 9]! + normals[a * 9 + 1]! * normals[b * 9 + 1]! + normals[a * 9 + 2]! * normals[b * 9 + 2]!;

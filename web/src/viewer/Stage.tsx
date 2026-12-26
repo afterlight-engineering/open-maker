@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Mesh } from "three";
 import type { AreaSelection, BuiltRevision, Limits } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
@@ -6,8 +6,10 @@ import { Pop } from "../components/Pop";
 import type { Paint } from "../filaments/look";
 import { useEscape } from "../lib/keyboard";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
-import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
+import { boughtIn, roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
+import { useMoving } from "../live/live";
+import { lightIt, useLightIt } from "./lightIt";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
 import { View, type From, type Room } from "./View";
@@ -28,7 +30,7 @@ export interface StageProps {
   seen: BuiltRevision | null;
   /** Reset and Save, when Adjust isn't there to show them. */
   unsaved?: ReactNode;
-  /** What one sets for the colour of one part. */
+  /** What one sets for the colour of one part, or of the design. */
   colouring?: PartsCardProps["colouring"];
   /** One more button in the bar: "In use". */
   more?: ReactNode;
@@ -46,6 +48,14 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
+  // The parts as they are on the screen: a choice that picks parts, the lamp or a side, brings its parts before it is saved
+  const shown = useMoving(built?.of ?? null);
+  const onScreen = shown ? ("mesh" in shown.stand ? shown.stand.mesh : shown.stand.to) : null;
+  const now = useMemo(() => (built && onScreen?.parts?.length ? { ...built, mesh: onScreen } : (seen ?? built)), [built, onScreen, seen]);
+  const names = (one: BuiltRevision | null) => (one?.mesh.parts ?? []).map((part) => part.name).join("\n");
+  const lamp = now?.mesh.parts?.some((part) => part.relief) ?? false; // it has a lithophane
+  const lightOn = useLightIt(built?.kind ?? null); // white plastic, as printed, until somebody lights it, with a lamp or without
+  const glows = lamp && built !== null && lightOn;
   const [cut, setCut] = useState<CutThrough | null>(null);
   const [turned, setTurned] = useState(false);
   const wasTurned = useCallback(() => setTurned(true), []);
@@ -61,7 +71,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const spot = useAreaSelection({ built: seen, version, area, onSelectArea: onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
   const beside = roomBeside(free, window.innerWidth, true);
-  const parts = useParts(built, beside.narrow);
+  const parts = useParts(now, beside.narrow);
   const steps = useSteps(built, parts, rests);
   const putTogether = (open: boolean) => {
     reset();
@@ -74,18 +84,18 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const { room } = trying;
 
   return (
-    <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
+    <div className="stage" data-glows={glows || undefined}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} glows={glows}>
         {spot.probe}
         {trying.scene}
       </View>
       {spot.layer}
-      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
+      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} title={forSteps.title} filament={forSteps.filament} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>
             <div className="tools">
-            {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} /> : cut ? (
+            {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} bought={steps.walk?.steps.map((step) => boughtIn(step, steps.parts.list).length > 0)} /> : cut ? (
               <div className="card bar" role="group" aria-label="Cut through">
                 {CUTS.map(([axis, says]) => (
                   <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} data-hint={cut.axis === axis ? "Press again for the other half" : undefined} onClick={() => setCut(cut.axis === axis ? { ...cut, turned: !cut.turned } : { ...cut, axis })}>
@@ -110,9 +120,10 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 <IconButton icon="measure" label="Measure" data-more="Shows how wide, deep and high it is" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
                 <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
-                {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}
+                {steps && steps.parts.list.length > 1 && names(now) === names(built) ? <StepsButton onOpen={() => putTogether(true)} /> : null}
                 {trying.button}
                 {more}
+                {lamp ? <button type="button" className="text-button with-sign" aria-pressed={glows} data-hint={glows ? "The light off again" : "See it lit from behind, in a dark room, as the lamp will be"} onClick={() => lightIt(built.kind, !glows)}><Icon name="bulb" /> Light it</button> : null}
               </div>
             )}
               {!trying.open && (turned || cut || parts?.apartOrOpen) ? <button type="button" className="card bar reset" data-hint="Together and whole again, and seen from the corner" onClick={reset}>Reset view</button> : null}

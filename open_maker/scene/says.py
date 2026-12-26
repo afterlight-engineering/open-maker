@@ -157,7 +157,7 @@ def held(given: dict[str, Any], version: Version) -> tuple[dict[str, Any], list[
         scene["one_round"] = one_round
     also = given.get("also")
     if isinstance(also, dict):
-        size = take.name(also.get("size"), [name for name in version.schema if name != by], "other size")
+        size = take.name(also.get("size"), [name for name in version.schema if name != by and "text" not in version.schema[name]], "other size")
         about = version.schema.get(size or "")
         over = take.track(also.get("over"), seconds, float(about["min"]), float(about["max"])) if about else None
         if size and over and by:

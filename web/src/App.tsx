@@ -5,9 +5,9 @@ import type { AreaSelection, BuiltRevision } from "./api/types";
 import { announce, doingOf } from "./atwork/doing";
 import { Words } from "./atwork/Words";
 import { AroundTheBox, Bring, commandsOf, Help, useBrought } from "./bring";
-import { Adjust } from "./components/Adjust";
+import { Adjust, paintedKey } from "./components/Adjust";
 import { usable } from "./components/PickAI";
-import { Colour } from "./filaments/Colour";
+import { Colour, Locked } from "./filaments/Colour";
 import { useColours } from "./filaments/useColours";
 import { useFolders } from "./explorer/useFolders";
 import { FIRST, nameOf, same, type Where } from "./explorer/where";
@@ -88,9 +88,9 @@ export function App() {
   const columns = width >= COLUMNS;
   const adjust = version !== null && !(folded.adjust ?? width < ROOMY);
   const chat = !(folded.chat ?? width < HARDLY);
-  const { widths, onLayoutChanged } = useWidths("open-maker.columns", { adjust: size("--side"), chat: size("--chat") });
+  const { widths, onLayoutChanged } = useWidths("open-maker.columns", { adjust: size("--adjust"), chat: size("--chat") });
   const [adjustPanel, chatPanel] = [useRef<PanelImperativeHandle>(null), useRef<PanelImperativeHandle>(null)];
-  const adjustWidth = Math.max(columns ? widths.adjust : size("--side"), size("--adjust-least")); // also when it was drawn narrower by an older Open Maker
+  const adjustWidth = Math.max(columns ? widths.adjust : size("--adjust"), size("--adjust-least")); // also when it was drawn narrower by an older Open Maker
   useFollow(adjustPanel, adjustWidth);
   useFollow(chatPanel, widths.chat);
   // The 3D view fills the whole window, and everything else floats on it. The design is moved to where it can be seen.
@@ -190,8 +190,22 @@ export function App() {
   });
 
   const painting = { rests: now.working || now.drawing, filaments: health?.filaments ?? false };
-  const colouring = (part: string, onPicking: (open: boolean) => void) => {
+  const printed = (version?.mesh.parts ?? []).filter(({ bought }) => !bought);
+  const owned = printed.filter(({ name }) => design?.dressed?.[name]?.by_hand && !design.dressed[name]!.locked).length; // what the person chose for one part. A locked one keeps its colour anyway
+  const fixed = printed.flatMap(({ name, label }) => (design?.dressed?.[name]?.locked ? [{ part: label ?? name, filament: design.dressed[name]!, why: design.dressed[name]!.locked! }] : []));
+  // The design's own colour is for the parts without one chosen by hand. Adjust has it, and the top of the parts tree. When the
+  // program gave all the free parts one colour, that is the colour they are in, and the one that is shown as chosen.
+  const free = printed.filter(({ name }) => !design?.dressed?.[name]?.locked);
+  const theirs = free.length && free.every(({ name }) => design?.dressed?.[name] && !design.dressed[name]!.by_hand) ? [...new Set(free.map(({ name }) => design!.dressed![name]!.hexes[0]))] : [];
+  const showing = theirs.length === 1 ? design!.dressed![free[0]!.name]! : null;
+  const colouring = (part: string | null, onPicking: (open: boolean) => void) => {
+    if (part === null) {
+      const keepIt = design?.filament;
+      return <Colour {...painting} filament={showing ?? keepIt} hex={showing?.hexes[0] ?? colour.hexes[0]!} others={owned} fixed={fixed} onAll={keepIt ? () => void maker.paint(keepIt) : undefined} onPaint={(one) => void maker.paint(one, undefined, true)} onPicking={onPicking} />;
+    }
     const its = colour.parts?.[part] ?? colour;
+    const locked = design?.dressed?.[part];
+    if (locked?.locked) return <Locked filament={locked} why={locked.locked} />;
     return <Colour {...painting} part={part} filament={design?.dressed?.[part] ?? design?.filament} hex={its.hexes[0]!} onPaint={(one) => void maker.paint(one, part)} onPicking={onPicking} />;
   };
   const onAsk = (message: string) => (usable(ai) ? void send(message) : settings());
@@ -199,7 +213,7 @@ export function App() {
     <Adjust
       version={version}
       rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
-      colour={<Colour {...painting} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
+      colour={colouring(null, setPicking)}
       checks={checks}
       checking={checking}
       onChecking={(open) => void check(open ? 1 : 0)}
@@ -209,6 +223,8 @@ export function App() {
       onFix={onAsk}
       onProgram={() => { maker.clear(); setPanel("program"); }}
       onFold={() => setFolded({ ...folded, adjust: true })}
+      takes={health?.takes}
+      painted={paintedKey(design.filament, design.dressed)}
     />
   ) : null;
   const chatting = chat ? (

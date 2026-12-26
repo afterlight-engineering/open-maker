@@ -118,6 +118,8 @@ def main() -> None:
         "## Colours of filaments\n\nThe colours, materials and temperatures in [`filaments.json`](open_maker/filaments/filaments.json) come from [SpoolmanDB](https://github.com/Donkie/SpoolmanDB) by Donkie and everybody who added to it ([MIT](open_maker/filaments/LICENCE-SpoolmanDB.txt)). "
         "They were compared with the [Open Filament Database](https://openfilamentdatabase.org) by SimplyPrint and everybody who added to it (MIT), from which nothing was taken, and with the makers' own pages: [how far they agree](docs/filaments.md). "
         "The names of makers and colours belong to those makers, who have nothing to do with Open Maker.\n\n"
+        "## Settings of a printer\n\nThe settings of the printer, the process and the filament in [`bambu-lab-a1.json`](open_maker/parts/printer/bambu-lab-a1.json) are from a project that [Bambu Studio](https://github.com/bambulab/BambuStudio) by Bambu Lab saved for a Bambu Lab A1 with a 0.4 mm nozzle, and from its profiles, which come with it under the [AGPL-3.0](LICENSE), like Open Maker ([`tools/printer_settings.py`](tools/printer_settings.py)). "
+        "A 3MF of a design that says how it is printed carries them, so that Bambu Studio and OrcaSlicer open it as a project. Bambu Lab has nothing to do with Open Maker.\n\n"
         "## Plugins\n\nThese are on from the start, so their pages come with Open Maker, in [`marketplace/theirs`](open_maker/marketplace/theirs). They are unchanged, and the text of each licence lies beside them.\n\n"
         f"{plugins()}\n\nAll others on the list are fetched only when you install them, and each keeps its own licence.\n",
         encoding="utf-8",

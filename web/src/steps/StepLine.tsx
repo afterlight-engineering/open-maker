@@ -23,7 +23,7 @@ export const StepsButton = ({ onOpen }: { onOpen: () => void }) => (
 );
 
 /** The line of time under the design. It stands where the tools were. */
-export function StepLine({ walk, onDone }: { walk: Walk | null; onDone: () => void }) {
+export function StepLine({ walk, onDone, bought = [] }: { walk: Walk | null; onDone: () => void; bought?: boolean[] }) {
   const at = useWalk(walk, (one) => one.at, 1);
   const goes = useWalk(walk, (one) => one.at < one.until, false);
   const steps = walk?.steps ?? [];
@@ -40,7 +40,7 @@ export function StepLine({ walk, onDone }: { walk: Walk | null; onDone: () => vo
       <Press sign={goes ? "pause" : "play"} label={goes ? "Pause" : "Play"} disabled={steps.length < 2} onClick={() => (goes ? walk?.pause() : walk?.play())} />
       <Press sign="onward" label="One step on" disabled={now >= steps.length} onClick={() => walk?.onward(1)} />
       <span className="slide" style={{ "--at": steps.length > 1 ? (at - 1) / (steps.length - 1) : 0 } as CSSProperties}>
-        {steps.map((_, step) => <em key={step} style={{ "--step": step / Math.max(1, steps.length - 1) } as CSSProperties} data-done={step + 1 < at || undefined} />)}
+        {steps.map((_, step) => <em key={step} style={{ "--step": step / Math.max(1, steps.length - 1) } as CSSProperties} data-done={step + 1 < at || undefined} data-bought={bought[step] || undefined} />)}
         <i />
         <input type="range" min={1} max={Math.max(1, steps.length)} step={0.01} value={at} disabled={steps.length < 2} aria-label="Where you are" aria-valuetext={`Step ${now} of ${steps.length}`} onChange={(event) => walk?.pull(Number(event.target.value))} onKeyDown={press} />
       </span>

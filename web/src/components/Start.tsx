@@ -3,6 +3,7 @@ import type { Health } from "../api/types";
 import { OnShow } from "../start/OnShow";
 import type { Maker } from "../state";
 import { Lamp } from "../start/Lamp";
+import { LineTag } from "../start/Line";
 import { Title } from "../start/Title";
 import { Box } from "./Box";
 import { IconButton } from "./Icon";
@@ -50,10 +51,12 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
         <p className="quiet red" role="alert">Open Maker can’t draw here: {health.why_not}</p>
       ) : health && !ai ? <p className="quiet">It draws with an AI of yours.{shelf.length ? " The designs below open without one." : ""}</p> : null}
       <div className="pieces" role="group" aria-label="Pieces to start from">
-        {pieces.map(({ name, title, pictures }) => (
+        {pieces.map(({ name, title, pictures, kind }) => (
           <button key={name} type="button" onClick={() => onExample(name)}>
             <OnShow pictures={pictures} />
             <b>{title}</b>
+            {kind ? " " : null}
+            <LineTag kind={kind} />
           </button>
         ))}
       </div>

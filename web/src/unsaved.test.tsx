@@ -1,6 +1,6 @@
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
-import type { Change, Design, Version, WholeDesign } from "./api/types";
+import type { Change, Design, SizeValue, Version, WholeDesign } from "./api/types";
 import { forget, useBent, useChanges } from "./live/live";
 import { useMaker } from "./state";
 
@@ -9,7 +9,7 @@ function server() {
   const asked: string[] = [];
   const versions: Version[] = [];
   let unsaved: Record<string, Change> = {};
-  const add = (sizes: Record<string, number>) => {
+  const add = (sizes: Record<string, SizeValue>) => {
     const part = { name: "Arm", triangles: 0, size_mm: [1, 1, 1], lies_on: "bottom", opens: null, bends: { label: "Arm", round: [[0, 0, 0], [0, 1, 0]], from: -90, to: 90, at: 0 } };
     versions.push({ design: "tray", number: versions.length + 1, size_mm: [1, 1, 1], sizes, schema: { wide: { value: 40, min: 20, max: 80, step: 1, label: "Width" } }, notes: [], code: "", ours: true, why: "", made_at: "", mesh: { vertices: [], indices: [], parts: [part] } });
     return versions.at(-1)!;

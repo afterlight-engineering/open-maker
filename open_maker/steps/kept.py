@@ -23,7 +23,8 @@ def written(designs: Designs, design: Design, number: int) -> tuple[int, list[St
     for one in sorted((version["number"] for version in design.versions if version["number"] <= number), reverse=True):
         try:
             said = understood(inside(design.folder, str(one), FILE).read_text(encoding="utf-8"))
-            return one, read(said["steps"], [part["name"] for part in designs.version(design, one).parts])
+            version = designs.version(design, one)
+            return one, read(said["steps"], [part["name"] for part in version.parts], [part["name"] for part in version.bought])
         except (OSError, ValueError, KeyError, TypeError, MakerError):
             continue
     return None

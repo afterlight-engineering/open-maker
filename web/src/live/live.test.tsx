@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { Mesh, Size, Version } from "../api/types";
+import type { Mesh, Size, SizeValue, Version } from "../api/types";
 import { Adjust } from "../components/Adjust";
 import { blender, partGeometry, stretched } from "../viewer/geometry";
 import { axesOf, follow, slopesFrom, type Drawn } from "./follow";
@@ -11,7 +11,7 @@ const block = (x: number, y: number, z: number): Mesh => ({
   indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
 });
 const size = (label: string, value: number, more: Partial<Size> = {}): Size => ({ value, min: 1, max: 200, step: 1, label, ...more });
-const drawn = (sizes: Record<string, number>, x: number, y: number, z: number, more: Partial<Drawn> = {}): Drawn => ({ sizes, mesh: block(x, y, z), size_mm: [x, y, z], ...more });
+const drawn = (sizes: Record<string, SizeValue>, x: number, y: number, z: number, more: Partial<Drawn> = {}): Drawn => ({ sizes, mesh: block(x, y, z), size_mm: [x, y, z], ...more });
 
 describe("the outer sizes that a slider moves", () => {
   const schema = { wide: size("Width", 78), high: size("Height", 95), wall: size("Wall", 2.4), foot: size("Dicke des Fußes", 4) };
@@ -39,6 +39,12 @@ describe("the outer sizes that a slider moves", () => {
 describe("what stands for a size until it is drawn", () => {
   const schema = { wide: size("Width", 40), hole: size("Hole", 5) };
   const first = drawn({ wide: 40, hole: 5 }, 40, 20, 10);
+
+  it("is the shape as it is while new words are drawn, never a stretched one", () => {
+    const plate = { wide: size("Width", 60), name: { value: "Ada", min: 0, max: 0, step: 1, label: "Name", text: true, longest: 20 } as Size };
+    const ada = drawn({ wide: 60, name: "Ada" }, 72, 20, 3);
+    expect(follow([ada], plate, { wide: 60, name: "Grace" })).toMatchObject({ mesh: ada.mesh, stretch: [1, 1, 1], size_mm: [72, 20, 3] });
+  });
 
   it("is the nearest shape, stretched", () => {
     const far = drawn({ wide: 60, hole: 5 }, 60, 20, 10);
@@ -346,5 +352,82 @@ describe("a slider", () => {
     expect(seen).toBeNull();
     expect(field).toHaveValue("40");
     expect([changes.unsaved, changes.undo, written]).toEqual([false, undefined, []]);
+  });
+});
+
+describe("a choice", () => {
+  const schema: Record<string, Size> = { wide: size("Width", 40, { min: 20, max: 80 }), side: { ...size("Beside it", 1, { min: 0, max: 2 }), choices: ["Nothing", "A cup", "A peg"], picks: true } };
+  const at = (side: number): Version => ({ design: "stand-1", number: 1, why: "", made_at: "", size_mm: [50, 20, 10], notes: [], sizes: { wide: 40, side }, schema, code: "a stand", ours: true, mesh: block(50, 20, 10) });
+  let asked: { sizes: Record<string, number>; fine: boolean }[];
+  let written: Record<string, number>[];
+  let seen: ReturnType<typeof useMoving>;
+  const Sees = ({ version }: { version: Version }) => {
+    seen = useMoving(version);
+    return null;
+  };
+  const nothing = { rests: null, saving: false, unsaved: null, colour: "", checks: null, checking: 0, onChecking: vi.fn(), onCheck: vi.fn(), onFix: vi.fn(), onProgram: vi.fn(), onFold: vi.fn() };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    [asked, written] = [[], []];
+    vi.stubGlobal("fetch", vi.fn((path: string, { body }: { body: string }) => new Promise((done) => {
+      if (path === "/api/moves") return done({ json: async () => ({ ok: true, data: { slopes: {} } }) });
+      const { sizes, fine } = JSON.parse(body) as { sizes: Record<string, number>; fine: boolean };
+      if (path === "/api/unsaved") written.push(sizes);
+      else asked.push({ sizes, fine });
+      if (path === "/api/unsaved") done({ json: async () => ({ ok: true, data: {} }) });
+    })));
+  });
+  afterEach(() => {
+    forget();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is a tile for each, and a press asks once for the real shape, with no guess in between", async () => {
+    const { container } = render(<><Adjust {...nothing} version={at(1)} /><Sees version={at(1)} /></>);
+    expect(screen.queryByRole("slider", { name: "Beside it, slider" })).toBeNull();
+    expect(screen.getByRole("radio", { name: "A cup" })).toHaveAttribute("aria-checked", "true"); // it picks parts, so it is a tile with a picture
+    fireEvent.pointerEnter(container.querySelectorAll(".one-size")[1]!);
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(asked.every((one) => one.sizes.side === 1)).toBe(true); // a hand near it draws no other choice ahead, only the slider's sizes
+    asked = [];
+    await act(async () => { fireEvent.click(screen.getByRole("radio", { name: "A peg" })); });
+    expect(asked).toEqual([{ sizes: { wide: 40, side: 2 }, fine: true }]);
+    expect(written).toEqual([{ side: 2 }]);
+    expect(screen.getByRole("radio", { name: "A peg" })).toHaveAttribute("aria-checked", "true");
+    expect(seen).toMatchObject({ size_mm: [50, 20, 10], stand: { stretch: [1, 1, 1] } }); // the one there is, as it is
+  });
+
+  it("draws the pictures of its choices again once another size is drawn finely, and not while a hand is on it", async () => {
+    const answers: (() => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn((path: string, { body }: { body: string }) => new Promise((done) => {
+      if (path !== "/api/moving") return done({ json: async () => ({ ok: true, data: { slopes: {} } }) });
+      const { sizes } = JSON.parse(body) as { sizes: Record<string, number> };
+      answers.push(() => done({ json: async () => ({ ok: true, data: { mesh: block(sizes.wide! + 10, 20, 10), size_mm: [sizes.wide! + 10, 20, 10] } }) }));
+    })));
+    render(<Adjust {...nothing} version={at(1)} />);
+    const picture = () => screen.getByRole("radio", { name: "A peg" }).querySelector("img")?.getAttribute("src");
+    expect(picture()).toBe("/api/designs/stand-1/1/choices/side/2.png");
+    const slider = screen.getByRole("slider", { name: "Width, slider" });
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: 55 } });
+    await act(async () => answers.shift()!()); // a rough one, while the hand is still on it
+    expect(picture()).toBe("/api/designs/stand-1/1/choices/side/2.png");
+    await act(async () => { fireEvent.pointerUp(slider); });
+    await act(async () => vi.advanceTimersByTime(1000));
+    await act(async () => answers.shift()!()); // as finely as a version
+    expect(picture()).toBe("/api/designs/stand-1/1/choices/side/2.png?wide=55");
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: 40 } }); // back to the saved width, which is drawn already
+    await act(async () => { fireEvent.pointerUp(slider); });
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(picture()).toBe("/api/designs/stand-1/1/choices/side/2.png");
+  });
+
+  it("is never stretched or blended into another one", () => {
+    const [cup, peg] = [drawn({ wide: 40, side: 1 }, 50, 20, 10), drawn({ wide: 40, side: 2 }, 52, 20, 12)];
+    expect(follow([cup], schema, { wide: 40, side: 2 }, { side: [10, 0, 0] })).toMatchObject({ mesh: cup.mesh, stretch: [1, 1, 1], size_mm: [50, 20, 10] });
+    expect(follow([cup, peg], schema, { wide: 40, side: 0 })).not.toHaveProperty("share");
   });
 });

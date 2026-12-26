@@ -250,6 +250,13 @@ it("opens a piece from the start page at once, also without an AI", async () => 
   expect(onExample).toHaveBeenCalledExactlyOnceWith("pen-cup");
 });
 
+it("tags a product line of ours on the start page", () => {
+  const lamp = { name: "lamp", title: "Lithophane lamp", colour: "Silver", pictures: { day: "/d", night: "/n", shade: "/s" }, kind: "product line" as const };
+  render(<Start health={{ ...health, examples: [...health.examples, lamp] }} does={does} onExample={vi.fn()} onMore={vi.fn()} onSettings={vi.fn()} onSend={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Lithophane lamp Product line" })).toBeVisible();
+  expect(screen.getAllByText("Product line")).toHaveLength(1);
+});
+
 it("stays at the end of the talk when a picture comes late, but not for somebody who reads further up", async () => {
   const chat = { health, does, design, working: false, ideas: [], permission: null, spot: null, shown: null, onSpot: vi.fn(), onSettings: vi.fn(), onSend: vi.fn(), onStop: vi.fn(), onAnswer: vi.fn(), onShow: vi.fn(), onFold: vi.fn(), waits };
   render(<Chat {...chat} talk={[{ who: "you", text: "Like this", files: [{ id: "p1", name: "desk.jpg", kind: "picture", says: "Picture", trouble: "", picture: true }] }]} />);

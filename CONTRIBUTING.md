@@ -4,7 +4,7 @@ You're very welcome here, even if you've never contributed to someone else's pro
 
 ## Three things you can do in an afternoon
 
-1. **Add a starter design.** The designs on the start page come from our server, not from this repository. Yours should be a program with two to six sizes, and it has to work for every size you allow. Post it in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions) with a picture. Before we add a design to the list, `tools/our_designs.py` draws it and checks whether it will print.
+1. **Add a starter design.** The designs on the start page come from our server, not from this repository. Yours should be a program with two to six sizes, and it has to work for every size you allow. Post it in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions) with a picture. Before we add a design to the list, `tools/our_designs.py` draws it and checks whether it will print. A product line, whose every option has been printed, fitted and sold, says `PRODUCT_LINE = True`, and its tile then says so.
 2. **Add an agent.** Does yours speak the Agent Client Protocol? Then add a small file to [`ai/agents`](open_maker/ai/agents) with its name, how to start it and where to get it. Leave its logo out, unless its makers allow us to show it. The agent has to ask before it does anything of its own, or it has to start without its own tools. Try it with three designs, and tell us in the pull request which model you used.
 3. **Add a plugin to the list.** Write an entry in [`marketplace.json`](open_maker/marketplace/.claude-plugin/marketplace.json) that points to one exact commit. In its `metadata`, say which pages to take. In at most 14 plain words, say what the plugin does and which parts of it don't work here. We read those pages before the plugin appears. We also try the same request with and without it, and write the difference into `tried`. If a plugin can't do anything here yet, because it needs KiCad or a slicer for example, it waits until it can.
 
@@ -20,6 +20,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 | `open_maker/steps` | How a design in several parts is put together, one step after the other, and what one needs for it. See [docs/steps.md](docs/steps.md) | How anything is drawn |
 | `open_maker/box` | The one file that runs a design's program. Put nothing beside it | Everything else |
 | `open_maker/box_reading` | The programs that read somebody's PDF or 3D file, in a box of their own (`engine/reading.py`) | Everything else |
+| `open_maker/relief.py` | A lithophane: a photo's brightness made into a closed panel. See [docs/lithophanes.md](docs/lithophanes.md) | The box, the page |
 | `open_maker/ai` | One small file for each way to an AI, and one with the facts for each agent in `agents`. All get the same instructions and tools | The page |
 | `open_maker/connect.py`, `mcp_server.py` | The other way round: an agent that somebody sits in uses Open Maker's tools. Where each agent keeps its settings stands in one table | How anything is drawn |
 | `open_maker/turn.py` | One message: the tools an AI has here, and the limits it can't change | Which AI it is |

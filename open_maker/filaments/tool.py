@@ -89,7 +89,8 @@ def with_the_drawing(filaments: Filaments, design: Design, given: dict[str | Non
 
     says: list[str] = []
     parts: dict[str, Filament] = {}
-    all_theirs = design.painted and not design.dressed  # they chose one for all of it
+    # They chose one for all of it, and no part has another one but those they chose themselves or that the program locks
+    all_theirs = design.painted and all(one.get("by_hand") or one.get("locked") for one in design.dressed.values())
     for part, colour in given.items():
         now, theirs = (design.filament, design.painted) if part is None else (design.dressed.get(part), all_theirs or design.dressed.get(part, {}).get("by_hand", False))
         fits = _fitting(filaments, now, colour, heard(part), theirs or not (new or design.filament))  # a design from before there were colours stays as it is, too
@@ -108,6 +109,39 @@ def with_the_drawing(filaments: Filaments, design: Design, given: dict[str | Non
         named = "; ".join(f"“{part}” in {name_of(one)}{', which the person chose' if one.get('by_hand') else ''}" for part, one in kept)
         says.append(f"Not in the colour of the design, but still in one of their own: {named}. If one of them should change, give it its colour in `part_colours`, or use `filaments` with `part`. Without `part`, all of it gets one colour.")
     return " ".join(says)
+
+
+def as_the_program_says(filaments: Filaments, design: Design, parts: Sequence[dict[str, Any]]) -> None:
+    """The colours that the program gives its parts, as the nearest real filaments, for those that have none of their own yet.
+
+    So a part that the person or the AI dressed keeps that, and all of it keeps the colour that the person chose for all of it.
+    """
+
+    locked(filaments, design, parts)
+    given: dict[str | None, Any] = {name: colour for name, colour in by_the_program(parts).items() if name not in design.dressed}
+    if given:
+        with_the_drawing(filaments, design, given, lambda _part: "", True)
+
+
+def locked(filaments: Filaments, design: Design, parts: Sequence[dict[str, Any]]) -> None:
+    """The parts that the program locks are in its colour, whatever was chosen before, and they say why. A part that it locks no
+    more keeps its filament, and the person may choose another one again."""
+
+    changed: dict[str, Filament] = {}
+    for part in parts:
+        wanted = wish(part.get("colour")) if part.get("locked") else None
+        if wanted:
+            found = nearest(wanted) if filaments.on else None
+            one = {**(found.filament if found else plain(wanted)), "locked": part["locked"]}
+            changed |= {part["name"]: one} if design.dressed.get(part["name"]) != one else {}
+    there = {part["name"] for part in parts if part.get("locked")}
+    changed |= {name: {key: value for key, value in one.items() if key != "locked"} for name, one in design.dressed.items() if one.get("locked") and name not in there}
+    if changed:
+        filaments.designs.lock(design, changed)
+
+
+def by_the_program(parts: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    return {part["name"]: part["colour"] for part in parts if part.get("colour") and not part.get("bought")}  # a bought part's colour only shows what it looks like
 
 
 def _fitting(filaments: Filaments, now: Filament | None, given: Any, message: str | None, stays: bool) -> tuple[Filament, bool, str] | None:

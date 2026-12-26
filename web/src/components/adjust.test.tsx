@@ -2,16 +2,18 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import type { CheckRow, Size, Version } from "../api/types";
+import { FIRST, lithophanes } from "../lithophanes/api";
 import { forget, saved, useChanges } from "../live/live";
 import { Unsaved } from "../live/Unsaved";
 import { Adjust } from "./Adjust";
 import { digits, SizeSlider } from "./SizeSlider";
+import { TextSize } from "./TextSize";
 
-const size = (more: Partial<Size> = {}): Size => ({ value: 40, min: 20, max: 80, step: 0.5, label: "Width", ...more });
+const size = (more: Partial<Size> = {}) => ({ value: 40, min: 20, max: 80, step: 0.5, label: "Width", ...more }) as Size & { value: number };
 
 describe("a size", () => {
   const onDone = vi.fn();
-  const One = ({ of = size(), at = 40 }: { of?: Size; at?: number }) => {
+  const One = ({ of = size(), at = 40 }: { of?: ReturnType<typeof size>; at?: number }) => {
     const [value, setValue] = useState(at);
     return <SizeSlider label={of.label} unit="mm" size={of} value={value} onMove={setValue} onDone={onDone} />;
   };
@@ -122,6 +124,65 @@ describe("the panel", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => forget());
 
+  it("shows a choice with nothing but None to offer only once it has more: the sides of a lamp come with the lamp", () => {
+    const pick = (label: string, choices: string[], more: Partial<Size> = {}) => ({ value: 0, min: 0, max: choices.length - 1, step: 1, label, choices, picks: true, ...more }) as Size;
+    const schema = { lamp: pick("Lamp", ["None", "Curved lamp"]), left: pick("Left side", ["None", "Pens"], { only: { "1": { lamp: [1] } } }) };
+    const { rerender } = render(<Whole {...nothing} version={{ ...nothing.version, schema, sizes: { lamp: 0, left: 0 } }} />);
+    expect(screen.getByRole("radiogroup", { name: "Lamp" })).toBeVisible();
+    expect(screen.queryByRole("radiogroup", { name: "Left side" })).toBeNull();
+    rerender(<Whole {...nothing} version={{ ...nothing.version, number: 2, schema, sizes: { lamp: 1, left: 0 } }} />);
+    expect(within(screen.getByRole("radiogroup", { name: "Left side" })).getByRole("radio", { name: "Pens" })).toBeVisible();
+  });
+
+  it("shows a name only while a phone stand stands on either side, and keeps its words while it is hidden", () => {
+    const pick = (label: string, choices: string[]) => ({ value: 0, min: 0, max: choices.length - 1, step: 1, label, choices, picks: true }) as Size;
+    const name = { value: "Zoob", min: 0, max: 0, step: 0, label: "Name on the phone stand", text: true, longest: 40, shown_with: [{ left: [2] }, { right: [2] }] } as unknown as Size;
+    const schema = { left: pick("Left side", ["None", "Pens", "Phone"]), right: pick("Right side", ["None", "Pens", "Phone"]), name };
+    const at = (left: number, right: number, number: number) => <Whole {...nothing} version={{ ...nothing.version, number, schema, sizes: { left, right, name: "Zoob" } }} />;
+    const { rerender } = render(at(0, 1, 1));
+    expect(screen.queryByRole("textbox", { name: "Name on the phone stand" })).toBeNull();
+    rerender(at(0, 2, 2));
+    expect(screen.getByRole("textbox", { name: "Name on the phone stand" })).toHaveValue("Zoob");
+    rerender(at(2, 0, 3));
+    expect(screen.getByRole("textbox", { name: "Name on the phone stand" })).toBeVisible();
+    rerender(at(1, 1, 4));
+    expect(screen.queryByRole("textbox", { name: "Name on the phone stand" })).toBeNull();
+  });
+
+  it("has My lithophanes for a photo, and no field of words", async () => {
+    vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: [] });
+    const photo = { value: "", label: "Photo", text: true, longest: 12, picks: true, lithophane: "Panel" } as unknown as Size;
+    render(<Whole {...nothing} version={{ ...nothing.version, schema: { ...nothing.version.schema, photo } }} />);
+    expect(screen.queryByRole("textbox", { name: "Photo" })).toBeNull();
+    expect(await screen.findByRole("radiogroup", { name: "Choose lithophane" })).toBeVisible();
+    expect(lithophanes.of).toHaveBeenCalledWith({ design: "tray-1", number: 1, photo: "photo" });
+    vi.restoreAllMocks();
+  });
+
+  it("puts the lithophane first, with the choice of its size, and choosing one made at another size sets that size too", async () => {
+    const fetched = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal("fetch", fetched);
+    vi.spyOn(lithophanes, "of").mockResolvedValue({ lithophanes: [{ id: "aaaaaaaaaaaa", name: "Grandma", made_at: "", geometry: {}, framing: FIRST, fits: true, says: "", size: 1 }] });
+    const lamp: Version = {
+      ...nothing.version,
+      sizes: { wide: 40, size: 0, photo: "" },
+      schema: {
+        wide: size(),
+        size: { value: 0, min: 0, max: 1, step: 1, label: "Size", choices: ["Small", "Medium"] },
+        photo: { value: "", min: 0, max: 0, step: 0, label: "Photo", text: true, longest: 12, picks: true, lithophane: "Lithophane", sized_by: "size" },
+      },
+    };
+    render(<Whole {...nothing} version={lamp} />);
+    const section = await screen.findByRole("group", { name: "Photo" });
+    expect(within(section).getByRole("button", { name: "Medium" })).toBeVisible(); // its size stands with it
+    expect(section.compareDocumentPosition(screen.getByRole("textbox", { name: "Width" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // and comes first
+    await userEvent.click(within(section).getByRole("radio", { name: "Grandma" }));
+    const unsaved = fetched.mock.calls.find(([path]) => path === "/api/unsaved");
+    expect(JSON.parse(String(unsaved?.[1]?.body)).sizes).toMatchObject({ size: 1, photo: "aaaaaaaaaaaa" });
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("rests while an AI is at it, says so, and leaves the code to read", async () => {
     const { rerender } = render(<Whole {...nothing} rests="Your AI is changing it" />);
     expect(screen.getByText("Your AI is changing it")).toBeVisible();
@@ -202,5 +263,32 @@ describe("the panel", () => {
     expect(screen.getByText("None of its 36 edges is open.")).toBeVisible(); // until the new ones come
     await userEvent.click(screen.getByRole("button", { name: "Will it print?" }));
     expect(screen.queryByText("None of its 36 edges is open.")).toBeNull();
+  });
+});
+
+describe("words", () => {
+  const onWrite = vi.fn();
+  beforeEach(() => onWrite.mockClear());
+  const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name on the stand" });
+
+  it("are drawn when Enter is pressed or the field is left, and not with each letter", async () => {
+    render(<TextSize label="Name on the stand" value="Ada" longest={12} onWrite={onWrite} />);
+    expect(field().maxLength).toBe(12);
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Grace");
+    expect(onWrite).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    expect(onWrite).toHaveBeenCalledExactlyOnceWith("Grace");
+    await userEvent.type(field(), " Hopper");
+    fireEvent.blur(field());
+    expect(onWrite).toHaveBeenLastCalledWith("Ada Hopper"); // the version still says Ada, until the drawing comes
+  });
+
+  it("go back with Escape, and the same words draw nothing", async () => {
+    render(<TextSize label="Name on the stand" value="Ada" longest={12} onWrite={onWrite} />);
+    await userEvent.type(field(), "x{Escape}");
+    expect(field().value).toBe("Ada");
+    fireEvent.blur(field());
+    expect(onWrite).not.toHaveBeenCalled();
   });
 });

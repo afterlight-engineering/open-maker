@@ -194,6 +194,15 @@ describe("the pages", () => {
     expect(onExample).toHaveBeenCalledWith("pen-cup");
     expect(new Set(WALL).size).toBe(WALL.length);
   });
+
+  it("tag a product line of ours, and only that", () => {
+    const pictures = { day: "/d", night: "/n", shade: "/s" };
+    render(<CommunityPage examples={[{ name: "pen-cup", title: "Pen cup", colour: "Orange", pictures }, { name: "lamp", title: "Lithophane lamp", colour: "Silver", pictures, kind: "product line" }]} onExample={vi.fn()} onClose={onClose} />);
+    expect(screen.getByRole("button", { name: "Pen cup" })).toBeVisible();
+    const tag = screen.getByText("Product line");
+    expect(tag).toHaveAttribute("data-hint", "Every option printed, fitted and sold by us");
+    expect(screen.getByRole("button", { name: "Lithophane lamp Product line" })).toContainElement(tag);
+  });
 });
 
 describe("the settings", () => {

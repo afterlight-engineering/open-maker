@@ -2,13 +2,13 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@te
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { Box3, Vector3 } from "three";
-import type { BuiltRevision, Mesh } from "../api/types";
+import type { BuiltRevision, Filament, Mesh } from "../api/types";
 import { featuresOf } from "../viewer/features";
 import { blender, partGeometry } from "../viewer/geometry";
 import { meant } from "../viewer/pick";
 import type { About } from "./about";
 import { asItStands, eachOf, nearest } from "./each";
-import { PartsCard } from "./PartsCard";
+import { filamentsOf, PartsCard } from "./PartsCard";
 import { beginnings, lifted, partsBetween, poseOf, posesOf, shade, spreadOf, type Moves, type PartOfDesign } from "./pose";
 import { roomBeside } from "./room";
 import { SaveParts } from "./SaveParts";
@@ -150,6 +150,12 @@ describe("what one can do with the parts", () => {
     expect(having(built("one/4", [box, lid], 7)).result.current).toBeNull();
   });
 
+  it("is a lithophane alone, too, so that it can be lit before there is a lamp around it", () => {
+    answers(about);
+    const panel = { ...lid, name: "Lithophane", relief: { style: "curved", inner_radius: 60, arc: 90, height: 40, thick: 3, thin: 0.8, z: 0 } } as PartOfDesign;
+    expect(having(built("lamp/1", [panel], 1)).result.current?.list.map((one) => one.name)).toEqual(["Lithophane"]);
+  });
+
   it("opens a lid or pulls apart, but not both at once, and a lit part is never hidden", async () => {
     answers(about);
     const { result } = having(built("tin/1"));
@@ -196,8 +202,8 @@ describe("the list of parts", () => {
     const card = within(screen.getByRole("region", { name: "Parts" }));
     const row = card.getByRole("button", { name: /^Lid/ });
     expect(row).toHaveTextContent("40 × 40 × 7 mm");
-    await userEvent.tab(); // folding
-    await userEvent.tab();
+    await userEvent.tab({ shift: false }); // folding, the line of the design, its fold, all of them, Box's eye, then Box
+    for (let more = 0; more < 5; more++) await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     expect(card.getByRole("button", { name: /^Box/ })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(card.getByRole("button", { name: "Show Box" }));
@@ -225,6 +231,157 @@ describe("the list of parts", () => {
     expect(screen.queryByText("Colours for Lid")).toBeNull();
     await userEvent.click(box!);
     expect(screen.queryByText("Colours for Box")).toBeNull();
+  });
+
+  it("marks what one buys, which has no filament and is not printed", async () => {
+    answers(about);
+    const light: PartOfDesign = { ...part("Light", 1), bought: "Battery LED puck light, 71 mm" };
+    const white = { maker: "Bambu Lab", line: "PLA Basic", name: "Jade White", hexes: ["#ffffff"] } as Filament;
+    const Bought = () => <PartsCard parts={useParts(built("list/8", [box, lid, light], 4), false)!} left={12} below={false} colour={{ hexes: ["#ffffff"], finish: "" }} filament={() => white} colouring={(one) => <p>Colours for {one}</p>} />;
+    render(<Bought />);
+    expect(screen.getByRole("button", { name: /^Light/ })).toHaveTextContent("Buy: Battery LED puck light, 71 mm");
+    expect(screen.queryByRole("button", { name: "Colour of Light" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Colour of Lid" })).toBeVisible();
+    expect(within(screen.getByRole("group", { name: "Filaments" })).getByText("2 parts")).toBeVisible();
+    expect(filamentsOf([box, lid, light], () => white, { hexes: ["#ffffff"], finish: "" })).toEqual([expect.objectContaining({ parts: 2 })]);
+  });
+
+  it("is a tree: the design at the top with its parts, each shown alone or all hidden, and folded in", async () => {
+    answers(about);
+    const Tree = () => {
+      const parts = useParts(built("list/6"), false);
+      return parts ? <><PartsCard parts={parts} left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} title="Tin" /><button type="button" onClick={() => parts.light(1)}>Press the lid in the view</button></> : null;
+    };
+    render(<Tree />);
+    const card = within(screen.getByRole("region", { name: "Parts" }));
+    expect(card.getByText("Tin")).toBeVisible();
+    expect(card.getByText("2 parts")).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show only Lid" }));
+    expect(card.getByRole("button", { name: "Show Box" })).toHaveAttribute("aria-pressed", "false");
+    expect(card.getByRole("button", { name: "Show only Lid" })).toHaveAttribute("aria-pressed", "true");
+    expect(card.getByRole("button", { name: "Show only Lid" }).parentElement).toHaveAttribute("data-on"); // what is on stays on the line, the rest waits for the pointer
+    expect(card.getByRole("button", { name: "Show only Box" }).parentElement).not.toHaveAttribute("data-on");
+    expect(card.getByText("1 of 2 parts shown")).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show only Lid" }));
+    expect(card.getByRole("button", { name: "Show Box" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(card.getByRole("button", { name: "Show all parts" }));
+    expect(card.getByRole("button", { name: "Show Lid" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(card.getByRole("button", { name: "Show all" }));
+    expect(card.getByRole("button", { name: "Show all parts" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(card.getByRole("button", { name: "Fold the parts in" }));
+    expect(card.queryByRole("button", { name: /^Lid/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Press the lid in the view" }));
+    expect(card.getByRole("button", { name: /^Lid/ })).toHaveAttribute("aria-pressed", "true"); // its line is seen again
+  });
+
+  it("puts the parts of a group under one line, which hides all of them and folds them in", async () => {
+    answers(about);
+    const base = part("Base", 1), pens = { ...part("Pens", 1), group: "Left side" }, cards = { ...part("Cards", 1), group: "Right side" }, stand = { ...part("Stand", 1), group: "Left side" };
+    const Tree = () => {
+      const parts = useParts(built("groups/1", [base, pens, cards, stand], 4), false);
+      return parts ? <PartsCard parts={parts} left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} /> : null;
+    };
+    render(<Tree />);
+    const card = within(screen.getByRole("region", { name: "Parts" }));
+    const names = card.getAllByRole("treeitem").map((line) => line.querySelector(".its-name b")?.textContent);
+    expect(names).toEqual(["The design", "Base", "Left side", "Pens", "Stand", "Right side", "Cards"]); // a group stands where its first part does
+    expect(card.getByText("2 parts")).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show Left side" }));
+    expect(card.getByRole("button", { name: "Show Pens" })).toHaveAttribute("aria-pressed", "false");
+    expect(card.getByRole("button", { name: "Show Stand" })).toHaveAttribute("aria-pressed", "false");
+    expect(card.getByRole("button", { name: "Show Cards" })).toHaveAttribute("aria-pressed", "true");
+    expect(card.getByText("0 of 2 shown")).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show Left side" }));
+    expect(card.getByRole("button", { name: "Show Pens" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(card.getByRole("button", { name: "Fold Left side in" }));
+    expect(card.queryByRole("button", { name: "Show Pens" })).toBeNull();
+    expect(card.getByRole("button", { name: "Show Cards" })).toBeVisible();
+    await userEvent.click(card.getByRole("button", { name: "Show the parts of Left side" }));
+    expect(card.getByRole("button", { name: "Show Pens" })).toBeVisible();
+  });
+
+  it("calls a part in a group by its shorter label, and still knows it by its name", async () => {
+    answers(about);
+    const base = part("Base", 1), stand = { ...part("Left: Phone stand", 1), group: "Left side", label: "Phone stand" };
+    const Tree = () => {
+      const parts = useParts(built("labels/1", [base, stand], 2), false);
+      return parts ? <PartsCard parts={parts} left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} /> : null;
+    };
+    render(<Tree />);
+    const card = within(screen.getByRole("region", { name: "Parts" }));
+    expect(card.getAllByRole("treeitem").map((line) => line.querySelector(".its-name b")?.textContent)).toEqual(["The design", "Base", "Left side", "Phone stand"]);
+    expect(card.getByRole("treeitem", { name: "Left: Phone stand" })).toBeVisible();
+    expect(card.getByRole("button", { name: "Show Left: Phone stand" })).toBeVisible();
+  });
+
+  it("is a tree to walk with the arrows: each line joined to its folder, folders that fold, and parts that light up", async () => {
+    answers(about);
+    const base = part("Base", 1), pens = { ...part("Pens", 1), group: "Left side" }, light = { ...part("Light", 1), group: "Left side", bought: "A puck light" }, cards = { ...part("Cards", 1), group: "Right side" };
+    const Tree = () => {
+      const parts = useParts(built("walk/1", [base, pens, light, cards], 4), false);
+      return parts ? <PartsCard parts={parts} title="Lamp" left={12} below={false} colour={{ hexes: ["#7fb8ad"], finish: "" }} /> : null;
+    };
+    render(<Tree />);
+    const tree = screen.getByRole("tree", { name: "Parts of Lamp" });
+    const lines = () => within(tree).getAllByRole("treeitem");
+    const focused = () => document.activeElement?.getAttribute("aria-label");
+    expect(lines().map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-level"), one.getAttribute("aria-expanded")])).toEqual([
+      ["Lamp", "1", "true"], ["Base", "2", null], ["Left side", "2", "true"], ["Pens", "3", null], ["Light", "3", null], ["Right side", "2", "true"], ["Cards", "3", null],
+    ]);
+    const guides = (name: string) => [...within(tree).getByRole("treeitem", { name }).querySelectorAll(".guides i")].map((one) => one.getAttribute("data-guide"));
+    expect([guides("Base"), guides("Pens"), guides("Light"), guides("Right side"), guides("Cards")]).toEqual([["tee"], ["pipe", "tee"], ["pipe", "end"], ["end"], ["none", "end"]]);
+    const sign = (name: string) => within(tree).getByRole("treeitem", { name }).querySelector(".part-sign, .fold")!.querySelectorAll("path");
+    expect([sign("Lamp"), sign("Left side"), sign("Pens"), sign("Light")].map((paths) => paths[paths.length - 1]!.getAttribute("d")?.slice(0, 6))).toEqual(["M4 8V6", "M4 8V6", "M12 3.", "M3.5 5"]); // folders, a part, and a cart for what is bought
+    expect(lines().filter((one) => one.tabIndex === 0)).toHaveLength(1);
+
+    lines()[0]!.focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(focused()).toBe("Left side");
+    await userEvent.keyboard("{ArrowLeft}"); // folds it
+    expect(within(tree).queryByRole("treeitem", { name: "Pens" })).toBeNull();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}"); // opens it, then goes in
+    expect(focused()).toBe("Pens");
+    await userEvent.keyboard("{Enter}");
+    expect(within(tree).getByRole("button", { name: /^Pens/ })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.keyboard("{Enter}"); // what is lit up keeps the tree open, so all alike again
+    expect(within(tree).getByRole("button", { name: /^Pens/ })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.keyboard("{ArrowLeft}"); // up to its folder
+    expect(focused()).toBe("Left side");
+    await userEvent.keyboard("{End}");
+    expect(focused()).toBe("Cards");
+    await userEvent.keyboard("{Home}{Enter}"); // the design folds all of it in
+    expect(lines()).toHaveLength(1);
+    await userEvent.tab();
+    expect(focused()).not.toBe("Lamp");
+    await userEvent.tab({ shift: true });
+    expect(focused()).toBe("Lamp"); // one stop for the tree, where one was
+  });
+
+  it("says each part's filament by its name, the filaments it needs, and colours all of it from the top", async () => {
+    answers(about);
+    const white = { id: "numakers/pla-plus/white", maker: "Numakers", line: "PLA+", name: "White", hexes: ["#f4f4f0"], finish: "", material: "PLA" } satisfies Filament;
+    const red = { id: "", maker: "", line: "", name: "Red", hexes: ["#c0392b"], finish: "", material: "" } satisfies Filament;
+    const Named = () => <PartsCard parts={useParts(built("list/7"), false)!} left={12} below={false} colour={{ hexes: ["#f4f4f0"], finish: "", parts: { Lid: { hexes: ["#c0392b"], finish: "" } } }} filament={(part) => (part === "Lid" ? red : white)} colouring={(part) => <p>Colours for {part ?? "all of it"}</p>} />;
+    render(<Named />);
+    expect(screen.getByRole("button", { name: /^Box/ })).toHaveTextContent("Numakers · PLA+ · White");
+    const needed = within(screen.getByRole("group", { name: "Filaments" }));
+    expect(needed.getByText("2 filaments")).toBeVisible();
+    expect(needed.getByText("Numakers · PLA+ · White")).toBeVisible();
+    expect(needed.getAllByText("1 part")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Colour of all parts" }));
+    expect(screen.getByText("Colours for all of it")).toBeVisible();
+  });
+
+  it("shows a lock beside a part that its program keeps in one filament, and says why where its colours would be", async () => {
+    answers(about);
+    const white = { id: "numakers/pla-plus/pure-white", maker: "Numakers", line: "PLA+", name: "Pure White", hexes: ["#f1ece1"], finish: "", material: "PLA+", locked: "Light comes through white only." } satisfies Filament;
+    const grey = { id: "numakers/pla-plus/simply-silver", maker: "Numakers", line: "PLA+", name: "Simply Silver", hexes: ["#8b97a3"], finish: "", material: "PLA+" } satisfies Filament;
+    const Locked = () => <PartsCard parts={useParts(built("list/9"), false)!} left={12} below={false} colour={{ hexes: ["#8b97a3"], finish: "" }} filament={(part) => (part === "Lid" ? white : grey)} colouring={(part) => <p>Colours for {part ?? "all of it"}</p>} />;
+    const { container } = render(<Locked />);
+    expect(container.querySelectorAll("[data-locked]")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /^Lid/ })).toHaveTextContent("Numakers · PLA+ · Pure White");
+    expect(screen.getByRole("button", { name: "Colour of Lid" })).toHaveAttribute("data-more", "Light comes through white only.");
+    expect(screen.getByRole("button", { name: "Colour of Box" })).toHaveAttribute("data-more", "Choose the filament for this part alone");
   });
 
   it("isn't there when there is only one", () => {
@@ -261,6 +418,9 @@ it("saves all parts on the bed, each as a file, or only one, and says when one b
   expect(await screen.findByRole("status")).toHaveTextContent("don't all fit on one bed");
   rerender(<SaveParts revision={null} {...files} />); // its sizes are others by now, and nobody has laid those on the bed
   expect(screen.queryByRole("status")).toBeNull();
+  rerender(<SaveParts revision={null} {...files} parts={[box, { ...part("Light", 1), bought: "A light" }, lid]} />);
+  expect(screen.queryByRole("link", { name: "Light" })).toBeNull(); // what is bought is not printed
+  expect(goes(/^Lid/)).toBe("/api/designs/tower/3/parts/2.stl");
 });
 
 describe("an arm with joints", () => {

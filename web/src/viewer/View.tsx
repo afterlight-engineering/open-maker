@@ -9,7 +9,7 @@ import { useMaterial, type Paint } from "../filaments/look";
 import { number } from "../lib/words";
 import { SHADE } from "../atwork/arrival";
 import { AtWork } from "../atwork/AtWork";
-import { asItStands, follow, Several, together, type Parts, type ShapeProps, type Spread } from "../parts";
+import { asItStands, follow, Several, together, turned, type Parts, type ShapeProps, type Spread } from "../parts";
 import { useDark } from "../start/look";
 import { useScene } from "../themes/on";
 import type { Moved } from "../tryit";
@@ -20,6 +20,7 @@ import { Held } from "./Held";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
 import { sizeOf, type PartGeometry } from "./geometry";
+import { glowing, LAMP_POOL } from "./glow";
 import { seenBy } from "./eye";
 import { easeOutQuint, useReducedMotion } from "./motion";
 
@@ -58,6 +59,8 @@ export interface ViewProps {
   moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
   children?: ReactNode;
+  /** "Light it": the room dark, and each lithophane lit from behind, as the lamp will be. */
+  glows?: boolean;
 }
 
 const EYES: Record<From, Vector3> = {
@@ -154,6 +157,12 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
     const orbit = controls as unknown as OrbitControlsImpl | null;
     const going = flight.current;
     if (orbit && follow(seen, spread.current, [[orbit.target, camera.position], ...(going ? [going.from, going.to] : [])])) orbit.update();
+    // A part comes in from a side that the eye doesn't see, like a charger into the back of a stand: the eye goes round to it, and stays
+    const faces = spread.current.faces;
+    if (orbit && !going && faces && turned(orbit.target, camera.position, faces, delta, still)) {
+      orbit.update();
+      invalidate();
+    }
     if (!orbit || !going) return;
     going.t = Math.min(1, going.t + Math.min(delta, 0.05) / FLY_SECONDS);
     const eased = going.t >= 1 ? 1 : easeOutQuint(going.t);
@@ -166,18 +175,25 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
   return null;
 }
 
-function Shape({ geometry, surface, colour, cut, dimmed, dark }: ShapeProps) {
+export function Shape({ geometry, surface, colour, cut, dimmed, dark, glow = null }: ShapeProps) {
   const scene = useScene(dark);
   const { key, ...material } = useMaterial(colour, geometry, dimmed);
   const planes = useMemo(() => (cut ? [planeOf(cut, geometry)] : []), [cut, geometry]);
+  const lamp = useMemo(() => (glow ? Object.assign(glowing(glow), { clippingPlanes: planes }) : null), [glow, planes]);
+  useEffect(() => () => lamp?.dispose(), [lamp]);
   const { invalidate } = useThree();
   useEffect(() => invalidate(), [geometry, invalidate]); // the corners may have moved without anything new being there
   const deep = new Color(colour.hexes[0]).getHSL({ h: 0, s: 0, l: 0 }).l < 0.34; // a dark plastic: at night its edges are drawn light
   return (
     <group scale={geometry.stretch as [number, number, number]}>
-      <mesh ref={surface} geometry={geometry.surface} castShadow>
-        <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
-      </mesh>
+      {/* Each its own mesh: the same one, its material given and then taken away, would be left in the plain white of a new mesh */}
+      {lamp ? (
+        <mesh key="lit" ref={surface} geometry={geometry.surface} material={lamp} />
+      ) : (
+        <mesh key="plastic" ref={surface} geometry={geometry.surface} castShadow>
+          <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        </mesh>
+      )}
       {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
       <lineSegments geometry={geometry.edges}>
         <lineBasicMaterial color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
@@ -248,10 +264,11 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, glows = false }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
-  const dark = useDark();
+  const dark = useDark() || glows;
+  const low = glows ? 0.08 : 1; // with the lamp on, the room is dark
   const scene = useScene(dark);
   const sides = own ? sizeOf(own.box) : null;
   const reach = sides ? Math.max(sides.length() / 2, 8) : 50;
@@ -260,17 +277,17 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
   return (
     <Held>
       <Canvas ref={canvas} className="canvas" frameloop="demand" dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true, preserveDrawingBuffer: true, alpha: true }} camera={{ fov: FIELD, near: 1, far: 6000, position: [150, 150, 240] }} aria-hidden="true">
-        <hemisphereLight args={dark ? ["#ffffff", "#7f8aa8", 1.7] : ["#ffffff", "#b9b09a", 1.5]} />
+        <hemisphereLight args={dark ? ["#ffffff", "#7f8aa8", 1.7 * low] : ["#ffffff", "#b9b09a", 1.5]} />
         {/* at night two lights from behind draw a rim around the piece, so that dark plastic doesn't sink into the ground */}
-        {dark ? <><directionalLight position={[-90, 14, -120]} intensity={1.7} color={scene.cool} /><directionalLight position={[130, 10, -70]} intensity={1.2} color={scene.warm} /></> : null}
-        <directionalLight position={[60, 140, 90]} intensity={1.7} />
-        <directionalLight position={[-90, 50, 40]} intensity={0.5} />
-        <directionalLight position={[20, -120, 40]} intensity={0.5} />
+        {dark ? <><directionalLight position={[-90, 14, -120]} intensity={1.7 * low * 2} color={scene.cool} /><directionalLight position={[130, 10, -70]} intensity={1.2 * low * 2} color={scene.warm} /></> : null}
+        <directionalLight position={[60, 140, 90]} intensity={1.7 * low} />
+        <directionalLight position={[-90, 50, 40]} intensity={0.5 * low} />
+        <directionalLight position={[20, -120, 40]} intensity={0.5 * low} />
         {geometry && built ? (
           <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
             <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
               {parts && geometry.parts.length === parts.list.length ? (
-                <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} area={area} spot={spot} shape={Shape} />
+                <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} area={area} spot={spot} shape={Shape} glows={glows} />
               ) : (
                 <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
               )}
@@ -279,7 +296,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
             </group>
           </group>
         ) : null}
-        {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
+        {glows ? <Pool key="lamp" colour={LAMP_POOL} reach={reach * 0.8} /> : dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
         {/* it grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
         <Grid ref={under} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={10} cellThickness={0.8} cellColor={scene.cell} sectionSize={50} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, reach * 9)} fadeStrength={1.5} infiniteGrid />
         {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}

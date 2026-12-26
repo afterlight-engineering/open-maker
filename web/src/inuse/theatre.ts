@@ -16,9 +16,13 @@ import { Spray } from "./spray";
 import { follow, rounds, type Track } from "./tracks";
 import { boxOf, poseFrom, type Travelling } from "./ways";
 import { Snow, Wisps } from "./weather";
+import type { Relief } from "../parts/pose";
+import { glowing, LAMP_LIGHT } from "../viewer/glow";
 
 export interface Solid extends Travelling {
   corners: Float32Array;
+  /** It is a lithophane: by night the lamp behind it shines through it. */
+  relief?: Relief;
   /** Where its joints, and those that carry it, take it from how it is drawn. */
   bent?: Matrix4;
   /** Where a second size takes it, at even places from its one end to the other: x, y, z and the turn with w first. */
@@ -100,6 +104,9 @@ const FINISHES: Record<string, Partial<Record<"roughness" | "metalness" | "clear
 
 /** The surface of a solid with its edges, for as long as somebody has the solid: the same one stands on the next stage, too. */
 const edged = new WeakMap<Float32Array, BufferGeometry>();
+/** How much brighter a lit lithophane is drawn by night than its lit picture, for the film's tones take some of it away. */
+const GLOWS_AT_NIGHT = 1.6;
+
 function surfaceOf(corners: Float32Array): BufferGeometry {
   const kept = edged.get(corners);
   if (kept) return kept;
@@ -231,7 +238,14 @@ export class Theatre {
       const plastic = new MeshPhysicalMaterial({ color: hex, metalness: 0, clearcoatRoughness: 0.38, ...FINISHES[""], ...FINISHES[finish] });
       if (!own) plastic.color.lerp(new Color("#ffffff"), shades[parts.indexOf(solid.part) % shades.length]!);
       if (finish === "wood") grained(plastic, layers);
-      const mesh = new Mesh(surface, plastic);
+      // by night a lithophane is lit from behind: as bright as light comes through it (viewer/glow.ts), toned like the rest
+      const lit = solid.relief && says.light === "night" ? glowing(solid.relief, GLOWS_AT_NIGHT) : null;
+      const mesh = new Mesh(surface, lit ?? plastic);
+      if (lit && solid.relief) {
+        const lamp = new PointLight(LAMP_LIGHT, 1.2, Math.max(solid.relief.height, solid.relief.inner_radius ?? solid.relief.width ?? 0) * 3, 0);
+        lamp.position.set(0, 0, (solid.relief.z ?? 0) + solid.relief.height / 2);
+        mesh.add(lamp); // goes where the lithophane goes
+      }
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       mesh.frustumCulled = false;

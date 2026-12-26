@@ -101,6 +101,7 @@ export function solidsOf(mesh: Mesh, ways: Ways | null, stands: Map<string, Matr
     }
     kept.set(mesh, all.set(name, corners));
     const bent = stands.get(one.part);
-    return { ...one, corners, ...(bent ? { bent } : {}) };
+    const relief = mesh.parts?.find(({ name }) => name === one.part)?.relief;
+    return { ...one, corners, ...(bent ? { bent } : {}), ...(relief ? { relief } : {}) };
   });
 }

@@ -26,6 +26,12 @@ export interface Parts {
   apartOrOpen: boolean;
   folded: boolean;
   hide: (at: number) => void;
+  /** Only this one is seen, or all of them again when it was so already. */
+  only: (at: number) => void;
+  /** All of them shown, or all hidden. */
+  all: (shown: boolean) => void;
+  /** These shown, or these hidden: the parts of a group. */
+  some: (ats: number[], shown: boolean) => void;
   light: (at: number | null) => void;
   pull: (apart: number) => void;
   lift: (at: number) => void;
@@ -46,11 +52,14 @@ const within = ({ from, to }: Bends, degrees: number) => Math.min(to, Math.max(f
 
 const turned = (some: ReadonlySet<number>, at: number) => new Set(some.has(at) ? [...some].filter((one) => one !== at) : [...some, at]);
 
-/** Several parts of a design, or `null` when it is in one. What was hidden or pulled apart stays so when a size changes. */
+/**
+ * Several parts of a design, or `null` when it is in one. A lithophane alone is a part too, so that it can be lit before there is a
+ * lamp around it. What was hidden or pulled apart stays so when a size changes.
+ */
 export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | null {
   const list = useMemo(() => {
     const parts = built?.mesh.parts ?? [];
-    return parts.length > 1 && parts.reduce((sum, part) => sum + part.triangles, 0) * 3 === built?.mesh.indices.length ? parts : null;
+    return (parts.length > 1 || Boolean(parts[0]?.relief)) && parts.reduce((sum, part) => sum + part.triangles, 0) * 3 === built?.mesh.indices.length ? parts : null;
   }, [built]);
   const same = list ? [built?.kind, ...list.map((part) => part.name)].join("\n") : "";
   const [state, setState] = useState({ same, ...AS_IT_IS });
@@ -81,6 +90,9 @@ export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | 
     moved: apart > 0 || open.size > 0 || bent.some((one) => one !== 0),
     folded: folded ?? narrow,
     hide: (at) => change({ hidden: turned(hidden, at), lit: lit === at ? null : lit }),
+    only: (at) => change(hidden.size === list.length - 1 && !hidden.has(at) ? { hidden: NONE } : { hidden: new Set(list.map((_, one) => one).filter((one) => one !== at)), lit: null }),
+    all: (shown) => change({ hidden: shown ? NONE : new Set(list.map((_, one) => one)), lit: null }),
+    some: (ats, shown) => change({ hidden: new Set(shown ? [...hidden].filter((one) => !ats.includes(one)) : [...hidden, ...ats]), lit: lit !== null && ats.includes(lit) && !shown ? null : lit }),
     light: (at) => change(at === null || at === lit ? { lit: null } : { lit: at, hidden: hidden.has(at) ? turned(hidden, at) : hidden }),
     pull: (far) => change({ apart: far, open: NONE }),
     lift: (at) => change({ open: turned(open, at), apart: 0 }),

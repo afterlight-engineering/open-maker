@@ -10,6 +10,29 @@ export interface PartOfDesign {
   /** The part that carries it: when that one moves, this one goes along. */
   on?: string | null;
   bends?: Bends | null;
+  /** Where it stands in the list of parts, like "Left side". Nothing else knows it. */
+  group?: string;
+  /** What the list calls it, shorter than its name because its group says the rest: "Phone stand" in "Left side". */
+  label?: string;
+  /** What one buys instead of printing it, like "Battery LED puck light, 71 mm". Such parts come after the printed ones. */
+  bought?: string;
+  /** The colour the program gives it, like {"name": "White", "hex": "#f3f1ea"}. Of a bought part it only shows what it looks like. */
+  colour?: { name: string; hex: string };
+  /** It is a lithophane, or a photo may go into it: where its panel stands and how big it is (`open_maker/relief.py`). */
+  relief?: Relief;
+}
+
+/** A lithophane panel as a design says it. The light is at the origin and the picture towards -Y, its foot at `z`. */
+export interface Relief {
+  style: "curved" | "flat";
+  height: number;
+  inner_radius?: number;
+  arc?: number;
+  width?: number;
+  distance?: number;
+  thin?: number;
+  thick?: number;
+  z?: number;
 }
 
 /** A joint, by which a part turns on the one that carries it. All in degrees from how it is drawn, by the rule of the right hand. */

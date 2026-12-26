@@ -22,7 +22,7 @@ from test_parts import BOTH, box_and_lid
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
 from open_maker.engine.native import Native
-from open_maker.ours import FROM, KINDS, OurDesigns, fetch, read_list
+from open_maker.ours import FROM, KINDS, OurDesigns, fetch, kind_of, read_list
 from open_maker.parts import named
 from open_maker.settings import Settings
 from open_maker.system import ssh_keygen
@@ -277,6 +277,23 @@ def test_a_list_holds_only_plain_names_and_whole_designs() -> None:
             read_list(json.dumps({"format": 1, "designs": [wrong]}).encode())
     with pytest.raises(ValueError, match="not a list"):
         read_list(b'{"format": 2, "designs": []}')
+
+
+def test_a_product_line_says_so_in_its_program_and_on_the_list() -> None:
+    assert kind_of("PRODUCT_LINE = True\n" + TRAY) == "product line"
+    for not_one in (TRAY, "PRODUCT_LINE = False\n" + TRAY, "PRODUCT_LINE = 'yes'\n" + TRAY, "def (:"):
+        assert kind_of(not_one) == ""
+    files = dict.fromkeys(KINDS, "0" * 64)
+    found = read_list(json.dumps({"format": 1, "designs": [{"name": "a", "files": files, "kind": "product line"}, {"name": "b", "files": files, "kind": "a rocket"}, {"name": "c", "files": files}]}).encode())
+    assert [one["kind"] for one in found] == ["product line", "", ""]  # what this Open Maker doesn't know is left out
+
+
+@draws
+def test_the_page_learns_which_of_ours_is_a_product_line(ours: OurDesigns, shelf: Shelf) -> None:
+    files = shelf.keep()
+    shelf.sign([{"name": "tray", "title": "Desk tray", "colour": "Orange", "files": files}, {"name": "lamp", "title": "Lamp", "colour": "Orange", "files": files, "kind": "product line"}])
+    ours.look()
+    assert [one.get("kind") for one in ours.all()] == [None, "product line"]
 
 
 def test_nothing_is_fetched_over_an_open_connection() -> None:

@@ -1,12 +1,13 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentType, type ReactNode, type Ref, type RefObject } from "react";
-import { AdditiveBlending, GreaterDepth, LessEqualDepth, Matrix4, Vector3, type Group, type Intersection, type Material, type Mesh, type Raycaster } from "three";
+import { AdditiveBlending, DataTexture, GreaterDepth, LessEqualDepth, Matrix4, RGBAFormat, Vector3, type Group, type Intersection, type Material, type Mesh, type Raycaster } from "three";
 import type { AreaSelection } from "../api/types";
 import type { Paint } from "../filaments/look";
 import type { PartGeometry } from "../viewer/geometry";
+import { LAMP_LIGHT } from "../viewer/glow";
 import { approach, easeInOut, useReducedMotion } from "../viewer/motion";
 import { eachOf, nearest } from "./each";
-import { beginnings, lifted, posesOf, shade, spreadOf } from "./pose";
+import { beginnings, lifted, posesOf, shade, spreadOf, type Relief } from "./pose";
 import { together, type Spread } from "./spread";
 import type { Parts } from "./useParts";
 
@@ -18,6 +19,8 @@ export interface ShapeProps {
   cut: { axis: "x" | "y" | "z"; at: number } | null;
   dimmed: boolean;
   dark: boolean;
+  /** Lit from behind, as this lithophane is with the lamp on. */
+  glow?: Relief | null;
 }
 
 interface SeveralProps extends ShapeProps {
@@ -27,12 +30,14 @@ interface SeveralProps extends ShapeProps {
   area: AreaSelection | null;
   /** The chosen spot. It goes with its part. */
   spot: ReactNode;
+  /** "Light it": each part that is a lithophane glows, and a lamp shines inside. */
+  glows?: boolean;
 }
 
 const OPENS_SECONDS = 0.7;
 
 /** The parts, each where the slider and the lid have it. `geometry` is the whole design, put together. Draws only while something moves. */
-export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, spreadRef, area, shape, spot }: SeveralProps) {
+export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, spreadRef, area, shape, spot, glows = false }: SeveralProps) {
   const { list, about, hidden, lit, light, walk } = parts;
   const invalidate = useThree((state) => state.invalidate);
   const still = useReducedMotion();
@@ -54,10 +59,10 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
     if (!asked.current) return;
     const now = shown.current;
     const boxes = each.map((one) => one.own);
-    const stand = (poses: Matrix4[], { far, shift }: Spread, there?: boolean[]) => {
+    const stand = (poses: Matrix4[], { far, shift, faces }: Spread, there?: boolean[]) => {
       posesRef.current = poses;
       for (const { at, group } of placesRef.current) put(group, poses[at]!, there?.[at]);
-      spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y) };
+      spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y), faces: faces ? new Vector3(faces.x, faces.z, -faces.y) : null };
     };
     if (walk) {
       const { poses, there, ...spread } = walk.stand(boxes, geometry.box);
@@ -96,7 +101,7 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
       <mesh ref={surface} geometry={geometry.surface} raycast={ask} userData={{ partAt, parts: shownParts }}>
         <meshBasicMaterial visible={false} />
         {each.map((one, at) => (hidden.has(at) ? null : (
-          <OnePart key={at} at={at} placesRef={placesRef} posesRef={posesRef} shape={shape} geometry={one} colour={its(at)} cut={cut} dimmed={dimmed || (lit !== null && lit !== at)} dark={dark} lit={lit === at} onLight={light}>
+          <OnePart key={at} at={at} placesRef={placesRef} posesRef={posesRef} shape={shape} geometry={one} colour={its(at)} cut={cut} dimmed={dimmed || (lit !== null && lit !== at)} dark={dark} lit={lit === at} onLight={light} glow={glows ? geometry.parts[at]?.relief ?? null : null}>
             {withSpot === at ? spot : null}
           </OnePart>
         )))}
@@ -149,11 +154,63 @@ function OnePart({ at, placesRef, posesRef, shape: Shape, lit, onLight, children
   return (
     <group ref={group} matrixAutoUpdate={false} onClick={press} onPointerMissed={() => lit && onLight(null)}>
       <Shape {...looks} surface={mesh} />
+      {looks.glow ? <Lamp relief={looks.glow} /> : null}
       {lit ? <Light on={looks.geometry} much={looks.dark ? 0.1 : 0.2} /> : null}
       {lit ? <Light on={looks.geometry} much={looks.dark ? 0.05 : 0.09} behind /> : null}
       {children}
     </group>
   );
+}
+
+/**
+ * The lamp inside a lithophane: in the middle of its height, where the light of the panel is (`open_maker/relief.py`). It lights the
+ * inside of what holds it. What comes through the panel lights the table in front of it and the lamp round it, and glows faintly around it: a wide soft haze, and one close round the panel, no more than a photo of our lamp shows.
+ */
+function Lamp({ relief }: { relief: Relief }) {
+  const { reach, middle, front, glow } = lampOf(relief);
+  return (
+    <>
+      <pointLight position={[0, 0, middle]} color={LAMP_LIGHT} intensity={2.4} distance={reach} decay={0} />
+      <pointLight position={[0, -front - relief.height * 0.4, middle]} color={LAMP_LIGHT} intensity={GLOWS_OUT} distance={reach * 1.4} decay={0.4} />
+      {[glow, glow * 0.45].map((wide, at) => (
+        <sprite key={at} position={[0, -front - 1, middle]} scale={[wide, wide, 1]} raycast={nothing} renderOrder={4}>
+          <spriteMaterial map={halo()} color={LAMP_LIGHT} transparent opacity={at ? 0.1 : 0.14} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </sprite>
+      ))}
+    </>
+  );
+}
+
+/** How bright the light is that comes out through the panel, on what stands in front of it. */
+const GLOWS_OUT = 2;
+
+/** Where the lamp of a lithophane is: how far its light reaches, the middle of its height, its front, and how wide its glow is. */
+export function lampOf(relief: Relief) {
+  const curved = relief.style === "curved";
+  const across = curved ? 2 * (relief.inner_radius ?? 0) * Math.sin(((relief.arc ?? 90) * Math.PI) / 360) : relief.width ?? relief.height;
+  return {
+    reach: Math.max(relief.height, relief.inner_radius ?? relief.width ?? 0) * 3,
+    middle: (relief.z ?? 0) + relief.height / 2,
+    front: (curved ? relief.inner_radius ?? 0 : relief.distance ?? 0) + (relief.thick ?? 3),
+    glow: Math.max(across, relief.height) * 2.6,
+  };
+}
+
+let haloTexture: DataTexture | null = null;
+/** A soft round glow, brightest in the middle: drawn over the lit panel, it is what a camera sees around a lamp in the dark. */
+function halo(): DataTexture {
+  if (haloTexture) return haloTexture;
+  const side = 64;
+  const data = new Uint8Array(side * side * 4);
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const far = Math.min(1, Math.hypot(x - side / 2 + 0.5, y - side / 2 + 0.5) / (side / 2));
+      const at = (y * side + x) * 4;
+      data.set([255, 255, 255, Math.round(255 * Math.pow(1 - far, 1.5))], at);
+    }
+  haloTexture = new DataTexture(data, side, side, RGBAFormat);
+  haloTexture.needsUpdate = true;
+  return haloTexture;
 }
 
 /** Warm light on a part. `behind` is what shines through where others cover it. */
