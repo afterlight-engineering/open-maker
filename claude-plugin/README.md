@@ -17,7 +17,7 @@ Say what you want to make, and Claude designs it for you in [Open Maker](https:/
 
 ## What it does on your computer
 
-- It starts the Open Maker that you installed, or uses the one that is open. From Open Maker 0.1.7 on, a finished design opens in the app. If you’re in the middle of something there, the app stays where it is, and a line in it says that the design is ready. Claude gets twelve tools of it: to read how to draw, to list, read, draw, resize, look at and check a design, to choose its colour, to show it in use, to say how it is put together, to read a plugin of Open Maker, and to open its window.
+- It starts the Open Maker that you installed, or uses the one that is open. From Open Maker 0.2.0 on, a finished design opens in the app. If you’re in the middle of something there, the app stays where it is, and a line in it says that the design is ready. Claude gets twelve tools of it: to read how to draw, to list, read, draw, resize, look at and check a design, to choose its colour, to show it in use, to say how it is put together, to read a plugin of Open Maker, and to open its window.
 - Claude draws by writing a small program. Open Maker runs that program in a locked box, without the internet and without your files.
 - Designs are kept in Open Maker's folder on your computer, each with the short sentence that Claude wrote about what it is for. Drawing and resizing add a version and keep the ones before. A new colour, a new scene or new steps take the place of the old ones.
 

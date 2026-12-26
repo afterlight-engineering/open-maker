@@ -1,12 +1,14 @@
 # What changed
 
-## 0.1.7, December 2026
+## 0.2.0, December 2026
 
 - **Every plugin has its own name now,** the one its author gave it, with a picture, who made it, what it is in plain words and one thing to ask for. *Bent sheet metal* is text-to-cad again.
 - **Twenty plugins are new.** Fourteen connect your AI to a program on your computer: MCP for Blender, Autodesk Fusion MCP, Sculta, SolidCraft, FreeCAD MCP, SolidworksMCP-python, RhinoMCP, OpenSCAD MCP, OrcaSlicer MCP, PancakeSlicer, Bob, Mesh Repair MCP, KiCad MCP Pro and PlatformIO MCP. They start it only after you allowed it, and Open Maker shows you the exact command first.
 - **Six teach your AI something:** MuJoCo, tscircuit, atopile, Amagine3D, Bambu Studio AI and mcu-skills. text-to-cad has two more pages.
 - **Open Maker tells you when a plugin could help.** Write about Fusion, a Gridfinity bin or a shelf for 5 kg, and one line beside the box names the plugin for it. One press adds it, or shows you what it needs. Nothing is added by itself, and one that you send away doesn't come again.
 - **A plugin that you added stays.** When two Open Makers were open, such as the app and the one in the Terminal, one could take away what you had added in the other.
+- **Open Maker runs in your browser, too,** at [open-maker.app](https://open-maker.app), with an AI that is already there. The code for it is part of Open Maker now. On your own computer nothing changes.
+- **On a phone** the design has the upper part of the screen, and Adjust and the chat come as one sheet from below.
 - **What Claude or another agent designs for you opens in the app,** if you have it, and otherwise in your browser. The app starts for it when it is closed. While you're in the middle of something there, it stays where it is, and a line says that the design is ready.
 - An open design goes on by itself when an agent outside changes it: the new version, the chat and the list.
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
