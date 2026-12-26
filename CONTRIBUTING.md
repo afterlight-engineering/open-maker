@@ -22,6 +22,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 | `open_maker/box_reading` | The programs that read somebody's PDF or 3D file, in a box of their own (`engine/reading.py`) | Everything else |
 | `open_maker/ai` | One small file for each way to an AI, and one with the facts for each agent in `agents`. All get the same instructions and tools | The page |
 | `open_maker/connect.py`, `mcp_server.py` | The other way round: an agent that somebody sits in uses Open Maker's tools. Where each agent keeps its settings stands in one table | How anything is drawn |
+| `claude-plugin` | What people add to Claude: a small file that finds the installed Open Maker and starts `open-maker mcp`, and a page on when to use it | How anything is drawn. It fetches and installs nothing |
 | `open_maker/turn.py` | One message: the tools an AI has here, and the limits it can't change | Which AI it is |
 | `open_maker/brought.py`, `folder_for_ai.py` | What a person brings along, all limits for it, and how far an AI may read in it | Which AI it is |
 | `open_maker/designs.py`, `roots.py`, `folder.py`, `plugins.py`, `settings.py` | Plain files on this computer: the designs, the folders that they lie in, and moving them without losing any | |

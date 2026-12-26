@@ -546,12 +546,25 @@ AGENTS = (
 ON_WINDOWS = {"claude-desktop": "Claude/claude_desktop_config.json", "goose": "Block/goose/config/config.yaml"}
 
 
+def _of_claude(name: str) -> Iterator[Path]:
+    """Where Claude Desktop reads its settings on Windows, the likeliest first. Since the autumn of 2026 they lie in a folder of their own,
+    as a README.txt in there says. Before that, the one from Microsoft's shop had them among its own things.
+    https://github.com/anthropics/claude-code/issues/26073"""
+
+    local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    for folders in (local.glob("Claude-Data/claude_*"), local.glob("Packages/Claude_*/LocalCache/Roaming/Claude")):
+        files = [folder / name for folder in folders if folder.is_dir()]
+        yield from sorted(files, key=lambda file: file.stat().st_mtime if file.is_file() else 0.0, reverse=True)
+
+
 def _file(agent: Agent) -> Path:
     variable, inside = agent.moved_by
     moved = os.environ.get(variable, "").strip() if variable else ""
     file = Path(moved).expanduser() / inside if moved else Path.home() / agent.file
     if sys.platform == "win32" and not moved and agent.id in ON_WINDOWS:
         file = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / ON_WINDOWS[agent.id]
+        if agent.id == "claude-desktop":
+            file = next(_of_claude(file.name), file)
     if agent.id == "opencode" and not file.exists() and file.with_suffix(".jsonc").exists():
         file = file.with_suffix(".jsonc")
     return file.resolve()  # a link stays a link, and what it leads to is changed

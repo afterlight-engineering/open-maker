@@ -753,13 +753,14 @@ def test_the_number_and_what_is_new_come_before_the_release(tmp_path: Path) -> N
     (tmp_path / "desktop").mkdir()
     (tmp_path / "open_maker/__init__.py").write_text('__version__ = "0.1.0"\n')
     (tmp_path / "npm").mkdir()
-    for name in ("desktop/package.json", "desktop/package-lock.json", "npm/package.json"):
+    (tmp_path / "claude-plugin/.claude-plugin").mkdir(parents=True)
+    for name in ("desktop/package.json", "desktop/package-lock.json", "npm/package.json", "claude-plugin/.claude-plugin/plugin.json"):
         (tmp_path / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
     with pytest.raises(SystemExit, match="never gives a number twice"):
         release.set_number(tmp_path, "1.0.1")
     release.set_number(tmp_path, "7.8.9")
     assert (tmp_path / "open_maker/__init__.py").read_text() == '__version__ = "7.8.9"\n'
-    for name, times in (("desktop/package.json", 1), ("desktop/package-lock.json", 2), ("npm/package.json", 1)):  # nothing else in there moves
+    for name, times in (("desktop/package.json", 1), ("desktop/package-lock.json", 2), ("npm/package.json", 1), ("claude-plugin/.claude-plugin/plugin.json", 1)):  # nothing else in there moves
         before, after = ((folder / name).read_text(encoding="utf-8").splitlines() for folder in (ROOT, tmp_path))
         assert [new.strip() for old, new in zip(before, after, strict=True) if old != new] == ['"version": "7.8.9",'] * times
     changes = tmp_path / "CHANGELOG.md"
@@ -792,6 +793,40 @@ def test_with_the_app_the_list_is_signed_once_more_and_stays_the_same_version(ou
     assert "latest" not in text  # nor its signature
     person.installs(out, "--quiet")  # the lines for the app are nothing to the installer
     assert person.uses == "0.1.0" and looks(person, out, monkeypatch)[0].describe()["possible"]
+
+
+def test_a_window_that_changed_goes_out_with_a_higher_number(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """From 0.1.1 to 0.1.6 the icon and the menus changed and the number didn't, so whoever had the app kept the old ones."""
+
+    git = lambda *words: subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *words], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
+    package, icon = tmp_path / "desktop/package.json", tmp_path / "desktop/resources/icon.png"
+
+    def says(window: int, electron: str = "45.0.0", version: str = "0.1.0") -> None:
+        package.write_text(json.dumps({"version": version, "window": window, "devDependencies": {"electron": electron, "typescript": version}}))
+
+    icon.parent.mkdir(parents=True)
+    icon.write_bytes(b"old")
+    says(2)
+    git("init", "-q")
+    with pytest.raises(SystemExit, match="No version is here"):
+        release.window_has_its_number(tmp_path)
+    git("add", "-A")
+    git("commit", "-qm", "x")
+    for version in ("v0.1.9", "v0.1.10"):
+        git("tag", version)
+    says(2, version="0.2.0")  # another version of Open Maker in the same window
+    release.window_has_its_number(tmp_path)
+    assert "It is the one of v0.1.10." in capsys.readouterr().out
+    says(2, electron="46.0.0")
+    with pytest.raises(SystemExit, match=r"since v0\.1\.10 \(electron\)\. Raise `window` in desktop/package\.json to 3"):
+        release.window_has_its_number(tmp_path)
+    says(2)
+    icon.write_bytes(b"new")
+    with pytest.raises(SystemExit, match=r"desktop/resources/icon\.png"):
+        release.window_has_its_number(tmp_path)
+    says(3)
+    release.window_has_its_number(tmp_path)
+    assert "It changed since v0.1.10, which had 2." in capsys.readouterr().out
 
 
 def test_the_button_in_the_readme_finds_the_app_of_each_release(tmp_path: Path) -> None:
