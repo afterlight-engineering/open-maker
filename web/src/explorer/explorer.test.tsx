@@ -461,15 +461,14 @@ describe("designs", () => {
     expect(onNew).toHaveBeenCalledWith(into);
     const sent: unknown[] = [];
     vi.stubGlobal("fetch", vi.fn(async (path: string, more?: { body: string }) => {
-      if (path === "/api/say" || path === "/api/examples" || path === "/api/lines") sent.push(JSON.parse(more!.body));
+      if (path === "/api/say" || path === "/api/examples") sent.push(JSON.parse(more!.body));
       return new Response(JSON.stringify({ ok: false, error: { message: "No" } }), { status: 400 });
     }));
     const { result } = renderHook(useMaker);
     await act(async () => void (await result.current.send("A lamp", null, [], into)));
     await act(async () => void (await result.current.example("lantern", into)));
     await act(async () => void (await result.current.example("lantern")));
-    await act(async () => void (await result.current.line("lithophane-lamp", into)));
-    expect(sent).toEqual([{ message: "A lamp", ...into }, { name: "lantern", ...into }, { name: "lantern" }, { name: "lithophane-lamp", ...into }]);
+    expect(sent).toEqual([{ message: "A lamp", ...into }, { name: "lantern", ...into }, { name: "lantern" }]);
   });
 
   it("the start page says where the new one will lie, and that can be taken away", async () => {

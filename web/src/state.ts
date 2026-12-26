@@ -341,7 +341,6 @@ export function useMaker() {
     /** Another window went on with this design. */
     catchUp: (whole: WholeDesign) => open.current === whole.design.id && opened(whole),
     example: (name: string, into: Where | null = null) => start(() => api.example(name, into)),
-    line: (name: string, into: Where | null = null) => start(() => api.line(name, into)),
     show: (number: number) => now.design && drawn(() => api.show(now.design!.id, number)),
     save,
     program: async (code: string) => (now.design && (await save()) ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),

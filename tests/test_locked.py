@@ -104,3 +104,14 @@ def test_the_colour_of_the_rest_is_on_all_but_the_locked_part_and_what_the_perso
     assert slots(packed) == {"Base": "1", "Phone": "1", "Right": "2", "Panel": "3"}
     materials = zipfile.ZipFile(io.BytesIO(packed)).read("3D/Objects/object_1.model").decode().upper()
     assert all(one["hexes"][0].upper() in materials for one in (design.filament, design.dressed["Right"], design.dressed["Panel"]))
+
+
+def test_a_design_of_ours_opens_with_the_colours_its_program_gives_and_locks(ask: Ask, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    triangle = ((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+    parts = (Part("Base", [triangle]), Part("Panel", [triangle], colour=WHITE, locked="Light comes through white only."))
+    drawn = Drawing(TRAY, {}, {}, [triangle] * 2, binary_stl([triangle] * 2), (), parts)
+    monkeypatch.setattr(maker.ours, "drawn", lambda _name: ("Lamp", drawn))
+    monkeypatch.setattr(maker.ours, "all", lambda: [{"name": "lamp", "title": "Lamp", "colour": "Black"}])
+    design = maker.designs.open(ask("/api/examples", {"name": "lamp"})[1]["data"]["design"]["id"])
+    assert design.dressed["Panel"]["locked"] == "Light comes through white only." and design.dressed["Panel"]["name"] == "Pure White"  # as a product line of ours on our list asks
+    assert "Base" not in design.dressed and design.filament["id"] == "numakers/pla-plus/midnight-gray"  # the rest in the colour on our list

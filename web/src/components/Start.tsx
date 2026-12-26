@@ -12,8 +12,6 @@ interface StartProps {
   health: Health | null;
   does: Maker["ai"];
   onExample: (name: string) => void;
-  /** One of our product lines, which come with Open Maker. */
-  onLine?: (name: string) => void;
   onMore: () => void;
   onSettings: () => void;
   onSend: (message: string) => Promise<boolean>;
@@ -36,12 +34,10 @@ function OnTheirWay() {
 }
 
 /** One line, the box, and designs of ours that open at once. It fits into the window at every size: with less room there are fewer pieces. */
-export function Start({ health, does, onExample, onLine, onMore, onSettings, onSend, into = null, onInto }: StartProps) {
+export function Start({ health, does, onExample, onMore, onSettings, onSend, into = null, onInto }: StartProps) {
   const ai = health?.ais.find((one) => one.chosen);
   const shelf = health?.examples ?? [];
-  const lines = health?.lines ?? [];
-  // our product lines come with Open Maker and stand among our other designs, first, as the first of ours do in our list
-  const pieces = [...lines.map((one) => ({ ...one, open: () => onLine?.(one.name) })), ...shelf.map((one) => ({ ...one, open: () => onExample(one.name) }))].slice(0, PIECES);
+  const pieces = shelf.slice(0, PIECES);
   return (
     <section className="start" aria-label="A new design">
       <Title>What should we make?</Title>
@@ -53,10 +49,10 @@ export function Start({ health, does, onExample, onLine, onMore, onSettings, onS
       </div>
       {health?.why_not ? (
         <p className="quiet red" role="alert">Open Maker can’t draw here: {health.why_not}</p>
-      ) : health && !ai ? <p className="quiet">It draws with an AI of yours.{pieces.length ? " The designs below open without one." : ""}</p> : null}
+      ) : health && !ai ? <p className="quiet">It draws with an AI of yours.{shelf.length ? " The designs below open without one." : ""}</p> : null}
       <div className="pieces" role="group" aria-label="Pieces to start from">
-        {pieces.map(({ name, title, pictures, kind, open }) => (
-          <button key={name} type="button" onClick={open}>
+        {pieces.map(({ name, title, pictures, kind }) => (
+          <button key={name} type="button" onClick={() => onExample(name)}>
             <OnShow pictures={pictures} />
             <b>{title}</b>
             {kind ? " " : null}
@@ -64,8 +60,8 @@ export function Start({ health, does, onExample, onLine, onMore, onSettings, onS
           </button>
         ))}
       </div>
-      {health && !shelf.length && !lines.length ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
-      {shelf.length || lines.length ? <p className="under-shelf"><button type="button" className="more-there" onClick={onMore}>More in Community</button></p> : null}
+      {health && !shelf.length ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
+      {shelf.length ? <p className="under-shelf"><button type="button" className="more-there" onClick={onMore}>More in Community</button></p> : null}
     </section>
   );
 }

@@ -145,10 +145,6 @@ export function App() {
     back();
     void maker.example(name, into);
   };
-  const openLine = (name: string) => {
-    back();
-    void maker.line(name, into);
-  };
 
   /** A file of what is on the screen. */
   const take = async (ending: string) => {
@@ -324,7 +320,7 @@ export function App() {
       {health && gone ? <FolderGone kept={health.designs} onLook={() => void maker.refresh()} onChanged={folder} /> : null}
       {line}
       {health?.designs.note ? <p className="card news note" role="status">{health.designs.note} <IconButton icon="close" label="Close" onClick={() => void api.noted().then(maker.refresh)} /></p> : null}
-      {place === "community" ? <CommunityPage examples={health?.examples ?? []} lines={health?.lines ?? []} onExample={example} onLine={openLine} onClose={back} /> : null}
+      {place === "community" ? <CommunityPage examples={health?.examples ?? []} onExample={example} onClose={back} /> : null}
       <main className={`maker${making ? "" : " frame"}`} data-settling={now.settling || undefined} inert={place !== "make" || gone}>
         {making ? (
           <>
@@ -345,7 +341,7 @@ export function App() {
           </>
         ) : (
           <>
-            <Start health={health} does={maker.ai} onExample={example} onLine={openLine} onMore={() => setPlace("community")} onSettings={() => settings()} onSend={send} into={into ? nameOf(into, folders.roots) : null} onInto={() => setInto(null)} />
+            <Start health={health} does={maker.ai} onExample={example} onMore={() => setPlace("community")} onSettings={() => settings()} onSend={send} into={into ? nameOf(into, folders.roots) : null} onInto={() => setInto(null)} />
             {now.trouble ? <div className="told" aria-live="polite"><p className="card news red">{now.trouble} <IconButton icon="close" label="Close" onClick={maker.clear} /></p></div> : null}
           </>
         )}
