@@ -46,6 +46,7 @@ NAME = "open-maker"
 # such thing here, and then speaks one of these: https://modelcontextprotocol.io/specification/2026-07-28/changelog
 SPOKEN = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 HOLD_SECONDS = 60.0  # so long an agent may think between two calls before the window gets the design back
+GOES_ON_SECONDS = 30 * 60.0  # and so long after that, what it does still belongs to what it was asked for
 ALONE_SECONDS = 2 * 60 * 60.0  # after which an Open Maker that an agent started ends, if nobody used it
 BEGIN_SECONDS, AGAIN_SECONDS = 90.0, 15.0
 BACKGROUND = "OPEN_MAKER_BACKGROUND"
@@ -130,6 +131,7 @@ class _Work:
         self.maker, self.turn, self.by = maker, turn, by
         self.finished = False  # the agent said so
         self.over = False  # the window has the design back
+        self.silent = False  # it is over only because nothing was heard for a while. The agent may still be thinking
         self._calls, self._until, self._begun = 0, time.monotonic() + HOLD_SECONDS, time.monotonic()
         self._changed = threading.Condition()
         turn.text(f"Made by {by}, which you asked in its own window.")
@@ -163,6 +165,9 @@ class _Work:
                     self.turn.seconds = max(1, round(time.monotonic() - self._begun))
                 self._changed.notify_all()
 
+    def was_only_silent(self, by: str) -> bool:
+        return self.by == by and self.over and self.silent and time.monotonic() - self._until < GOES_ON_SECONDS
+
     def finish(self) -> None:
         with self._changed:
             self.finished = True
@@ -173,6 +178,7 @@ class _Work:
         with self._changed:
             while self._calls or not (self.finished or self.refuses or time.monotonic() >= self._until):
                 self._changed.wait(0.5)
+            self.silent = not (self.finished or self.refuses)
             try:
                 self.maker._keep(self.turn, self.by)
             finally:
@@ -185,6 +191,7 @@ class Visitors:
     def __init__(self, server: Server) -> None:
         self.server, self.maker = server, server.maker
         self._works: dict[str, _Work] = {}
+        self._last: dict[str, _Work] = {}  # the last one for each design, also when it is over
         self._lock = threading.Lock()
 
     def use(self, name: Any, given: Any) -> Answer:
@@ -247,11 +254,15 @@ class Visitors:
         maker = self.maker
         design = design or maker.designs.new(_one_line(given.get("title")) or request or "New design")
         turn = Turn(maker.engine, maker.designs, design, maker.plugins, request or f"(Asked in {by})", watched=False)
+        last = self._last.get(design.id)
+        if not request and last and last.was_only_silent(by):  # it had not finished, and says nothing of a new wish
+            said = maker.designs.talk(design)[-1:]
+            turn.before = said[0] if said and said[0].get("who") == "ai" and said[0].get("ai") == by else None
         with maker._lock:
             if design.id in maker.turns:
                 raise MakerError(409, "busy", "An AI is working on this design in Open Maker's window right now. Try again when it has finished.")
             maker.turns[design.id] = turn
-        work = self._works[design.id] = _Work(maker, turn, by)
+        work = self._works[design.id] = self._last[design.id] = _Work(maker, turn, by)
         return work
 
     def _open(self, design: Design, by: str) -> Answer:
