@@ -228,6 +228,17 @@ def test_after_a_question_nothing_is_drawn(ask: Ask, claude: Path) -> None:
     assert text == "" and not only("version", listed)
 
 
+def test_what_is_asked_together_with_a_failed_drawing_is_no_failure_of_its_own(maker: Maker) -> None:
+    """Some AIs call draw, look and check in one go. When the drawing failed, that was three failures, and after the second one they had to give up."""
+
+    turn = Turn(maker.engine, maker.designs, maker.designs.new("A vase"), maker.plugins, "A vase", None)
+    for _ in range(2):
+        assert turn.use("draw", {"title": "A vase", "program": "no program", "change": "x"}).failed
+        assert [turn.use(one, {}).text for one in ("look", "check")] == ["Nothing has been drawn yet. Use draw first."] * 2
+    assert turn.failures == 2 and not turn.over
+    assert [line["says"] for line in turn.lines if "Nothing has been drawn" in line["says"]] == []
+
+
 def test_after_four_failures_it_has_to_stop(ask: Ask, claude: Path) -> None:
     text, listed = heard(ask("/api/say", {"message": "break it"}))
     assert text.startswith("Not done: four attempts in a row failed")

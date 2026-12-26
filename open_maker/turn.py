@@ -273,6 +273,8 @@ class Turn:
                 return self._went_wrong(exc)
 
     def _went_wrong(self, exc: MakerError) -> Answer:
+        if exc.code == "nothing_drawn":  # asked together with a drawing that failed. That one has counted, and this is no failure of its own
+            return Answer(str(exc), failed=True)
         fields = " ".join(f"{name}: {problem}" for name, problem in (exc.fields or {}).items())
         says = " ".join(part for part in (str(exc), fields, exc.traceback) if part)
         self.line(str(exc), "failed")
