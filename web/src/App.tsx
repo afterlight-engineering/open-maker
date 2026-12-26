@@ -114,7 +114,14 @@ export function App() {
   const [beside, across] = [adjustWidth, columns ? widths.chat : size("--chat")];
   const [gap, air] = [size("--gap"), size("--x24")];
   const briefly = roomToPick(picking, width);
-  const high = highOf(share, keyboard);
+  // On a phone a question of the AI has all the room, and the chat opens for it. Whoever puts it away has the design again.
+  const asks = small !== null && !now.working && (talk.at(-1)?.questions?.length ?? 0) > 0;
+  const [asked, setAsked] = useState(false);
+  if (asked !== asks) {
+    setAsked(asks);
+    if (asks) setFolded({ adjust: true, chat: false });
+  }
+  const high = highOf(share, keyboard, asks && chat);
   const room: Room = small ? roomInSmall(small, adjust || chat, high, keyboard, version !== null) : { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
 
   const settings = (section?: Section) => {
@@ -288,6 +295,7 @@ export function App() {
       onShow={(number) => void maker.show(number)}
       onFold={() => setFolded({ ...folded, chat: true })}
       opening={design === null && now.drawing}
+      asks={asks}
     />
   ) : null;
   const sheet = (which: "adjust" | "chat" | null) => setFolded({ adjust: which !== "adjust", chat: which !== "chat" });
@@ -380,12 +388,12 @@ export function App() {
       {line ?? outside.line}
       {health?.designs.note ? <p className="card news note" role="status">{health.designs.note} <IconButton icon="close" label="Close" onClick={() => void api.noted().then(maker.refresh)} /></p> : null}
       {place === "community" ? <CommunityPage examples={health?.examples ?? []} onExample={example} onClose={back} /> : null}
-      <main className={`maker${making ? "" : " frame"}`} data-sheet={(small && making && (adjust || chat)) || undefined} style={small === "below" && (adjust || chat) ? ({ "--covered": `${high + keyboard}px` } as CSSProperties) : undefined} data-settling={now.settling || undefined} inert={place !== "make" || gone}>
+      <main className={`maker${making ? "" : " frame"}`} data-sheet={(small && making && (adjust || chat)) || undefined} style={small === "below" && (adjust || chat) ? ({ "--covered": `${high + keyboard}px` } as CSSProperties) : undefined} data-settling={now.settling || undefined} data-asks={(small === "below" && asks && chat) || undefined} inert={place !== "make" || gone}>
         {making ? (
           <>
             {viewing}
             {small ? (
-              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} working={now.working} high={high} onOpen={sheet} onHigh={(high) => { const to = shareOf(high, keyboard); if (to) setShare(to); else sheet(null); }} below={small === "below" ? taking : undefined}>{adjusting}{chatting}</Sheet></div>
+              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} working={now.working} high={high} onOpen={sheet} onHigh={(to) => { const share = asks ? (to < high / 2 ? null : HALF) : shareOf(to, keyboard); if (share) setShare(share); else sheet(null); }} below={small === "below" ? taking : undefined}>{adjusting}{chatting}</Sheet></div>
             ) : columns ? (
               <Group orientation="horizontal" className="columns" onLayoutChanged={onLayoutChanged}>
                 {adjusting ? <Panel key="adjust" id="adjust" panelRef={adjustPanel} defaultSize={adjustWidth} minSize={size("--adjust-least")} maxSize={size("--side-most")} groupResizeBehavior="preserve-pixel-size"><div className="side left">{adjusting}</div></Panel> : null}

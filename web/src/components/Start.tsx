@@ -6,6 +6,8 @@ import { Lamp } from "../start/Lamp";
 import { Title } from "../start/Title";
 import { Box } from "./Box";
 import { IconButton } from "./Icon";
+import { keep, kept } from "../lib/kept";
+import { usePhone } from "../lib/small";
 
 interface StartProps {
   health: Health | null;
@@ -30,6 +32,21 @@ function OnTheirWay() {
     return () => window.clearTimeout(timer);
   }, []);
   return long ? "Our designs are still being downloaded. Is a security program asking about Open Maker? Then it’s waiting for your answer." : "Our designs are being downloaded.";
+}
+
+const PHONE_LINE = "open-maker.phone-line";
+
+/** Quietly, for whoever comes with a phone. Its cross is for good in this browser. */
+function OnAPhone() {
+  const phone = usePhone();
+  const [gone, setGone] = useState(() => kept(PHONE_LINE) === "gone");
+  if (!phone || gone) return null;
+  return (
+    <p className="on-a-phone">
+      <span>Open Maker works best on a computer. We’re still working on the phone version.</span>
+      <IconButton icon="close" label="Close" onClick={() => { keep(PHONE_LINE, "gone"); setGone(true); }} />
+    </p>
+  );
 }
 
 /** One line, the box, and designs of ours that open at once. It fits into the window at every size: with less room there are fewer pieces. */
@@ -62,6 +79,7 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
       {health && !shelf.length && !health.hosted ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
       {coming ? <p className="under-shelf" aria-hidden="true"><span className="more-there coming">&nbsp;</span></p> : null}
       {shelf.length ? <p className="under-shelf"><button type="button" className="more-there" onClick={onMore}>More in Community</button></p> : null}
+      {health?.hosted ? <OnAPhone /> : null}
     </section>
   );
 }

@@ -37,6 +37,13 @@
   .from-below .good-for { padding-top: var(--x6); }
   .from-below .talk { overscroll-behavior: contain; }
   .from-below .chat .box { margin-bottom: calc(var(--x8) + var(--foot)); }
+  /* the AI has a question: it gets the room of the names, too, and only the arrow stays */
+  .from-below[data-open]:has(> .chat[data-asks]) > .its-head { justify-content: flex-end; padding: 0 var(--x8); }
+  .maker[data-asks] :is(.at-work, .told) { display: none; } /* it says that there is a question */
+  .from-below:has(> .chat[data-asks]) .choice { display: none; }
+  .chat[data-asks] .talk { gap: var(--x12); padding-top: var(--x4); padding-bottom: calc(var(--x16) + var(--foot)); }
+  .chat[data-asks] .talk > .link { align-self: center; min-height: 44px; }
+  .chat[data-asks] .questions label { scroll-margin: var(--x16); }
 
   /* over it the design is alone. What one does with it comes back when the sheet is away */
   .maker { --covered: calc(var(--tool) + 2 * var(--x4) + var(--x8) + var(--foot)); }
@@ -88,6 +95,10 @@
   /* the pages */
   .start { padding: var(--x24) var(--x16); }
   .start > .quiet { flex: none; }
+  .start:has(> .on-a-phone) { justify-content: safe center; padding-top: calc(2 * var(--x24)); padding-bottom: var(--x8); overflow: hidden auto; } /* where it doesn't fit, it scrolls, and the print head has its place */
+  .start:has(> .on-a-phone) h1 { margin-bottom: var(--x16); }
+  .on-a-phone { display: flex; flex: none; align-items: center; gap: var(--x8); width: 100%; max-width: 440px; margin: var(--x8) 0 0; padding: var(--x4) var(--x4) var(--x4) var(--x16); border-radius: var(--r-tile); background: var(--tile); color: var(--soft); font-size: var(--text-small); line-height: 1.4; }
+  .on-a-phone > span { flex: 1; }
   .box .pick > .kind + span { display: none; } /* whose AI it is says its sign, and the model needs the room */
   .box .which ~ .pick em { display: none; } /* and on a server the model's name does */
   .box :is(.which, .which ~ .pick) { gap: 2px; padding: 0 var(--x4) 0 var(--x8); }

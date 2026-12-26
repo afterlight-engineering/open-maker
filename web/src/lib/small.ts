@@ -16,6 +16,10 @@ const listen = (tell: () => void) => {
 };
 const fits = (query: string) => window.matchMedia?.(query).matches === true;
 
+/** A phone, however it is held, and no tablet. */
+const PHONE = `(max-width: 699px), ${SIDEWAYS} and (pointer: coarse)`;
+export const usePhone = () => useSyncExternalStore(listen, () => fits(PHONE));
+
 export const useSmall = (): Small => useSyncExternalStore(listen, () => (!fits(SMALL) ? null : fits(SIDEWAYS) ? "beside" : "below"));
 
 /** Less than this is no keyboard, but a bar of the browser that comes or goes. */
@@ -58,7 +62,8 @@ const LEAST = 220;
 const AWAY = 150;
 
 const under = (keys: number) => window.innerHeight - keys - size("--bar");
-export const highOf = (share: number, keys: number) => Math.min(under(keys), Math.max(LEAST, Math.round(share * under(keys))));
+/** `all`: everything under the bar, for a question of the AI. */
+export const highOf = (share: number, keys: number, all = false) => (all ? under(keys) : Math.min(under(keys), Math.max(LEAST, Math.round(share * under(keys)))));
 /** What somebody made of it with a finger: a share of the window, so that it fits when the phone is turned. `null`: away with it. The design keeps a quarter in any case. */
 export const shareOf = (high: number, keys: number) => (high < AWAY ? null : Math.min(0.75, high / under(keys)));
 
