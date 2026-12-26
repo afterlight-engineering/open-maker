@@ -97,7 +97,7 @@
   .start > .quiet { flex: none; }
   .start:has(> .on-a-phone) { justify-content: safe center; padding-top: calc(2 * var(--x24)); padding-bottom: var(--x8); overflow: hidden auto; } /* where it doesn't fit, it scrolls, and the print head has its place */
   .start:has(> .on-a-phone) h1 { margin-bottom: var(--x16); }
-  .on-a-phone { display: flex; flex: none; align-items: center; gap: var(--x8); width: 100%; max-width: 440px; margin: var(--x8) 0 0; padding: var(--x4) var(--x4) var(--x4) var(--x16); border-radius: var(--r-tile); background: var(--tile); color: var(--soft); font-size: var(--text-small); line-height: 1.4; }
+  .on-a-phone { display: flex; flex: none; align-items: center; gap: var(--x8); width: 100%; max-width: 440px; margin: var(--x12) 0 0; padding: 0 0 0 var(--x16); border-radius: var(--r-tile); background: var(--tile); color: var(--soft); font-size: var(--text-small); line-height: 1.4; }
   .on-a-phone > span { flex: 1; }
   .box .pick > .kind + span { display: none; } /* whose AI it is says its sign, and the model needs the room */
   .box .which ~ .pick em { display: none; } /* and on a server the model's name does */

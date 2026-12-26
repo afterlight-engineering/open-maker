@@ -43,7 +43,7 @@ function OnAPhone() {
   if (!phone || gone) return null;
   return (
     <p className="on-a-phone">
-      <span>Open Maker works best on a computer. We’re still working on the phone version.</span>
+      <span>Best on a computer. The phone version is still being worked on.</span>
       <IconButton icon="close" label="Close" onClick={() => { keep(PHONE_LINE, "gone"); setGone(true); }} />
     </p>
   );
@@ -64,6 +64,7 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
         </Box>
         <Lamp />
       </div>
+      {health?.hosted ? <OnAPhone /> : null}
       {health?.why_not ? (
         <p className="quiet red" role="alert">Open Maker can’t draw here: {health.why_not}</p>
       ) : health && !ai && !health.hosted ? <p className="quiet">It draws with an AI of yours.{shelf.length ? " The designs below open without one." : ""}</p> : null}
@@ -79,7 +80,6 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
       {health && !shelf.length && !health.hosted ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
       {coming ? <p className="under-shelf" aria-hidden="true"><span className="more-there coming">&nbsp;</span></p> : null}
       {shelf.length ? <p className="under-shelf"><button type="button" className="more-there" onClick={onMore}>More in Community</button></p> : null}
-      {health?.hosted ? <OnAPhone /> : null}
     </section>
   );
 }
