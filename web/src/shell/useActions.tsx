@@ -7,6 +7,7 @@ import { nameOf, same, type Where } from "../explorer/where";
 import { keep, kept } from "../lib/kept";
 import { said } from "../state";
 import type { Listed } from "./useShell";
+import { below } from "../lib/below";
 
 /** So long one can take it back with one press. After that it still lies under Deleted. */
 const UNDO_SECONDS = 10;
@@ -123,7 +124,7 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
         const number = await last(one);
         if (!number) return;
         if (kind === "step") await saveStep(one.id, number);
-        else saveFile(`/api/designs/${one.id}/${number}.${kind}`);
+        else saveFile(below(`/api/designs/${one.id}/${number}.${kind}`));
         await new Promise((then) => window.setTimeout(then, ones.length > 1 ? 300 : 0)); // a browser takes them one after the other
       }
     }),

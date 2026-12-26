@@ -12,7 +12,9 @@ import { useColours } from "./filaments/useColours";
 import { useFolders } from "./explorer/useFolders";
 import { FIRST, nameOf, same, type Where } from "./explorer/where";
 import { Chat } from "./components/Chat";
-import { Icon, IconButton, Sun } from "./components/Icon";
+import { Icon, IconButton } from "./components/Icon";
+import { hasAddresses, inTheAddress } from "./lib/address";
+import { useMe } from "./lib/me";
 import { Pop } from "./components/Pop";
 import { Printed } from "./components/Printed";
 import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
@@ -21,6 +23,7 @@ import { Sheet } from "./components/Sheet";
 import { Start } from "./components/Start";
 import { YourAI } from "./components/YourAI";
 import { keys } from "./bring/context";
+import { useOlder } from "./lib/awake";
 import { useStepKeys } from "./lib/keyboard";
 import { NO_TRAIL, walk } from "./lib/trail";
 import { size } from "./lib/sizes";
@@ -31,7 +34,8 @@ import { ago, ideasIn } from "./lib/words";
 import { useChanges, useSeen } from "./live/live";
 import { Unsaved } from "./live/Unsaved";
 import { roomToPick, SaveParts } from "./parts";
-import { CommunityPage, DesignsPage, FolderGone, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
+import { Sign } from "./shell/signs";
+import { CommunityPage, DesignsPage, FolderGone, IncludedAI, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
 import { said, useMaker } from "./state";
 import { useFolding } from "./lib/folding";
 import { useInUse } from "./inuse/useInUse";
@@ -39,6 +43,7 @@ import { Stage } from "./viewer/Stage";
 import type { Room } from "./viewer/View";
 import { useWaits } from "./waits";
 import { Without3D } from "./Without3D";
+import { below } from "./lib/below";
 
 type Open = "program" | "help" | null;
 /** With less than this across, Adjust and the chat stand over the design. */
@@ -91,6 +96,11 @@ export function App() {
   const redo = resting ? (changes.redo ?? (after === undefined ? undefined : () => void maker.show(after))) : undefined;
   const checks = now.checks && version && now.checks.design === version.design && now.checks.number === version.number ? now.checks.rows : null;
   const width = useWidth();
+  const older = useOlder();
+  // It was open while Open Maker became a newer one over there. As soon as nothing goes on here, it comes anew. What stands in the fields comes back.
+  useEffect(() => {
+    if (older && !now.working && !now.drawing && !now.settling) window.location.reload();
+  }, [older, now.working, now.drawing, now.settling]);
   const columns = width >= COLUMNS;
   const adjust = version !== null && !(folded.adjust ?? width < ROOMY);
   const chat = !(folded.chat ?? (small !== null || width < HARDLY)) && !(small && adjust);
@@ -104,7 +114,7 @@ export function App() {
   const [gap, air] = [size("--gap"), size("--x24")];
   const briefly = roomToPick(picking, width);
   const high = highOf(share, keyboard);
-  const room: Room = small ? roomInSmall(small, adjust || chat, high, keyboard) : { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
+  const room: Room = small ? roomInSmall(small, adjust || chat, high, keyboard, version !== null) : { briefly, left: (adjust ? beside + 2 * gap : 0) + briefly, right: chat ? across + 2 * gap : 0, top: size("--bar") + air, bottom: size("--tool") + 2 * air };
 
   const settings = (section?: Section) => {
     void maker.refresh();
@@ -120,6 +130,18 @@ export function App() {
     if (!sent && !design) giveBack("box:start", message); // the start page went when it was sent, and comes back without its words
     return sent;
   };
+  // What somebody typed before they signed in goes by itself, as if they had sent it here. If they are at something else already, it waits in the box.
+  const first = useRef(() => undefined as void);
+  useEffect(() => {
+    first.current = () => {
+      const words = maker.typed();
+      if (words && making && !now.expects) giveBack("box:start", words);
+      else if (words) void send(words);
+    };
+  });
+  useEffect(() => {
+    if (now.typed) first.current();
+  }, [now.typed]);
   const begin = (where: Where | null = null) => {
     maker.begin();
     setInto(where && !same(where, FIRST) ? where : null);
@@ -133,10 +155,22 @@ export function App() {
     if (one !== design?.id) void maker.open(one);
   };
   const back = () => setPlace("make");
+  // The browser's own buttons for back and forth.
+  const moved = useRef(() => undefined as void);
+  useEffect(() => {
+    moved.current = () => { const to = inTheAddress(); if (to) open(to); else begin(); };
+  });
+  useEffect(() => {
+    if (!hasAddresses()) return;
+    const hears = () => moved.current();
+    window.addEventListener("popstate", hears);
+    return () => window.removeEventListener("popstate", hears);
+  }, []);
   const { does, line, hush } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename, onSave: maker.save });
   const listed = designs?.find((one) => one.id === design?.id);
   const named = useRef<HTMLInputElement>(null);
-  const [versions, printed] = [useRef<HTMLButtonElement>(null), useRef<HTMLButtonElement>(null)]; // on a phone the menu presses them
+  const versions = useRef<HTMLButtonElement>(null); // on a phone the menu presses it
+  const me = useMe();
   useNotices(designs, open);
   const folder = (stayed: boolean) => {
     if (stayed) maker.begin(); // the open one is still in the old folder
@@ -157,11 +191,11 @@ export function App() {
   /** A file of what is on the screen. */
   const take = async (ending: string) => {
     const made = await maker.save();
-    if (made) saveFile(`/api/designs/${made.design}/${made.number}${ending}`);
+    if (made) saveFile(below(`/api/designs/${made.design}/${made.number}${ending}`));
   };
   /** A row for a file. While something is unsaved it is no link: that would lead to the old sizes. */
   const file = (close: () => void) => (ending: string, says: ReactNode) =>
-    changes.unsaved ? <button key={ending} type="button" onClick={() => { close(); void take(ending); }}>{says}</button> : <a key={ending} href={`/api/designs/${version!.design}/${version!.number}${ending}`} onClick={close}>{says}</a>;
+    changes.unsaved ? <button key={ending} type="button" onClick={() => { close(); void take(ending); }}>{says}</button> : <a key={ending} href={below(`/api/designs/${version!.design}/${version!.number}${ending}`)} onClick={close}>{says}</a>;
   const save = async (kind: "3mf" | "stl" | "step") => {
     if (kind !== "step") return take(`.${kind}`);
     const version = await maker.save();
@@ -238,6 +272,7 @@ export function App() {
       onAnswer={maker.answer}
       onShow={(number) => void maker.show(number)}
       onFold={() => setFolded({ ...folded, chat: true })}
+      opening={design === null && now.drawing}
     />
   ) : null;
   const sheet = (which: "adjust" | "chat" | null) => setFolded({ adjust: which !== "adjust", chat: which !== "chat" });
@@ -246,8 +281,8 @@ export function App() {
     { sign: <Icon name="undo" />, says: "Undo", press: undo },
     { sign: <Icon name="redo" />, says: "Redo", press: redo },
     { sign: <Icon name="picture" />, says: `Version ${version.number}`, press: () => versions.current?.click() },
-    ...(health?.print_page ? [{ sign: <Sun />, says: "Have it printed", press: () => printed.current?.click() }] : []),
     { sign: <Icon name="plus" />, says: "New design", press: () => begin() },
+    ...(me ? [{ sign: <Sign name="account" />, says: "Account", press: () => window.location.assign(health?.account?.out ?? "/") }] : []),
   ] : undefined;
   const inUse = useInUse(design?.title ?? "", version, colour, room, maker.save, now.scenes);
   const viewing = (
@@ -262,6 +297,27 @@ export function App() {
       </div>
     </div>
   );
+
+  /** What one takes away of a design: at the right of the bar, and on a phone below the design. */
+  const taking = version && design ? (
+    <>
+      <div className="group">
+        <Pop className="text-button" listClass="save-menu" label="Download" hint="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
+          {(close) => {
+            const step = <SaveStep key={version.design} version={version} onSave={maker.save} onTrouble={maker.tell} onDone={close} />;
+            if (version.mesh.parts?.length) return <SaveParts revision={changes.unsaved ? null : `${version.design}/${version.number}`} parts={version.mesh.parts} file={file(close)}>{step}</SaveParts>;
+            return (
+              <>
+                {FILES.map(([kind, says]) => file(close)(`.${kind}`, <><b>{kind.toUpperCase()}</b> <span>{says}</span></>))}
+                {step}
+              </>
+            );
+          }}
+        </Pop>
+      </div>
+      {health?.print_page ? <div className="group"><Printed key={version.design} version={version} title={design.title} page={health.print_page} onOpen={() => void maker.save()} wait={wait} /></div> : null}
+    </>
+  ) : null;
 
   return (
     <AroundTheBox value={{ brought, commands, designs: designs?.filter((one) => one.id !== design?.id && one.versions > 0 && !one.archived) ?? [], onFiles: () => files.current?.click(), onPlugins: () => setPlace("plugins"), onSwitched: () => void maker.refresh() }}>
@@ -296,21 +352,7 @@ export function App() {
                   ))}
                 </Pop>
               </div>
-              <div className="group">
-                <Pop className="text-button" listClass="save-menu" label="Download" hint="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
-                  {(close) => {
-                    const step = <SaveStep key={version.design} version={version} onSave={maker.save} onTrouble={maker.tell} onDone={close} />;
-                    if (version.mesh.parts?.length) return <SaveParts revision={changes.unsaved ? null : `${version.design}/${version.number}`} parts={version.mesh.parts} file={file(close)}>{step}</SaveParts>;
-                    return (
-                      <>
-                        {FILES.map(([kind, says]) => file(close)(`.${kind}`, <><b>{kind.toUpperCase()}</b> <span>{says}</span></>))}
-                        {step}
-                      </>
-                    );
-                  }}
-                </Pop>
-              </div>
-              {health?.print_page ? <div className="group in-menu"><Printed opener={printed} key={version.design} version={version} title={design.title} page={health.print_page} onOpen={() => void maker.save()} wait={wait} /></div> : null}
+              {small === "below" ? null : taking}
             </>
           ) : null}
         </>
@@ -328,7 +370,7 @@ export function App() {
           <>
             {viewing}
             {small ? (
-              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} working={now.working} high={high} onOpen={sheet} onHigh={(high) => { const to = shareOf(high, keyboard); if (to) setShare(to); else sheet(null); }}>{adjusting}{chatting}</Sheet></div>
+              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} working={now.working} high={high} onOpen={sheet} onHigh={(high) => { const to = shareOf(high, keyboard); if (to) setShare(to); else sheet(null); }} below={small === "below" ? taking : undefined}>{adjusting}{chatting}</Sheet></div>
             ) : columns ? (
               <Group orientation="horizontal" className="columns" onLayoutChanged={onLayoutChanged}>
                 {adjusting ? <Panel key="adjust" id="adjust" panelRef={adjustPanel} defaultSize={adjustWidth} minSize={size("--adjust-least")} maxSize={size("--side-most")} groupResizeBehavior="preserve-pixel-size"><div className="side left">{adjusting}</div></Panel> : null}
@@ -354,7 +396,7 @@ export function App() {
       <Bring brought={brought} files={files} onArrived={() => { back(); setFolded((is) => ({ ...is, chat: false })); }} />
       {panel === "help" ? <Help commands={commands} onClose={() => setPanel(null)} /> : null}
     </Window>
-    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={<YourAI ais={health.ais} does={maker.ai} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
+    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={health.hosted ? <IncludedAI health={health} does={maker.ai} onChanged={() => void maker.refresh()} /> : <YourAI ais={health.ais} does={maker.ai} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
     </AroundTheBox>
   );
 }

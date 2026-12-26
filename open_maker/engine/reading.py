@@ -117,7 +117,7 @@ def photo(file: Path, kind: str) -> tuple[str, bytes]:
     """A new picture of the same, small enough for an AI, without place, time and camera: its type and its bytes."""
 
     if BY_PYTHON and kind == "heic":  # Windows' own reader doesn't start in the box, and what is inside HEIC is under patents
-        raise Unreadable(f"An iPhone’s HEIC pictures can’t be read on {'Windows' if box.WINDOWS else 'Linux'} for now. Save it as a JPEG and add that one.")
+        raise Unreadable(f"An iPhone’s HEIC pictures can’t be read {'on Windows' if box.WINDOWS else 'here'} for now. Save it as a JPEG and add that one.")
     with _job(file, kind) as (root, copy):
         if BY_PYTHON:
             return _photo_by_python(root, copy, kind)

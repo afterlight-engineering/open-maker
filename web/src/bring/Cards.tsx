@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Icon } from "../components/Icon";
+import { WholePicture } from "../components/WholePicture";
 import { pictureOf, type Card } from "./api";
 import { useAround } from "./context";
 import { Drawing, OF_KIND } from "./signs";
@@ -23,10 +25,11 @@ export function Along({ files, design = null }: { files: Card[]; design?: string
 
 function One({ card, design = null, reading = false, onRemove }: { card: Card; design?: string | null; reading?: boolean; onRemove?: () => void }) {
   const picture = pictureOf(card, design);
+  const [gone, setGone] = useState<string | null>(null);
   return (
     <span className="bring-card" data-kind={card.kind} data-trouble={card.trouble ? "" : undefined} data-hint={card.name}>
       {/* The first of the four sides that a design or a 3D file is pictured from fills the tile. */}
-      <i className="tile" data-reading={reading || undefined} style={picture ? { backgroundImage: `url(${picture})` } : undefined}>{picture ? null : <Drawing of={OF_KIND[card.kind]} />}</i>
+      <i className="tile" data-reading={reading || undefined}>{picture && picture !== gone ? <WholePicture src={picture} onGone={() => setGone(picture)} /> : <Drawing of={OF_KIND[card.kind]} />}</i>
       <span><b>{card.name}</b><small>{card.trouble || card.says}</small></span>
       {onRemove ? <button type="button" aria-label={`Take away ${card.name}`} data-hint="Take it away" onClick={onRemove}><Icon name="close" size="small" /></button> : null}
     </span>

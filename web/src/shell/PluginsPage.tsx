@@ -8,13 +8,16 @@ import { FromGitHub } from "./plugins/FromGitHub";
 import { Rows, keyOf } from "./plugins/Rows";
 import { usePlugins } from "./plugins/usePlugins";
 import { Sign } from "./signs";
+import { useHosted } from "../lib/hosted";
 
 /** With fewer than these one sees them all at once, and there is nothing to search. */
 const MANY = 10;
 
 /** One calm list: what one has, and under it what one can add. Everything else about a plugin stands in its sheet. */
 export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onClose: () => void }) {
-  const { plugins, wrong, read, ...does } = usePlugins(onChanged);
+  const { plugins: all, wrong, read, ...does } = usePlugins(onChanged);
+  const hosted = useHosted();
+  const plugins = hosted ? (all?.filter((one) => one.installed) ?? null) : all; // there nothing is fetched, so nothing is offered that isn't there
   const [words, setWords] = useState("");
   const [opened, setOpened] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -73,7 +76,7 @@ export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onC
         {more.length ? <Rows name="More to add" says="They teach your AI new things. Other people made them: an AI of ours has read them, none of us has printed with them yet." plugins={more} {...list} /> : null}
         {strange.length ? <Rows name="From GitHub" says="Nobody of us has looked at these." plugins={strange} {...list} /> : null}
         {looked && plugins && !found.length ? <p className="nothing">Nothing here has “{words.trim()}” in it. <button type="button" className="link" onClick={() => setWords("")}>Show all again</button></p> : null}
-        {plugins ? <div ref={end}><button type="button" className="text-button another" onClick={() => setAsking(true)}><Icon name="plus" /> Add one from GitHub</button></div> : null}
+        {plugins && !hosted ? <div ref={end}><button type="button" className="text-button another" onClick={() => setAsking(true)}><Icon name="plus" /> Add one from GitHub</button></div> : null}
       </Page>
       {open ? <Details plugin={open} does={does} onClose={() => setOpened(null)} /> : null}
       {asking ? <FromGitHub onAdd={async (repo) => { const says = await does.install({ repo }); if (!says) setBrought((so) => so + 1); return says; }} onClose={() => setAsking(false)} /> : null}

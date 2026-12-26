@@ -4,6 +4,8 @@
 
 - **Open Maker runs on Linux:** Ubuntu 22.04 and newer, as an app and from the Terminal. Every design is drawn in a locked box there, too, which the kernel of Linux holds shut. [How to get it](docs/install.md#on-linux).
 - When your computer goes off while Open Maker is installed for the first time, or while it brings a new version, it begins afresh the next time. Until now it could go on failing.
+- **A picture is only seen when all of it is there,** and then comes softly. When one doesn't come, Open Maker asks for it again by itself, and there is never a browser's empty square or a shadow without its design.
+- *Have it printed* is called *Order a print* now, and *Notices* in the settings are *Notifications*.
 
 ## 0.1.6, December 2026
 

@@ -18,6 +18,11 @@
   .over { padding: 0; }
   .from-below { --knob: var(--paper); position: absolute; right: var(--x8); bottom: calc(var(--x8) + var(--foot)); left: var(--x8); display: flex; flex-direction: column; box-shadow: var(--float); }
   .from-below > .its-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--x4); padding: var(--x4); touch-action: none; }
+  .takes { display: flex; gap: var(--x4); padding: 0 var(--x4) var(--x4); }
+  .takes > .group { flex: 1; position: static; }
+  .takes > .group > button { flex: 1; justify-content: center; height: var(--row); }
+  .takes > .group > .text-button { background: var(--tile); }
+  .takes > .group > .pop { top: auto; right: 0; bottom: calc(100% + var(--x6)); left: 0; width: auto; max-width: none; max-height: calc(100dvh - var(--bar) - 9 * var(--x24)); overflow-y: auto; }
   .from-below .choice { flex: 1; padding: 0; background: none; }
   .from-below .choice > button { height: var(--tool); }
   .from-below:not([data-open]) .choice > button { color: var(--ink); }
@@ -29,11 +34,13 @@
   .from-below :is(.chat > .head, .adjust > .head:not(:has(.unsaved, .dots)), .adjust > .head > :is(b, .icon-button)) { display: none; }
   .from-below .adjust > .head { height: auto; min-height: var(--press-small); padding: 0 var(--x16); }
   .from-below .adjust > .body { padding: var(--x4) var(--x16) calc(var(--x16) + var(--foot)); overscroll-behavior: contain; }
+  .from-below .good-for { padding-top: var(--x6); }
   .from-below .talk { overscroll-behavior: contain; }
   .from-below .chat .box { margin-bottom: calc(var(--x8) + var(--foot)); }
 
   /* over it the design is alone. What one does with it comes back when the sheet is away */
   .maker { --covered: calc(var(--tool) + 2 * var(--x4) + var(--x8) + var(--foot)); }
+  .maker:has(.takes) { --covered: calc(var(--tool) + 2 * var(--x4) + var(--x8) + var(--foot) + var(--row) + var(--x4)); } /* Download and the print stand there, too (roomInSmall) */
   .maker[data-sheet] .foot { display: none; }
   .foot { bottom: calc(var(--covered) + var(--x8)); padding: 0 var(--x8); }
   .foot .bar { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
@@ -82,6 +89,9 @@
   .start { padding: var(--x24) var(--x16); }
   .start > .quiet { flex: none; }
   .box .pick > .kind + span { display: none; } /* whose AI it is says its sign, and the model needs the room */
+  .box .which ~ .pick em { display: none; } /* and on a server the model's name does */
+  .box :is(.which, .which ~ .pick) { gap: 2px; padding: 0 var(--x4) 0 var(--x8); }
+  .box[data-large] .left-open .rows-that-scroll { max-height: max(150px, 100dvh - 520px); }
   @media (max-width: 699px) { /* the folder and "New" in one row, and how it is shown in the next */
     .files-bar > h2 { flex: 1 1 0; }
     .files-bar > .drops-down:last-child { order: 1; }

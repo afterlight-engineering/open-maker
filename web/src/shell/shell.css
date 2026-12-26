@@ -59,6 +59,58 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .last-row { display: flex; align-items: center; gap: var(--x4); }
 .last-row > button:first-child { flex: 1; }
 .list .last-row > .look { flex: none; width: auto; }
+/* Who is signed in, where there is an account: one row at the very end, and its list goes upwards from there. What the list stands in cuts off all that is wider, so it lets this one out. */
+.list:has(.me-menu), .window > [data-group] > [data-panel]:has(.me-menu), .window > [data-group] > [data-panel]:has(.me-menu) > div { overflow: visible !important; }
+.window > [data-group] > [data-panel]:has(.me-menu) { position: relative; z-index: 20; }
+.me { position: relative; }
+.list .me-row { gap: var(--x8); padding: 0 var(--x8); }
+.list .me-row[aria-expanded="true"] { background: var(--on); }
+.list .me-name { display: flex; }
+.me-name b { overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
+.me-name i { flex: none; color: var(--soft); font-style: normal; font-weight: 400; white-space: pre; }
+.face { display: grid; flex: none; place-items: center; overflow: hidden; width: 24px; height: 24px; border-radius: 50%; background: var(--forest); color: var(--on-forest); font-size: var(--text-tiny); font-style: normal; font-weight: 600; line-height: 1; }
+.face img { width: 100%; height: 100%; object-fit: cover; }
+.face .icon { color: inherit; }
+.me-quiet { width: 96px; height: 10px; margin: auto 0; border-radius: 10px; background: var(--tile); }
+.list .me-row:disabled { opacity: 1; cursor: default; }
+.list .me-row:disabled:hover { background: none; }
+.list .me-row:disabled .face { background: var(--tile); }
+.me-ring { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--tile); stroke-width: 2.4; }
+.me-ring circle + circle { stroke: var(--olive); }
+.me-menu { bottom: calc(100% + var(--x6)); left: 0; z-index: 20; width: max(100%, var(--menu)); max-height: calc(100dvh - 120px); overflow-y: auto; font-weight: 400; }
+.list .me-menu :is(button, a) { height: auto; min-height: var(--row); gap: var(--x12); padding: var(--x6) var(--x12); border-radius: var(--r); }
+.list .me-menu b { flex: 1; font-weight: 500; }
+.me-menu small { color: var(--soft); }
+.pop .me-is { padding-bottom: var(--x8); color: var(--soft); overflow-wrap: anywhere; }
+.list .me-menu .me-help a { padding-left: calc(var(--x12) + var(--icon) + var(--x12)); }
+.me-help .icon { display: none; }
+.list .me-up :is(b, .icon) { color: var(--olive); }
+
+/* Usage: what is left, and what each model takes */
+.usage { display: grid; justify-items: start; }
+.usage > * { width: 100%; }
+.usage > .done { width: auto; margin-top: var(--x16); text-decoration: none; }
+.bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--x16) var(--x24); margin: 0; }
+.bars > div { display: grid; grid-template-columns: 1fr auto; gap: var(--x4) var(--x12); }
+.bars dt { font-weight: 500; }
+.bars dd { margin: 0; color: var(--body); }
+.bars i { grid-column: 1 / -1; overflow: hidden; height: 4px; border-radius: 4px; background: var(--tile); }
+.bars i > b { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
+.bars small { grid-column: 1 / -1; color: var(--soft); }
+.settings .usage h3 { margin: calc(1.5 * var(--x24)) 0 var(--x8); color: var(--ink); font-size: var(--text); font-weight: 600; }
+.models-list { display: grid; gap: var(--x2); margin: 0 calc(-1 * var(--x12)); }
+.models-list button { display: flex; align-items: center; gap: var(--x12); width: 100%; padding: var(--x8) var(--x12); border-radius: var(--r); text-align: left; }
+.models-list button:hover:not(:disabled) { background: var(--over); }
+.models-list button:disabled { opacity: 0.5; cursor: default; }
+.models-list span { flex: 1; min-width: 0; }
+.usage .models-list b { display: block; font-weight: 500; }
+.models-list b > i { color: var(--soft); font-style: normal; font-weight: 400; }
+.models-list b > .soon { margin-left: var(--x8); font-style: normal; }
+.models-list small { color: var(--soft); }
+.models-list span > small { display: block; }
+.models-list button > small { flex: none; white-space: nowrap; }
+.models-list button > .icon { flex: none; opacity: 0; }
+.models-list [aria-pressed="true"] > .icon { opacity: 1; }
 /* a new version waits for a new start, or needs a new app: a quiet card, darker than the list by a tone */
 .list .end .relaunch { height: auto; margin-bottom: var(--x8); padding: var(--x8) var(--x12); border-radius: var(--r-tile); background: var(--deep); }
 .relaunch > span { display: grid; line-height: 1.4; }
@@ -91,7 +143,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 }
 
 /* The list opens and closes softly, but follows the hand at once. */
-@media (prefers-reduced-motion: no-preference) { .window > [data-group]:not(:has([data-separator="active"])) > [data-panel] { transition: flex 0.18s cubic-bezier(0.22, 1, 0.36, 1); } }
+@media (prefers-reduced-motion: no-preference) { .window:not([data-begins]) > [data-group]:not(:has([data-separator="active"])) > [data-panel] { transition: flex 0.18s cubic-bezier(0.22, 1, 0.36, 1); } }
 
 /* a picture of a design */
 .thumb { position: relative; display: grid; flex: none; place-items: center; width: var(--thumb); height: var(--thumb); border-radius: var(--in); background: var(--tile); color: rgb(35 35 33 / 0.3); overflow: hidden; }

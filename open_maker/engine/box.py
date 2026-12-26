@@ -7,7 +7,7 @@ seccomp (:mod:`box_linux`). Everything that is not allowed is refused:
 * it reads the drawing library, Python, the system's own libraries and fonts, and the folder of its one job
 * it writes only into the folder of its one job
 * it has no network, starts no other program, and sees no name in your home folder
-* it is stopped after 30 seconds, or when it takes more than 2 GB of memory
+* it is stopped after 30 seconds (60 on a server, which may have fewer cores), or when it takes more than 2 GB of memory
 
 What this does not promise is in SECURITY.md. Where there is no such box, nothing is drawn at all, rather than drawn without one.
 """
@@ -29,6 +29,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from .. import hosted
 from ..words import understood
 from . import box_linux
 from .errors import MakerError
@@ -39,7 +40,7 @@ if WINDOWS:
 else:
     import resource
 
-WALL_SECONDS = 30.0  # how long a person waits before a drawing is stopped
+WALL_SECONDS = 60.0 if hosted.on() else 30.0  # how long a person waits before a drawing is stopped. A server may have fewer cores
 # Loading the drawing library does not count as drawing. The first time after an install macOS looks through each of its
 # files, which can take a minute.
 LOADING_SECONDS = 240.0
@@ -70,7 +71,7 @@ _ONLY_ON_LINUX = (
 
 class OutOfTime(MakerError):
     def __init__(self) -> None:
-        super().__init__(422, "too_slow", f"The drawing took longer than {WALL_SECONDS:g} seconds. The computer may only have been busy, so try again as it is. Make the shape simpler if it happens twice.")
+        super().__init__(422, "too_slow", f"The drawing took longer than {WALL_SECONDS:g} seconds, so it was stopped. Draw something clearly simpler: fewer cuts and copies, no patterns, no fine rounding.")
 
 
 class TooMuch(MakerError):

@@ -7,6 +7,7 @@ import { Sign, type SignName } from "./signs";
 import type { Actions, FileKind } from "./useActions";
 import type { Listed } from "./useShell";
 import { FILES } from "./words";
+import { useHosted } from "../lib/hosted";
 
 const KINDS: [FileKind, string][] = [["3mf", "With its size in millimetres"], ["stl", "Only the shape, for any program"], ["step", "For CAD programs and workshops"]];
 
@@ -23,6 +24,7 @@ interface DesignMenuProps {
 
 /** Everything one can do with a design: the same on its tile, on its line in the list, and beside its name when it is open. */
 export function DesignMenu({ one, folders, does, here = false, onRename, more }: DesignMenuProps) {
+  const hosted = useHosted();
   return (
     <More says={`More for ${one.title}`}>
       {(close) => (
@@ -36,7 +38,7 @@ export function DesignMenu({ one, folders, does, here = false, onRename, more }:
               <Row sign="rename" says="Rename" onPress={onRename} />{/* the field for the name takes the focus, and that closes this */}
               <Row sign="twice" says="Duplicate" onPress={then(() => does.duplicate(one))} />
               <Row sign="folder" says="Move to a folder" more onPress={() => go("move")} />
-              <Row sign="out" says={`Show in ${FILES}`} onPress={then(() => does.show(one))} />
+              {hosted ? null : <Row sign="out" says={`Show in ${FILES}`} onPress={then(() => does.show(one))} />}
               {one.shown && !more ? <Row sign="save" says="Download" more onPress={() => go("save")} /> : null}
               <Row sign="archive" says={one.archived ? "Bring back" : "Archive"} onPress={then(() => does.archive([one], !one.archived))} />
               <Row sign="delete" says="Delete" apart onPress={then(() => does.delete([one]))} />

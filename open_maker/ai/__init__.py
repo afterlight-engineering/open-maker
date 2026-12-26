@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from .. import hosted
 from ..designs import Designs
 from ..engine import Engine
 from ..engine.errors import MakerError
@@ -33,6 +34,8 @@ from .tools import ToolDoor
 
 INSTRUCTIONS = Path(__file__).with_name("instructions.md")
 ONLY_OURS = "Use only the tools of the MCP server “maker” for this. Don't read or write files, and don't run commands."
+ON_A_SERVER = (("a program on their own computer", "a program that they use in their browser"), ("Then say in one sentence that other places are planned, and offer", "Then say in one sentence which place it is, and offer"))
+NEXT = "- Only if they ask what comes next:"
 TEST = "This only tests whether we understand each other. Use `draw` once: a cube with sides of 10 mm, with one size called “side”. Then say “ready” and nothing else. Don't ask, look or check."
 TEST_SECONDS = 150
 ASK_AGAIN = 600  # seconds after which an AI is asked for its models once more
@@ -56,7 +59,13 @@ class AI(Protocol):
 def instructions(plugins: Plugins, knows: str = "") -> str:
     """``knows``: what the person wrote in the settings, for every design."""
 
-    return INSTRUCTIONS.read_text(encoding="utf-8") + plugins.for_the_ai() + always(knows)
+    ours = INSTRUCTIONS.read_text(encoding="utf-8")
+    if hosted.on():
+        for here, there in ON_A_SERVER:
+            ours = ours.replace(here, there)
+        # What comes next stands on our website, and the AI there promises nothing.
+        ours = "".join(line for line in ours.splitlines(keepends=True) if not line.startswith(NEXT))
+    return ours + plugins.for_the_ai() + always(knows)
 
 
 def always(knows: str) -> str:
@@ -82,6 +91,8 @@ class AIs:
         self.key, self.own = ApiKey(settings, plugins), OwnAgent(settings, plugins, door)
         self.all: dict[str, AI] = {id_: own_way.get(id_, AcpAgent)(known, settings, plugins, door) for id_, known in self.known.items()}
         self.all |= {"api-key": self.key, "agent": self.own}
+        if hosted.on():  # nobody has an agent there. What answers is ours, or a key of their own
+            self.known, self.all = {}, {"api-key": self.key}
         self._signed_in: dict[str, bool | None] = {}
         self._versions: dict[str, str] = {}
         self._asked: dict[str, float] = {}
@@ -93,6 +104,8 @@ class AIs:
 
     def describe(self) -> list[dict[str, Any]]:
         chosen = self.chosen()
+        if hosted.on():
+            return [{**self._about("api-key"), "chosen": True}]
         return [*({**self._about(id_), "chosen": id_ == chosen} for id_ in self.all), {**LOCAL, "chosen": False}, {**LATER, "chosen": False}]
 
     def _about(self, id_: str) -> dict[str, Any]:
@@ -106,6 +119,8 @@ class AIs:
         }  # fmt: skip
         if known:
             return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in, "logo": known.logo}
+        if self.key.included:
+            return {**about, "name": "Open Maker's AI"}
         if id_ == "api-key":
             return {**about, "name": "Your own API key", "get": "https://platform.claude.com/settings/keys", "can_forget": bool(self.settings.get("api_key"))}
         return {**about, "name": "Another agent", "get": self.own.known.get, "command": self.settings.get("agent_command", "")}
@@ -114,6 +129,8 @@ class AIs:
         name = self.known[id_].name if id_ in self.known else ""
         if id_ in self._testing:
             return "testing", "Testing it: it draws a small cube."
+        if self.key.included:
+            return ("ready", "It is included.") if self.key.key() else ("no_key", "Open Maker's AI isn't here right now. Try it again later.")
         if id_ == "api-key" and not self.key.key():
             return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you."
         if id_ == "agent" and not self.own.command():
@@ -125,7 +142,7 @@ class AIs:
             return "signed_out", self.known[id_].how_to_sign_in()
         test = self._tested(id_)
         if test is None:
-            return "untested", "On this computer, and not tested here yet."
+            return "untested", "Not tested here yet." if hosted.on() else "On this computer, and not tested here yet."
         if test.get("failed"):
             return "failed", test["failed"]
         return "ready", "It has drawn something here, so it works."
@@ -137,14 +154,19 @@ class AIs:
     def _with(self, id_: str) -> str:
         """What was tested. With another key or command it has to show again that it works."""
 
+        if self.key.included:
+            return "included"  # and nothing of its key is written down
         return self.settings.get("agent_command", "") if id_ == "agent" else (self.key.key() or "")[-4:] if id_ == "api-key" else ""
 
     def _how(self, id_: str) -> How:
         """What the person chose. How hard it thinks counts only where this model has that step."""
 
         chosen, thinking = ((self.settings.get(name) or {}).get(id_, "") for name in ("ai_models", "ai_thinking"))
-        its = next((one for one in self._models(id_) if one["id"] == chosen), None)
+        models = self._models(id_)
+        its = next((one for one in models if one["id"] == chosen), None)
         steps = its["thinking"] if its else []
+        if hosted.on() and its and not chosen:  # the usual one may be another one there
+            chosen = next((one["id"] for one in models if one["id"] and one["name"] == its["name"]), "")
         return How(chosen, thinking if thinking in steps else usual_level(steps))
 
     def _models(self, id_: str) -> list[dict[str, Any]]:
@@ -160,7 +182,7 @@ class AIs:
         """The one that the person picked. Before that, the first that is here and can answer, and rather one that we have tried.
         It stays the one as long as it can. When none can, it is one that only has to be signed in to: then the page says how."""
 
-        picked = self.settings.get("ai")
+        picked = "api-key" if hosted.on() else self.settings.get("ai")
         if picked in self.all:
             return picked
         states = {id_: self._state(id_)[0] for id_ in self.all}
@@ -187,6 +209,8 @@ class AIs:
             if name in given:
                 self.settings.set(**{kept: {**(self.settings.get(kept) or {}), id_: str(given[name]).strip()}})
         if "api_key" in given:
+            if hosted.on() and not hosted.own_key():
+                raise MakerError(403, "no_own_key", "Here Open Maker's own AI works. In the free app you can use yours.")
             self.settings.set(api_key=given["api_key"].strip() or None)
             self._asked.pop("api-key", None)
         if "command" in given:
@@ -202,7 +226,7 @@ class AIs:
             self._signed_in[id_] = self.known[id_].is_signed_in()  # perhaps they did it meanwhile
         state, says = self._state(id_)
         if state in ("missing", "no_key", "signed_out"):
-            raise MakerError(409, "ai_not_ready", says if state == "signed_out" else f"{self._about(id_)['name']}: {says}")
+            raise MakerError(409, "ai_not_ready", says if state == "signed_out" or hosted.on() else f"{self._about(id_)['name']}: {says}")
         return self.all[id_], self._how(id_)
 
     # Finding out

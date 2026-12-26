@@ -32,6 +32,7 @@ from typing import IO, Any
 from urllib.parse import unquote
 
 from . import folder_for_ai as folder
+from . import hosted
 from .designs import Design, Designs, as_json, is_link, write
 from .engine import picture, reading
 from .engine.errors import MakerError
@@ -148,7 +149,7 @@ class Brought:
 
     @staticmethod
     def limits() -> dict[str, Any]:
-        return {"files": MAX_FILES, "bytes": MOST_BYTES, "kinds": KINDS, "folder": sys.platform in ("darwin", "win32") or LINUX}
+        return {"files": MAX_FILES, "bytes": MOST_BYTES, "kinds": KINDS, "folder": (sys.platform in ("darwin", "win32") or LINUX) and not hosted.on()}
 
     def close(self) -> None:
         if self._window:

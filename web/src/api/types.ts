@@ -161,6 +161,14 @@ export interface Question {
 export interface Said {
   who: "you" | "ai";
   text: string;
+  /** The name of the model that answered, where there are several. */
+  model?: string;
+  /** Another model than the chosen one answered, and why. */
+  note?: string;
+  /** So many did it take, where credits are counted. What is left is what there was without the sum of these. */
+  credits?: number;
+  /** Another one goes on from here, and why. It stands below the finished design. */
+  after?: string;
   /** What went along with it. */
   files?: Card[];
   lines?: Line[];
@@ -203,6 +211,27 @@ export interface Model {
   about: string;
   older: boolean;
   thinking: string[];
+  /** Who made it, where those of several makers are offered. */
+  maker?: string;
+  /** What kind of designs it is good for, in a sentence for whoever has chosen it. */
+  good_for?: string;
+  /** One word beside its name, such as "Open". */
+  sign?: string;
+  /** So many credits does a design usually take, where credits are counted. Of the row that chooses by itself: the most. */
+  takes?: number;
+  /** The kind of models it belongs to, by its name in what is left. */
+  pot?: string;
+}
+
+/** What is left of the free use, from 0 to 1. Where credits are counted, how many for each kind of models, and for which models there are none. */
+export interface Left {
+  share: number;
+  pots?: { name: string; left: number; of: number }[];
+  over?: string[];
+  /** Those that nobody can use now, however much somebody has left, and when they are back: "back tomorrow", or "" when nobody knows. */
+  away?: Record<string, string>;
+  /** Nobody can begin any more today, however much is left for them. In a sentence. */
+  full?: string;
 }
 
 export interface AboutAI {
@@ -346,7 +375,7 @@ export interface Health extends Limits {
   ais: AboutAI[];
   message_chars: number;
   takes: Takes;
-  /** Where “Have it printed” leads; without it there is no such button. */
+  /** Where “Order a print” leads; without it there is no such button. */
   print_page: string | null;
   update: Update;
   /** The plugin “Filament colours” is switched on. */
@@ -358,6 +387,16 @@ export interface Health extends Limits {
   examples_state: "here" | "coming" | "missing";
   /** It looks for new ones of ours each day. */
   examples_on: boolean;
+  /** Open Maker runs on a server, and its AI is included (`open_maker/hosted.py`). The next three are only there then. */
+  hosted?: boolean;
+  /** A key of one's own may be used instead. */
+  own_key?: boolean;
+  /** How much of the free use is left, from 0 to 1. Missing when nobody has said it, and with a key of one's own. */
+  left?: Left;
+  /** Where one signs out, and deletes everything. */
+  account?: { out: string };
+  /** Where the page asks, once, for what somebody typed before they signed in. */
+  typed?: string;
 }
 
 /** One of our own to begin with, and its pictures: by day, by night, and its shadow alone. */
