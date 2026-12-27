@@ -62,6 +62,8 @@ Everything that we take from others is locked to one version and to the checksum
 
 Everything is checked in your pull request, and it can be merged once **All checks** is green. That takes a few minutes. After the merge nothing runs a second time, so your branch has to contain the newest `main`: if it doesn't, press *Update branch* on the page of your pull request.
 
+Somebody else reads every pull request before it is merged, so please make that easy: say what is different now, and show it with a screenshot or a small diagram.
+
 It goes onto `main` as one single commit, and the title and the text of your pull request become what people read there later. So several people who work together send a pull request each, and everybody is the author of their own.
 
 You only wait for what your change can break. `tools/what_changed.sh` decides that:
