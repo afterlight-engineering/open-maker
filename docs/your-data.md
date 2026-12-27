@@ -30,6 +30,8 @@
 
 ### When it looks something up on the web
 
+![A stand for an iPhone 17 Pro. The chat says which size it used, and lists the search and the websites it came from](made/see-search.webp)
+
 **Claude Code, Codex and Claude with your own API key can search the web** in Open Maker, for a bulb that you can buy or the size of a phone. Don't want that? Switch it off under *Settings*, *Your AI*. Then they are started without the web. If one is at work just then, Codex and Claude with your own API key are stopped at once. Claude Code finishes its answer, and gets no further search and no further page, also when you had just been asked about one. The switch is for these three. OpenCode, Cursor and other agents can have web tools of their own. They ask you before they use them, unless you allowed them in their own settings.
 
 **The chat shows all of it,** under *Looked up on the web*: the words of each search, the pages it came from, and for Claude Code the whole address of each page that it opened and what it wanted to know from it. More than three fold up behind the answer, and one press opens them again. This is who learns what:
