@@ -91,6 +91,8 @@ class AIs:
         self.key, self.own = ApiKey(settings, plugins), OwnAgent(settings, plugins, door)
         self.all: dict[str, AI] = {id_: own_way.get(id_, AcpAgent)(known, settings, plugins, door) for id_, known in self.known.items()}
         self.all |= {"api-key": self.key, "agent": self.own}
+        if settings.damaged:  # nobody knows any more whether it was switched off
+            settings.set(looks_up=False)
         if hosted.on():  # nobody has an agent there. What answers is ours, or a key of their own
             self.known, self.all = {}, {"api-key": self.key}
         self._signed_in: dict[str, bool | None] = {}
@@ -232,8 +234,8 @@ class AIs:
     def look_up(self, on: Any) -> None:
         """Whether an AI may look things up on the web. Claude Code asks for each search. The others don't, so they are stopped when this is switched off."""
 
-        self.settings.set(looks_up=on is not False)
-        if on is False:
+        self.settings.set(looks_up=on is True)
+        if on is not True:
             for ai in self.all.values():
                 getattr(ai, "end_searches", lambda: None)()
 

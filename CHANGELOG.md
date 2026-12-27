@@ -1,8 +1,11 @@
 # What changed
 
+## Not released yet
+
+- **Your AI looks things up on the web.** Say "a stand for my iPhone 17 Pro" or "a lamp for a light I can buy", and it finds the real size and uses it. It works with Claude Code, Codex and your own Anthropic API key, from the start. The chat shows each search, and the pages it came from. When it may know files or notes of yours, Claude Code asks you before it opens a website. You can switch it off under *Settings*, *Your AI*. [Who learns what](docs/your-data.md#when-it-looks-something-up-on-the-web)
+
 ## 0.2.0, December 2026
 
-- **Your AI looks things up on the web.** Say "a stand for my iPhone 17 Pro" or "a lamp for a light I can buy", and it finds the real size and uses it. It works with Claude Code, Codex and your own Anthropic API key, from the start. The chat shows each search, and the pages it came from. When files of yours are in the design, Claude Code asks you before it opens a website. You can switch it off under *Settings*, *Your AI*. [Who learns what](docs/your-data.md#when-it-looks-something-up-on-the-web)
 - **Every plugin has its own name now,** the one its author gave it, with a picture, who made it, what it is in plain words and one thing to ask for. *Bent sheet metal* is text-to-cad again.
 - **Twenty plugins are new.** Fourteen connect your AI to a program on your computer: MCP for Blender, Autodesk Fusion MCP, Sculta, SolidCraft, FreeCAD MCP, SolidworksMCP-python, RhinoMCP, OpenSCAD MCP, OrcaSlicer MCP, PancakeSlicer, Bob, Mesh Repair MCP, KiCad MCP Pro and PlatformIO MCP. They start it only after you allowed it, and Open Maker shows you the exact command first.
 - **Six teach your AI something:** MuJoCo, tscircuit, atopile, Amagine3D, Bambu Studio AI and mcu-skills. text-to-cad has two more pages.

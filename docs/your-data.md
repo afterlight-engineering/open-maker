@@ -48,13 +48,13 @@
 
 **Your AI chooses the words of a search.** It knows what you wrote to it, also under *What my AI should always know*, and what is in your files. It's told to search for the thing alone, for nothing out of your files, and for nothing that you said about yourself, except your country when you want to buy something. An AI can get that wrong, so words of yours can be in a search. They go to the company of your AI, which has them already, and to its search service. You aren't asked before a search.
 
-**Before Claude Code opens a website, it asks you,** when something else has come into the design. One yes counts for this website until the answer is finished. That goes for a design:
+**Before Claude Code opens a website, it asks you,** when something else has come into the design, or when you have written something under *What my AI should always know*. One yes counts for this website until the answer is finished. That goes for a design:
 
 - that you've added a file, a folder or another design to, also when you've taken it away again, and for every copy of it
 - that another agent has worked on, or any AI while you allowed a plugin's programs, because those may have read files by themselves
 - whose program you've pasted or changed by hand
 - that comes from somebody else, or whose program or chat was changed outside Open Maker
-- that is from before Open Maker 0.2.0, because we can't know any more what came into it
+- that is from before Open Maker 0.2.1, because we can't know any more what came into it
 
 Web pages that your AI has read and the pages of plugins don't count here. In a design with nothing but your own words it opens a page without asking. Codex and your own API key open none.
 

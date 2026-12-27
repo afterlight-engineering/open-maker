@@ -181,6 +181,7 @@ class Design:
     painted: bool = False  # the person chose it, so no AI changes that
     dressed: dict[str, Filament] = field(default_factory=dict)  # the parts that have one of their own, by name. ``by_hand``: the person chose it
     unsaved: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since
+    web: bool = False  # an AI has looked something up for it. So its program and what the AI said may hold words from a website
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     seen: tuple[str, ...] = field(default=(), repr=False, compare=False)  # its files as this Open Maker read or wrote them last
 
@@ -352,7 +353,7 @@ class Designs:
             if there == design.seen or not there[0]:
                 return
             now_ = self._load(design.id, design.folder)
-            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "seen"):
+            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "web", "seen"):
                 setattr(design, what, getattr(now_, what))
         except MakerError:
             pass  # damaged there, and whole here: then what is here is written
@@ -510,7 +511,7 @@ class Designs:
             ]
             # Only a number: this file may be from anybody, and what stands here goes to a program.
             sessions = {str(ai): session for ai, session in dict(kept.get("sessions", {})).items() if isinstance(session, str) and CONVERSATION.fullmatch(session)}
-            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), seen=seen)
+            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), kept.get("web") is True, seen=seen)
         except (KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_design", "This design's files are damaged.") from exc
 
@@ -556,6 +557,15 @@ class Designs:
         with design.lock:
             self._save(design, alone=False)
 
+    @writes
+    def meets_the_web(self, design: Design) -> None:
+        """An AI is about to look something up for it. Kept before that, and for good, so that it holds after a crash, too."""
+
+        with design.lock:
+            if not design.web:
+                design.web = True
+                self._save(design)
+
     def alone(self, design: Design) -> bool:
         """Nothing has come into it but what was said and drawn here (ai/looking_up.py). In doubt it isn't: only our mark says so, because
         the folder of somebody else can say anything. The mark is made with the talk, so a talk that was changed from outside has none.
@@ -577,7 +587,7 @@ class Designs:
         kept = {what: value for what, value in design.describe().items() if what != "dressed"}
         if self.alone(design) if alone is None else alone:
             kept["alone"] = self._mark_of_alone(design)
-        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions}))
+        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions, **({"web": True} if design.web else {})}))
         design.seen = _as_it_lies(design.folder)
 
     def _size_of(self, design: Design) -> list[float] | None:
@@ -610,7 +620,7 @@ class Designs:
         words = numbered[1] if numbered and numbered[1].casefold() in titles else design.title
         title = next(says for number in itertools.count(2) if (says := f"{words[: MAX_TITLE - 5].rstrip()} {number}").casefold() not in titles)
         with design.lock:
-            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed)
+            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed, web=design.web)
             place, beside = design.folder.parent / twin.id, design.folder.parent / f".{twin.id}"
             try:
                 beside.mkdir()

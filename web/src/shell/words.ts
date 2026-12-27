@@ -18,7 +18,7 @@ export const SWITCH = "Let it look things up on the web";
 
 /** What goes where when they look something up, as it stands in "What leaves this computer". The last one is ours, on a server. */
 const WEB: Record<string, string> = {
-  "claude-code": "What Claude Code searches for goes to Anthropic, and on to a search service. What you wrote could be among the words. It can open pages that a search has found, and nothing else. Those websites see your internet address, as when you visit them. The chat shows each search and each page. If files of yours may be in a design, or if it comes from somebody else, you’re asked before it opens a website. While you allow the programs of a plugin, you’re asked before it searches, too.",
+  "claude-code": "What Claude Code searches for goes to Anthropic, and on to a search service. What you wrote could be among the words. It can open pages that a search has found, and nothing else. Those websites see your internet address, as when you visit them. The chat shows each search and each page. If it may know files or notes of yours, or if a design comes from somebody else, you’re asked before it opens a website. While you allow the programs of a plugin, you’re asked before it searches, too.",
   codex: "What Codex searches for goes to OpenAI. What you wrote could be among the words. OpenAI says that it reads pages in its own copy of the web, so the websites don’t hear of it. The chat shows each search and each page. While you allow the programs of a plugin, it doesn’t search.",
   "api-key": "What Claude searches for goes to Anthropic, and on to a search service. What you wrote could be among the words. It opens no websites, and the chat shows each search. Anthropic bills you one US cent for each, and what it finds counts as text that Claude reads.",
   included: "What it searches for goes to the AI, and on to a search service. What you wrote could be among the words. It opens no websites, and the chat shows each search.",
@@ -26,7 +26,7 @@ const WEB: Record<string, string> = {
 
 /** The one thing about it that has to stand beside the switch. */
 const ABOUT_IT: Record<string, string> = {
-  "claude-code": "If files of yours may be in a design, you’re asked before it opens a website.",
+  "claude-code": "If it may know files or notes of yours, you’re asked before it opens a website.",
   codex: "While you allow the programs of a plugin, it doesn’t search.",
   "api-key": "Anthropic bills you one US cent for each search, and what it finds counts as text that Claude reads.",
 };

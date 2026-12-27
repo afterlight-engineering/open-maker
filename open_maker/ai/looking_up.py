@@ -7,16 +7,17 @@ hold orders for it. So:
 * The person sees each search, each address that was opened and what was asked there, whole, in the chat. What Claude Code can't show
   whole isn't sent.
 * Nobody is asked before a search: its words go to the AI's own company, which has the talk anyway, and from there to a search service.
-  Whoever wrote a page that gives the AI orders never gets to read them.
+  Whoever wrote a page isn't told what was searched for, though some search services say in numbers with which words a page was found.
 * Only an address that a search has just brought back is opened, letter by letter as it came: one that the AI made up or
   changed could carry away what it read, as in `evil.example/?text=…`.
 * No address leads to this computer or to a private one at home.
-* In a design that something else has come into, a file, a folder or a program that was pasted, and in one from somebody else, the person
-  is asked before a website is opened. Their yes counts for this website until the answer is finished, and not for every other one:
+* In a design that something else has come into, a file, a folder or a program that was pasted, in one from somebody else, and when the
+  AI has notes about the person ("What my AI should always know"), the person is asked before a website is opened. Their yes counts for this website until the answer is finished, and not for every other one:
   somebody with thousands of pages, on many websites or on one, could read a number out of which of them is opened. Pages of the web and
   of plugins don't count as something that came in.
 * While the programs of a plugin are allowed they are asked before the first search, too. Those programs run with their rights, and
-  what a search brings back was written by anybody. What an earlier message has brought back stays out as well (:func:`may_remember`).
+  what a search brings back was written by anybody. What an earlier message has brought back stays out as well (:func:`may_remember`),
+  and the program and the AI's own words from then on are given to every AI as material (``Turn.context``).
 * In doubt it is refused.
 
 Claude Code asks for each step (:mod:`claude_code`). Codex can't, so it only searches the copy of the web that OpenAI keeps
@@ -105,22 +106,25 @@ def why_not(turn: Turn, settings: Settings, *, able: bool, programs: bool = Fals
 def why_asked(*, search: bool, programs: bool) -> str:
     """What the person reads above the question."""
 
-    why = "You allowed the programs of a plugin, and a text on the web could talk your AI into something with them." if programs else "Files of yours may be in this design, or something in it comes from somebody else."
+    why = "You allowed the programs of a plugin, and a text on the web could talk your AI into something with them." if programs else "Files or notes of yours may be known to your AI here, or something in this design comes from somebody else."
     return f"{why} So you’re asked first. A yes counts for {'every search' if search else 'this website'}, until the answer is finished. Your AI wants to look this up on the web:"
 
 
 def is_alone(turn: Turn) -> bool:
-    """Nothing is in this design but what was said and drawn here. Then the choice of a page can carry nothing out of it but that."""
+    """Nothing is in this design but what was said and drawn here, and the AI has no notes about the person. Then the choice of a page can
+    carry nothing out of it but that."""
 
     design, along = turn.design, turn.along
-    return turn.designs.alone(design) and not (along and (along.new or along.brought.of(design))) and (not design.shown or turn.designs.version(design, design.shown).ours)
+    return not turn.designs.knows() and turn.designs.alone(design) and not (along and (along.new or along.brought.of(design))) and (not design.shown or turn.designs.version(design, design.shown).ours)
 
 
 def may_remember(turn: Turn) -> bool:
     """An AI that goes on with its own conversation about this design may meet in there what the web has brought back. A talk that is
     missing says nothing about it, so then it may, too."""
 
-    talk = turn.designs.talk(turn.design)
+    if turn.design.web:
+        return True
+    talk = turn.designs.talk(turn.design)  # and one from before that was kept
     lines = [line for one in talk if isinstance(one.get("lines"), list) for line in one["lines"]]
     return not talk or any(isinstance(line, dict) and "links" in line for line in lines)
 
@@ -149,7 +153,7 @@ def website(address: str) -> str:
     return str(urlsplit(address).hostname).removeprefix("www.")
 
 
-_AN_ADDRESS = re.compile(r"://|\w\.[a-z]{2,}(?::\d+)?\s*[/?#]\S", re.IGNORECASE)
+_AN_ADDRESS = re.compile(r"://|(?:\w\.[a-z]{2,}|\d(?:\.\d{1,3}){3})(?::\d+)?\s*[/?#\\]\S", re.IGNORECASE)
 _SITE = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")  # its name alone: behind it there would be room for other words
 # The kinds of writing in which every letter surely shows: Latin, Greek, Cyrillic, Armenian, Hebrew, Arabic, those of India, Thai,
 # Georgian, Chinese, Japanese and Korean, and the signs that stand beside sizes. Unicode has letters elsewhere that show nothing at all.
@@ -227,7 +231,7 @@ class Looked:
     def why_not_search(self, says: str, words: str = "") -> str:
         """In words for the AI. Nothing, when it may, and then it counts. ``says``: the line for the chat. ``words``: those that are searched for."""
 
-        if _AN_ADDRESS.search(words):  # a search service that opened it would carry away what stands behind it
+        if _AN_ADDRESS.search(unicodedata.normalize("NFKC", words).replace("。", ".")):  # a search service that opened it would carry away what stands behind it
             return "Search with words, and not for an address."
         if len(says) > MOST_LETTERS or "�" in says or unicodedata.normalize("NFC", says) != says:  # the last: what looks the same is written the same
             return f"The person has to be able to read each search. Use plain words, {MOST_LETTERS // 2} letters or fewer, and of a website only its name."
