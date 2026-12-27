@@ -183,14 +183,24 @@ jobs:
             const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
             let out;
             try { out = execFileSync("npm", ["audit", "--prefix", "desktop", "--json"], { encoding: "utf8" }); }
-            catch (e) { out = e.stdout; }
-            const report = JSON.parse(out || "{}");
-            if (report.error) { console.error(report.error); process.exit(1); }
-            const vulns = report.vulnerabilities || {};
+            catch (e) {
+              if (typeof e.stdout !== "string" || !e.stdout.trim()) {
+                console.error("npm audit failed without a report:", e.message);
+                process.exit(1);
+              }
+              out = e.stdout;
+            }
+            const report = JSON.parse(out);
+            const hasVersion = typeof report?.auditReportVersion === "number";
+            const hasVulns = report?.vulnerabilities && typeof report.vulnerabilities === "object" && !Array.isArray(report.vulnerabilities);
+            if (!report || typeof report !== "object" || report.error || !hasVersion || !hasVulns) {
+              console.error("npm audit returned an unreadable report:", report?.error ?? report);
+              process.exit(1);
+            }
             const shipped = ["electron", ...Object.keys(pkg.dependencies || {})];
-            const found = shipped.filter((name) => vulns[name]);
+            const found = shipped.filter((name) => report.vulnerabilities[name]);
             if (found.length) {
-              for (const name of found) console.error(name, vulns[name]);
+              for (const name of found) console.error(name, report.vulnerabilities[name]);
               process.exit(1);
             }
           '
