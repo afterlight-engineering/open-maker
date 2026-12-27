@@ -309,7 +309,10 @@
             "2026-12-27T00:00:00Z",
             "solidcraft==0.74.0",
             "mcp"
-          ]
+          ],
+          "env": {
+            "SOLIDCRAFT_NO_DOWNLOAD": "1"
+          }
         }
       },
       "metadata": {
@@ -323,7 +326,7 @@
           "conjure_reference.md"
         ],
         "about": "The SolidCraft on the person's computer, for parts that they keep working on there. Read it before you use one of its tools, and call `conjure_mode` first. Draw new parts with Open Maker's own tools, and use SolidCraft only when the person asks for it. Ask before you delete or overwrite something. If its tools are missing, the person has not allowed it, or their AI can't use it.",
-        "note": "Your AI can open, change and save designs there. If SolidCraft is closed, it works unseen and saves only in a hidden folder. The first time, it downloads a part of SolidCraft from its GitHub page. It doesn't see your design: save it as STEP first.",
+        "note": "Your AI can open, change and save designs there. If SolidCraft is closed, it works unseen and saves only in a hidden folder. It works with the SolidCraft that you installed, and downloads no other. It doesn't see your design: save it as STEP first.",
         "words": 1058,
         "fingerprints": {
           "crates/mcp/src/conjure_skill.md": "5335d3dbea0365e639c40ceb4ee3150734b91523",
@@ -331,7 +334,7 @@
           "LICENSE-MIT": "bd0e0f2680c2ba9d654d3e57e92fe1a77837f641"
         },
         "needs": [
-          "Install SolidCraft from solidcraft.io, and uv from docs.astral.sh/uv.",
+          "Install SolidCraft 0.74 or newer from solidcraft.io, and uv from docs.astral.sh/uv.",
           "In SolidCraft, open Preferences, then Assistant, and switch on “Let AI agents connect”.",
           "Leave SolidCraft open while your AI works in it."
         ],
