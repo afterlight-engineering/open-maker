@@ -44,7 +44,7 @@ def sheet(designs: Designs, design: Design, version: Version, *, orthographic: b
     if orthographic:
         if parts:
             measured_parts = measured(design.id, version.number, parts)
-            whole = [tuple(map(tuple, face)) for one in apart.posed(parts, measured_parts.corners, apart.at_first(parts)) for face in one.tolist()]
+            whole: list[Triangle] = [((a[0], a[1], a[2]), (b[0], b[1], b[2]), (c[0], c[1], c[2])) for one in apart.posed(parts, measured_parts.corners, apart.at_first(parts)) for a, b, c in one.tolist()]
             return picture.sheet_png(whole, tile=420, views=picture.ORTHO), ORTHO_SAYS
         return picture.sheet_png(designs.triangles(design, version), tile=420, views=picture.ORTHO), ORTHO_SAYS
     if parts:
