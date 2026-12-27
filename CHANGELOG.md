@@ -14,6 +14,7 @@
 - **What Claude or another agent designs for you opens in the app,** if you have it, and otherwise in your browser. The app starts for it when it is closed. While you're in the middle of something there, it stays where it is, and a line says that the design is ready.
 - An open design goes on by itself when an agent outside changes it: the new version, the chat and the list.
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
+- On Windows, Open Maker finds Cursor, the Codex app, and Codex and Qwen Code from their own installers. And *Look again who is here* finds an AI that you installed while Open Maker was open.
 - An AI that draws, looks and checks in one go gets all of its tries. Until now it had to give up after two drawings that failed.
 - People, animals and characters are drawn smooth, unless you ask for facets.
 - *Have it printed* is called *Order a print* now, and *Notices* in the settings are *Notifications*.

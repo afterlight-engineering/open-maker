@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ..system import LINUX, WINDOWS, end
+from ..system import LINUX, WINDOWS, end, path_now
 from ..turn import Turn
 
 # Where installers put programs. An app that is started from the Dock does not know the Terminal's PATH.
@@ -22,12 +22,27 @@ USUAL = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.opencode/bin
 if LINUX:
     USUAL = ("~/.local/bin", "/usr/local/bin", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
 if WINDOWS:
-    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin")
+    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin", "~/AppData/Local/cursor-agent", "~/AppData/Local/qwen-code/bin")
+    # Codex' installer puts it into the first one, and the Codex app a copy into a folder for each version in the second one
+    USUAL += ("~/AppData/Local/Programs/OpenAI/Codex/bin", "~/AppData/Local/OpenAI/Codex/bin/*")
 
 
 def path() -> str:
     known = os.environ.get("PATH", "" if WINDOWS else "/usr/bin:/bin").split(os.pathsep)
-    return os.pathsep.join([*known, *(folder for folder in (str(Path(usual).expanduser()) for usual in USUAL) if folder not in known)])
+    more = [*path_now(), *(folder for usual in USUAL for folder in _folders(Path(usual).expanduser()))]
+    return os.pathsep.join(dict.fromkeys([*known, *more]))
+
+
+def _folders(usual: Path) -> list[str]:
+    """This one, or with a ``*`` each that is there, the newest first. One may go while we look, and a link may lead nowhere."""
+
+    if usual.name != "*":
+        return [str(usual)]
+    since = {}
+    for folder in usual.parent.glob("*"):
+        with contextlib.suppress(OSError):
+            since[str(folder)] = folder.stat().st_mtime
+    return sorted(since, key=since.__getitem__, reverse=True)
 
 
 def find(name: str) -> list[str] | None:
@@ -84,7 +99,24 @@ def _itself(found: Path) -> list[str] | None:
         behind = found.parent / starts[-1] if starts else None
         if behind and behind.is_file():
             return [str(behind.resolve())]
-    return None
+    return _with_its_own_node(found)
+
+
+_A_VERSION = re.compile(r"(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-\d\d-\d\d-\d\d)?-[0-9a-f]+")  # as Cursor calls the folders of its versions
+
+
+def _with_its_own_node(found: Path) -> list[str] | None:
+    """Cursor and Qwen Code bring a Node of their own, behind scripts of another kind: that of Cursor has PowerShell look for its newest
+    version, and that of Qwen Code calls a second one. So both files are taken from where their makers put them, beside the script."""
+
+    places: list[tuple[Path, Path]] = []
+    if found.stem.lower() in ("cursor-agent", "agent"):  # Cursor puts the same script there under both names
+        versions = [(tuple(map(int, its.groups())), folder) for folder in found.parent.glob("versions/*") if (its := _A_VERSION.fullmatch(folder.name))]
+        places = [(folder / "node.exe", folder / "index.js") for _day, folder in sorted(versions, reverse=True)]
+    elif found.stem.lower() == "qwen":
+        its_own = found.parent.parent / "qwen-code"
+        places = [(its_own / "node" / "node.exe", its_own / "lib" / "cli-entry.js")]
+    return next(([str(node), str(script)] for node, script in places if node.is_file() and script.is_file()), None)
 
 
 def _node(beside: Path) -> str | None:
