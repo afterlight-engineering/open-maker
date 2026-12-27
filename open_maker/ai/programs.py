@@ -31,9 +31,15 @@ def path() -> str:
 
 
 def _folders(usual: Path) -> list[str]:
-    """This one, or with a ``*`` each that is there, the newest first."""
+    """This one, or with a ``*`` each that is there, the newest first. One may go while we look, and a link may lead nowhere."""
 
-    return [str(usual)] if usual.name != "*" else [str(folder) for folder in sorted(usual.parent.glob("*"), key=os.path.getmtime, reverse=True)]
+    if usual.name != "*":
+        return [str(usual)]
+    since = {}
+    for folder in usual.parent.glob("*"):
+        with contextlib.suppress(OSError):
+            since[str(folder)] = folder.stat().st_mtime
+    return sorted(since, key=since.__getitem__, reverse=True)
 
 
 def find(name: str) -> list[str] | None:

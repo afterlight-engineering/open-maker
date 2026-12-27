@@ -26,7 +26,7 @@ import msvcrt
 import winreg
 from ctypes import wintypes
 
-from conftest import a_program, draws
+from conftest import a_program, draws, lead
 from PIL import Image
 from test_brought import pdf
 
@@ -252,6 +252,10 @@ def test_codex_is_found_where_its_installer_and_its_app_put_it(monkeypatch: pyte
         folder.mkdir(parents=True)
         a_program(folder / "codex", "")
     os.utime(old, (1, 1))
+    gone = home / "gone"
+    gone.mkdir()
+    lead(old.with_name("eeee"), gone)
+    gone.rmdir()  # what leads nowhere is passed over
     assert Path(*(programs.find("codex") or [])) == new / "codex.exe"
     installed.mkdir(parents=True)
     a_program(installed / "codex", "")
