@@ -147,6 +147,19 @@ def _closed(file: Path) -> bool:
     return sys.platform == "win32" or file.stat().st_mode & 0o777 == 0o600
 
 
+def test_claude_desktop_is_found_where_it_keeps_its_settings_on_windows(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(connect.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    claude = next(agent for agent in AGENTS if agent.id == "claude-desktop")
+    for folder in ("Roaming/Claude", "Local/Packages/Claude_abc/LocalCache/Roaming/Claude", "Local/Claude-Data/claude_abc"):  # the newest place counts most
+        (tmp_path / folder).mkdir(parents=True)
+        assert connect._file(claude) == tmp_path / folder / "claude_desktop_config.json"
+    (tmp_path / "Local/Claude-Data/claude_other").mkdir()
+    (tmp_path / "Local/Claude-Data/claude_other/claude_desktop_config.json").write_text("{}")  # of two, the one that is in use
+    assert connect._file(claude).parent.name == "claude_other"
+
+
 @pytest.mark.parametrize("agent", WRITTEN, ids=lambda agent: agent.id)
 def test_each_agent_is_connected_and_let_go(agent: connect.Agent, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     file = connect._file(agent)
