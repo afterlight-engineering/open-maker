@@ -2,6 +2,7 @@ import {
   AdditiveBlending, BackSide, BoxGeometry, CanvasTexture, Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoColorSpace, NoToneMapping, OrthographicCamera,
   PlaneGeometry, PMREMGenerator, RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, WebGLRenderTarget, type Material, type Texture, type WebGLRenderer,
 } from "three";
+import { softly } from "./soft";
 
 /**
  * What everything in a room is made of: wood, plaster, cloth, steel, glass and leaves. No picture is loaded for it. The graphics
@@ -127,7 +128,7 @@ export function within<Kind extends Material>(material: Kind, name = "flat", mor
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uFar: reveal.far, uMiddle: reveal.middle });
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.)).xyz;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt; uniform float uFar; uniform vec3 uMiddle;").replace("void main() {", "void main() {\n if (distance(vAt, uMiddle) > uFar) discard;");
+    shader.fragmentShader = softly(shader.fragmentShader).replace("#include <common>", "#include <common>\nvarying vec3 vAt; uniform float uFar; uniform vec3 uMiddle;").replace("void main() {", "void main() {\n if (distance(vAt, uMiddle) > uFar) discard;");
     more?.(shader);
   };
   material.customProgramCacheKey = () => `room|${name}`;

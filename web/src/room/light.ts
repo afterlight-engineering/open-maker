@@ -1,4 +1,5 @@
 import { Color, DirectionalLight, HemisphereLight, PointLight, SpotLight, Vector3, type Light, type Texture } from "three";
+import { asWideAs } from "./soft";
 import type { Surfaces } from "./surfaces";
 
 /**
@@ -22,6 +23,8 @@ export interface Lights {
 /** Where the window is, for the whole house: at the upper left, in front. */
 export const SUN = new Vector3(-1, 1.3, 1.05).normalize();
 const FAR = 4000;
+/** How large the sun looks through a bright window, as its width by how far away it is, and how wide our lamp is in millimetres. */
+const [WIDE, BULB] = [0.03, 21];
 /** How much of the light from everywhere is kept away by what stands in it. The rest comes back from walls and table. */
 const SHADED = 0.78;
 
@@ -51,6 +54,7 @@ export function lightRoom(make: Surfaces, { dark, bulb, aim, small, reach, middl
   shadow(window, 2048, FAR - 1500, FAR + 2200, 2.4);
   window.shadow.normalBias = 0.6;
   window.shadow.bias = -0.0002;
+  asWideAs(window, WIDE);
   const from = window.position.clone();
 
   const sky = dark ? ({ above: "#6a6e9a", below: "#c98d5c", strong: [0.55, 1.25] } as const) : ({ above: "#fff4e2", below: "#d3a679", strong: [1.45, 1.05] } as const);
@@ -72,6 +76,7 @@ export function lightRoom(make: Surfaces, { dark, bulb, aim, small, reach, middl
     shadow(lamp, 2048, 12, 1800, 3);
     lamp.shadow.normalBias = 0.8;
     lamp.shadow.bias = -0.0004;
+    asWideAs(lamp, BULB / bulb.distanceTo(aim));
   }
   let glow: PointLight | null = null;
   if (small) {
@@ -93,7 +98,7 @@ export function lightRoom(make: Surfaces, { dark, bulb, aim, small, reach, middl
     aroundStrong: dark ? 0.55 : 0.5,
     shake(numbers) {
       const [a, b] = round(numbers(0), numbers(1));
-      window.position.copy(from).addScaledVector(side, a * 22).addScaledVector(up, b * 22);
+      window.position.copy(from).addScaledVector(side, a * WIDE * FAR).addScaledVector(up, b * WIDE * FAR);
       // from everywhere, as evenly as it can be: a spot on a ball around the design
       const [turn, high] = [numbers(2) * 2 * Math.PI, 1 - 2 * numbers(3)];
       const flat = Math.sqrt(1 - high * high);
@@ -102,7 +107,7 @@ export function lightRoom(make: Surfaces, { dark, bulb, aim, small, reach, middl
       dome.intensity = 4 * sky.strong[high > 0 ? 0 : 1] * SHADED;
       everywhere.intensity = 1 - SHADED;
       const [c, d] = round(numbers(4), numbers(5));
-      if (lamp && bulb) lamp.position.set(bulb.x + c * 21, bulb.y, bulb.z + d * 21);
+      if (lamp && bulb) lamp.position.set(bulb.x + c * BULB, bulb.y, bulb.z + d * BULB);
       if (glow && small) glow.position.set(small.x + c * 3, small.y + d * 2, small.z + (numbers(1) - 0.5) * 5);
       for (const one of spots) one.shadow.needsUpdate = true;
     },
