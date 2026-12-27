@@ -91,9 +91,11 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
     return placesRef.current.find(({ at }) => at === whose)?.mesh ?? null;
   };
 
+  const part = (at: number) => placesRef.current.find((place) => place.at === at)?.mesh ?? null;
+
   return (
     <group scale={geometry.stretch as [number, number, number]}>
-      <mesh ref={surface} geometry={geometry.surface} raycast={ask} userData={{ partAt, parts: shownParts }}>
+      <mesh ref={surface} geometry={geometry.surface} raycast={ask} userData={{ partAt, parts: shownParts, part }}>
         <meshBasicMaterial visible={false} />
         {each.map((one, at) => (hidden.has(at) ? null : (
           <OnePart key={at} at={at} placesRef={placesRef} posesRef={posesRef} shape={shape} geometry={one} colour={its(at)} cut={cut} dimmed={dimmed || (lit !== null && lit !== at)} dark={dark} lit={lit === at} onLight={light}>

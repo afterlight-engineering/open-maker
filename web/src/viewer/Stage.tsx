@@ -10,6 +10,7 @@ import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps
 import { useTryIt } from "../tryit";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
+import type { Aims } from "./aim";
 import { DISPLAYS, type Display } from "./display";
 import { View, type From, type Room } from "./View";
 
@@ -45,6 +46,7 @@ const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const aims = useRef<Aims | null>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
   const [display, setDisplay] = useState<Display>("edges");
@@ -65,6 +67,12 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const beside = roomBeside(free, window.innerWidth, true);
   const parts = useParts(built, beside.narrow);
   const steps = useSteps(built, parts, rests);
+  /** The part that was pressed fills the view, or the whole design when none was. */
+  const fill = () => {
+    const pressed = parts?.lit != null ? ((surface.current?.userData.part as ((at: number) => Mesh | null) | undefined)?.(parts.lit) ?? null) : null;
+    aims.current?.fill(pressed);
+    setTurned(true);
+  };
   const putTogether = (open: boolean) => {
     reset();
     steps?.show(open);
@@ -77,7 +85,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} display={display}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} display={display} aims={aims}>
         {spot.probe}
         {trying.scene}
       </View>
@@ -105,9 +113,12 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
             ) : trying.open ? trying.card : (
               <div className="card bar" role="toolbar" aria-label="Look at the design">
                 <Pop className="icon-button" listClass="views" label="View" more="See it from the front, the side or the top" button={<Icon name="view" />}>
-                  {(close) => VIEWS.map(([from, says]) => (
-                    <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); lookFrom(from); }}><b>{says}</b></button>
-                  ))}
+                  {(close) => <>
+                    {VIEWS.map(([from, says]) => (
+                      <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); lookFrom(from); }}><b>{says}</b></button>
+                    ))}
+                    <button type="button" data-hint={parts?.lit != null ? "The part you pressed, as large as it fits" : "All of it, as large as it fits. A double press on the design turns it around that spot"} onClick={() => { close(); fill(); }}><b>Fill the view</b></button>
+                  </>}
                 </Pop>
                 <Pop className="icon-button" listClass="views" label="Draw it" more="Solid, with its edges, as a wireframe or seen through" button={<Icon name="display" />}>
                   {(close) => DISPLAYS.map(([way, says, more]) => (

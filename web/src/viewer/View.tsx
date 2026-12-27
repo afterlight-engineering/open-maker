@@ -1,7 +1,7 @@
 import { ContactShadows, Grid, Html, Line, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
 import { memo, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
-import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, SrcAlphaFactor, Vector3 } from "three";
+import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, Sphere, SrcAlphaFactor, Vector3 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { AreaSelection, BuiltRevision } from "../api/types";
 import { lit } from "../filaments/lit";
@@ -17,6 +17,8 @@ import { AreaBox } from "./AreaProbe";
 import { CutAway, CutHandle, SeesAll } from "./Cut";
 import { planeOf, type CutThrough } from "./cutting";
 import { drawn, Shown, type Display } from "./display";
+import { awayFor, ballOf, centredOn, filling, type Aims } from "./aim";
+import { Around } from "./Around";
 import { Held } from "./Held";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
@@ -61,6 +63,8 @@ export interface ViewProps {
   children?: ReactNode;
   /** Solid, with edges, wireframe or X-ray. */
   display?: Display;
+  /** Where the eye can be sent: a point to turn around, or something to fill the view. */
+  aims?: RefObject<Aims | null>;
 }
 
 const EYES: Record<From, Vector3> = {
@@ -74,7 +78,7 @@ const FIELD = 30;
 const STEP = 1.3;
 
 /** Puts the design in the middle of what is free, from where it was asked for. Draws only while it moves. */
-function Camera({ of, geometry, room, look, still, stands, spread }: { of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread> }) {
+function Camera({ of, geometry, room, look, still, stands, spread, aimsRef }: { of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread>; aimsRef: RefObject<Aims | null> }) {
   const { camera, controls, size, invalidate } = useThree();
   const store = useStore();
   const flight = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number } | null>(null);
@@ -136,7 +140,7 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
     const sides = geometry ? sizeOf(geometry.box) : new Vector3(80, 80, 60);
     const radius = Math.max(sides.length() / 2, 8);
     stepped.current = back;
-    const away = (radius * 1.12) / (Math.tan((FIELD * Math.PI) / 360) * free) * stands * seen.current.far;
+    const away = awayFor(radius, FIELD, free) * stands * seen.current.far;
     const target = new Vector3(0, sides.z / 2, 0).add(seen.current.shift);
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(EYES[look.from], away)], t: still || first ? 1 : 0 };
     invalidate();
@@ -152,6 +156,27 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(from.sub(target), step)], t: still ? 1 : 0 };
     invalidate();
   }, [back, camera, controls, geometry, invalidate, still]);
+
+  // A double press, or "Fill the view": the eye flies there as it flies to a view, from where it is now
+  useEffect(() => {
+    const orbit = controls as unknown as OrbitControlsImpl | null;
+    if (!orbit) return;
+    const fly = ([target, eye]: [Vector3, Vector3]) => {
+      flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, eye], t: still ? 1 : 0 };
+      invalidate();
+    };
+    aimsRef.current = {
+      at: (point) => fly(centredOn(orbit.target, camera.position, point)),
+      fill: (part) => {
+        if (part) return fly(filling(ballOf(part), orbit.target, camera.position, FIELD, free));
+        // the whole design, as it is framed at first: its height is up in the room
+        const sides = geometry ? sizeOf(geometry.box) : new Vector3(80, 80, 60);
+        const whole = new Sphere(new Vector3(0, sides.z / 2, 0).add(seen.current.shift), Math.max(sides.length() / 2, 8));
+        fly(filling(whole, orbit.target, camera.position, FIELD, free / (stands * seen.current.far)));
+      },
+    };
+    return () => void (aimsRef.current = null);
+  }, [aimsRef, camera, controls, free, geometry, invalidate, stands, still]);
 
   useFrame((_, delta) => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
@@ -256,7 +281,7 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, display = "edges" }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, display = "edges", aims: given }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -264,6 +289,8 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
   const sides = own ? sizeOf(own.box) : null;
   const reach = sides ? Math.max(sides.length() / 2, 8) : 50;
   const spread = useRef(together());
+  const ownAims = useRef<Aims | null>(null);
+  const aims = given ?? ownAims;
   const spot = area && !area.feature ? <AreaBox area={area} color={scene.measure} /> : null;
   return (
     <Held>
@@ -297,8 +324,10 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />
         <SeesAll />
         <Turned onTurned={onTurned} />
-        <OrbitControls makeDefault enabled={!choosing} enableDamping={false} minDistance={reach * 0.6} maxDistance={reach * 14} />
-        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} />
+        {/* the wheel goes nearer to what the pointer is on, as in a CAD program, and so near that one sees a detail */}
+        <OrbitControls makeDefault enabled={!choosing} enableDamping={false} zoomToCursor minDistance={reach * 0.1} maxDistance={reach * 14} />
+        <Around surface={surface} aims={aims} enabled={!choosing && !moved} onTurned={onTurned} />
+        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} aimsRef={aims} />
       </Canvas>
     </Held>
   );

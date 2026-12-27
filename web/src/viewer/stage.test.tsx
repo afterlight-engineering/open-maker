@@ -29,3 +29,13 @@ it("draws the design solid, as a wireframe or seen through, as somebody chooses"
   await userEvent.click(screen.getByRole("button", { name: "Solid" }));
   expect(given.last?.display).toBe("solid");
 });
+
+it("fills the view with the whole design, and then offers to go back", async () => {
+  stage();
+  const fill = vi.fn();
+  given.last!.aims!.current = { at: vi.fn(), fill };
+  expect(screen.queryByRole("button", { name: "Reset view" })).toBeNull();
+  await pick("View", "Fill the view");
+  expect(fill).toHaveBeenCalledExactlyOnceWith(null);
+  expect(screen.getByRole("button", { name: "Reset view" })).toBeInTheDocument();
+});
