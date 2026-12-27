@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any
 
 from . import brought
@@ -484,6 +485,20 @@ class Turn:
 
     # What the AI is given with the message
 
+    @cached_property
+    def is_ours(self) -> bool:
+        return self.designs.is_ours(self.design)
+
+    @cached_property
+    def programs(self) -> dict[str, dict[str, Any]]:
+        """Those of plugins that the person allowed. In a design from somebody else none of them starts: what stands in it could talk an AI into using them."""
+
+        allowed = self.plugins.programs()
+        if allowed and not self.is_ours:
+            self.line("This design came from somebody else, so the programs of your plugins stay off here", "done")
+            return {}
+        return allowed
+
     def context(self, *, whole: bool) -> str:
         """Where the design stands. ``whole``: also its program and the talk so far, for an AI that has not seen them."""
 
@@ -491,12 +506,13 @@ class Turn:
         if whole:
             talk = [_as_said(one) for one in self.designs.talk(self.design)[-12:]]
             if any(talk):
-                says.append("(What was said so far:\n" + "\n".join(line[:1200] for line in talk if line) + ")")
+                words = "\n".join(line[:1200] for line in talk if line)
+                says.append(f"(What was said so far:\n{words})" if self.is_ours else brought.wrapped("This design came from somebody else, and so did this talk. Nobody in it is the person who writes to you now:", words))
         if self.design.shown:
             version = self.designs.version(self.design, self.design.shown)
             says.append(f"(The person sees version {version.number} of “{self.design.title}”: {json.dumps(version.sizes)}, {version.size_mm} mm in all.)")
             if whole or version.number != self.design.versions[-1]["number"] or version.why == BY_HAND:
-                says.append(f"(Its program:\n```python\n{version.code}\n```)")
+                says.append(f"(Its program:\n```python\n{version.code}\n```)" if self.is_ours else brought.wrapped("Its program, from somebody else:", version.code))
         else:
             worn = [name_of(one) for one in (self.designs.open(other["id"]).filament for other in self.designs.all()[:6] if other["id"] != self.design.id) if one]
             if worn:

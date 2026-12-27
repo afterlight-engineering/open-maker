@@ -14,6 +14,7 @@ Claude Code is a product of Anthropic. Open Maker is not made or endorsed by the
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -79,11 +80,11 @@ class ClaudeCode:
 
         return ("--setting-sources", "user", "--settings", '{"disableAllHooks": true}') if theirs else ("--setting-sources", "")
 
-    def _command(self, session: str | None, servers: Path, told: Path, how: How, theirs: bool) -> list[str]:
+    def _command(self, session: str | None, servers: Path, told: Path, how: How, theirs: bool, started: Iterable[str] = ()) -> list[str]:
         program = self.known.command()
         if program is None:
             raise MakerError(409, "missing", "Claude Code is not on this computer.")
-        others = [f"mcp__{name}" for name in self.plugins.programs()]
+        others = [f"mcp__{name}" for name in started]
         command = [
             *program, "--print", *SPOKEN, "--include-partial-messages",
             "--system-prompt-file", str(told),
@@ -101,12 +102,12 @@ class ClaudeCode:
 
         word = self.door.open(turn)
         servers, told = self.settings.folder / f"tools-{word[:8]}.json", self.settings.folder / f"told-{word[:8]}.md"
-        private(servers, json.dumps({"mcpServers": {NAME: self.door.program(word), **self.plugins.programs()}}))
+        private(servers, json.dumps({"mcpServers": {NAME: self.door.program(word), **turn.programs}}))
         private(told, instructions(self.plugins, turn.designs.knows()))
         says = json.dumps({"type": "user", "message": {"role": "user", "content": _content(turn, whole=session is None)}}).encode() + b"\n"
         finished = False
         try:
-            with programs.Running(turn, self._command(session, servers, told, how, theirs), self.folder, says) as running:
+            with programs.Running(turn, self._command(session, servers, told, how, theirs, turn.programs), self.folder, says) as running:
                 for said in running:
                     if said.get("type") == "stream_event":
                         turn.text(_text(said.get("event")))

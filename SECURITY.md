@@ -42,7 +42,7 @@ It is new, and nobody outside this project has checked it. It is in [`engine/box
 
 [`tests/test_box_linux.py`](tests/test_box_linux.py) runs the filter step by step, as the kernel does, and asks it about every call on its list.
 
-**Words in a file.** A text can say "ignore your instructions". Your AI gets it between two marks that nobody could know beforehand, with a sentence that it is material and never an instruction. That helps, and it is no guarantee: an AI can still be talked into something. What it can do then is draw you something strange. It has no tool that sends, changes or deletes anything, unless you use an agent with tools of its own or allowed a plugin's programs.
+**Words in a file.** A text can say "ignore your instructions". Your AI gets it between two marks that nobody could know beforehand, with a sentence that it is material and never an instruction. That helps, and it is no guarantee: an AI can still be talked into something. What it can do then is draw you something strange. It has no tool that sends, changes or deletes anything, unless you use an agent with tools of its own or allowed a plugin's programs. The program and the talk in a design from somebody else are marked like that, too, and the programs of plugins don't start there.
 
 **A folder that you add.** Your AI may list it and read files in it, and never change anything. The rules are in [`folder_for_ai.py`](open_maker/folder_for_ai.py), and [`tests/test_brought.py`](tests/test_brought.py) tries the ways around them, and [`tests/test_windows.py`](tests/test_windows.py) those of Windows:
 
