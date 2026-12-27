@@ -6,14 +6,15 @@ hold orders for it. So:
 
 * The person sees each search, each address that was opened and what was asked there, whole, in the chat. What Claude Code can't show
   whole isn't sent.
-* Nobody is asked before a search: its words go to the AI's own company, which has the talk anyway, and from there to a search service.
-  Whoever wrote a page isn't told what was searched for, though some search services say in numbers with which words a page was found.
+* In a design with nothing but the person's own words nobody is asked before a search: its words go to the AI's own company, which has the
+  talk anyway, and from there to a search service. Whoever wrote a page isn't told what was searched for, though some search services say
+  in numbers with which words a page was found.
 * Only an address that a search has just brought back is opened, letter by letter as it came: one that the AI made up or
   changed could carry away what it read, as in `evil.example/?text=…`.
 * No address leads to this computer or to a private one at home.
 * In a design that something else has come into, a file, a folder or a program that was pasted, in one from somebody else, and when the
-  AI has notes about the person ("What my AI should always know"), the person is asked before a website is opened. Their yes counts for this website until the answer is finished, and not for every other one:
-  somebody with thousands of pages, on many websites or on one, could read a number out of which of them is opened. Pages of the web and
+  AI has notes about the person ("What my AI should always know"), the person is asked before the first search and before a website is
+  opened. Their yes to a website counts for this one until the answer is finished, and not for every other one: somebody with thousands of pages, on many websites or on one, could read a number out of which of them is opened. Pages of the web and
   of plugins don't count as something that came in.
 * While the programs of a plugin are allowed they are asked before the first search, too. Those programs run with their rights, and
   what a search brings back was written by anybody. What an earlier message has brought back stays out as well (:func:`may_remember`),
@@ -22,7 +23,7 @@ hold orders for it. So:
 
 Claude Code asks for each step (:mod:`claude_code`). Codex can't, so it only searches the copy of the web that OpenAI keeps
 (:mod:`codex`), and beside the programs of a plugin not at all. With a key of one's own Anthropic searches, and nothing is opened
-(:mod:`api_key`).
+(:mod:`api_key`). For these two the person is asked once for a design, before the AI begins (:func:`ask_first`).
 """
 
 from __future__ import annotations
@@ -41,6 +42,8 @@ from ..brought import NO_INSTRUCTION
 from ..settings import Settings
 from ..turn import Turn
 
+YES = "yes"
+MAY = [{"id": YES, "says": "Allow it", "kind": "allow_once"}, {"id": "no", "says": "Don’t allow it", "kind": "reject_once"}]
 MOST_LETTERS, MOST_ADDRESS, MOST_ASKED = 200, 500, 500  # so much of it one can still read in the chat
 MOST_SEARCHES, MOST_PAGES = 6, 6  # for one message
 MOST_LINKS = 3  # beside a search in the chat
@@ -55,6 +58,7 @@ PROGRAMS = f"{_BEGINS} “I can’t look anything up while you allow the program
 CANT = f"{_BEGINS} “I can’t look anything up, because the web isn’t there for me right now.”"
 NOT_HERE = f"{_BEGINS} “I can’t look anything up on the web here.”"
 A_TEST = "This is only a test."
+SAID_NO = "They were asked whether you may search for this design, and haven't said yes. Don't speak of it, unless they ask you to look something up."
 
 _OPENS = "and open a page that a search has just brought back, with its address letter by letter as it came. Every other address is refused."
 _ONLY_SEARCHES = "and you get to read what it finds. You can't open a page yourself."
@@ -103,16 +107,30 @@ def why_not(turn: Turn, settings: Settings, *, able: bool, programs: bool = Fals
     return CANT if not able else PROGRAMS if programs else ""
 
 
+MAY_KNOW = "Files or notes of yours may be known to your AI here, or something in this design comes from somebody else."
+
+
 def why_asked(*, search: bool, programs: bool) -> str:
     """What the person reads above the question."""
 
-    why = "You allowed the programs of a plugin, and a text on the web could talk your AI into something with them." if programs else "Files or notes of yours may be known to your AI here, or something in this design comes from somebody else."
+    why = "You allowed the programs of a plugin, and a text on the web could talk your AI into something with them." if programs else MAY_KNOW
     return f"{why} So you’re asked first. A yes counts for {'every search' if search else 'this website'}, until the answer is finished. Your AI wants to look this up on the web:"
 
 
+def ask_first(turn: Turn) -> str:
+    """For an AI that can't ask before each search. The person is asked once for a design, before it begins, and again when something new
+    has come into it. Why it can't search, in words for the AI, or nothing."""
+
+    if is_alone(turn):
+        return ""
+    if turn.design.may_search is None and (answer := turn.may("Search the web for this design", MAY, why=f"{MAY_KNOW} It can’t ask you before each search, and it chooses the words itself. So you’re asked now. A yes counts for this design, until you close Open Maker or add something to the design. Your AI would like to:")):
+        turn.design.may_search = answer == YES
+    return "" if turn.design.may_search else SAID_NO
+
+
 def is_alone(turn: Turn) -> bool:
-    """Nothing is in this design but what was said and drawn here, and the AI has no notes about the person. Then the choice of a page can
-    carry nothing out of it but that."""
+    """Nothing is in this design but what was said and drawn here, and the AI has no notes about the person. Then the words of a search
+    and the choice of a page can carry nothing out of it but that."""
 
     design, along = turn.design, turn.along
     return not turn.designs.knows() and turn.designs.alone(design) and not (along and (along.new or along.brought.of(design))) and (not design.shown or turn.designs.version(design, design.shown).ours)

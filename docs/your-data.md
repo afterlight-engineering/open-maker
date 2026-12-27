@@ -46,9 +46,9 @@
 
 **With your own API key, a search costs money:** Anthropic takes one US cent for each, and what it brings back counts as text that Claude reads. A message has at most five, and Anthropic refuses the sixth.
 
-**Your AI chooses the words of a search.** It knows what you wrote to it, also under *What my AI should always know*, and what is in your files. It's told to search for the thing alone, for nothing out of your files, and for nothing that you said about yourself, except your country when you want to buy something. An AI can get that wrong, so words of yours can be in a search. They go to the company of your AI, which has them already, and to its search service. You aren't asked before a search.
+**Your AI chooses the words of a search.** It knows what you wrote to it, also under *What my AI should always know*, and what is in your files. It's told to search for the thing alone, for nothing out of your files, and for nothing that you said about yourself, except your country when you want to buy something. An AI can get that wrong, so words of yours can be in a search. They go to the company of your AI, which has them already, and to its search service. So you are asked before a search in the designs that the next list names: by Claude Code once for each message, and with Codex or your own API key once for a design, until you close Open Maker or add something to it. In every other design you aren't asked.
 
-**Before Claude Code opens a website, it asks you,** when something else has come into the design, or when you have written something under *What my AI should always know*. One yes counts for this website until the answer is finished. That goes for a design:
+**You are asked before a search, and by Claude Code before it opens a website, too,** when something else has come into the design, or when you have written something under *What my AI should always know*. One yes counts for this website until the answer is finished. That goes for a design:
 
 - that you've added a file, a folder or another design to, also when you've taken it away again, and for every copy of it
 - that another agent has worked on, or any AI while you allowed a plugin's programs, because those may have read files by themselves
@@ -56,7 +56,7 @@
 - that comes from somebody else, or whose program or chat was changed outside Open Maker
 - that is from before Open Maker 0.2.1, because we can't know any more what came into it
 
-Web pages that your AI has read and the pages of plugins don't count here. In a design with nothing but your own words it opens a page without asking. Codex and your own API key open none.
+Web pages that your AI has read and the pages of plugins don't count here. In a design with nothing but your own words it searches and opens a page without asking. Codex and your own API key open none.
 
 **While you allow a plugin's programs,** Claude Code asks you before the first search of each message, too, and Codex doesn't search. Those programs run with your rights, and a text from the web could talk your AI into using them.
 

@@ -39,8 +39,6 @@ HEARS = 330  # seconds, so long Claude Code waits for our answer
 TO_ANSWER = 300  # and the person has a little less, together with the questions before it. A later yes would open nothing any more
 SEARCH, OPEN = "WebSearch", "WebFetch"
 NOT_HERE = "This is not possible here. Search with a `query` and the `mode` “standard”, or open a page with its `url` and a `prompt`."
-YES = "yes"
-MAY = [{"id": YES, "says": "Allow it", "kind": "allow_once"}, {"id": "no", "says": "Don’t allow it", "kind": "reject_once"}]
 SPOKEN = ("--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 
 
@@ -226,7 +224,7 @@ class _Asks:
         if why := self.looked.why_not_search(says, given["query"]) if tool == SEARCH else self.looked.why_not_open(given["url"], asks):
             self.turn.line(f"Refused: {says[: looking_up.MOST_ADDRESS]}{'…' if len(says) > looking_up.MOST_ADDRESS else ''}", "done")
             return why
-        if (self.programs or (tool == OPEN and not looking_up.is_alone(self.turn))) and not self._said_yes(tool, "\n".join([*([f"Website: {looking_up.website(given['url'])}"] if tool == OPEN else []), says, *([f"It wants to know: “{asks}”"] if asks else [])]), given, until):
+        if (self.programs or not looking_up.is_alone(self.turn)) and not self._said_yes(tool, "\n".join([*([f"Website: {looking_up.website(given['url'])}"] if tool == OPEN else []), says, *([f"It wants to know: “{asks}”"] if asks else [])]), given, until):
             return "The person said no. Go on without it."
         if why := self._is_over():  # while the question stood there, somebody may have switched the web off
             return why
@@ -244,7 +242,7 @@ class _Asks:
             left = until - time.monotonic()
             if left < 1:
                 return False  # it waited behind other questions, and Claude Code is about to give up on it
-            self._answers[about] = self.turn.may(wants, MAY, left, why=looking_up.why_asked(search=tool == SEARCH, programs=self.programs)) == YES
+            self._answers[about] = self.turn.may(wants, looking_up.MAY, left, why=looking_up.why_asked(search=tool == SEARCH, programs=self.programs)) == looking_up.YES
         return self._answers[about]
 
 

@@ -450,7 +450,7 @@ describe("the AIs in the settings", () => {
     const { rerender } = render(<YourAI ais={[claude, its]} does={does} looksUp onLooksUp={onLooksUp} />);
     const own = screen.getByRole("checkbox", { name: /Let it look things up on the web/ });
     expect(own).toBeChecked();
-    expect(screen.getByText(/asked before it opens a website. What goes where stands under “What leaves this computer”/)).toBeVisible();
+    expect(screen.getByText(/asked before it searches. What goes where stands under “What leaves this computer”/)).toBeVisible();
     await userEvent.click(own);
     expect(onLooksUp).toHaveBeenCalledExactlyOnceWith(false);
     rerender(<YourAI ais={[{ ...claude, chosen: false }, { ...its, chosen: true }]} does={does} looksUp={false} onLooksUp={onLooksUp} />);

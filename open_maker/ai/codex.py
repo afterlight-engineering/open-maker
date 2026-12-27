@@ -66,7 +66,8 @@ class Codex:
         return next((one["id"] for one in told if one.get("id")), "")
 
     def work(self, turn: Turn, how: How) -> None:
-        if not self._run(turn, how, looking_up.why_not(turn, self.settings, able=self.looks_up, programs=bool(turn.programs))):
+        cant = looking_up.why_not(turn, self.settings, able=self.looks_up, programs=bool(turn.programs)) or looking_up.ask_first(turn)
+        if not turn.stopped and not self._run(turn, how, cant):
             self._run(turn, how, looking_up.CANT)
 
     def _run(self, turn: Turn, how: How, cant: str) -> bool:

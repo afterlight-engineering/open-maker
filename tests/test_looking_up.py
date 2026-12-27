@@ -267,10 +267,10 @@ def test_an_app_is_asked_too_and_only_with_the_word(asking: Asking, server: Serv
     assert ask("/asked", {"hook_event_name": "PreToolUse"}, X_Maker_Word=asking.word, Origin="https://evil.example")[0] == 403
 
 
-def test_with_files_in_the_design_the_person_is_asked_before_a_page_and_not_before_a_search(ask: Ask, claude: Path, site: Any, maker: Maker) -> None:
+def test_with_files_in_the_design_the_person_is_asked_before_a_search_and_before_a_page(ask: Ask, claude: Path, site: Any, maker: Maker) -> None:
     card = maker.brought.take_in("order.txt", "9", io.BytesIO(b"Flat 12 B"))["file"]
 
-    def answered(answer: str, **more: Any) -> tuple[str, list[Any], list[dict]]:
+    def answered(answer: Any, **more: Any) -> tuple[str, list[Any], list[dict]]:
         said: list[Any] = []
         talking = threading.Thread(target=lambda: said.append(ask("/api/say", {"message": f"search: R70 bulb; open: {LAMP}; go", **more})))
         talking.start()
@@ -279,20 +279,24 @@ def test_with_files_in_the_design_the_person_is_asked_before_a_page_and_not_befo
         while talking.is_alive() and time.monotonic() < until:
             for turn in list(maker.turns.values()):
                 if turn.waits and turn.waits["id"] not in [one["id"] for one in asked]:
-                    assert not site.came and len(turn.lines) == 1  # the search alone has gone out, to the AI's own company
+                    assert not site.came and len(turn.lines) == len(asked)  # nothing goes out before its question is answered
                     asked.append(turn.waits)
-                    ask("/api/permission", {"design": turn.design.id, "id": turn.waits["id"], "option": answer})
+                    ask("/api/permission", {"design": turn.design.id, "id": turn.waits["id"], "option": answer if isinstance(answer, str) else next(says for begins, says in answer.items() if turn.waits["wants"].startswith(begins))})
             time.sleep(0.01)
         text, listed = heard(said[0])
         return text, listed, asked
 
     text, listed, asked = answered("no", files=[card["id"]])
+    assert [one["wants"] for one in asked] == ["Web search: “R70 bulb”"] and not web(listed) and "Files or notes of yours" in asked[0]["why"]
+    card = maker.brought.take_in("order.txt", "9", io.BytesIO(b"Flat 12 B"))["file"]
+    text, listed, asked = answered({"Web search": "yes", "Website": "no"}, files=[card["id"]])
+    assert asked.pop(0)["wants"] == "Web search: “R70 bulb”"
     assert [one["wants"] for one in asked] == [f"Website: lights.example\nWeb page: {LAMP}\nIt wants to know: “How wide?”"] and "you’re asked first" in asked[0]["why"] and "Files or notes of yours" in asked[0]["why"]
     assert text.splitlines()[0] == "searched" and "The person said no" in text and len(web(listed)) == 1 and not site.came
     # The file is an old one now, and the AI still remembers it.
     design = only("over", listed)[0]["design"]["id"]
     text, listed, asked = answered("yes", design=design)
-    assert len(asked) == 1
+    assert len(asked) == 2
     assert text.splitlines() == ["searched", "read The bulb is 70 mm wide"] and len(web(listed)) == 2 and site.came == ["/"]
 
 
@@ -309,7 +313,7 @@ def says_yes(said: dict[str, Any]) -> bool:
 
 
 def is_asked(maker: Maker, design: Design, along: Any = None, happens: Callable[[], None] = lambda: None) -> bool:
-    """Whether the person is asked before a page is opened. ``happens`` while the AI is at work. A search needs no question."""
+    """Whether the person is asked before a search and before a page is opened. ``happens`` while the AI is at work."""
 
     from open_maker.ai.claude_code import _Asks
 
@@ -317,9 +321,9 @@ def is_asked(maker: Maker, design: Design, along: Any = None, happens: Callable[
     turn.may = lambda *given, **more: asked.append(given)  # type: ignore[method-assign, assignment, func-returns-value]
     happens()
     asks = _Asks(turn, maker.settings, programs=False)
-    assert says_yes(asks(searches("R70 bulb"))) and not asked
+    searched = says_yes(asks(searches("R70 bulb")))
     asks.looked.found([LAMP])
-    assert says_yes(asks(opens(LAMP))) is not bool(asked)
+    assert searched is says_yes(asks(opens(LAMP))) is not bool(asked) and len(asked) in (0, 2)  # nobody has said yes, so it is one question for each
     return bool(asked)
 
 
@@ -341,6 +345,43 @@ def test_a_yes_counts_for_this_website_until_the_answer_is_finished(maker: Maker
     again = _Asks(turn, maker.settings, programs=False)  # the next message
     again.looked.found([LAMP])
     assert says_yes(again(opens(LAMP))) and len(asked) == 3
+
+
+def test_an_ai_that_cannot_ask_in_the_middle_has_the_person_asked_before_it_begins(maker: Maker, tmp_path: Path) -> None:
+    """Codex, and Claude with a key of one's own. Once for a design is enough, until something new comes into it."""
+
+    design, asked, answers = maker.designs.new("Stand"), [], [None, "no", "yes"]
+
+    def turn(**more: Any) -> Turn:
+        now = Turn(maker.engine, maker.designs, design, maker.plugins, "x", **more)
+        now.may = lambda wants, *_, why: asked.append((wants, why)) or answers.pop(0)  # type: ignore[method-assign, assignment, func-returns-value]
+        return now
+
+    assert looking_up.ask_first(turn()) == "" and not asked  # nothing but the person's own words
+    along = maker.brought.along(design, [lent(maker, tmp_path)])
+    assert looking_up.ask_first(turn(along=along)) == looking_up.SAID_NO  # no answer is no yes, and the next message asks again
+    assert [looking_up.ask_first(turn()) for _ in range(2)] == [looking_up.SAID_NO] * 2 and len(asked) == 2  # a no counts as long as a yes
+    maker.designs.brings(design)
+    assert [looking_up.ask_first(turn()) for _ in range(2)] == ["", ""] and len(asked) == 3
+    assert all(wants == "Search the web for this design" and "Files or notes of yours" in why for wants, why in asked)
+    maker.designs.brings(design)
+    assert design.may_search is None
+
+
+@pytest.mark.parametrize("answer", ["yes", "no"])
+def test_codex_searches_with_notes_about_the_person_only_after_a_yes(answer: str, ask: Ask, codex: Path, maker: Maker) -> None:
+    maker.designs.know("I live in Flat 12 B")
+    said: list[Any] = []
+    talking = threading.Thread(target=lambda: said.append(ask("/api/say", {"message": "Make it"})))
+    talking.start()
+    until = time.monotonic() + 20
+    while talking.is_alive() and time.monotonic() < until:
+        for turn in list(maker.turns.values()):
+            if turn.waits:
+                assert not codex.exists()  # it hasn't begun
+                ask("/api/permission", {"design": turn.design.id, "id": turn.waits["id"], "option": answer})
+        time.sleep(0.01)
+    assert said and (("web_search=\"cached\"" in json.dumps(notes(codex)[-1], ensure_ascii=False).replace("\\", "")) == (answer == "yes"))
 
 
 def test_what_the_ai_always_knows_about_the_person_counts_like_a_file(maker: Maker) -> None:
@@ -768,6 +809,7 @@ def test_programs_that_stay_off_in_somebody_elses_design_do_not_take_the_second_
 
     monkeypatch.setattr(maker.plugins, "programs", lambda: {"helper": {"command": "helper", "args": [], "env": {}}})
     monkeypatch.setattr(maker.designs, "is_ours", lambda _: False)
+    monkeypatch.setattr(Turn, "may", lambda *_, **__: "yes")
     text, listed = heard(ask("/api/say", {"message": "too new, a tray"}))
     first, second = notes(codex)
     assert text == "Drawn." and not only("trouble", listed)
@@ -820,9 +862,10 @@ def test_a_codex_that_searches_all_the_same_is_stopped(ask: Ask, codex: Path, mo
 
 
 @draws
-def test_codex_searches_with_files_too_but_not_beside_the_programs_of_a_plugin(ask: Ask, codex: Path, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
-    """It opens nothing, so nobody else gets to read anything. But it can't ask before a search, and a program of a plugin runs with the person's rights."""
+def test_codex_searches_with_files_after_a_yes_but_not_beside_the_programs_of_a_plugin(ask: Ask, codex: Path, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It opens nothing, so no website gets to read anything. But it can't ask before a search, and a program of a plugin runs with the person's rights."""
 
+    monkeypatch.setattr(Turn, "may", lambda *_, **__: "yes")
     card = maker.brought.take_in("order.txt", "9", io.BytesIO(b"Flat 12 B"))["file"]
     _, listed = heard(ask("/api/say", {"message": "A tray", "files": [card["id"]]}))
     monkeypatch.setattr(maker.plugins, "programs", lambda: {"helper": {"command": "helper", "args": [], "env": {}}})

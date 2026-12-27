@@ -46,7 +46,7 @@ It is new, and nobody outside this project has checked it. It is in [`engine/box
 
 **The web.** Claude Code, Codex and Claude with your own API key can look things up, until you switch it off under Settings, Your AI. What an AI looks up leaves your computer, and a page can hold a text that tells it to carry something away. So a search and a page are not the same to us.
 
-*A search* goes to the company of your AI, which has read everything already that the AI has, and from there to its search service. Whoever wrote a page isn't told what was searched for, though some search services tell the owner of a website with which words people found it. We take that for a small risk, so you are not asked before a search, and the chat shows it with every word.
+*A search* goes to the company of your AI, which has read everything already that the AI has, and from there to its search service. Whoever wrote a page isn't told what was searched for, though some search services tell the owner of a website with which words people found it. The chat shows each search with every word. In a design with nothing but your own words you are not asked before one. When your AI may know files or notes of yours, or something in the design comes from somebody else, you are: Claude Code asks before the first search of each message. Codex and Claude with your own API key can't stop in the middle to ask, so Open Maker asks you once for the design, before they begin, and again when something new comes into it.
 
 *A page* is opened by Claude Code alone, and then its website hears of it. For that these rules hold, whatever Claude Code was told. It has to ask Open Maker before each search and each page, and without a yes nothing happens, also when there is no answer:
 

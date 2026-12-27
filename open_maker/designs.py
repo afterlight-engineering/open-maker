@@ -182,6 +182,7 @@ class Design:
     dressed: dict[str, Filament] = field(default_factory=dict)  # the parts that have one of their own, by name. ``by_hand``: the person chose it
     unsaved: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since
     web: bool = False  # an AI has looked something up for it. So its program and what the AI said may hold words from a website
+    may_search: bool | None = field(default=None, compare=False)  # what the person said for an AI that can't ask by itself, for as long as Open Maker runs
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     seen: tuple[str, ...] = field(default=(), repr=False, compare=False)  # its files as this Open Maker read or wrote them last
 
@@ -555,6 +556,7 @@ class Designs:
         remembers what it has read, also when that is gone."""
 
         with design.lock:
+            design.may_search = None  # a yes was for what was in it then
             self._save(design, alone=False)
 
     @writes
