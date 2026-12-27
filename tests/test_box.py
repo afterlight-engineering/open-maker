@@ -248,16 +248,18 @@ def test_nothing_of_yours_is_passed_on(outcome: dict[str, str]) -> None:
     assert "a-key" not in outcome["what it was given"]
 
 
+@pytest.mark.parametrize("linux", [False, True])
 @pytest.mark.parametrize("before", [-1, 60, 10**12])
-def test_no_limit_can_be_raised_from_inside(before: int, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_no_limit_can_be_raised_from_inside(before: int, linux: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     """A soft limit may be raised up to the hard one by whoever has it. So the hard one counts, on a Mac and on Linux."""
 
+    monkeypatch.setattr(box, "LINUX", linux)
     kept: dict[int, tuple[int, int]] = {}
     system = types.SimpleNamespace(RLIM_INFINITY=-1, RLIMIT_CPU=0, RLIMIT_FSIZE=1, RLIMIT_CORE=4, RLIMIT_NPROC=7, getrlimit=lambda limit: kept.get(limit, (before, before)), setrlimit=kept.__setitem__)
     for module in (box, reading):
         monkeypatch.setattr(module, "resource", system, raising=False)
     reading._limits()
-    most = {0: box.CPU_SECONDS + 5, 1: box.MAX_STL_BYTES, 4: 0, 7: 0}
+    most = {0: box.CPU_SECONDS + 5, 1: box.MAX_STL_BYTES, 4: 0} | ({} if linux else {7: 0})  # on Linux the filter of the box refuses to start anything, and each thread would count
     assert set(kept) == set(most)
     for limit, (soft, hard) in kept.items():
         assert 0 <= soft <= hard <= most[limit] and (before < 0 or hard <= before), limit  # and never more than there was before
