@@ -955,6 +955,20 @@ class Designs:
         write(design.folder / self.SCENE, as_json(scene))
 
     def version(self, design: Design, number: Any) -> Version:
+        folder = design.folder
+        try:
+            return self._version(design, number)
+        except MakerError:
+            if not design.lock.acquire(timeout=5):
+                raise
+            design.lock.release()
+            if design.folder != folder:
+                return self._version(design, number)  # it was just being moved, and nothing is wrong with it
+            if not is_design(folder) and (deleted := self._missing(design.id)):
+                raise deleted from None  # and here it was just being deleted
+            raise
+
+    def _version(self, design: Design, number: Any) -> Version:
         if type(number) is not int or not any(one["number"] == number for one in design.versions):
             raise MakerError(404, "unknown_version", "This design has no such version.")
         folder = design.folder / str(number)
