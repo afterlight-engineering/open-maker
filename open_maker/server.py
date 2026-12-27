@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from . import SOURCE, __version__, brought, files, spot
+from . import SOURCE, __version__, brought, files, hosted, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
 from .designs import Design, Designs, Version, is_link, now
@@ -36,10 +37,10 @@ from .filaments.shelf import CARD, Filaments
 from .folder import WHICH, Folder, shown, usual
 from .moving import Moving
 from .ours import OurDesigns
+from .outside import Outside
 from .parts import named
 from .parts import page as several
 from .parts import turn as parts
-from .paths import stays
 from .plugins import Plugins
 from .roots import FIRST, Roots
 from .scene import says as scenes
@@ -51,7 +52,7 @@ from .updates import SIX_HOURS, Updates
 from .words import understood
 
 API = 1  # goes up only when an older page or app could not work with this server any more
-PRINT_PAGE = "https://afterlight.engineering/custom"  # where "Have it printed" leads. Empty, and there is no button
+PRINT_PAGE = "https://afterlight.engineering/custom"  # where "Order a print" leads. Empty, and there is no button
 APP_HEADER = "X-Afterlight-App"
 WORD = "word="  # in an address, for a browser that isn't known yet
 KNOWN_SECONDS = 365 * 24 * 3600
@@ -95,27 +96,31 @@ class Maker:
         self.moving = Moving(self.engine, self.designs)
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
-        self.plugins = Plugins(self.settings)
+        self.plugins = Plugins(self.settings, own_computer=not hosted.on())
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
+        self.outside = Outside()
         self.ais = AIs(self.settings, self.plugins, self.door, self.engine)
         self.turns: dict[str, Turn] = {}  # one for each design that an AI is working on
         self._lock = threading.Lock()
         self.folder = Folder(self.settings, self.designs, self._stand_still, given=self.given)
         self.roots = Roots(self.settings, self.designs, shown)
         self.folder.sweep()
+        self.left = hosted.Left()
+        self._one = threading.Lock()  # held while the AI that is included works on a message
 
     def about(self) -> dict[str, Any]:
         reason = self.engine.why_not()
         if self.ours.state() == "missing":
             self.ours.soon()
         return {
-            "version": __version__, "source": SOURCE, "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
+            "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
-            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
+            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
+            **hosted.about(self.left.about() if self.ais.key.included else None),
         }  # fmt: skip
 
     def whole(self, design: Design) -> dict[str, Any]:
@@ -127,7 +132,7 @@ class Maker:
         talk = self.designs.talk(design)
         if turn:
             talk = [*(talk[:-1] if turn.before else talk), *turn.so_far()]
-        return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "permission": turn.waits if turn else None}
+        return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "visitor": turn is not None and not turn.watched, "permission": turn.waits if turn else None}
 
     def step(self, design: Design, version: Version) -> bytes:
         """The exact shape. It is made when somebody wants it for the first time, and then it lies beside the STL."""
@@ -148,6 +153,7 @@ class Maker:
         if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE:
             raise MakerError(422, "bad_message", f"Write a message of 1 to {MAX_MESSAGE} letters.")
         (ai, how), where = self.ais.for_a_turn(), spot.spot(given.get("spot"))
+        self._not_used_up()
         items = self.brought.check(given.get("files"))
         design = self.designs.new(message, *_folder(given)) if given.get("design") is None else self.designs.open(given["design"])
         if given.get("shown") is not None:
@@ -163,17 +169,22 @@ class Maker:
         if self.engine.why_not() is None:
             self.engine.soon()  # the library loads while the AI thinks
 
-        begun = time.monotonic()
+        included = self.ais.key.included
 
         def work() -> None:
+            alone, begun = not included or self._alone(turn), time.monotonic()
             try:
-                self.ais.work(ai, how, turn)
+                if alone:
+                    self.ais.work(ai, how, turn)
             except MakerError as exc:
-                turn.fail(str(exc))
-            except Exception as exc:  # what went wrong stays on this computer, in the Terminal
+                turn.fail(hosted.says(exc))
+            except Exception as exc:  # what went wrong stays on this computer, in the Terminal  # noqa: BLE001
                 print(f"[open-maker] {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
-                turn.fail("Your AI stopped unexpectedly. Send the message again. The Terminal shows why.")
+                turn.fail("Your AI stopped unexpectedly. Send the message again." + ("" if hosted.on() else " The Terminal shows why."))
             finally:
+                if included and alone:
+                    turn.ends_with(*self.left.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": how.model}))  # the page asks as soon as this message is over
+                    self._one.release()
                 turn.seconds = round(time.monotonic() - begun)
                 if turn.stopped and not turn.trouble:
                     turn.fail("You stopped it.")
@@ -184,6 +195,28 @@ class Maker:
         turn.tell("begun", design=design.describe())
         threading.Thread(target=work, name="maker-turn", daemon=True).start()
         return self._events(turn)
+
+    def _alone(self, turn: Turn) -> bool:
+        """The AI that is included answers one message at a time. ``False``: somebody pressed Stop while it waited for the one of another design."""
+
+        if self._one.acquire(blocking=False):
+            return True
+        turn.line("Waiting for your other design to finish", "now")
+        while not turn.stopped:
+            if self._one.acquire(timeout=0.2):
+                turn.line("Thinking", "now")
+                return True
+        return False
+
+    def _not_used_up(self) -> None:
+        """Before anything is begun, so that the words stay where they were typed."""
+
+        if self.ais.key.included and (self.left.share == 0 or self.left.full):
+            self.left.ask()  # it may have begun anew meanwhile
+            if self.left.full:
+                raise MakerError(409, "full", self.left.full)
+            if self.left.share == 0:
+                raise MakerError(409, "used_up", "You've used all of your credits.")
 
     @staticmethod
     def _events(turn: Turn) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -268,6 +301,9 @@ class Maker:
     # What the page asks for
 
     def post(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
+        hosted.may_ask(path)
+        if path == "/api/outside":
+            return self.outside.hear(given)
         if path == "/api/stop":
             self._turn(given).stop()
             return {}
@@ -363,6 +399,8 @@ class Maker:
             return {"ais": self.ais.describe()}
         if path == "/api/ai/look":
             self.ais.look()
+            if self.ais.key.included:
+                self.left.ask()  # somebody opened the page
             return {"ais": self.ais.describe()}
         if path == "/api/ai/test":
             self.ais.test(given.get("id"))
@@ -374,7 +412,7 @@ class Maker:
         if path == "/api/plugins/stop":
             return {"plugins": self.plugins.stop(given.get("name"))}
         if path == "/api/plugins/allow":
-            return {"plugins": self.plugins.allow(given.get("name"), given.get("yes"))}
+            return {"plugins": self.plugins.allow(given.get("name"), given.get("yes"), given.get("starts"))}
         if path == "/api/plugins/switch":
             return {"plugins": self.plugins.switch(given.get("name"), given.get("yes"))}
         if path.startswith("/api/filaments"):
@@ -452,6 +490,9 @@ def _in_finder(folder: Path) -> None:
         subprocess.run(["/usr/bin/open", str(folder)], check=False)
     elif sys.platform == "win32":
         os.startfile(folder)  # noqa: S606 - a folder of the designs, in the Explorer
+    elif sys.platform.startswith("linux") and (opens := shutil.which("xdg-open", path="/usr/bin:/usr/local/bin:/bin")):
+        with contextlib.suppress(OSError):  # not waited for: some desktops keep it open as long as their window
+            subprocess.Popen([opens, str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], dict[str, float]]:
@@ -484,6 +525,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
+
+    def _refused(self, exc: MakerError) -> None:
+        payload = error_payload(exc)
+        payload["error"]["message"] = hosted.says(exc)
+        self._json(exc.status, payload)
+        self._see_off()
 
     def _json(self, status: int, payload: dict[str, Any]) -> None:
         self._send(status, "application/json; charset=utf-8", json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
@@ -522,15 +569,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self._from_here(word)
             if word:  # away with it, so that it isn't kept among the pages that were visited
-                return self._send(303, "text/plain; charset=utf-8", b"", Location=path if _MAY_OPEN.match(path) else "/")
+                return self._send(303, "text/plain; charset=utf-8", b"", Location=hosted.below() + (path if _MAY_OPEN.match(path) else "/"))
             self._get(unquote(path))
         except MakerError as exc:
             if exc.code == "not_known" and not path.startswith("/api/"):
-                return self._send(exc.status, "text/html; charset=utf-8", STRANGER)
-            self._json(exc.status, error_payload(exc))
+                return self._send(exc.status, "text/html; charset=utf-8", hosted.stranger(STRANGER))
+            self._refused(exc)
         except ConnectionError:
             self.close_connection = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self._went_wrong(path, exc)
 
     def _see_off(self) -> None:
@@ -549,8 +596,7 @@ class Handler(BaseHTTPRequestHandler):
     def _went_wrong(self, path: str, exc: Exception) -> None:
         self.close_connection = True  # nobody knows how far it was read. What is left of it must not count as the next request
         print(f"[open-maker] {path}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
-        self._json(500, error_payload(MakerError(500, "went_wrong", "Something went wrong in Open Maker. The Terminal shows what.")))
-        self._see_off()
+        self._refused(MakerError(500, "went_wrong", "Something went wrong in Open Maker. The Terminal shows what."))
 
     def _get(self, path: str) -> None:
         maker = self.server.maker
@@ -593,12 +639,10 @@ class Handler(BaseHTTPRequestHandler):
             self._page(path)
 
     def _page(self, path: str) -> None:
-        root = PAGE.resolve()
-        wanted = path.lstrip("/")
-        file = (root / wanted).resolve() if stays(wanted) else root  # looked at first: on Windows a path may name another computer
-        if not file.is_relative_to(root) or not file.is_file():
-            file = root / "index.html"
-        if not file.is_file():
+        # Only what lies there is given, by its own name. What somebody asks for never becomes a path: on Windows one may name another computer.
+        files_of_the_page = {file.relative_to(PAGE).as_posix(): file for file in PAGE.rglob("*") if file.is_file()}
+        file = files_of_the_page.get(path.lstrip("/")) or files_of_the_page.get("index.html")
+        if not file:
             raise MakerError(404, "no_page", "The page was not built. See CONTRIBUTING.md.")
         if file.name == "index.html":  # somebody is here
             self.welcome = True  # so that the cookie lasts as long as somebody comes back
@@ -607,7 +651,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.maker.engine.why_not() is None:
                 self.server.maker.engine.soon()  # the drawing library is loaded while they read
         lasts = "public, max-age=31536000, immutable" if "assets" in file.parts else "no-cache"
-        self._send(200, KINDS.get(file.suffix, "application/octet-stream"), file.read_bytes(), Cache_Control=lasts)
+        content = file.read_bytes()
+        self._send(200, KINDS.get(file.suffix, "application/octet-stream"), hosted.page(content) if file.name == "index.html" else content, Cache_Control=lasts)
 
     def _body(self) -> dict[str, Any]:
         if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
@@ -645,6 +690,7 @@ class Handler(BaseHTTPRequestHandler):
                 answer = maker.door.hear(str(word), given)
                 self._json(200, answer) if answer else self._send(202, "application/json", b"")
             elif path == "/api/update":
+                hosted.may_ask(path)
                 if given.get("relaunch") is True:
                     maker.updates.relaunch(self.server.start_again)
                 else:
@@ -656,11 +702,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, envelope(data=maker.post(path, given)))
         except MakerError as exc:
             self.close_connection = True  # what was refused may not have been read to its end, and nothing may follow it
-            self._json(exc.status, error_payload(exc))
-            self._see_off()
+            self._refused(exc)
         except ConnectionError:
             self.close_connection = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self._went_wrong(path, exc)
 
     def _stream(self, events: Iterator[tuple[str, dict[str, Any]]]) -> None:

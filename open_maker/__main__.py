@@ -13,7 +13,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from . import __version__
+from . import __version__, hosted
 from .engine.errors import MakerError
 from .server import API, Maker, Server
 from .settings import usual_folder
@@ -50,9 +50,10 @@ def main() -> int:
     server = _listen(given.port, maker, secret)
     if given.no_browser and given.port:
         server.expects_its_page()
-    mcp_server.let_in(server)
-    maker.updates.runs()
-    maker.updates.tidy_soon()
+    if not hosted.on():
+        mcp_server.let_in(server)
+        maker.updates.runs()
+        maker.updates.tidy_soon()
     for ends in (signal.SIGTERM, signal.SIGBREAK if sys.platform == "win32" else signal.SIGHUP):  # the second one comes when the Terminal's window is closed
         signal.signal(ends, lambda *_: threading.Thread(target=server.shutdown).start())
     if given.stop_with_parent:

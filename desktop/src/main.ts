@@ -35,6 +35,9 @@ const TRIAL = process.env["OPEN_MAKER_TRIAL"];
 const ONLY_TRY = process.env["OPEN_MAKER_ONLY_TRY"] === "1";
 
 if ((UNSEEN || ONLY_TRY) && MAC) app.setActivationPolicy("accessory");
+// Without a graphics card that Chromium trusts, as in many a virtual machine, Linux would show nothing in 3D, and the page would break off. With
+// this the processor draws it. Chromium calls it unsafe because of strange pages, and this window shows none but ours.
+if (process.platform === "linux") app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 const folder = ONLY_TRY ? mkdtempSync(join(tmpdir(), "open-maker-try-")) : TRIAL ? join(TRIAL, "window") : join(app.getPath("appData"), "Open Maker", "window");
 mkdirSync(folder, { recursive: true, mode: 0o700 });
 app.setPath("userData", folder);
@@ -133,7 +136,7 @@ let next: { place: string; start: boolean } | null = null;
 
 /** Now and then by itself, unless they switched that off in the settings, and whenever they ask: `asked`. */
 async function lookForApp(asked = false): Promise<void> {
-  if (WINDOWS) return void (asked && (await shell.openExternal(PAGE))); // there the installer is fetched by hand, for now
+  if (!MAC) return void (asked && (await shell.openExternal(PAGE))); // elsewhere the installer is fetched by hand, for now
   const from = brings ? ours(readFileSync(join(brings, "install.sh"), "utf8")) : null;
   if (!from) return;
   if (looking || next) return void (asked && (await sayWhereItIs()));

@@ -14,11 +14,13 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ..system import WINDOWS, end, path_now
+from ..system import LINUX, WINDOWS, end, path_now
 from ..turn import Turn
 
 # Where installers put programs. An app that is started from the Dock does not know the Terminal's PATH.
 USUAL = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin")
+if LINUX:
+    USUAL = ("~/.local/bin", "/usr/local/bin", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
 if WINDOWS:
     USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin", "~/AppData/Local/cursor-agent", "~/AppData/Local/qwen-code/bin")
     # Codex' installer puts it into the first one, and the Codex app a copy into a folder for each version in the second one

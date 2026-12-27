@@ -13,7 +13,7 @@ Open Maker is a free program on the person's own computer. Its tools draw a desi
 2. Read `how_to_draw`. It says what a drawing has to look like.
 3. Use `draw`. The answer names the design. Every later call about it needs that name.
 4. Use `look` once and mend what looks wrong. Then use `check`, which says whether it will print.
-5. Use `open_window`, so that the person sees it.
+5. Use `open_window` once, so that the person sees it. Its answer says where the design is now: open in the app or in the browser, or waiting in the app's list. Pass on what it says, and nothing beyond that.
 6. Say in a few sentences what it is, what you assumed, and what they should measure before they print.
 
 To change something that is there: `list_designs`, then `read_design`. `resize` is for a size alone, and `draw` for anything else. Each change is a new version, and the ones before it stay.

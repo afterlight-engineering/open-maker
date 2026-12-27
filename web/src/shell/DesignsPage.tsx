@@ -24,6 +24,7 @@ import { Thumb } from "./Thumb";
 import { lastOpen, type Actions } from "./useActions";
 import { shownOf, type Listed } from "./useShell";
 import { APP } from "./words";
+import { useHosted } from "../lib/hosted";
 
 /** As long as a folder's name may be. */
 const LONGEST = 60;
@@ -67,6 +68,7 @@ interface DesignsPageProps {
  */
 export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAll, onBack, onNew, onGone, onClose }: DesignsPageProps) {
   const { roots, here, go, back, forth, inside } = folders;
+  const hosted = useHosted();
   const [told, setTold] = useState({ says: "", bad: false });
   const [naming, setNaming] = useState(false); // a new folder, in the open one
   const [asking, setAsking] = useState(false);
@@ -241,7 +243,7 @@ export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAl
         <div className="folders">
           <div className="branches">
             <Tree folders={folders} label="Folders" here={here} onGo={goTo} drops={drops} instead={renamed("tree")} menu={menuOf("tree")} designs={{ all: byName, open: marked, onOpen: does.open, instead: named("tree"), menu: menuFor("tree"), drag }} />
-            <button type="button" className="branch-alone" data-quiet data-hint="Add folder" data-more="One that you have already, from anywhere on this computer" disabled={asking} onClick={() => void add()}><Sign name="new" /> <span>{asking ? "Choose it in the other window" : "Add folder"}</span></button>
+            {hosted ? null : <button type="button" className="branch-alone" data-quiet data-hint="Add folder" data-more="One that you have already, from anywhere on this computer" disabled={asking} onClick={() => void add()}><Sign name="new" /> <span>{asking ? "Choose it in the other window" : "Add folder"}</span></button>}
           </div>
           <div className="put-away">
             {place(ARCHIVED, "archive", archived.length)}

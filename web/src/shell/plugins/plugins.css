@@ -9,23 +9,26 @@
 .plugins .another:hover { color: var(--ink); }
 .plugins .nothing { padding: 9vh 0; color: var(--soft); text-align: center; }
 
-/* One line: sign, what it is for with a sentence under it, and what one can press. Two beside each other where there is room.
-   The tone under the pointer reaches a little further than the words, so that the signs stand in line with the title of the page. */
+/* One line: picture, its own name with a sentence and its maker under it, and what one can press. Two beside each other where there is room.
+   The tone under the pointer reaches a little further than the words, so that the pictures stand in line with the title of the page. */
 .plugin-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--plugin-least), 100%), 1fr)); column-gap: var(--x12); margin: var(--x8) calc(-1 * var(--x12)) 0; }
 .plugin-list article { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--x12); min-height: calc(var(--row) + var(--x24)); padding: var(--x8) var(--x12); border-radius: var(--r-card); }
 .plugin-list article:hover:has(.opens):not(:has(.press :hover)) { background: var(--over); }
 .plugin-list article:hover .done { background: var(--deep); }
 .plugin-list h3 { font-size: var(--text); line-height: 1.4; }
 .plugin-list p { display: -webkit-box; overflow: hidden; color: var(--soft); font-size: var(--text-small); line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.plugin-list small { display: block; margin-top: var(--x2); overflow: hidden; color: var(--soft); font-size: var(--text-tiny); text-overflow: ellipsis; white-space: nowrap; }
 .plugins p.red { color: var(--red); }
 
-/* Its sign, on one of four soft tones. Each is mixed into the paper and the ink of the page, so it fits by night and in every theme. One from elsewhere has none. */
-.its-sign { display: grid; flex: none; place-items: center; width: var(--row); height: var(--row); border-radius: var(--r-tile); background: color-mix(in oklab, var(--tone, var(--groove)) 24%, var(--paper)); color: color-mix(in oklab, var(--tone, var(--ink)) 42%, var(--ink)); }
-.its-sign .icon { width: calc(0.6 * var(--row)); height: calc(0.6 * var(--row)); stroke-width: 1.5; }
-.its-sign:is([data-sign="drop"], [data-sign="weight"], [data-sign="overhang"], [data-sign="table"]) { --tone: oklch(0.72 0.13 45); }
-.its-sign:is([data-sign="hinge"], [data-sign="bin"], [data-sign="case"], [data-sign="beam"]) { --tone: oklch(0.7 0.1 230); }
-.its-sign:is([data-sign="screw"], [data-sign="boards"], [data-sign="electronics"]) { --tone: oklch(0.76 0.12 90); }
-.its-sign:is([data-sign="metal"], [data-sign="look"]) { --tone: oklch(0.7 0.09 160); }
+/* Its picture, on one of four soft tones. Each is mixed into the paper of the page, so it fits by night and in every theme. One from elsewhere has a sign there. */
+.its-picture { display: grid; flex: none; place-items: center; width: calc(2 * var(--row)); aspect-ratio: 1; overflow: hidden; border-radius: var(--r-card); background: color-mix(in oklab, var(--tone, var(--groove)) 24%, var(--paper)); color: var(--body); }
+.its-picture img { width: 100%; height: 100%; object-fit: cover; }
+.its-picture .icon { width: calc(0.7 * var(--row)); height: calc(0.7 * var(--row)); stroke-width: 1.4; }
+.its-picture.wide { width: 100%; aspect-ratio: 2.5; }
+.its-picture:is([data-sign="drop"], [data-sign="weight"], [data-sign="overhang"], [data-sign="table"]) { --tone: oklch(0.72 0.13 45); }
+.its-picture:is([data-sign="hinge"], [data-sign="bin"], [data-sign="case"], [data-sign="beam"]) { --tone: oklch(0.7 0.1 230); }
+.its-picture:is([data-sign="screw"], [data-sign="boards"], [data-sign="electronics"]) { --tone: oklch(0.76 0.12 90); }
+.its-picture:is([data-sign="metal"], [data-sign="look"]) { --tone: oklch(0.7 0.09 160); }
 .state-word { color: var(--soft); font-size: var(--text-small); }
 
 /* the whole line opens its sheet, and what one presses in it stays above that */
@@ -60,6 +63,8 @@
 .details .who :is(b, small) { display: block; }
 .details .told-so { margin-top: var(--x8); padding: var(--x12); border-radius: var(--r-tile); background: var(--tile); color: var(--red); }
 .details .programs { margin-top: var(--x6); }
+.details ol { display: grid; gap: var(--x6); margin: 0; padding-left: 1.3em; }
+.details li code { padding: 0 var(--x4); overflow-wrap: anywhere; }
 .details dl { display: grid; grid-template-columns: minmax(5.8em, auto) minmax(0, 1fr); gap: var(--x6) var(--x24); margin-top: var(--x16); padding: var(--x16); border-radius: var(--r-tile); background: var(--tile); }
 .details dt { color: var(--soft); }
 .details dd { margin: 0; overflow-wrap: anywhere; }
@@ -76,3 +81,15 @@
   .press.going i { transition: background-size 0.14s; }
   .list .fetches { animation: dot 1.4s infinite; }
 }
+
+/* beside the box: the one that somebody's words call for (Offer.tsx). In a design it stands above the box, which stays where it is; on the start page it lies over the shelf, so that nothing there moves */
+.offer { position: relative; display: flex; align-items: center; gap: var(--x12); padding: var(--x6) var(--x4) var(--x8) var(--x8); }
+.offer .its-picture { width: var(--row); border-radius: var(--r); }
+.offer .its-picture .icon { width: var(--icon); height: var(--icon); }
+.offer > p { flex: 1; min-width: 0; font-size: var(--text-small); line-height: 1.4; }
+.offer small { display: block; overflow: hidden; color: var(--soft); font-size: var(--text-small); text-overflow: ellipsis; white-space: nowrap; }
+.offer small.red { color: var(--red); white-space: normal; }
+.offer > .icon-button { z-index: 1; margin-left: calc(-1 * var(--x8)); }
+.box[data-large] .offer { position: absolute; z-index: 3; top: calc(100% + var(--x8)); right: 0; left: 0; padding: var(--x8) var(--x8) var(--x8) var(--x12); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+.chat .offer .opens { white-space: normal; }
+.chat .offer small { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

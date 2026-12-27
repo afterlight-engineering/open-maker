@@ -11,7 +11,7 @@
 
 Tell [Open Maker](https://open-maker.app/) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
-It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key.
+It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key. Or [start free in your browser](https://open-maker.app/).
 
 <p align="center">
   <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
@@ -26,7 +26,7 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 
 ## Get Open Maker
 
-**On a Mac or on Windows,** paste this into the Terminal, or on Windows into the Command Prompt:
+**On your own computer,** paste this into the Terminal, or on Windows into the Command Prompt:
 
 ```sh
 npx open-maker
@@ -34,7 +34,7 @@ npx open-maker
 
 On a Mac it installs Open Maker and opens it in your browser, and your Mac doesn't stop you. On Windows it installs the app and opens that. When we tried it on Windows 11, the blue warning didn't come up. The same line starts it again later.
 
-You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal). On Windows, download the app below.
+You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal). On Windows, download the app below. On Linux, [here's how to get it](docs/install.md#on-linux).
 
 **Or let your AI do it.** Paste this into Claude Code, Codex, Cursor or whatever agent you use:
 
@@ -82,7 +82,7 @@ Your AI writes each design as a parametric CAD model. So the sizes that matter s
 <tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="A message is typed into the box of Open Maker, and the AI draws an aeroplane engine"><br><b>Say it</b><br>Type what you want, like you'd explain it to a friend. You can add a photo, a sketch, a PDF or a 3D file too. If your AI needs to know something, like how wide it should be, it just asks you.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="In the chat somebody asks for a white engine with dark moving parts, and it changes part by part"><br><b>Change it</b><br>Don't like something? Just say so. You can also click on the exact spot you mean, or pull a slider to make it bigger or thinner. Every version is kept, so you can always go back.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-apart.webp" alt="Two sliders: one turns the engine, the other pulls it apart"><br><b>Take it apart</b><br>Want to know how it works inside? Pull a slider and all the parts come apart. Turn the crank and watch everything move. Press <i>Put it together</i> to see every step, or <i>Push it</i> to see if it tips over.</td><td width="50%" valign="top"><img src="docs/made/see-life.webp" alt="A green mechanical dragon on a desk breathes fire"><br><b>Bring it to life</b><br>See your design standing on a desk, at its real size, and moving. Ask for snow, or let your dragon breathe fire. Then save it as a video and show your friends.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-print.webp" alt="The check says: Nothing speaks against it"><br><b>Print it</b><br>Open Maker looks for what often goes wrong in a print, like parts that hang in the air, and tells you. Then download the file for your printer. Don't have one? Press a button, we'll email you a price and print it for you.</td><td width="50%" valign="top"><img src="docs/made/see-projects.webp" alt="Folders and designs as pictures, like in a file manager"><br><b>My projects</b><br>Everything you make stays on your own computer, in normal folders. Drag things around, sort them into projects, and if you delete something by mistake, just undo it.</td></tr>
-<tr><td width="50%" valign="top"><img src="docs/made/see-plugins.webp" alt="A list of plugins, each with a switch or a button that says Add"><br><b>Plugins</b><br>Plugins teach your AI things it doesn't know yet, like the exact sizes of screws and bearings, or how to make boxes that stack. Pick one from the list and press Add.</td><td width="50%" valign="top"><img src="docs/made/see-community.webp" alt="Our designs on coloured cards: a stepwell organiser, a phone stand, a toothbrush holder"><br><b>Community, coming soon</b><br>Soon you'll be able to share what you made, and take someone else's design and make it your own. Until then, you can start from one of ours.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-plugins.webp" alt="A list of plugins, each with its picture: text-to-cad, MCP for Blender, Autodesk Fusion MCP, Sculta, SolidCraft, FreeCAD MCP"><br><b>Plugins</b><br>Plugins teach your AI things it doesn't know yet, like the exact sizes of screws and bearings, or connect it to a program you have. Blender, Autodesk Fusion, FreeCAD, SolidWorks, Rhino, OpenSCAD, OrcaSlicer, KiCad, MuJoCo and more are on the list. Open Maker tells you when one could help, or you pick one and press Add.</td><td width="50%" valign="top"><img src="docs/made/see-community.webp" alt="Our designs on coloured cards: a stepwell organiser, a phone stand, a toothbrush holder"><br><b>Community, coming soon</b><br>Soon you'll be able to share what you made, and take someone else's design and make it your own. Until then, you can start from one of ours.</td></tr>
 </table>
 
 Some things that came out of it:
@@ -111,7 +111,8 @@ Some things that came out of it:
 | Stress test | ✅ | Working on it |
 | Open a CAD file and change it | ✅ | Working on it |
 | Things to cut from wood or cardboard | ✅ | Working on it |
-| Share it with a link, use it on your phone | ✅ | Later |
+| Use it on your phone | ✅ | ✅, at [open-maker.app](https://open-maker.app/) |
+| Share it with a link | ✅ | Later |
 | Which AI | Claude | Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |
 | Runs on your own computer | No | ✅ |
 | Open source: read it, change it, pass it on | No | ✅ |
