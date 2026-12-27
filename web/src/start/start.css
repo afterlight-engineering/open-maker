@@ -16,9 +16,12 @@
 .pieces b { position: relative; margin-top: var(--x4); color: var(--body); font-weight: 500; text-wrap: balance; }
 .pieces button:hover b { color: var(--forest); }
 @media (prefers-reduced-motion: no-preference) { .pieces .stands img:last-child { transform-origin: 50% 96%; transition: scale 0.16s; } .pieces button:hover .stands img:last-child { scale: 1.04; } }
+/* one whose picture never came */
+.stands > svg { position: absolute; inset: 0; margin: auto; color: var(--soft); }
 /* the way to more of them */
 .under-shelf { margin-top: clamp(14px, 3cqh, 30px); }
 .more-there { min-height: var(--press); padding: 0 var(--x16); border-radius: var(--press); background: var(--deep); color: var(--body); font-weight: 500; }
+.more-there.coming { display: inline-block; visibility: hidden; }
 .more-there:hover { background: var(--tile-over); color: var(--ink); }
 
 /* with less room there are fewer pieces */
@@ -76,4 +79,8 @@
 @keyframes blink { 0%, 90%, 96%, 100% { transform: scaleY(1); } 93% { transform: scaleY(0.08); } }
 
 @media (prefers-reduced-motion: reduce) { .breath, .eyes, .lamp[data-nod] .head { animation: none; } .shoulder, .elbow, .head, .light { transition: none; } }
+/* why nothing comes yet, on a server: nothing moves for it, and the pieces aren't there then */
+.lit .getting { position: absolute; top: 100%; right: 0; left: 0; z-index: 6; }
+/* the lamp stands on the box, so what is said under the box makes that no higher */
+@container (min-width: 1060px) { .lit:has(.used-up:not(.getting)) { margin-bottom: 92px; } .lit .used-up { position: absolute; top: 100%; right: 0; left: 0; } }
 @container (min-width: 1060px) { .lamp { display: block; } } /* without this room it would stand over the edge */

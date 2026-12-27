@@ -4,6 +4,8 @@ import type { Waiting } from "./store";
 import type { Waits } from "./useWaits";
 import "./waits.css";
 
+export const Elsewhere = ({ title, open }: NonNullable<Waits["elsewhere"]>) => <p className="under-box">A message waits for “{title}”. It goes when you <button type="button" className="link" onClick={open}>open it</button>.</p>;
+
 type RowProps = Pick<Waits, "ones" | "says" | "onNow" | "onAway"> & { onChange: (key: string) => void };
 
 /** At the end of the talk: what waits, a little quieter than what was sent. First what somebody has to press for, then what goes by itself. */

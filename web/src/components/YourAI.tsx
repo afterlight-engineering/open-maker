@@ -97,7 +97,7 @@ function InUse({ ai, name, onTest, onChange }: { ai: AboutAI; name: ReactNode; o
   );
 }
 
-function OneLine({ label, value, placeholder, says, secret = false, onSave }: { label: string; value: string; placeholder: string; says: ReactNode; secret?: boolean; onSave: (value: string) => void }) {
+export function OneLine({ label, value, placeholder, says, secret = false, onSave }: { label: string; value: string; placeholder: string; says: ReactNode; secret?: boolean; onSave: (value: string) => void }) {
   const [typed, setTyped] = useState(value);
   const same = secret ? !typed.trim() : typed.trim() === value;
   return (

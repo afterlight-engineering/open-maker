@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { keepThere } from "../lib/keeps";
 import { toHex, toLch, within } from "./oklch";
 import { READY, USUAL, isUsual } from "./ready";
 import { isName, LOOKS, themeOrNot, type Colours, type Look, type Theme } from "./theme";
@@ -92,6 +93,7 @@ function writeAll() {
   if (now.draft) keep(KEYS.draft, now.draft);
   else forget(KEYS.draft);
   writeFirst();
+  keepThere();
 }
 
 let timer = 0;

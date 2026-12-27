@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Brought } from "./useBrought";
 import { Drawing } from "./signs";
+import { isHosted } from "../lib/hosted";
 
 interface BringProps {
   brought: Brought;
@@ -44,7 +45,7 @@ export function Bring({ brought, files, onArrived }: BringProps) {
       add(Array.from(event.dataTransfer.files).filter((_, at) => !folders[at]));
       if (folders.includes(true)) {
         does.current.onArrived();
-        does.current.brought.say("A folder is added with the plus: then you choose it in a window of your computer.");
+        does.current.brought.say(isHosted() ? "A folder can’t be added here. Choose the files in it." : "A folder is added with the plus: then you choose it in a window of your computer.");
       }
     };
     const paste = (event: ClipboardEvent) => {

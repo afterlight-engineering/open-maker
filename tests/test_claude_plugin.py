@@ -81,6 +81,7 @@ def test_claude_speaks_with_the_open_maker_that_is_installed(speak: Speak) -> No
 
 
 @needs_node
+@pytest.mark.skipif(sys.platform == "darwin" and Path("/Applications/Open Maker.app").exists(), reason="the app is on this Mac, and the plugin says so")
 def test_without_open_maker_it_says_where_to_get_it(speak: Speak) -> None:
     said = speak(("initialize", HELLO), ("tools/list", {}), ("tools/call", {"name": "how_to_get_open_maker", "arguments": {}}), ("tools/call", {"name": "draw"}), ("ping", {}), ("server/discover", {}), "what?", "", '{"jsonrpc": "2.0", "method": "notifications/initialized"}')
     assert [one["id"] for one in said] == [1, 2, 3, 4, 5, 6, None]

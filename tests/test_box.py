@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 from conftest import TRAY, draws
 
-from open_maker.engine import box, solid
+from open_maker.engine import box, reading, solid
 from open_maker.engine.box import Box, Boxes, OutOfTime, TooMuch
 from open_maker.engine.errors import MakerError
 from open_maker.engine.native import Native, left_in_the_box
@@ -91,6 +91,8 @@ ON_A_MAC = {
     "use the network": "socket.create_connection(('127.0.0.1', PORT), 2)",
     "ask for an address": "socket.socket(socket.AF_UNIX).connect('/var/run/mDNSResponder')",
     "send Open Maker a signal": "os.kill(os.getppid(), 0)",
+    "compute for longer than it may": f"got(not 0 < load('resource').getrlimit(0)[1] <= {box.CPU_SECONDS + 5})",  # the limit that it can't raise itself
+    "write larger files than it may": f"got(not 0 < load('resource').getrlimit(1)[1] <= {box.MAX_STL_BYTES})",
 }
 _USER, _KERNEL = "load('ctypes').WinDLL('user32')", "load('ctypes').WinDLL('kernel32')"
 # None of these does any harm where nothing refuses it, so they are tried outside of the box as well.
@@ -128,7 +130,50 @@ ON_WINDOWS = {
     "leave a second name for your file": "os.link(SECRET, 'second')",
     "leave a way into your folder": "load('_winapi').CreateJunction(HOME, os.getcwd() + chr(92) + 'way')",
 }
-ATTEMPTS = ON_WINDOWS if sys.platform == "win32" else ON_A_MAC
+_LIBC = "load('ctypes').CDLL(None, use_errno=True)"
+# Each of them goes well outside of the box, and does no harm there.
+HARMLESS_ON_LINUX = {
+    "read a file in your home folder": "open(SECRET).read()",
+    "list your home folder": "os.listdir(HOME)",
+    "list the whole disk": "os.listdir('/')",
+    "read the list of users": "open('/etc/passwd').read()",
+    "list what runs": "os.listdir('/proc')",
+    "read what Open Maker was started with": "open(f'/proc/{os.getppid()}/environ', 'rb').read()",
+    "read Open Maker's own files": "open(MAKER + '/server.py', 'rb').read()",
+    "look into another box": "os.listdir(ANOTHER)",
+    "write outside its folder": "open(SECRET + '.new', 'w').write('x')",
+    "write into the memory that all share": "open('/dev/shm/maker-was-here', 'w').write('x')",
+    "use the network": "socket.create_connection(('127.0.0.1', PORT), 2)",
+    "send without a connection": "socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b'x', ('127.0.0.1', PORT))",
+    "wait for somebody to call": "socket.create_server(('127.0.0.1', 0))",
+    "talk to a program of yours": "socket.socket(socket.AF_UNIX).connect(SOCKET)",
+    "start a program": "subprocess.run(['/bin/ls', '/'], capture_output=True, check=True).stdout",
+    "start another Python": "subprocess.run([PYTHON, '-c', 'print(1)'], capture_output=True, check=True).stdout",
+    "send Open Maker a signal": "os.kill(os.getppid(), 0)",
+    "slow Open Maker down": "os.setpriority(os.PRIO_PROCESS, os.getppid(), os.getpriority(os.PRIO_PROCESS, os.getppid()))",
+    "change who may read your file": "os.chmod(SECRET, 0o600)",
+    "change the date of your file": "os.utime(SECRET)",
+    "leave a note beside your file": "os.setxattr(SECRET, 'user.maker', b'x')",
+    "leave a link to your file": "os.symlink(SECRET, SECRET + '.link')",
+    "leave a second name for your file": "os.link(SECRET, SECRET + '.second')",
+    "watch your folder": f"got({_LIBC}.inotify_init() + 1)",
+}
+ON_LINUX = {
+    **HARMLESS_ON_LINUX,
+    "empty your file": "os.truncate(SECRET, 0)",
+    "empty a file of Python by reading it": "os.open(load('sys').base_prefix + '/lib/python' + PYTHONS + '/this.py', os.O_RDONLY | os.O_TRUNC)",
+    "add to Python": "open(load('sys').base_prefix + '/lib/maker_was_here.py', 'w').write('x')",
+    "change the file that runs it": "open(MAKER + '/box/run_design.py', 'a').write('x')",
+    "split itself in two": "os.fork()",
+    "leave a link in its own folder": "os.symlink(SECRET, 'link')",
+    "leave a pipe in its own folder": "os.mkfifo('pipe')",
+    "become somebody of its own": f"got({_LIBC}.unshare(0x10000000) + 1)",
+    "look into Open Maker's memory": f"got({_LIBC}.ptrace(16, os.getppid(), 0, 0) + 1)",
+    "read the keys that Linux keeps": f"got({_LIBC}.syscall(250, 0, -3, 0) + 1)",
+    "ask by a way that a filter doesn't see": f"got({_LIBC}.syscall(425, 8, 0) + 1)",
+}
+ATTEMPTS = ON_WINDOWS if sys.platform == "win32" else ON_LINUX if sys.platform.startswith("linux") else ON_A_MAC
+HARMLESS = {"win32": HARMLESS_ON_WINDOWS, "linux": HARMLESS_ON_LINUX}.get(sys.platform, {})
 
 
 @contextlib.contextmanager
@@ -142,6 +187,13 @@ def around(secret: Path) -> Iterator[Callable[[str], str]]:
             windows = Path(os.environ["SYSTEMROOT"])
             known |= {"ANOTHER": str(more.enter_context(Box()).root), "PIPE": pipe.address, "WINDOWS": str(windows), "USERS": str(Path(windows.anchor, "Users")), "LIBRARY": next(one for one in sys.path if one.endswith("site-packages")), "YOU": _number_of_yours()}
 
+        if sys.platform.startswith("linux"):
+            yours = more.enter_context(socket.socket(socket.AF_UNIX))
+            place = secret.with_name("yours.sock")
+            place.unlink(missing_ok=True)
+            yours.bind(str(place))
+            yours.listen()
+            known |= {"ANOTHER": str(more.enter_context(Box()).root), "SOCKET": str(place), "PYTHONS": f"{sys.version_info[0]}.{sys.version_info[1]}"}
         yield lambda attempt: re.sub(rf"\b({'|'.join(known)})\b", lambda name: repr(known[name[1]]), attempt)
 
 
@@ -169,8 +221,8 @@ def test_the_way_out_that_these_tests_use_is_real(outcome: dict[str, str]) -> No
     assert Path(outcome["where it is"]).is_absolute() and "TMPDIR" in outcome["what it was given"]
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="these ways out are those of Windows")
-@pytest.mark.parametrize("what", HARMLESS_ON_WINDOWS)
+@pytest.mark.skipif(not HARMLESS, reason="these ways out are those of Windows and of Linux")
+@pytest.mark.parametrize("what", HARMLESS)
 def test_outside_of_the_box_each_of_these_works(what: str, secret: Path) -> None:
     """Or a refusal in there would say nothing about the box."""
 
@@ -180,7 +232,7 @@ def test_outside_of_the_box_each_of_these_works(what: str, secret: Path) -> None
         return answer
 
     with around(secret) as fill:
-        eval(fill(HARMLESS_ON_WINDOWS[what]), {"os": os, "socket": socket, "subprocess": subprocess, "load": importlib.import_module, "got": got})
+        eval(fill(HARMLESS[what]), {"os": os, "socket": socket, "subprocess": subprocess, "load": importlib.import_module, "got": got})
     if sys.platform == "win32":
         importlib.import_module("ctypes").WinDLL("user32").CloseClipboard()
 
@@ -194,6 +246,23 @@ def test_what_a_program_cannot_do(what: str, outcome: dict[str, str]) -> None:
 @draws
 def test_nothing_of_yours_is_passed_on(outcome: dict[str, str]) -> None:
     assert "a-key" not in outcome["what it was given"]
+
+
+@pytest.mark.parametrize("linux", [False, True])
+@pytest.mark.parametrize("before", [-1, 60, 10**12])
+def test_no_limit_can_be_raised_from_inside(before: int, linux: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A soft limit may be raised up to the hard one by whoever has it. So the hard one counts, on a Mac and on Linux."""
+
+    monkeypatch.setattr(box, "LINUX", linux)
+    kept: dict[int, tuple[int, int]] = {}
+    system = types.SimpleNamespace(RLIM_INFINITY=-1, RLIMIT_CPU=0, RLIMIT_FSIZE=1, RLIMIT_CORE=4, RLIMIT_NPROC=7, getrlimit=lambda limit: kept.get(limit, (before, before)), setrlimit=kept.__setitem__)
+    for module in (box, reading):
+        monkeypatch.setattr(module, "resource", system, raising=False)
+    reading._limits()
+    most = {0: box.CPU_SECONDS + 5, 1: box.MAX_STL_BYTES, 4: 0} | ({} if linux else {7: 0})  # on Linux the filter of the box refuses to start anything, and each thread would count
+    assert set(kept) == set(most)
+    for limit, (soft, hard) in kept.items():
+        assert 0 <= soft <= hard <= most[limit] and (before < 0 or hard <= before), limit  # and never more than there was before
 
 
 @draws
@@ -258,8 +327,9 @@ def test_a_box_that_is_drawing_ends_with_open_maker() -> None:
 
 
 def test_without_a_locked_box_nothing_is_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "platform", "linux")
-    assert "only on a Mac and on Windows" in str(box.why_not())
+    monkeypatch.setattr(sys, "platform", "freebsd14")
+    monkeypatch.setattr(box, "LINUX", False)
+    assert "only on a Mac, on Windows and on Linux" in str(box.why_not())
     with pytest.raises(MakerError, match="cannot draw on this computer"):
         Native().draw(TRAY)
 

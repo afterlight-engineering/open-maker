@@ -170,7 +170,7 @@ class AcpAgent:
                     hello = await _while_it_runs(process, agent.initialize(PROTOCOL_VERSION, ClientCapabilities(), me))
                     # A new conversation for each message, told everything that matters. So every agent works the same
                     # way, also those that cannot go on with an old one.
-                    session = await _while_it_runs(process, agent.new_session(cwd=str(self.folder), mcp_servers=self._servers(word)))
+                    session = await _while_it_runs(process, agent.new_session(cwd=str(self.folder), mcp_servers=self._servers(turn, word)))
                     talks.append(session.session_id)
                     await self._set_up(agent, session, how)
             except TimeoutError as exc:
@@ -194,10 +194,10 @@ class AcpAgent:
             if option and wanted in among and wanted != option.current_value:
                 await agent.set_config_option(config_id=option.id, session_id=session.session_id, value=wanted)
 
-    def _servers(self, word: str) -> list[McpServerStdio]:
+    def _servers(self, turn: Turn, word: str) -> list[McpServerStdio]:
         return [
             McpServerStdio(name=name, command=what["command"], args=what["args"], env=[EnvVariable(name=key, value=value) for key, value in what["env"].items()])
-            for name, what in {NAME: self.door.program(word), **self.plugins.programs()}.items()
+            for name, what in {NAME: self.door.program(word), **turn.programs}.items()
         ]
 
     def _message(self, turn: Turn, *, sees: bool) -> list[Any]:

@@ -9,9 +9,9 @@ export const goesOn = (plugin: Plugin) => plugin.job !== null && plugin.job.stat
 
 /**
  * The plugins as the server has them. What goes on with one belongs to the server as well, so whoever leaves the page and comes back,
- * loads it again or opens a second window sees the same. While something is fetched the page asks again twice a second.
+ * loads it again or opens a second window sees the same. While something is fetched the page asks again twice a second, and `calm` asks only then.
  */
-export function usePlugins(onChanged: () => void) {
+export function usePlugins(onChanged: () => void, calm = false) {
   const [plugins, setPlugins] = useState<Plugin[] | null>(null);
   const [wrong, setWrong] = useState("");
   /** What ended while one was looking, so that its card can say so. */
@@ -30,13 +30,13 @@ export function usePlugins(onChanged: () => void) {
 
   useEffect(() => {
     void read();
-    const timer = window.setInterval(() => void read(), busy ? 500 : 4000);
+    const timer = busy || !calm ? window.setInterval(() => void read(), busy ? 500 : 4000) : undefined;
     window.addEventListener("focus", read);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", read);
     };
-  }, [read, busy]);
+  }, [read, busy, calm]);
   useEffect(onChanged, [busy]); // eslint-disable-line react-hooks/exhaustive-deps -- the list at the left hears when it begins and when it ends
 
   const work = async (does: () => Promise<{ plugins: Plugin[] }>) => {
@@ -57,7 +57,7 @@ export function usePlugins(onChanged: () => void) {
     stop: (name: string) => work(() => api.stopPlugin(name)),
     remove: (name: string) => work(() => api.remove(name)),
     turn: (name: string, on: boolean) => work(() => api.switchPlugin(name, on)),
-    allow: (name: string, yes: boolean) => work(() => api.allow(name, yes)),
+    allow: (plugin: Plugin, yes: boolean) => work(() => api.allow(plugin.name, yes, plugin.programs.map((one) => one.starts))),
   };
 }
 

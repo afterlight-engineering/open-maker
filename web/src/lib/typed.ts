@@ -30,6 +30,9 @@ export function keepTyped() {
 }
 window.addEventListener("pagehide", keepTyped);
 
+/** Somebody has written something that isn't sent or saved yet. */
+export const isTyping = () => [...now.values()].some((words) => words.trim() !== "");
+
 /** Back into its field, or into the next one of this name: what was in it could not be sent. */
 export function giveBack(field: string, words: string) {
   const set = there.get(field);

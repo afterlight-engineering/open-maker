@@ -56,7 +56,7 @@ class Job:
             def ask() -> None:
                 try:
                     answers.put(get(url))
-                except BaseException as exc:
+                except BaseException as exc:  # noqa: BLE001
                     answers.put(exc)
 
             threading.Thread(target=ask, name="maker-fetch", daemon=True).start()
@@ -125,7 +125,7 @@ class Jobs:
             pass
         except MakerError as exc:
             return self._failed(job, str(exc))
-        except Exception as exc:  # what went wrong stays on this computer, in the Terminal
+        except Exception as exc:  # what went wrong stays on this computer, in the Terminal  # noqa: BLE001
             print(f"[open-maker] {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
             return self._failed(job, "That didn't work. The Terminal shows why.")
         with self._lock:
