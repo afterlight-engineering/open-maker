@@ -26,6 +26,12 @@ Yes, as a file or as a finished thing, even if we sell something similar. Your d
 
 Right now, mostly. A 3D printer is the easiest way to turn a design into something real. If you know a workshop that mills or cuts, you can give them the STEP file. But 3D printing is only where we're starting. We want Open Maker to handle whole products, however complex, with electronics and motors. We want it to work for laser cutting, sheet metal, milling and moulding, and to have simulations that show whether something holds, moves and can be made. None of that works yet.
 
+## How do I make a design larger or smaller?
+
+Pull *Size*, the first slider under *Adjust*. It makes all of the design larger or smaller, from 50 to 200 %. You can also type a number, from 5 to 2000. What you download has that size, and *Will it print?* looks at it that way, so a lid that got too tight shows up there.
+
+Everything grows along, also the hole for a screw or the place for your phone. If something has to keep its size, use the other sliders, or tell your AI what it has to fit.
+
 ## Why does it need a locked box?
 
 Your AI writes a small program for every design. We don't want to run a program like that on your computer without a locked box around it. We've built one for the Mac, one for Windows and one for Linux. [SECURITY.md](../SECURITY.md) explains what the box stops and what it doesn't.

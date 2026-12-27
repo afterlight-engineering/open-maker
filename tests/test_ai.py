@@ -836,7 +836,7 @@ def test_the_example_in_the_instructions_draws() -> None:
     from open_maker.engine.program import validate_source
 
     code = INSTRUCTIONS.read_text(encoding="utf-8").split("```python\n", 1)[1].split("```", 1)[0]
-    assert set(validate_source(code)) == {"width", "wall"}
+    assert set(validate_source(code)) == {"width", "height"}
 
 
 @draws

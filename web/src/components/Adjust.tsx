@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { CheckRow, Version } from "../api/types";
+import { ENDS, SIZE } from "../byhand/edits";
 import { measures, unitOf } from "../lib/words";
 import { goAway, madeByHand, useSizes } from "../live/live";
 import { Checks } from "./Checks";
@@ -32,6 +33,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
   const changed = useChanged(version);
   const sizes = Object.entries(version.schema);
   const busy = rests !== null;
+  const fixed = busy || saving || !version.ours;
   const moving = held.sizes !== version.sizes;
   return (
     <section className="card adjust" aria-label="Adjust" data-rests={busy || undefined}>
@@ -42,11 +44,15 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
         <IconButton icon="unfold" label="Fold Adjust away" onClick={onFold} />
       </div>
       <div className="body" onPointerLeave={goAway}>
-        <div className="sizes" style={{ "--digits": digits(sizes.map(([, size]) => size)) } as CSSProperties}>
+        <div className="sizes" style={{ "--digits": digits([{ ...SIZE, max: Math.max(SIZE.max, held.percent) }, ...sizes.map(([, size]) => size)]) } as CSSProperties}>
+          <div key={`${version.design} all of it`} className="one-size">
+            <SizeSlider label="Size" unit="%" size={SIZE} ends={ENDS} value={held.percent} disabled={fixed} onMove={held.grow} onDone={held.grown} />
+            {held.percent === SIZE.value ? null : <p className="hint">Holes for screws or bulbs {held.percent > SIZE.value ? "grew" : "shrank"} too.</p>}
+          </div>
           {sizes.map(([name, size]) => (
             <div key={`${version.design}-${name}`} className="one-size" {...(busy ? {} : held.near(name))}>
               {changed.names.includes(name) ? <i key={changed.number} className="was-changed" /> : null}
-              <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={busy || saving || !version.ours} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
+              <SizeSlider label={size.label} unit={unitOf(size.label)} size={size} value={held.sizes[name] ?? size.value} disabled={fixed} onMove={(value) => held.move(name, value)} onDone={(value) => held.done(name, value)} />
             </div>
           ))}
         </div>

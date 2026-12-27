@@ -20,6 +20,8 @@ from typing import Any
 
 from . import brought
 from .designs import Design, Designs, Version
+from .edits import Edit, data, for_the_ai, why
+from .edits import percent as size_of
 from .engine import Engine
 from .engine.errors import MakerError
 from .engine.geometry import is_number
@@ -399,8 +401,8 @@ class Turn:
             return Answer(self.over, failed=True)
         self.line("Drawing", "now")
         start = time.monotonic()
-        drawn = self.engine.draw(code, sizes, lambda: self.stopped)
         before = self._shown() if self.design.shown else None
+        drawn = self.engine.draw(code, sizes, lambda: self.stopped, before.edits if before else ())
         version = self.designs.add(self.design, drawn, " ".join(change.split())[:80] or "Drawn", named.left_so(drawn.parts, before.parts, before.bent) if before else None)
         if title.strip():
             self.designs.rename(self.design, title)
@@ -409,7 +411,7 @@ class Turn:
         shown_in = self._paint(colour, part_colours, [part["name"] for part in version.parts])
         self.line(f"Version {version.number}: {' × '.join(f'{side:.4g}' for side in version.size_mm)} mm, drawn in {time.monotonic() - start:.1f} s", "done")
         self.tell("version", design=self.design.describe(), version=describe(self.designs, self.design, version))
-        told = {"version": version.number, "size_mm": version.size_mm, "sizes": version.sizes, **parts.told(version), **({"notes": version.notes} if version.notes else {}), **({"colour": shown_in} if shown_in else {})}
+        told = {"version": version.number, "size_mm": version.size_mm, "sizes": version.sizes, **({"whole": larger} if (larger := for_the_ai(version.edits)) else {}), **parts.told(version), **({"notes": version.notes} if version.notes else {}), **({"colour": shown_in} if shown_in else {})}
         left = MAX_DRAWINGS - len(self.made)
         if left <= 2:
             told["left"] = f"{left or 'No'} more {'drawing' if left == 1 else 'drawings'} for this message. The person keeps the last one, so it has to be the whole design."
@@ -529,6 +531,8 @@ class Turn:
         if self.design.shown:
             version = self.designs.version(self.design, self.design.shown)
             says.append(f"(The person sees version {version.number} of “{self.design.title}”: {json.dumps(version.sizes)}, {version.size_mm} mm in all.)")
+            if version.edits:
+                says.append(f"({for_the_ai(version.edits)})")
             if whole or version.number != self.design.versions[-1]["number"] or version.why == BY_HAND:
                 says.append(f"(Its program:\n```python\n{version.code}\n```)" if self.is_ours else brought.wrapped("Its program, from somebody else:", version.code))
         else:
@@ -550,7 +554,7 @@ class Turn:
         if self.spot and self.design.shown:
             version = self.designs.version(self.design, self.design.shown)
             on_part, triangles = parts.at_the_spot(self.designs, self.design, version, self.spot)
-            shown.append((f"{self.spot.in_words()}{on_part} In this picture it has a blue frame:", self.spot.shown_on(triangles)))
+            shown.append((f"{self.spot.in_words(size_of(version.edits) / 100)}{on_part} In this picture it has a blue frame:", self.spot.shown_on(triangles)))
         return shown
 
 
@@ -576,12 +580,13 @@ def set_by_hand(before: Version, program: Any) -> dict[str, float]:
     return {name: before.sizes[name] for name, size in schema.items() if name in before.sizes and size == before.schema.get(name)}
 
 
-def changed(before: Version, sizes: dict[str, Any], bent: Mapping[str, float] | None = None) -> str:
+def changed(before: Version, sizes: dict[str, Any], bent: Mapping[str, float] | None = None, edits: Sequence[Edit] | None = None) -> str:
     """ "Width 60 to 80, Lower arm 10° to 25°", for the list of versions."""
 
     says = [f"{before.schema[name]['label']} {before.sizes[name]:g} to {float(value):g}" for name, value in sizes.items() if name in before.sizes and float(value) != before.sizes[name]]
     joints = {part["name"]: part["bends"] for part in before.posed if part["bends"]}
     says += [f"{joints[name]['label']} {joints[name]['at']:g}° to {float(to):g}°" for name, to in (bent or {}).items() if name in joints and float(to) != joints[name]["at"]]
+    says += why(before.edits, before.edits if edits is None else edits)
     return ", ".join(says) or "Drawn again"
 
 
@@ -590,5 +595,5 @@ def describe(designs: Designs, design: Design, version: Version) -> dict[str, An
 
     return {
         "design": design.id, "number": version.number, "why": version.why, "made_at": version.made_at, "size_mm": version.size_mm, "notes": version.notes,
-        "sizes": version.sizes, "schema": version.schema, "code": version.code, "ours": version.ours, "mesh": named.mesh(designs.triangles(design, version), version.posed),
+        "sizes": version.sizes, "schema": version.schema, "code": version.code, "ours": version.ours, "edits": data(version.edits), "mesh": named.mesh(designs.triangles(design, version), version.posed),
     }  # fmt: skip

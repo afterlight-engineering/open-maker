@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import type { BuiltRevision } from "../api/types";
+import { percentOf } from "../byhand/edits";
 import { blender, partGeometry, stretched, usePartGeometry, type PartGeometry } from "../viewer/geometry";
 import { useMoving, type Shown } from "./live";
 
-/** The shape of the version, and the one on the screen: the same, unless a hand is on a slider. */
-export function useMovingGeometry(built: BuiltRevision | null): { own: PartGeometry | null; geometry: PartGeometry | null } {
+/**
+ * The shape of the version, and the one on the screen: the same, unless a hand is on a slider. `larger`: how much larger *Size* made the
+ * mesh of that one than the version's. What the server says about how its parts move is about the version.
+ */
+export function useMovingGeometry(built: BuiltRevision | null): { own: PartGeometry | null; geometry: PartGeometry | null; larger: number } {
   const own = usePartGeometry(built);
   const shown = useMoving(built?.of ?? null);
   const [blend] = useState(blender);
@@ -18,11 +22,10 @@ export function useMovingGeometry(built: BuiltRevision | null): { own: PartGeome
     },
     [surface, edges],
   );
-  return { own, geometry: moment ?? own };
+  return { own, geometry: moment ?? own, larger: shown ? shown.stand.percent / percentOf(built?.of?.edits) : 1 };
 }
 
 function shape({ stand }: Shown, blend: ReturnType<typeof blender>): PartGeometry {
-  if ("from" in stand) return blend.at(stand.from, stand.to, stand.share);
-  const part = partGeometry(stand.mesh);
+  const part = "from" in stand ? blend.at(stand.from, stand.to, stand.share) : partGeometry(stand.mesh);
   return stand.stretch.every((by) => by === 1) ? part : stretched(part, stand.stretch);
 }

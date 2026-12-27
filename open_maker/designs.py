@@ -11,7 +11,7 @@
         in-use.json          the scene that you asked your AI for (scene/says.py)
         1/part.py            the program that draws version 1
         1/part.stl           version 1 as a mesh
-        1/version.json       its sizes, how its joints were left, and what it says about itself
+        1/version.json       its sizes, how its joints were left, how large all of it is, and what it says about itself
         1/part.step          its exact shape, once somebody saved it that way
         1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
         1/steps.json         how it is put together, once an AI has said it (steps/kept.py)
@@ -58,6 +58,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .edits import Edit, data, kept
 from .engine import Drawing
 from .engine.box import MAX_STL_BYTES
 from .engine.errors import MakerError
@@ -146,6 +147,7 @@ class Version:
     folder: Path
     parts: list[dict[str, Any]] = field(default_factory=list)  # empty: it is in one. As the program says them
     bent: dict[str, float] = field(default_factory=dict)  # the joints that somebody left otherwise, by the names of their parts
+    edits: tuple[Edit, ...] = ()  # what was changed by hand, after the program and its sizes: how large all of it is (edits)
 
     @property
     def posed(self) -> list[dict[str, Any]]:
@@ -180,7 +182,7 @@ class Design:
     filament: Filament | None = None  # what it is shown in. It changes nothing in the shape
     painted: bool = False  # the person chose it, so no AI changes that
     dressed: dict[str, Filament] = field(default_factory=dict)  # the parts that have one of their own, by name. ``by_hand``: the person chose it
-    unsaved: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since
+    unsaved: dict[str, dict[str, Any]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since, and its "edits" when those were
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     seen: tuple[str, ...] = field(default=(), repr=False, compare=False)  # its files as this Open Maker read or wrote them last
 
@@ -875,11 +877,11 @@ class Designs:
     # Its versions
 
     @writes
-    def change(self, design: Design, number: int, sizes: dict[str, float], bent: dict[str, float]) -> None:
+    def change(self, design: Design, number: int, sizes: dict[str, float], bent: dict[str, float], edits: list[Edit] | None = None) -> None:
         """What somebody changed by hand and hasn't saved. It waits here until they do, or until nothing differs any more."""
 
         with design.lock:
-            design.unsaved = {one: change for one, change in design.unsaved.items() if one != str(number)} | ({str(number): {"sizes": sizes, "bent": bent}} if sizes or bent else {})
+            design.unsaved = {one: change for one, change in design.unsaved.items() if one != str(number)} | ({str(number): {"sizes": sizes, "bent": bent, **({"edits": data(edits)} if edits is not None else {})}} if sizes or bent or edits is not None else {})
             self._save(design)
 
     @writes
@@ -892,7 +894,7 @@ class Designs:
             made_at = now()
             size, parts = size_mm(drawn.triangles), named.kept(drawn.parts)
             folder = design.folder / str(number)
-            about = {"format": FORMAT, "units": "mm", "up": "z", "parts": parts, **({"bent": bent} if bent else {}), "number": number, "made_at": made_at, "why": why, "sizes": drawn.sizes, "size_mm": size, "notes": list(drawn.notes), "schema": drawn.schema, "mark": self._mark(drawn.program)}
+            about = {"format": FORMAT, "units": "mm", "up": "z", "parts": parts, **({"bent": bent} if bent else {}), **({"edits": data(drawn.edits)} if drawn.edits else {}), "number": number, "made_at": made_at, "why": why, "sizes": drawn.sizes, "size_mm": size, "notes": list(drawn.notes), "schema": drawn.schema, "mark": self._mark(drawn.program)}
             write(folder / "part.py", drawn.program)
             write(folder / "part.stl", drawn.stl)
             write(folder / "version.json", as_json(about))
@@ -901,7 +903,7 @@ class Designs:
             design.unsaved.pop(str(saves), None)
             self._save(design)
             self._keep(design.id, number, list(drawn.triangles))
-            return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {})
+            return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {}, drawn.edits)
 
     @writes
     def keep_with(self, design: Design, number: int, name: str, content: bytes | str) -> None:
@@ -926,7 +928,7 @@ class Designs:
             return Version(
                 number, code, dict(about["schema"]), {str(name): float(value) for name, value in dict(about["sizes"]).items()}, [float(side) for side in about["size_mm"]],
                 [str(note) for note in about.get("notes", [])], str(about.get("made_at", "")), str(about.get("why", "")),
-                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts")), _numbers(about.get("bent")),
+                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts")), _numbers(about.get("bent")), tuple(kept(about.get("edits"))),
             )  # fmt: skip
         except Leads as exc:
             raise _it_leads() from exc
@@ -1053,12 +1055,12 @@ def _numbers(said: Any) -> dict[str, float]:
     return {str(name): float(value) for name, value in said.items() if is_number(value)} if isinstance(said, dict) else {}
 
 
-def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, float]]]:
+def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Of the versions that there are. If it is damaged, the design is as it was saved."""
 
     numbers = {str(one["number"]) for one in versions}
-    found = {number: {"sizes": _numbers(one.get("sizes")), "bent": _numbers(one.get("bent"))} for number, one in said.items() if number in numbers and isinstance(one, dict)} if isinstance(said, dict) else {}
-    return {number: one for number, one in found.items() if one["sizes"] or one["bent"]}
+    found = {number: {"sizes": _numbers(one.get("sizes")), "bent": _numbers(one.get("bent")), **({"edits": data(edits)} if (edits := kept(one.get("edits"))) or one.get("edits") == [] else {})} for number, one in said.items() if number in numbers and isinstance(one, dict)} if isinstance(said, dict) else {}
+    return {number: one for number, one in found.items() if one["sizes"] or one["bent"] or "edits" in one}
 
 
 def _links(folder: str, names: list[str]) -> list[str]:

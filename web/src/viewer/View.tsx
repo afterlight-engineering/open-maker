@@ -9,6 +9,7 @@ import { useMaterial, type Paint } from "../filaments/look";
 import { number } from "../lib/words";
 import { SHADE } from "../atwork/arrival";
 import { AtWork } from "../atwork/AtWork";
+import { percentOf } from "../byhand/edits";
 import { asItStands, follow, Several, together, type Parts, type ShapeProps, type Spread } from "../parts";
 import { useDark } from "../start/look";
 import { useScene } from "../themes/on";
@@ -74,8 +75,21 @@ const FLY_SECONDS = 0.45;
 const FIELD = 30;
 const STEP = 1.3;
 
+/** Whether some of the design, as it stands, lies outside of what is free. A few hundred of its corners tell that well enough. */
+function leaves({ surface, offset, stretch }: PartGeometry, camera: PerspectiveCamera, { width, height }: { width: number; height: number }, room: Room): boolean {
+  const corners = surface.getAttribute("position");
+  const [x, y, z] = stretch as [number, number, number];
+  camera.updateMatrixWorld();
+  for (let at = 0; at < corners.count; at += Math.ceil(corners.count / 600)) {
+    const seen = new Vector3(corners.getX(at) * x + offset.x, corners.getZ(at) * z + offset.z, -corners.getY(at) * y - offset.y).project(camera);
+    const [across, down] = [((seen.x + 1) / 2) * width, ((1 - seen.y) / 2) * height];
+    if (across < room.left || across > width - room.right || down < room.top || down > height - room.bottom) return true;
+  }
+  return false;
+}
+
 /** Puts the design in the middle of what is free, from where it was asked for. Draws only while it moves. */
-function Camera({ of, geometry, room, look, still, stands, spread }: { of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread> }) {
+function Camera({ of, geometry, room, look, still, stands, spread, percent, reach }: { of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread>; percent: number; reach: number }) {
   const { camera, controls, size, invalidate } = useThree();
   const store = useStore();
   const flight = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number } | null>(null);
@@ -83,6 +97,8 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
   const shown = useRef("");
   const offset = useRef<{ x: number; y: number } | null>(null);
   const stepped = useRef(1);
+  const looked = useRef(percent); // how large all of it was when the design was framed
+  const judged = useRef(percent); // each size is judged once, so that whoever goes nearer afterwards stays there
   const seen = useRef(together()); // how far apart the parts of the design are, as the camera knows it
   const fits = (left: number, bottom = room.bottom) => Math.min(Math.max(0.3, (size.width - left - room.right) / size.width) * (size.width / size.height), Math.max(0.3, (size.height - room.top - bottom) / size.height));
   const free = fits(room.left);
@@ -123,6 +139,13 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
     };
   }, [camera, store, still, room.left, room.right, room.top, room.bottom, invalidate]);
 
+  useEffect(() => {
+    const eye = camera as PerspectiveCamera;
+    const far = Math.max(6000, reach * 20); // something metres long is seen to its end, too
+    Object.assign(eye, { far, near: far / 6000 }).updateProjectionMatrix();
+    invalidate();
+  }, [camera, invalidate, reach]);
+
   useEffect(() => seenBy(() => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
     return orbit && offset.current ? { position: camera.position.clone(), target: orbit.target.clone(), field: (camera as PerspectiveCamera).fov, aside: { ...offset.current } } : null;
@@ -136,22 +159,29 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
     const sides = geometry ? sizeOf(geometry.box) : new Vector3(80, 80, 60);
     const radius = Math.max(sides.length() / 2, 8);
     stepped.current = back;
+    looked.current = judged.current = percent;
     const away = (radius * (room.held === "below" ? 1 : 1.12)) / (Math.tan((FIELD * Math.PI) / 360) * free) * stands * seen.current.far;
     const target = new Vector3(0, sides.z / 2, 0).add(seen.current.shift);
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(EYES[look.from], away)], t: still || first ? 1 : 0 };
     invalidate();
-  }, [back, camera, controls, free, geometry, invalidate, key, look.from, room.held, stands, still]);
+  }, [back, camera, controls, free, geometry, invalidate, key, look.from, percent, room.held, stands, still]);
 
   useEffect(() => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
-    if (!orbit || !geometry || stepped.current === back) return;
+    if (!orbit || !geometry) return;
+    // Made larger or smaller as a whole, the design is seen to grow. Only when it leaves the picture or gets lost in it, the eye goes along.
+    const grew = percent / looked.current;
+    const along = judged.current !== percent && (grew < 0.5 || (grew > 1 && leaves(geometry, camera as PerspectiveCamera, size, room))) ? grew : 1;
+    judged.current = percent;
+    if (stepped.current === back && along === 1) return;
+    if (along !== 1) looked.current = percent;
     const step = back / stepped.current;
     stepped.current = back;
-    const target = (flight.current?.to[0] ?? orbit.target).clone();
-    const from = (flight.current?.to[1] ?? camera.position).clone();
+    const target = (flight.current?.to[0] ?? orbit.target).clone().multiplyScalar(along);
+    const from = (flight.current?.to[1] ?? camera.position).clone().multiplyScalar(along);
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(from.sub(target), step)], t: still ? 1 : 0 };
     invalidate();
-  }, [back, camera, controls, geometry, invalidate, still]);
+  }, [back, camera, controls, geometry, invalidate, percent, room, size, still]);
 
   useFrame((_, delta) => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
@@ -252,12 +282,12 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
 });
 
 export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
-  const { own, geometry } = useMovingGeometry(built);
+  const { own, geometry, larger } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
   const scene = useScene(dark);
   const sides = own ? sizeOf(own.box) : null;
-  const reach = sides ? Math.max(sides.length() / 2, 8) : 50;
+  const reach = sides ? Math.max((sides.length() / 2) * larger, 8) : 50;
   const spread = useRef(together());
   const spot = area && !area.feature ? <AreaBox area={area} color={scene.measure} /> : null;
   return (
@@ -273,7 +303,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
           <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
             <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
               {parts && geometry.parts.length === parts.list.length ? (
-                <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} area={area} spot={spot} shape={Shape} />
+                <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} larger={larger} area={area} spot={spot} shape={Shape} />
               ) : (
                 <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
               )}
@@ -291,7 +321,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         <SeesAll />
         <Turned onTurned={onTurned} />
         <OrbitControls makeDefault enabled={!choosing} enableDamping={false} minDistance={reach * 0.6} maxDistance={reach * 14} />
-        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} />
+        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} percent={percentOf(built?.of?.edits) * larger} reach={reach} />
       </Canvas>
     </Held>
   );

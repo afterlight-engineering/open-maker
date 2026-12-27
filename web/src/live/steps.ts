@@ -1,4 +1,5 @@
 import type { Change, Version } from "../api/types";
+import { percentOf } from "../byhand/edits";
 
 /** What was done by hand since the version, one pull of a slider after the other, and where one stands in it. The first is the version itself. */
 export interface Steps {
@@ -10,7 +11,8 @@ export const AS_SAVED: Change = { sizes: {}, bent: {} };
 export const NO_STEPS: Steps = { all: [AS_SAVED], at: 0 };
 
 const equal = (a: Record<string, number>, b: Record<string, number>) => Object.keys({ ...a, ...b }).every((name) => a[name] === b[name]);
-export const sameChange = (a: Change, b: Change) => equal(a.sizes, b.sizes) && equal(a.bent, b.bent);
+const whole = ({ edits }: Change) => edits && percentOf(edits);
+export const sameChange = (a: Change, b: Change) => equal(a.sizes, b.sizes) && equal(a.bent, b.bent) && whole(a) === whole(b);
 export const isNothing = (change: Change) => sameChange(change, AS_SAVED);
 
 export const here = ({ all, at }: Steps) => all[at]!;
@@ -24,7 +26,8 @@ export const without = ({ all, at }: Steps): Steps => ({ all: all.filter((_, one
 const only = (said: Record<string, number>, version: (name: string) => number | undefined) => Object.fromEntries(Object.entries(said).filter(([name, value]) => version(name) !== undefined && version(name) !== value));
 
 /** Of all that was set only what differs from the version. */
-export const since = (version: Version, { sizes, bent }: Change): Change => ({
+export const since = (version: Version, { sizes, bent, edits }: Change): Change => ({
   sizes: only(sizes, (name) => version.sizes[name]),
   bent: only(bent, (name) => version.mesh.parts?.find((part) => part.name === name)?.bends?.at),
+  ...(edits && percentOf(edits) !== percentOf(version.edits) ? { edits } : {}),
 });

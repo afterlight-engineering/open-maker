@@ -272,6 +272,20 @@ class Rounding:
 
 
 ROUNDING_HERE = Rounding()
+BY_HAND: dict = {}
+
+
+def _by_hand(text: str) -> types.ModuleType:
+    """Open Maker's own functions for what somebody changed by hand (`open_maker/edits/shape.py`).
+
+    Their text comes with the job, because nothing may lie beside this file. It is loaded once, before the design's program runs.
+    """
+
+    if text not in BY_HAND:
+        ours = types.ModuleType("by_hand")
+        exec(compile(text, "<by hand>", "exec"), ours.__dict__)  # noqa: S102 - written by us, and handed in by the parent
+        BY_HAND[text] = ours
+    return BY_HAND[text]
 
 
 def main(argv: list[str], sizes: dict | None = None) -> int:
@@ -285,9 +299,12 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         output = request["stl"]
         ROUNDING_HERE.begin()
         ROUNDING_HERE.apply()
+        by_hand = _by_hand(request["by_hand"]) if request.get("edits") else None
         namespace = {"__builtins__": SAFE_BUILTINS, "__name__": "custom_cad"}
         exec(compile(source, "<custom CAD>", "exec"), namespace, namespace)  # noqa: S102 - source passed the parent AST policy
         given, parts = namespace["build"](params), None
+        if by_hand:
+            given = by_hand.on_a_design(given, request["edits"], _solid)
         if isinstance(given, dict):
             parts = _export_parts(given, output, sizes is not None)
         elif not _export(_solid(given), output, sizes is not None):

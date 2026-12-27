@@ -10,12 +10,13 @@ draws nothing.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
 from .stl import Triangle
 
 if TYPE_CHECKING:
+    from ..edits import Edit
     from ..parts.named import Part
 
 
@@ -27,6 +28,7 @@ class Drawing(NamedTuple):
     stl: bytes
     notes: tuple[str, ...]  # what the engine did differently from what was asked
     parts: tuple[Part, ...] = ()  # only when the program names several. Each is a closed solid of its own
+    edits: tuple[Edit, ...] = ()  # what was changed by hand after the program (`open_maker/edits`). It is in the shape already
 
 
 class Rough(NamedTuple):
@@ -49,13 +51,16 @@ class Engine(Protocol):
     def why_not(self) -> str | None:
         """Why it can't draw on this computer, or ``None`` when it can."""
 
-    def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never) -> Drawing:
-        """``sizes``: only those that differ from the program's own. ``stopped`` is asked again and again while it draws."""
+    def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never, edits: Sequence[Edit] = ()) -> Drawing:
+        """``sizes``: only those that differ from the program's own. ``stopped`` is asked again and again while it draws.
+        ``edits``: what was changed by hand, and comes after the program."""
+        ...
 
-    def step(self, program: Any, sizes: Any, name: str) -> bytes:
+    def step(self, program: Any, sizes: Any, name: str, edits: Sequence[Edit] = ()) -> bytes:
         """The same shape once more, as a STEP file. ``name`` stands in it, in plain letters."""
+        ...
 
-    def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never) -> Rough | None:
+    def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never, edits: Sequence[Edit] = ()) -> Rough | None:
         """The same shape sooner and less finely, while somebody moves a slider. It is looked at and never kept.
 
         ``newer``: whether other sizes are wanted by now. Then it may give up, and says so with ``None``.

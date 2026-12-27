@@ -33,12 +33,12 @@ class Live:
         self._drawing = threading.Lock()
         self._held = threading.Lock()  # whoever looks at the box, or closes it
         self._box: Box | None = None
-        self._code = ""
+        self._code: tuple[str, Any] = ("", None)  # and what was changed on it by hand
         self._took: float | None = None  # how long this program took the last time
         self._timer: threading.Timer | None = None
         self._closed = False
 
-    def draw(self, code: str, sizes: dict[str, float], newer: Callable[[], bool]) -> Rough | None:
+    def draw(self, code: str, sizes: dict[str, float], newer: Callable[[], bool], by_hand: dict[str, Any] = {}) -> Rough | None:  # noqa: B006 - it is only read
         """``newer``: other sizes are wanted by now. What has waited for its turn is not drawn then, and gives ``None``."""
 
         with self._drawing:
@@ -46,7 +46,7 @@ class Live:
             while said is None:
                 if newer():
                     return None
-                box = self._box_for(code)
+                box = self._box_for((code, by_hand.get("edits")))
                 if newer():  # it took a while to load, and stays open for them
                     return None
                 tired, gave_up, begun = box.drew, False, time.monotonic()
@@ -57,7 +57,7 @@ class Live:
                     return gave_up
 
                 try:
-                    said = box.rough(code, sizes, stopped)
+                    said = box.rough(code, sizes, stopped, **by_hand)
                 except MakerError:
                     tired = tired and not box.waits  # it had drawn much already, and used up its share: once more in a new one
                     self._close_box()  # whatever it was doing goes on in there
@@ -72,7 +72,7 @@ class Live:
             triangles = _corners(box.stl)
             return Rough(triangles, named.read(said["parts"], len(triangles)) if said.get("parts") else [])
 
-    def _box_for(self, code: str) -> Box:
+    def _box_for(self, code: tuple[str, Any]) -> Box:
         with self._held:
             if self._closed:
                 raise MakerError(409, "stopped", "Open Maker is ending.")

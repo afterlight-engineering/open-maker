@@ -9,7 +9,7 @@ import { meant } from "../viewer/pick";
 import type { About } from "./about";
 import { asItStands, eachOf, nearest } from "./each";
 import { PartsCard } from "./PartsCard";
-import { beginnings, lifted, partsBetween, poseOf, posesOf, shade, spreadOf, type Moves, type PartOfDesign } from "./pose";
+import { grown, beginnings, lifted, partsBetween, poseOf, posesOf, shade, spreadOf, type Moves, type PartOfDesign } from "./pose";
 import { roomBeside } from "./room";
 import { SaveParts } from "./SaveParts";
 import { follow, together } from "./spread";
@@ -43,6 +43,13 @@ describe("where a part is", () => {
     const hinge: Moves = { ...still, opens: { turn: -90, point: [0, 30, 40], along: [1, 0, 0] } };
     expect(at(hinge, 0, 1, new Vector3(5, 30, 40))).toEqual([5, 30, 40]);
     expect(at(hinge, 0, 1, new Vector3(5, -30, 40))).toEqual([5, 30, 100]); // the front of the lid stands above the hinge
+  });
+
+  it("goes further, and turns as far as before, when all of it is larger", () => {
+    const hinge: Moves = { ...still, move: [0, 0, 20], opens: { turn: -90, point: [0, 30, 40], along: [1, 0, 0] } };
+    const [lid, turning] = grown([about.parts[1]!, hinge], 1.5) as [Moves, Moves];
+    expect([at(lid, 1, 0), at(lid, 0, 1), at(turning, 1, 0)]).toEqual([[0, 0, 30], [0, 0, 45], [0, 0, 30]]);
+    expect(at(turning, 0, 1, new Vector3(5, -45, 60))).toEqual([5, 45, 150]); // as at 100 %, only 1.5 times as far
   });
 
   it("is seen whole: the eye steps back as far as the parts spread, and comes back to where it was", () => {

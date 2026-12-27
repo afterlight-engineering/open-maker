@@ -1,3 +1,4 @@
+import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
 import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Outside, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
 import { through } from "../lib/awake";
@@ -59,7 +60,7 @@ export const api = {
   /** For a design that isn't open: what was not saved becomes a version, and this is the number to take. */
   settle: (design: string) => ask<{ number: number }>("/api/settle", { design }),
   /** The shape with these sizes, roughly and soon, or `fine` as a version would have it. There is none when newer ones were asked for meanwhile. */
-  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine }, signal),
+  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal, edits?: Edit[]) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine, ...(edits ? { edits } : {}) }, signal),
   /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
   moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
