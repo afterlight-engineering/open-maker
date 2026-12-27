@@ -1,6 +1,9 @@
 # What changed
 
-## 0.1.7, not out yet
+## Not released yet
+
+- On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
+- An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
 
 **A 3MF that prints right**
 

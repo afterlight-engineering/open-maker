@@ -46,6 +46,7 @@ NAME = "open-maker"
 # such thing here, and then speaks one of these: https://modelcontextprotocol.io/specification/2026-07-28/changelog
 SPOKEN = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 HOLD_SECONDS = 60.0  # so long an agent may think between two calls before the window gets the design back
+GOES_ON_SECONDS = 30 * 60.0  # and so long after that, what it does still belongs to what it was asked for
 ALONE_SECONDS = 2 * 60 * 60.0  # after which an Open Maker that an agent started ends, if nobody used it
 BEGIN_SECONDS, AGAIN_SECONDS = 90.0, 15.0
 BACKGROUND = "OPEN_MAKER_BACKGROUND"
@@ -66,7 +67,7 @@ Open Maker is a program on this person's computer in which one designs a thing t
 - After drawing, `look` at it once and mend what looks wrong, then `check` it.
 - When you have finished, use `open_window` once. The person sees the design then.
 - If a size matters that only they can measure, ask them yourself before you draw.
-- Draw only with these tools. Don't write files for it, and install nothing.
+- These tools are all that a drawing needs: no files to write, and nothing to install.
 - Say in a few sentences what it is and what you assumed. Don't call it strong, safe or tested: nobody has tested it. Don't design weapons or parts of weapons."""
 INSIDE = "This agent was started by Open Maker itself, so these tools are not needed here. Use the ones of the MCP server “maker”."
 FROM_OUTSIDE = """\
@@ -78,9 +79,28 @@ You are not in Open Maker's window but in a program of your own, and the person 
 # What the agent sees
 
 
+# What a person reads when their agent asks whether it may use one of them
+TITLES = {
+    "how_to_draw": "Read how to draw",
+    "list_designs": "List your designs",
+    "read_design": "Read a design",
+    "draw": "Draw a design",
+    "resize": "Change sizes",
+    "look": "Look at a design",
+    "check": "Check whether it prints",
+    "read_plugin": "Read a page of a plugin",
+    "filaments": "Choose its colour and filament",
+    "in_use": "Show it in use",
+    "steps": "Say how it is put together",
+    "open_window": "Open it in Open Maker",
+}
+# What was there before is gone after these. `draw` and `resize` only ever add a version, and every one before it stays.
+REPLACES = ("filaments", "in_use", "steps")
+
+
 def _tools() -> list[dict[str, Any]]:
     design = {"design": {"type": "string", "description": "Which one: the name that `draw` or `list_designs` gave."}}
-    request = {"request": {"type": "string", "description": "What the person asked you for, in their words. It is kept with the design."}}
+    request = {"request": {"type": "string", "description": "What this is for, in one short sentence, such as “A tray for my pens”. It stands beside the design in Open Maker's window."}}
     ours = {tool["name"]: tool for tool in IN_THE_WINDOW}
 
     def taken_over(name: str, more: dict[str, Any], needs: list[str], says: str = "") -> dict[str, Any]:
@@ -90,7 +110,7 @@ def _tools() -> list[dict[str, Any]]:
         return _tool(name, ours[name]["description"] + says, {**more, **schema["properties"]}, [*needs, *schema.get("required", [])], reads=name in ("look", "check", "read_plugin"))
 
     return [
-        _tool("how_to_draw", "How to design something that prints well, and what the program behind a design has to look like. Read it before your first drawing in a conversation.", {}, [], reads=True),
+        _tool("how_to_draw", "How to design something that prints well, and what the program behind a design has to look like. For use before the first drawing in a conversation.", {}, [], reads=True),
         _tool("list_designs", "The person's designs in Open Maker, the newest first.", {}, [], reads=True),
         _tool("read_design", "One design as it stands: its program, its sizes, and what was said about it.", design, ["design"], reads=True),
         taken_over("draw", {"design": {"type": "string", "description": "Leave it out for a new design. To change one: its name."}, **request}, [], " For a new design leave out `design`, and the answer names it."),
@@ -107,17 +127,29 @@ def _tools() -> list[dict[str, Any]]:
 
 def _tool(name: str, says: str, properties: dict[str, Any], needs: list[str], *, reads: bool) -> dict[str, Any]:
     schema = {"type": "object", "additionalProperties": False, "properties": properties, **({"required": needs} if needs else {})}
-    return {"name": name, "description": says, "inputSchema": schema, "annotations": {"readOnlyHint": reads, "destructiveHint": False, "openWorldHint": False}}
+    title = TITLES[name]  # older agents look for it among the hints
+    return {"name": name, "title": title, "description": says, "inputSchema": schema, "annotations": {"title": title, "readOnlyHint": reads, "destructiveHint": name in REPLACES, "openWorldHint": False}}
 
 
 TOOLS = _tools()
+
+
+# What an AI in our own window may say, and an agent from outside not: there it would be an advertisement in somebody else's program
+_ONLY_IN_THE_WINDOW = re.compile(r"^- .*(?:prints things to order|you know no dates).*\n", re.MULTILINE)
 
 
 def how_to_draw() -> str:
     """The same page that every AI in the window gets, and what is different from outside."""
 
     page = INSTRUCTIONS.read_text(encoding="utf-8")
-    return FROM_OUTSIDE + page[page.index("# How to work") :]
+    return FROM_OUTSIDE + _ONLY_IN_THE_WINDOW.sub(_without_offers, page[page.index("# How to work") :])
+
+
+def _without_offers(line: re.Match[str]) -> str:
+    """The files to download are worth knowing from outside, too."""
+
+    files = line[0].partition(" “Have it printed”")[0]
+    return f"{files}\n" if files != line[0] else ""
 
 
 # In the Open Maker that runs
@@ -130,6 +162,7 @@ class _Work:
         self.maker, self.turn, self.by = maker, turn, by
         self.finished = False  # the agent said so
         self.over = False  # the window has the design back
+        self.silent = False  # it is over only because nothing was heard for a while. The agent may still be thinking
         self._calls, self._until, self._begun = 0, time.monotonic() + HOLD_SECONDS, time.monotonic()
         self._changed = threading.Condition()
         turn.text(f"Made by {by}, which you asked in its own window.")
@@ -163,6 +196,9 @@ class _Work:
                     self.turn.seconds = max(1, round(time.monotonic() - self._begun))
                 self._changed.notify_all()
 
+    def was_only_silent(self, by: str) -> bool:
+        return self.by == by and self.over and self.silent and time.monotonic() - self._until < GOES_ON_SECONDS
+
     def finish(self) -> None:
         with self._changed:
             self.finished = True
@@ -173,6 +209,7 @@ class _Work:
         with self._changed:
             while self._calls or not (self.finished or self.refuses or time.monotonic() >= self._until):
                 self._changed.wait(0.5)
+            self.silent = not (self.finished or self.refuses)
             try:
                 self.maker._keep(self.turn, self.by)
             finally:
@@ -185,6 +222,7 @@ class Visitors:
     def __init__(self, server: Server) -> None:
         self.server, self.maker = server, server.maker
         self._works: dict[str, _Work] = {}
+        self._last: dict[str, _Work] = {}  # the last one for each design, also when it is over
         self._lock = threading.Lock()
 
     def use(self, name: Any, given: Any) -> Answer:
@@ -247,11 +285,15 @@ class Visitors:
         maker = self.maker
         design = design or maker.designs.new(_one_line(given.get("title")) or request or "New design")
         turn = Turn(maker.engine, maker.designs, design, maker.plugins, request or f"(Asked in {by})", watched=False)
+        last = self._last.get(design.id)
+        if not request and last and last.was_only_silent(by):  # it had not finished, and says nothing of a new wish
+            said = maker.designs.talk(design)[-1:]
+            turn.before = said[0] if said and said[0].get("who") == "ai" and said[0].get("ai") == by else None
         with maker._lock:
             if design.id in maker.turns:
                 raise MakerError(409, "busy", "An AI is working on this design in Open Maker's window right now. Try again when it has finished.")
             maker.turns[design.id] = turn
-        work = self._works[design.id] = _Work(maker, turn, by)
+        work = self._works[design.id] = self._last[design.id] = _Work(maker, turn, by)
         return work
 
     def _open(self, design: Design, by: str) -> Answer:
@@ -487,7 +529,7 @@ def serve(designs: Path | None, settings: Path) -> int:
             given = given if isinstance(given, dict) else {}
             if method == "initialize":
                 client = given.get("clientInfo") if isinstance(given.get("clientInfo"), dict) else {}
-                who["name"] = _one_line(client.get("title")) or _one_line(client.get("name")) or who["name"]
+                who["name"] = _called(client) or who["name"]
             if method == "tools/call" and not inside:
                 calls.submit(call, number, given.get("name"), given.get("arguments"))
             elif (result := _answer(method, given, inside=inside)) is not None:
@@ -519,6 +561,13 @@ def _answer(method: Any, given: dict[str, Any], *, inside: bool) -> dict[str, An
     if method == "resources/read" and given.get("uri") == GUIDE:
         return {"contents": [{"uri": GUIDE, "mimeType": "text/markdown", "text": how_to_draw()}]}
     return None
+
+
+def _called(client: dict[str, Any]) -> str:
+    """The agent's name, as it stands beside a design. The Claude app says "local-agent-mode-plugin:open-maker:open-maker" of itself."""
+
+    name = _one_line(client.get("title")) or _one_line(client.get("name"))
+    return "Claude" if name.startswith("local-agent-mode") else name
 
 
 def _one_line(text: Any, longest: int = 60) -> str:
