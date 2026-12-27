@@ -101,7 +101,21 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {"sizes": {"type": "object", "additionalProperties": {"type": "number"}, "description": "Name and new value, only for those that change."}},
         },
     },
-    {"name": "look", "description": "See the shown version from several sides, as a picture. One with several parts is shown put together and pulled apart.", "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
+    {
+        "name": "look",
+        "description": "See the shown version from several sides, as a picture. One with several parts is shown put together and pulled apart. Pass views=\"orthographic\" for straight-on front, top, right and bottom views when checking a technical drawing.",
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "views": {
+                    "type": "string",
+                    "enum": ["sides", "orthographic"],
+                    "description": "How to look at it. Omit for the usual sides, or pass “orthographic” for straight-on front, top, right and bottom views.",
+                }
+            },
+        },
+    },
     {
         "name": "check",
         "description": "A first look at whether the shown version will print: how many pieces it is and how much air is between them, the size of the bed, flat foot, supports. With several named parts it looks at each, and whether they go together.",
@@ -422,10 +436,14 @@ class Turn:
         self.recoloured |= {part for part, one in by_hand().items() if one is not None and one is not before.get(part)}
         return says
 
-    def _look(self, _given: dict[str, Any]) -> Answer:
+    def _look(self, given: dict[str, Any]) -> Answer:
+        views = given.get("views", "sides")
+        if views not in ("sides", "orthographic"):
+            raise MakerError(422, "bad_views", 'Choose "sides" or "orthographic" for views.')
         version = self._shown()
-        sheet, sides = parts.sheet(self.designs, self.design, version)
-        self.line(f"Looked at version {version.number} from four sides", "done")
+        orthographic = views == "orthographic"
+        sheet, sides = parts.sheet(self.designs, self.design, version, orthographic=orthographic)
+        self.line(f"Looked at version {version.number} straight on from front, top, side and bottom" if orthographic else f"Looked at version {version.number} from four sides", "done")
         says = f"Version {version.number}, {version.size_mm} mm. {sides}"
         return Answer(says, picture=Picture("image/png", base64.b64encode(sheet).decode("ascii")))
 
