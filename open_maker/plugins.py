@@ -141,7 +141,8 @@ class Plugins:
 
     def _listed(self) -> dict[str, dict[str, Any]]:
         listed = json.loads((self.marketplace / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))["plugins"]
-        return {one["name"]: one for one in listed if self.own_computer or (_ships(one) and not _needs_a_computer(one))}
+        there = self.settings.get("plugins")  # on a server also those that whoever runs it has put there, with their picture and our words
+        return {one["name"]: one for one in listed if self.own_computer or ((_ships(one) or one["name"] in (there or {})) and not _needs_a_computer(one))}
 
     def _folder_of(self, name: str, kept: dict[str, Any]) -> Path:
         """Where its files lie: with Open Maker, or in the settings, in a folder that only this version of it has."""

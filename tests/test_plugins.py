@@ -772,6 +772,15 @@ def test_without_a_computer_of_ones_own_only_those_are_there_that_work_there(tmp
             there.install(name)
 
 
+def test_what_a_server_brings_along_has_its_card_as_everywhere(tmp_path: Path) -> None:
+    """Whoever runs the server puts them there. Without their card they looked like something that nobody knows."""
+
+    here, github = plugins(tmp_path, LOOSE, [ENTRY])
+    install(here, "hinges")
+    there = Plugins(Settings(tmp_path / "settings"), github, here.marketplace, own_computer=False)
+    assert [card["name"] for card in there.all()] == ["hinges"] and there.all() == here.all() and there.all()[0]["listed"]
+
+
 def test_the_page_hears_which_words_call_for_one_that_is_not_on(tmp_path: Path) -> None:
     listed = {**ENTRY, "metadata": {**ENTRY["metadata"], "when": ["hinge", "folding lid"]}}
     mine, _ = plugins(tmp_path, LOOSE, [listed])
