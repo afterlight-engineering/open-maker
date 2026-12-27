@@ -3,7 +3,7 @@
 ## Not released yet
 
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
-- On Windows, Open Maker finds Codex where its installer and the Codex app put it. And *Look again who is here* finds any AI that you installed while Open Maker was open.
+- On Windows, Open Maker finds Cursor, the Codex app, and Codex and Qwen Code from their own installers. And *Look again who is here* finds an AI that you installed while Open Maker was open.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
 
 ## 0.1.6, December 2026

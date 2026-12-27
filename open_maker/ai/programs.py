@@ -20,8 +20,9 @@ from ..turn import Turn
 # Where installers put programs. An app that is started from the Dock does not know the Terminal's PATH.
 USUAL = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin")
 if WINDOWS:
-    # Codex' installer puts it into the first one of OpenAI, and the Codex app a copy into a folder for each version in the second one
-    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin", "~/AppData/Local/Programs/OpenAI/Codex/bin", "~/AppData/Local/OpenAI/Codex/bin/*")
+    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin", "~/AppData/Local/cursor-agent", "~/AppData/Local/qwen-code/bin")
+    # Codex' installer puts it into the first one, and the Codex app a copy into a folder for each version in the second one
+    USUAL += ("~/AppData/Local/Programs/OpenAI/Codex/bin", "~/AppData/Local/OpenAI/Codex/bin/*")
 
 
 def path() -> str:
@@ -96,7 +97,24 @@ def _itself(found: Path) -> list[str] | None:
         behind = found.parent / starts[-1] if starts else None
         if behind and behind.is_file():
             return [str(behind.resolve())]
-    return None
+    return _with_its_own_node(found)
+
+
+_A_VERSION = re.compile(r"(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-\d\d-\d\d-\d\d)?-[0-9a-f]+")  # as Cursor calls the folders of its versions
+
+
+def _with_its_own_node(found: Path) -> list[str] | None:
+    """Cursor and Qwen Code bring a Node of their own, behind scripts of another kind: that of Cursor has PowerShell look for its newest
+    version, and that of Qwen Code calls a second one. So both files are taken from where their makers put them, beside the script."""
+
+    places: list[tuple[Path, Path]] = []
+    if found.stem.lower() in ("cursor-agent", "agent"):  # Cursor puts the same script there under both names
+        versions = [(tuple(map(int, its.groups())), folder) for folder in found.parent.glob("versions/*") if (its := _A_VERSION.fullmatch(folder.name))]
+        places = [(folder / "node.exe", folder / "index.js") for _day, folder in sorted(versions, reverse=True)]
+    elif found.stem.lower() == "qwen":
+        its_own = found.parent.parent / "qwen-code"
+        places = [(its_own / "node" / "node.exe", its_own / "lib" / "cli-entry.js")]
+    return next(([str(node), str(script)] for node, script in places if node.is_file() and script.is_file()), None)
 
 
 def _node(beside: Path) -> str | None:

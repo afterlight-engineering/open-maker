@@ -56,7 +56,7 @@ def path_now() -> list[str]:
     if WINDOWS:
         for whose, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), (winreg.HKEY_CURRENT_USER, "Environment")):
             with contextlib.suppress(OSError), winreg.OpenKey(whose, key) as kept:  # not everybody has one of their own
-                found += os.path.expandvars(str(winreg.QueryValueEx(kept, "Path")[0])).split(os.pathsep)
+                found += winreg.ExpandEnvironmentStrings(str(winreg.QueryValueEx(kept, "Path")[0])).split(os.pathsep)
     return [folder for folder in found if folder]
 
 

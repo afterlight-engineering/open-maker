@@ -227,7 +227,7 @@ def test_an_ai_that_was_installed_meanwhile_is_found(tmp_path: Path, monkeypatch
 
     (tmp_path / "new").mkdir()
     codex = a_program(tmp_path / "new" / "codex", "")
-    kept = {winreg.HKEY_CURRENT_USER: "%ITS_FOLDER%\\new;"}
+    kept = {winreg.HKEY_CURRENT_USER: "C:\\Users\\O'Brien\\bin;%ITS_FOLDER%\\new;"}
 
     def says(whose: int, _name: str) -> tuple[str, int]:
         if whose not in kept:
@@ -247,7 +247,7 @@ def test_codex_is_found_where_its_installer_and_its_app_put_it(monkeypatch: pyte
     monkeypatch.setattr(programs, "USUAL", USUAL)
     home = Path(os.environ["LOCALAPPDATA"])
     assert programs.find("codex") is None
-    old, new, installed = home / "OpenAI" / "Codex" / "bin" / "ffff", home / "OpenAI" / "Codex" / "bin" / "aaaa", home / "Programs" / "OpenAI" / "Codex" / "bin"
+    old, new, installed = home / "OpenAI" / "Codex" / "bin" / "aaaa", home / "OpenAI" / "Codex" / "bin" / "ffff", home / "Programs" / "OpenAI" / "Codex" / "bin"
     for folder in (old, new):
         folder.mkdir(parents=True)
         a_program(folder / "codex", "")
@@ -260,6 +260,43 @@ def test_codex_is_found_where_its_installer_and_its_app_put_it(monkeypatch: pyte
     installed.mkdir(parents=True)
     a_program(installed / "codex", "")
     assert Path(*(programs.find("codex") or [])) == installed / "codex.exe"
+
+
+CURSOR = """@echo off\r\nsetlocal enabledelayedexpansion\r\nset "SCRIPT_DIR=%~dp0"\r\n%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\\cursor-agent.ps1" %*\r\n"""
+SHOWS = "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
+
+
+def test_cursor_is_started_with_its_own_node_in_its_newest_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its script hands everything on to PowerShell, which would read what somebody wrote as commands."""
+
+    monkeypatch.setattr(programs, "USUAL", USUAL)
+    its = Path(os.environ["LOCALAPPDATA"], "cursor-agent")
+    for version in ("2026.9.30-aaaaaaa", "2026.12.23-045d656", "2026.12.23-045d656.previous", "2027.01.02-0badc0d.new"):
+        (its / "versions" / version).mkdir(parents=True)
+        (its / "versions" / version / "index.js").touch()
+        a_program(its / "versions" / version / "node", SHOWS)
+    (its / "cursor-agent.cmd").write_text(CURSOR)
+    newest = its / "versions" / "2026.12.23-045d656"
+    starts = programs.find("cursor-agent")
+    assert starts == [str(newest / "node.exe"), str(newest / "index.js")]
+    shutil.copy(its / "cursor-agent.cmd", its / "agent.cmd")
+    assert programs.find("agent") == starts
+    evil = ["a & echo owned > owned.txt", "%PATH%", "$(Get-Date)", '"quoted" ^ | <b>']
+    assert json.loads(subprocess.run([*starts, *evil], capture_output=True, encoding="utf-8", check=True).stdout) == [starts[1], *evil]
+    (newest / "index.js").unlink()  # half of it is no version
+    assert programs.find("cursor-agent") == [str(its / "versions" / "2026.9.30-aaaaaaa" / name) for name in ("node.exe", "index.js")]
+
+
+def test_qwen_code_is_started_with_its_own_node(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(programs, "USUAL", USUAL)
+    its = Path(os.environ["LOCALAPPDATA"], "qwen-code")
+    for name in ("bin", "qwen-code/node", "qwen-code/lib"):
+        (its / name).mkdir(parents=True)
+    (its / "bin" / "qwen.cmd").write_bytes(f'@echo off\r\ncall "{its}\\Gr\u00f6\u00dfe\\bin\\qwen.cmd" %*\r\n'.encode("cp850"))  # as Windows writes a name like that
+    assert programs.find("qwen") is None
+    a_program(its / "qwen-code" / "node" / "node", SHOWS)
+    (its / "qwen-code" / "lib" / "cli-entry.js").touch()
+    assert programs.find("qwen") == [str(its / "qwen-code" / "node" / "node.exe"), str(its / "qwen-code" / "lib" / "cli-entry.js")]
 
 
 NPM = """@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%" MORE "%dp0%\\lib\\gemini.js" %*\r\n"""
