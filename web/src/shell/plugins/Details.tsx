@@ -21,13 +21,14 @@ function mayDo(plugin: Plugin, hosted: boolean): string {
 /** Everything about one plugin, with nothing cut off. It opens over the page, in this window, and only it scrolls. */
 export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does; onClose: () => void }) {
   const hosted = useHosted();
+  const away = hosted && plugin.needs_a_computer;
   const removes = !hosted && plugin.installed && !plugin.comes_along && !plugin.built_in;
   return (
     <Panel title={plugin.title} onClose={onClose}>
       <div className="details">
         <ItsPicture plugin={plugin} wide />
         <div className="who">
-          <p><b>{madeBy(plugin) || "It doesn’t say who made it"}</b><small>{comesFrom(plugin)}</small></p>
+          <p><b>{madeBy(plugin) || "It doesn’t say who made it"}</b><small>{away ? "Works in the app" : comesFrom(plugin)}</small></p>
           <Press plugin={plugin} does={does} />
         </div>
         {plugin.job?.state === "failed" ? <p className="told-so red" role="alert">{plugin.job.says}</p> : null}
@@ -37,8 +38,7 @@ export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does;
         {plugin.tried ? <><h3>What it changes</h3><p>{plugin.tried}</p></> : null}
         {plugin.teaches && !plugin.says ? <><h3>What it teaches your AI</h3><p>{plugin.teaches}</p></> : null}
         {plugin.note ? <><h3>Good to know</h3><p>{plugin.note}</p></> : null}
-        <h3>{hosted ? "What it may do" : "What it may do on this computer"}</h3>
-        <p>{mayDo(plugin, hosted)}</p>
+        {away ? null : <><h3>{hosted ? "What it may do" : "What it may do on this computer"}</h3><p>{mayDo(plugin, hosted)}</p></>}
         {plugin.programs.length && !hosted ? (
           <div className="programs">
             {plugin.needs.length ? <ol>{plugin.needs.map((step) => <li key={step}>{step.split("`").map((part, at) => (at % 2 ? <code key={part}>{part}</code> : part))}</li>)}</ol> : null}

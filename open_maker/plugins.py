@@ -74,7 +74,8 @@ _ELECTRONICS = (
 
 class Plugins:
     def __init__(self, settings: Settings, get: github.Get = fetch, marketplace: Path = MARKETPLACE, own_computer: bool = True) -> None:
-        """Without a computer of one's own, on a server, nothing is fetched and no program starts. There only those are that work without both."""
+        """Without a computer of one's own, on a server, nothing is fetched and no program starts. There only those can be used that work without
+        both. The others of our list have their card there, too, so that one sees what the app can do."""
 
         self.settings, self.marketplace, self.own_computer = settings, marketplace, own_computer
         self.folder = settings.folder / "plugins"
@@ -107,13 +108,15 @@ class Plugins:
     # What there is
 
     def all(self) -> list[dict[str, Any]]:
-        kept, listed, jobs = self._kept(), self._listed(), self.jobs.all()
+        elsewhere, listed, jobs = self._only_in_the_app(), self._listed(), self.jobs.all()
+        kept = {name: one for name, one in self._kept().items() if name not in elsewhere}
         ours = {name for name, one in kept.items() if _is_ours(one, listed.get(name))}
         return [
             *(self._card_of_built_in(name) for name in self._built_in),
             *(self._describe(name, kept[name] if name in ours else None, one, jobs.get(name)) for name, one in listed.items()),
             *(self._describe(name, one, None, jobs.get(name)) for name, one in kept.items() if name not in ours),
             *(self._coming(repo, job) for repo, job in jobs.items() if "/" in repo),
+            *(self._describe(name, None, one, None) for name, one in elsewhere.items()),
         ]
 
     def when(self) -> dict[str, list[str]]:
@@ -130,7 +133,8 @@ class Plugins:
         return self.jobs.at_work
 
     def _on(self) -> dict[str, dict[str, Any]]:
-        return {name: one for name, one in self._kept().items() if not one.get("off")}
+        elsewhere = self._only_in_the_app()  # settings from elsewhere may name one, and it counts for nothing here
+        return {name: one for name, one in self._kept().items() if not one.get("off") and name not in elsewhere}
 
     def _kept(self) -> dict[str, dict[str, Any]]:
         self.settings.again()  # another Open Maker with these settings may have added or removed one
@@ -139,10 +143,24 @@ class Plugins:
     def _there(self, kept: Any) -> dict[str, dict[str, Any]]:
         return {name: one for name, one in kept.items() if _NAME.match(name) and isinstance(one, dict) and self._folder_of(name, one).is_dir()} if isinstance(kept, dict) else {}
 
+    def _our_list(self) -> list[dict[str, Any]]:
+        return json.loads((self.marketplace / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))["plugins"]
+
     def _listed(self) -> dict[str, dict[str, Any]]:
-        listed = json.loads((self.marketplace / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))["plugins"]
+        """Those of our list that can be used here."""
+
         there = self.settings.get("plugins")  # on a server also those that whoever runs it has put there, with their picture and our words
-        return {one["name"]: one for one in listed if self.own_computer or ((_ships(one) or one["name"] in (there or {})) and not _needs_a_computer(one))}
+        return {one["name"]: one for one in self._our_list() if self.own_computer or ((_ships(one) or one["name"] in (there or {})) and not _needs_a_computer(one))}
+
+    def _only_in_the_app(self) -> dict[str, dict[str, Any]]:
+        """On a server those of our list that need a computer of one's own. They have a card there, and nothing else."""
+
+        return {} if self.own_computer else {one["name"]: one for one in self._our_list() if _needs_a_computer(one)}
+
+    def _has_to_work_here(self, name: Any) -> None:
+        one = self._only_in_the_app().get(name) if isinstance(name, str) else None
+        if one:
+            raise MakerError(404, "not_here", f"“{one.get('displayName') or name}” is only in the free app, on a computer of your own.")
 
     def _folder_of(self, name: str, kept: dict[str, Any]) -> Path:
         """Where its files lie: with Open Maker, or in the settings, in a folder that only this version of it has."""
@@ -228,10 +246,12 @@ class Plugins:
     def install(self, name: Any, repo: Any = None) -> list[dict[str, Any]]:
         """One from the list by its name, or any other by its GitHub repository, ``owner/name``. Also a newer one of either."""
 
+        self._has_to_work_here(name)
         if repo is not None:
             address = github.owner_and_name(repo)
-            for one in self._listed().values():
+            for one in (*self._listed().values(), *self._only_in_the_app().values()):
                 if isinstance(one["source"], dict) and one["source"]["repo"].lower() == address.lower():
+                    self._has_to_work_here(one["name"])
                     raise MakerError(422, "listed", f"“{one.get('displayName') or one['name']}” is on Open Maker's list, with the pages that work here. Add it from there.")
             self.jobs.start(address, Job("install", {"repo": address}), lambda job: self._from_any_address(address, job))
             return self.all()
@@ -342,6 +362,7 @@ class Plugins:
         if name in self._built_in:
             self._built_in[name][2](on is True)
             return self.all()
+        self._has_to_work_here(name)
         with self._lock:
             kept, listed = self._kept(), self._listed().get(name)
             one = kept.get(name) or (_comes_along(listed) if listed and _ships(listed) else None)
@@ -370,6 +391,7 @@ class Plugins:
     def allow(self, name: Any, yes: Any, starts: Any = None) -> list[dict[str, Any]]:
         """``starts`` is what the person saw. A newer version may have come meanwhile, which starts something else."""
 
+        self._has_to_work_here(name)
         with self._lock:
             kept = self._kept()
             if not isinstance(name, str) or name not in kept:

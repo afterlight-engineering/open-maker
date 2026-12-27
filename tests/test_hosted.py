@@ -330,6 +330,18 @@ def test_what_needs_a_computer_of_ones_own_can_not_be_asked_for(ask: Ask) -> Non
         assert (status, answer["error"]["code"]) == (404, "not_here"), path
 
 
+def test_a_plugin_that_needs_a_computer_is_only_shown(maker: Maker, ask: Ask) -> None:
+    cards = ask("/api/plugins")[1]["data"]["plugins"]
+    away = [card["name"] for card in cards if card["needs_a_computer"]]
+    assert "mcp-for-blender" in away and [card["name"] for card in cards][-len(away) :] == away
+    for name in away:
+        for path in ("/api/plugins/install", "/api/plugins/switch", "/api/plugins/allow"):
+            status, answer = ask(path, {"name": name, "yes": True, "starts": []})
+            assert (status, answer["error"]["code"]) == (404, "not_here") and "free app" in answer["error"]["message"], path
+        assert name not in instructions(maker.plugins)
+    assert ask("/api/plugins")[1]["data"]["plugins"] == cards and maker.plugins.programs() == {}
+
+
 def test_no_agent_is_looked_for_and_no_folder_offered(maker: Maker, ask: Ask) -> None:
     assert list(maker.ais.all) == ["api-key"] and not health(ask)["takes"]["folder"]
     assert ask("/api/ai", {"id": "agent", "command": "rm -rf /"})[0] == 422

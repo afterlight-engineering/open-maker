@@ -758,18 +758,46 @@ def test_a_licence_in_its_own_folder_comes_along(tmp_path: Path) -> None:
         assert [path.read_text() for path in mine._folder_of("hinges", kept).rglob("LICENSE*")] == ["MIT, its own\n" if own else "MIT, by Somebody\n"]
 
 
-def test_without_a_computer_of_ones_own_only_those_are_there_that_work_there(tmp_path: Path) -> None:
-    """On a server nothing is fetched and no program starts. Whatever needs either isn't offered, and can't be asked for."""
+def test_on_a_server_those_that_need_a_computer_have_their_card_and_nothing_else(tmp_path: Path) -> None:
+    """On a server nothing is fetched and no program starts. One sees what the app has, after what works there, and can't have it by any request."""
 
     here, github = plugins(tmp_path)
-    needs = {card["name"] for card in here.all() if card["needs_a_computer"]}
-    assert needs >= {card["name"] for card in here.all() if card["programs"]} and "mujoco" in needs and "workshop" not in needs
+    needs = [card for card in here.all() if card["needs_a_computer"]]
+    names = [card["name"] for card in needs]
+    assert set(names) >= {card["name"] for card in here.all() if card["programs"]} and "mujoco" in names and "workshop" not in names
     there = Plugins(Settings(tmp_path / "there"), github, own_computer=False)
-    assert there.all() and all(card["installed"] and not card["programs"] and not card["needs_a_computer"] for card in there.all())
+    works, away = there.all()[: -len(needs)], there.all()[-len(needs) :]
+    assert works and all(card["installed"] and not card["programs"] and not card["needs_a_computer"] for card in works)
+    assert away == needs and not any(card["installed"] or card["on"] or card["programs_allowed"] for card in away)
     assert there.when() == {}
-    for name in ("mcp-for-blender", "workshop"):
-        with pytest.raises(MakerError, match="not on the list"):
-            there.install(name)
+    before, repos = there.settings.get("plugins"), {one["name"]: one["source"]["repo"] for one in here._our_list()}
+    for card in needs:
+        name, starts = card["name"], [program["starts"] for program in card["programs"]]
+        for ask, given in ((there.install, (name,)), (there.install, (None, repos[name])), (there.switch, (name, True)), (there.allow, (name, True, starts))):
+            with pytest.raises(MakerError, match="only in the free app") as no:
+                ask(*given)
+            assert (no.value.status, no.value.code) == (404, "not_here") and card["title"] in str(no.value)
+    with pytest.raises(MakerError, match="not on the list"):
+        there.install("workshop")  # it would work there, but nothing is fetched
+    assert there.all() == [*works, *away] and there.settings.get("plugins") == before and not there.at_work and github.asked == []
+
+
+def test_settings_that_say_otherwise_start_nothing_on_a_server(tmp_path: Path) -> None:
+    """They may come from a computer where it was on and allowed."""
+
+    listed = {**ENTRY, "strict": False, "mcpServers": {"bend": {"command": "node", "args": ["bend.js"]}}}
+    here, github = plugins(tmp_path, LOOSE, [listed])
+    install(here, "hinges")
+    allow(here, "hinges")
+    assert here.programs() and "hinges" in here.for_the_ai() and here.on("hinges")
+    kept = here.settings.get("plugins")
+    there = Plugins(Settings(tmp_path / "settings"), github, here.marketplace, own_computer=False)
+    [card] = there.all()
+    assert (card["name"], card["installed"], card["on"], card["programs_allowed"]) == ("hinges", False, False, False)
+    assert there.programs() == {} and there.for_the_ai() == "" and not there.on("hinges") and there.when() == {}
+    with pytest.raises(MakerError, match="Installed are: none"):
+        there.read("hinges", None)
+    assert Settings(tmp_path / "settings").get("plugins") == kept and here.programs()  # and nothing of theirs is lost
 
 
 def test_what_a_server_brings_along_has_its_card_as_everywhere(tmp_path: Path) -> None:

@@ -2,6 +2,7 @@ import { IconButton } from "../../components/Icon";
 import type { Plugin, PluginJob } from "../../api/types";
 import { goesOn, type Does } from "./usePlugins";
 import { useHosted } from "../../lib/hosted";
+import { OUR_APP } from "../places";
 
 /** What the server is doing with it, in words. */
 export function inWords({ state, done, of }: PluginJob): string {
@@ -13,10 +14,11 @@ export function inWords({ state, done, of }: PluginJob): string {
 
 const far = ({ state, done, of }: PluginJob) => (state === "comparing" || state === "removing" ? 0.95 : of ? (done - 0.5) / of : 0.04);
 
-/** The one thing to press, always at the same place: add it, see how far it is, or switch it. */
+/** The one thing to press, always at the same place: add it, see how far it is, or switch it. On a server one that needs a computer leads to the app. */
 export function Press({ plugin, does }: { plugin: Plugin; does: Does }) {
   const { name, title, job } = plugin;
   const hosted = useHosted();
+  if (hosted && plugin.needs_a_computer) return <div className="press"><a className="done" href={OUR_APP} target="_blank" rel="noopener noreferrer" aria-label={`Get the app for ${title}`}>Get the app</a></div>;
   const again = () => void does.install(plugin.listed ? { name } : { repo: plugin.from.replace("https://github.com/", "") });
   if (job && goesOn(plugin))
     return (
