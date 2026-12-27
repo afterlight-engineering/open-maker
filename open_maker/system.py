@@ -21,6 +21,7 @@ WINDOWS, LINUX = sys.platform == "win32", sys.platform.startswith("linux")
 if WINDOWS:
     import ctypes
     import msvcrt
+    import winreg
     from ctypes import wintypes
 
     _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -45,6 +46,18 @@ if WINDOWS:
     _kernel.Process32FirstW.argtypes = _kernel.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
 else:
     import fcntl
+
+
+def path_now() -> list[str]:
+    """The folders on the PATH as Windows keeps it. A program only knows the one from when it was started, so what was installed since is
+    not on it. On a Mac nobody keeps one for all."""
+
+    found: list[str] = []
+    if sys.platform == "win32":  # and not WINDOWS, so that basedpyright knows it, too
+        for whose, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), (winreg.HKEY_CURRENT_USER, "Environment")):
+            with contextlib.suppress(OSError), winreg.OpenKey(whose, key) as kept:  # not everybody has one of their own
+                found += winreg.ExpandEnvironmentStrings(str(winreg.QueryValueEx(kept, "Path")[0])).split(os.pathsep)
+    return [folder for folder in found if folder]
 
 
 def lock(file: int, *, alone: bool, wait: bool = False) -> bool:
