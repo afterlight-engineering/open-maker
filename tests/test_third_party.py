@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import in_the_apps  # noqa: E402
 
-ONLY_FOR_WORKING_ON_IT = {"iniconfig", "pytest", "ruff"}
+ONLY_FOR_WORKING_ON_IT = {"basedpyright", "iniconfig", "nodejs-wheel-binaries", "pytest", "ruff", "zizmor"}  # no app has them
 
 
 def test_each_text_is_there_and_belongs_to_somebody() -> None:
@@ -28,16 +28,15 @@ def test_the_list_that_people_read_is_the_newest() -> None:
     assert in_the_apps.table() in (ROOT / "THIRD_PARTY.md").read_text(encoding="utf-8")  # uv run python tools/third_party.py
 
 
-@pytest.mark.skipif(sys.platform not in ("darwin", "win32"), reason="there is no app for this system, and its packages hold other libraries")
 def test_nothing_on_this_computer_is_unknown() -> None:
-    """A newer library may bring others inside it. Here that shows in the pull request, on the Mac and on Windows, and not only in a finished app."""
+    """A newer library may bring others inside it. Here that shows in the pull request, on every system that has an app, and not only in a finished app."""
 
-    names = [f"site-packages/{file.as_posix()}" for one in metadata.distributions() for file in one.files or [] if "Scripts" not in file.parts]  # these only start a package
+    names = [f"site-packages/{file.as_posix()}" for one in metadata.distributions() if one.name.lower() not in ONLY_FOR_WORKING_ON_IT for file in one.files or [] if "Scripts" not in file.parts]  # these only start a package
     python = Path(sys.base_prefix)
     names += [path.relative_to(python).as_posix() for path in python.rglob("*") if path.is_file()]
     assert len(names) > 1000
     assert in_the_apps.unknown(names) == []
-    assert in_the_apps.packages(names) - in_the_apps.listed() <= ONLY_FOR_WORKING_ON_IT
+    assert in_the_apps.packages(names) <= in_the_apps.listed()
 
 
 @pytest.mark.parametrize(
@@ -45,16 +44,20 @@ def test_nothing_on_this_computer_is_unknown() -> None:
     [
         ("OCP/.dylibs/libTKBRep.7.9.3.dylib", True),
         ("Lib/site-packages/cadquery_ocp_novtk.libs/FreeImage-cdc93a325d5d072e5fb5e9d45cff8d2e.dll", True),
+        ("cache/archive-v0/x/cadquery_ocp_novtk.libs/libfreeimage-3-bcaddc28.18.0.so", True),
+        ("site-packages/scipy.libs/libquadmath-96973f99-934c22de.so.0.0.0", True),
+        ("libvulkan.so.1", True),
         ("python/DLLs/libcrypto-3-x64.dll", True),
         ("site-packages/numpy/_core/_multiarray_umath.cp314-win_amd64.pyd", True),  # of the package itself
         ("site-packages/scipy/linalg/_flapack.cpython-314-darwin.so", True),
         ("shared.tgz/cache/OCP/.dylibs/._libpng16.16.dylib", True),  # not a library
         ("site-packages/cadquery_ocp_novtk.libs/somebodys-0123456789abcdef0123456789abcdef.dll", False),
         ("OCP/.dylibs/libvtk.9.dylib", False),
+        ("cadquery_ocp_novtk.libs/libsomebodys-0123abcd.so.1", False),
         ("resources/helper.exe", False),
     ],
 )
-def test_a_library_is_known_by_its_name_on_both_systems(name: str, known: bool) -> None:
+def test_a_library_is_known_by_its_name_on_every_system(name: str, known: bool) -> None:
     assert (in_the_apps.unknown([name]) == []) is known
 
 
@@ -81,10 +84,10 @@ def test_an_app_with_something_that_nobody_knows_is_not_passed_on(tmp_path: Path
     assert in_the_apps.missing(tmp_path / "nothing") != []
 
 
-def test_both_apps_bring_the_texts_and_are_looked_through() -> None:
+def test_the_apps_bring_the_texts_and_are_looked_through() -> None:
     for script in ("bring.mjs", "bring-windows.mjs"):
         assert "third_party" in (ROOT / "desktop" / "scripts" / script).read_text(encoding="utf-8")
-    for place in ("tools/release.py", ".github/workflows/windows-installer.yml"):
+    for place in ("tools/release.py", ".github/workflows/windows-installer.yml", ".github/workflows/linux-installer.yml"):
         assert "tools/in_the_apps.py" in (ROOT / place).read_text(encoding="utf-8")
 
 

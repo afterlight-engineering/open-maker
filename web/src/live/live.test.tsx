@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { Mesh, Size, Version } from "../api/types";
 import { Adjust } from "../components/Adjust";
 import { blender, partGeometry, stretched } from "../viewer/geometry";
+import { setHosted } from "../lib/hosted";
 import { axesOf, follow, slopesFrom, type Drawn } from "./follow";
 import { bring, forget, onTrouble, toSave, useChanges, useMoving, useSeen, type Changes } from "./live";
 
@@ -170,6 +171,33 @@ describe("a slider", () => {
     expect(asked.map((one) => one.sizes.wide)).toEqual([41, 60]);
     await act(async () => asked[0]!.answer(null)); // given up over there
     expect(wide()).toBe(60);
+  });
+
+  it("asks less often on a server while the hand moves, and at once when it lets go", async () => {
+    setHosted(true);
+    render(page(at(1, 40)));
+    for (let step = 1; step <= 20; step += 1) { // a second, and each answer comes at once
+      slide(40 + step);
+      expect(wide()).toBeCloseTo(40 + step); // what is on the screen goes with the hand all the same
+      for (const one of asked) await act(async () => one.answer(block(one.sizes.wide!, 20, 10)));
+      await act(async () => vi.advanceTimersByTime(50));
+    }
+    expect(asked.map((one) => one.sizes.wide)).toEqual([41, 48, 56]);
+    await act(async () => { fireEvent.pointerUp(slider()); });
+    expect([asked.length, asked.at(-1)!.sizes.wide, asked.at(-1)!.fine]).toEqual([4, 60, true]);
+    setHosted(false);
+  });
+
+  it("draws where the hand rests on a server, too", async () => {
+    setHosted(true);
+    render(page(at(1, 40)));
+    slide(41);
+    await act(async () => asked[0]!.answer(block(41, 20, 10)));
+    slide(60);
+    expect(asked).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(400));
+    expect(asked.map((one) => [one.sizes.wide, one.fine])).toEqual([[41, false], [60, false]]);
+    setHosted(false);
   });
 
   const letGo = (name?: string) => act(async () => { fireEvent.pointerUp(slider(name)); });

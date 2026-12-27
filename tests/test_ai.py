@@ -228,10 +228,47 @@ def test_after_a_question_nothing_is_drawn(ask: Ask, claude: Path) -> None:
     assert text == "" and not only("version", listed)
 
 
+def test_what_is_asked_together_with_a_failed_drawing_is_no_failure_of_its_own(maker: Maker) -> None:
+    """Some AIs call draw, look and check in one go. When the drawing failed, that was three failures, and after the second one they had to give up."""
+
+    turn = Turn(maker.engine, maker.designs, maker.designs.new("A vase"), maker.plugins, "A vase", None)
+    for _ in range(2):
+        assert turn.use("draw", {"title": "A vase", "program": "no program", "change": "x"}).failed
+        assert [turn.use(one, {}).text for one in ("look", "check")] == ["Nothing has been drawn yet. Use draw first."] * 2
+    assert turn.failures == 2 and not turn.over
+    assert [line["says"] for line in turn.lines if "Nothing has been drawn" in line["says"]] == []
+
+
 def test_after_four_failures_it_has_to_stop(ask: Ask, claude: Path) -> None:
     text, listed = heard(ask("/api/say", {"message": "break it"}))
     assert text.startswith("Not done: four attempts in a row failed")
     assert len([line for line in only("line", listed) if line["status"] == "failed"]) == 4
+
+
+def test_a_drawing_that_takes_too_long_has_to_get_plain_and_then_it_ends(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nobody waits for many minutes and gets nothing."""
+
+    from open_maker import turn as turns
+    from open_maker.engine.box import OutOfTime
+
+    def slow(*_: object) -> None:
+        raise OutOfTime
+
+    monkeypatch.setattr(maker.engine, "draw", slow)
+    turn = turns.Turn(maker.engine, maker.designs, maker.designs.new("One"), maker.plugins, "make a 3d model")
+    said = [turn.use("draw", {"program": "x"}) for _ in range(4)]
+    assert all(one.failed for one in said) and "clearly simpler" in said[0].text and "last attempt" not in said[0].text
+    assert "last attempt" in said[1].text and turn.over and said[3].text == turn.over and "can't be drawn here" in turn.over
+    assert [one["says"] for one in turn.lines] == ["That was too much for one drawing. Making it simpler"] * 3  # nobody reads about seconds and busy computers
+
+    later = turns.Turn(maker.engine, maker.designs, maker.designs.new("One more"), maker.plugins, "make a 3d model")
+    later.use("draw", {"program": "x"})
+    later._begun -= turns.HURRIES
+    assert later.use("draw", {"program": "x"}).text.startswith("Not done: this message has taken long enough") and later.over
+    honest = turns.Turn(maker.engine, maker.designs, maker.designs.new("A large one"), maker.plugins, "A house")
+    honest._begun -= 2 * turns.HURRIES
+    assert "clearly simpler" in honest.use("draw", {"program": "x"}).text  # whoever only thinks for long isn't stopped
+
 
 
 @draws
@@ -777,7 +814,7 @@ def test_the_buttons_that_an_ai_names_are_on_the_page() -> None:
     told = INSTRUCTIONS.read_text(encoding="utf-8").split("# What they can press", 1)[1].split("\n# ", 1)[0]
     ours = [path.read_text(encoding="utf-8") for path in (ROOT / "open_maker").rglob("*.py") if path.name != "connect.py"]  # that one names the buttons of other programs
     named = {*re.findall("“([^”]+)”", told), *re.findall("press(?:es|ed)? “([^”{]+)”", "\n".join(ours))}
-    assert {"In use", "Save as a film", "Push it", "Put it together", "Cut through", "Measure", "Download", "Have it printed"} <= named
+    assert {"In use", "Save as a film", "Push it", "Put it together", "Cut through", "Measure", "Download", "Order a print"} <= named
     assert not [name for name in named if not re.search(f'label="{re.escape(name)}"|> {re.escape(name)}<', page)]
     shapes = re.findall(r'^  "(\d+:\d+)": ', (ROOT / "web/src/inuse/film.ts").read_text(encoding="utf-8"), re.M)
     assert len(shapes) == 3 and re.findall(r"\d+:\d+", told) == shapes

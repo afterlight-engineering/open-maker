@@ -2,10 +2,11 @@ import { useRef, useState } from "react";
 import { Trouble } from "../api/client";
 import type { Version } from "../api/types";
 import { said } from "../state";
+import { below } from "../lib/below";
 
 /** It is made at the first press, and then the browser fetches it under its own name. */
 export async function saveStep(design: string, number: number) {
-  const address = `/api/designs/${design}/${number}.step`;
+  const address = below(`/api/designs/${design}/${number}.step`);
   const answer = await fetch(address);
   if (!answer.ok) throw new Trouble(((await answer.json()) as { error?: { message?: string } }).error?.message ?? "The STEP file could not be made.");
   await answer.arrayBuffer();

@@ -3,7 +3,9 @@ import {
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, Vector3, WebGLRenderer,
 } from "three";
 import { lit } from "../filaments/lit";
+import { AGAIN } from "../lib/again";
 import { mainOf, partsOf } from "../lib/colours";
+import { below } from "../lib/below";
 
 /** Small pictures of designs, drawn here from the design as it stands when it is opened, and with the light of the large view. */
 
@@ -22,14 +24,24 @@ let renderer: WebGLRenderer | null = null;
 /** The picture if it was drawn before, or "". */
 export const pictureNow = (design: string, number: number, colour: string) => drawn.get(`${design}/${number}${colour}`) ?? "";
 
-/** One after the other, so that a long list of designs doesn't hold the page up. "" when there is nothing to draw. `later`: after all the others, as the tree is less to look at than the tiles beside it. */
+/** One after the other, so that a long list of designs doesn't hold the page up. "" when there is nothing to draw. When the server can't answer it is asked again, and the others go on meanwhile. `later`: after all the others, as the tree is less to look at than the tiles beside it. */
 export function pictureOf(design: string, number: number, colour: string, later = false): Promise<string> {
   const key = `${design}/${number}${colour}`;
   return new Promise((done) => {
-    (later ? late : soon).push(async () => {
+    const ask = (time: number) => {
+      (later ? late : soon).push(async () => {
+        const after = (await tried()) ? undefined : AGAIN[time];
+        if (after === undefined) done(pictureNow(design, number, colour));
+        else window.setTimeout(() => ask(time + 1), after);
+      });
+      if (!draws) void drawAll();
+    };
+    /** Whether that settles it, with a picture or without one. */
+    const tried = async (): Promise<boolean> => {
       try {
         if (!drawn.has(key)) {
-          const answer = await fetch(`/api/designs/${design}/${number}.stands`);
+          const answer = await fetch(below(`/api/designs/${design}/${number}.stands`)).catch(() => null);
+          if (!answer || answer.status === 429 || answer.status >= 500) return false;
           const corners = answer.ok ? cornersOf(await answer.arrayBuffer()) : null;
           const parts = JSON.parse(decodeURIComponent(answer.headers.get("Open-Maker-Parts") ?? "null")) as [string, number][] | null;
           const picture = corners ? draw(corners, colour, parts ?? undefined) : "";
@@ -38,9 +50,9 @@ export function pictureOf(design: string, number: number, colour: string, later 
       } catch {
         // a design without a picture is still a design
       }
-      done(pictureNow(design, number, colour));
-    });
-    if (!draws) void drawAll();
+      return true;
+    };
+    ask(0);
   });
 }
 

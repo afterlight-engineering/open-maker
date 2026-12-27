@@ -64,14 +64,15 @@ function run(program, words, { input, ...options } = {}) {
   });
 }
 
-/** `large`: with a line that shows how far it is, and as long as something comes. */
+/** `curl` may be wget, which is what Ubuntu brings. `large`: with a line that shows how far it is, and as long as something comes. */
 async function fetched(name, folder, what, curl, large = false) {
   const file = join(folder, name);
   const from = process.env.OPEN_MAKER_FROM || FROM;
-  const how = large ? ["-fL", "--progress-bar", "--speed-limit", "1000", "--speed-time", "30"] : ["-fsSL", "--max-time", "120"];
-  const { code, stopped } = await run(curl, [...how, "--retry", "2", "--connect-timeout", "20", `${from}/${name}`, "-o", file], { stdio: large ? ["ignore", "ignore", "inherit"] : "ignore" });
+  const wget = curl.endsWith("wget");
+  const how = wget ? ["-q", "--tries", "3", "--read-timeout", "60", "-O"] : [...(large ? ["-fL", "--progress-bar", "--speed-limit", "1000", "--speed-time", "30"] : ["-fsSL", "--max-time", "120"]), "--retry", "2", "-o"];
+  const { code, stopped } = await run(curl, [...how, file, "--connect-timeout", "20", `${from}/${name}`], { stdio: large ? ["ignore", "ignore", "inherit"] : "ignore" });
   if (stopped) throw new Stop("Stopped. Nothing was installed.");
-  if (code === 22) throw new Stop("GitHub has no release of Open Maker right now. Nothing was installed.");
+  if (code === (wget ? 8 : 22)) throw new Stop("GitHub has no release of Open Maker right now. Nothing was installed.");
   if (code) throw new Stop(`${what} could not be fetched. Are you online? Nothing was installed.`);
   return file;
 }
@@ -102,9 +103,9 @@ async function meanwhile(does) {
 }
 
 async function install(signedBy) {
-  say("Open Maker isn't on this Mac yet. It comes now, into the folder .open-maker in your home folder. This takes a minute or two.");
+  say("Open Maker isn't on this computer yet. It comes now, into the folder .open-maker in your home folder. This takes a minute or two.");
   await meanwhile(async (folder) => {
-    const file = await installer(/^install\.sh$/, folder, signedBy, { curl: "/usr/bin/curl", keygen: "/usr/bin/ssh-keygen" });
+    const file = await installer(/^install\.sh$/, folder, signedBy, { curl: existsSync("/usr/bin/curl") ? "/usr/bin/curl" : "/usr/bin/wget", keygen: "/usr/bin/ssh-keygen" });
     const { code, stopped } = await run("/bin/sh", [file, "--quiet"], { stdio: ["ignore", 2, 2] });
     if (stopped && code !== 0) throw new Stop("Stopped. Start it again when you like: what was fetched already is kept.");
     if (code) throw new Stop("Open Maker was not installed. What stands above says why.");
@@ -157,8 +158,8 @@ export async function main(words, options) {
 
 async function does(words, { platform = process.platform, arch = process.arch, user = process.getuid?.(), signedBy = SIGNED_BY } = {}) {
   if (platform === "win32") return onWindows(words, arch, signedBy);
-  if (platform !== "darwin") {
-    say("Open Maker works on Macs and on Windows.\nIt runs programs that an AI wrote, and only does that inside a locked box. For this system it has none yet.");
+  if (platform !== "darwin" && platform !== "linux") {
+    say("Open Maker works on Macs, on Windows and on Linux.\nIt runs programs that an AI wrote, and only does that inside a locked box. For this system it has none yet.");
     return 1;
   }
   if (user === 0) {
@@ -173,7 +174,7 @@ async function does(words, { platform = process.platform, arch = process.arch, u
       return 0;
     }
     if (["remove", "back", "update", "disconnect", "--version"].includes(words[0])) {
-      say("Open Maker isn't on this Mac yet. This brings it: npx open-maker");
+      say("Open Maker isn't on this computer yet. This brings it: npx open-maker");
       return 1;
     }
     await install(signedBy);

@@ -1,6 +1,6 @@
 # What Open Maker can't do yet
 
-- **Other computers.** It only draws where it has a locked box: on a Mac, and on Windows. It was tried on Apple silicon, not on an Intel Mac, and on one computer with Windows 11. [What doesn't work on Windows yet](install.md#on-windows)
+- **Other computers.** It only draws where it has a locked box: on a Mac, on Windows, and on Linux with an x86-64 processor. It was tried on Apple silicon, not on an Intel Mac, and on one computer with Windows 11. The version for Linux is new. [What doesn't work on Windows yet](install.md#on-windows)
 - **Strength.** It can't tell you how much weight something will hold, and we haven't tested that either.
 - **In use is a scene, not a test.** Open Maker works out how your design moves from its program, and draws the desk, the light, the fire and the water around it. It doesn't work out whether the motor is strong enough, or whether the thing stands safely. So far it knows three places: a desk, a window sill and the floor. The joints of a design, like the arm of a lamp, don't move there yet.
 - **Thin walls.** The print check looks at whether your design is in one piece, how many pieces there are and how much of a gap is between them, how it stands on the bed, whether it needs supports, and whether it fits your printer. It doesn't measure how thick the walls are. Please look at your design in your slicer before you print it.

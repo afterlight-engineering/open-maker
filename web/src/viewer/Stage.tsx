@@ -5,6 +5,8 @@ import { Icon, IconButton } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import type { Paint } from "../filaments/look";
 import { useEscape } from "../lib/keyboard";
+import { size } from "../lib/sizes";
+import { useTall } from "../lib/small";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
@@ -41,7 +43,7 @@ const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["sid
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: free, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
+export function Stage({ built, version, colour, room: given, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -60,6 +62,11 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   };
   const spot = useAreaSelection({ built: seen, version, area, onSelectArea: onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
+  // On a phone the words of the bar may stand in a second row. The design stands above that as well.
+  const phone = given.held === "below";
+  const [bar, barRef] = useTall();
+  const second = phone ? Math.max(0, bar - size("--tool") - 2 * size("--x4")) : 0;
+  const free = second ? { ...given, bottom: given.bottom + second, sheet: (given.sheet ?? 0) + second } : given;
   const beside = roomBeside(free, window.innerWidth, true);
   const parts = useParts(built, beside.narrow);
   const steps = useSteps(built, parts, rests);
@@ -101,7 +108,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 <button type="button" className="done" onClick={spot.toggle}>Done</button>
               </div>
             ) : trying.open ? trying.card : (
-              <div className="card bar" role="toolbar" aria-label="Look at the design">
+              <div ref={phone ? barRef : undefined} className="card bar" role="toolbar" aria-label="Look at the design">
                 <Pop className="icon-button" listClass="views" label="View" more="See it from the front, the side or the top" button={<Icon name="view" />}>
                   {(close) => VIEWS.map(([from, says]) => (
                     <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); lookFrom(from); }}><b>{says}</b></button>
