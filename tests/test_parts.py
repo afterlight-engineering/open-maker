@@ -543,6 +543,32 @@ def test_the_ai_is_told_how_to_write_several_parts_and_what_came_of_it(maker: Ma
     assert "It is on the part “Lid”." in turn.pictures()[0][0]
 
 
+def test_look_can_show_straight_on_orthographic_views_for_drawings(maker: Maker) -> None:
+    from open_maker.turn import Turn
+
+    page = INSTRUCTIONS.read_text(encoding="utf-8")
+    assert "orthographic" in page and "technical drawing" in page
+
+    single = kept_in(maker, [Part("Block", box_of((0, 0, 0), (40, 20, 10)), "bottom")])
+    # Single-part design (no named parts list)
+    single_file = single.folder / "1" / "version.json"
+    single_file.write_text(json.dumps({**json.loads(single_file.read_text(encoding="utf-8")), "parts": []}), encoding="utf-8")
+    turn_one = Turn(maker.engine, maker.designs, single, maker.plugins, "Check the drawing")
+    usual = turn_one.use("look", {})
+    ortho = turn_one.use("look", {"views": "orthographic"})
+    assert not ortho.failed and ortho.picture is not None and ortho.picture.media_type == "image/png"
+    assert "from straight above" in ortho.text and "from straight below" in ortho.text
+    assert usual.picture is not None and ortho.picture.data != usual.picture.data
+
+    bad = turn_one.use("look", {"views": "isometric"})
+    assert bad.failed and "orthographic" in bad.text
+
+    multi = kept_in(maker, box_and_lid(0.3))
+    turn_multi = Turn(maker.engine, maker.designs, multi, maker.plugins, "Check the drawing")
+    ortho_multi = turn_multi.use("look", {"views": "orthographic"})
+    assert not ortho_multi.failed and ortho_multi.picture is not None and "from straight above" in ortho_multi.text
+
+
 # With the locked box, so on a Mac
 
 

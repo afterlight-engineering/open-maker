@@ -17,6 +17,7 @@ from .measure import measured
 from .named import Part, of
 
 ONE_SAYS = "Top left: from the front and right. Top right: the front. Bottom left: the right side. Bottom right: from the back."
+ORTHO_SAYS = "Top left: the front straight on. Top right: from straight above. Bottom left: the right side straight on. Bottom right: from straight below."
 
 
 def _parts(designs: Designs, design: Design, version: Version) -> tuple[Part, ...]:
@@ -36,10 +37,16 @@ def rows(designs: Designs, design: Design, version: Version) -> list[dict[str, s
     return look.rows(parts, measured(design.id, version.number, parts)) if parts else checks.look(designs.triangles(design, version))
 
 
-def sheet(designs: Designs, design: Design, version: Version) -> tuple[bytes, str]:
+def sheet(designs: Designs, design: Design, version: Version, *, orthographic: bool = False) -> tuple[bytes, str]:
     """A picture of the design from several sides, and what is where in it."""
 
     parts = _parts(designs, design, version)
+    if orthographic:
+        if parts:
+            measured_parts = measured(design.id, version.number, parts)
+            whole = [tuple(map(tuple, face)) for one in apart.posed(parts, measured_parts.corners, apart.at_first(parts)) for face in one.tolist()]
+            return picture.sheet_png(whole, tile=420, views=picture.ORTHO), ORTHO_SAYS
+        return picture.sheet_png(designs.triangles(design, version), tile=420, views=picture.ORTHO), ORTHO_SAYS
     if parts:
         return look.sheet_png(parts, measured(design.id, version.number, parts), tile=420), look.SHEET_SAYS
     return picture.sheet_png(designs.triangles(design, version), tile=420), ONE_SAYS
