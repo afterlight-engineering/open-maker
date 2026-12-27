@@ -18,7 +18,7 @@ export interface Finder {
 }
 
 /** What draws this triangle: the design, or in one with several parts that part, and `null` while it is hidden. */
-const drawnBy = (surface: Shown, triangle: number): Shown | null => {
+export const drawnBy = (surface: Shown, triangle: number): Shown | null => {
   const { partAt } = surface.userData as { partAt?: (triangle: number) => Shown | null };
   return partAt ? partAt(triangle) : surface;
 };

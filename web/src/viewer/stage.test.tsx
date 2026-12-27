@@ -39,3 +39,16 @@ it("fills the view with the whole design, and then offers to go back", async () 
   expect(fill).toHaveBeenCalledExactlyOnceWith(null);
   expect(screen.getByRole("button", { name: "Reset view" })).toBeInTheDocument();
 });
+
+it("measures with the sizes shown, until Done or Escape, and the design can be turned meanwhile", async () => {
+  stage();
+  await userEvent.click(screen.getByRole("button", { name: "Measure" }));
+  expect(given.last).toMatchObject({ sizes: true, measuring: true, choosing: false });
+  expect(screen.getByRole("group", { name: "Measure" })).toHaveTextContent("Press two points on the design");
+  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(given.last).toMatchObject({ sizes: false, measuring: false });
+  expect(screen.getByRole("toolbar", { name: "Look at the design" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Measure" }));
+  await userEvent.keyboard("{Escape}");
+  expect(given.last?.measuring).toBe(false);
+});

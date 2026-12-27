@@ -61,6 +61,8 @@ export interface ViewProps {
   moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
   children?: ReactNode;
+  /** A press takes a point to measure from, so a double press doesn't turn the design around there. */
+  measuring?: boolean;
   /** Solid, with edges, wireframe or X-ray. */
   display?: Display;
   /** Where the eye can be sent: a point to turn around, or something to fill the view. */
@@ -281,7 +283,7 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, display = "edges", aims: given }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, measuring = false, display = "edges", aims: given }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -326,7 +328,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         <Turned onTurned={onTurned} />
         {/* the wheel goes nearer to what the pointer is on, as in a CAD program, and so near that one sees a detail */}
         <OrbitControls makeDefault enabled={!choosing} enableDamping={false} zoomToCursor minDistance={reach * 0.1} maxDistance={reach * 14} />
-        <Around surface={surface} aims={aims} enabled={!choosing && !moved} onTurned={onTurned} />
+        <Around surface={surface} aims={aims} enabled={!choosing && !measuring && !moved} onTurned={onTurned} />
         <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} aimsRef={aims} />
       </Canvas>
     </Held>

@@ -9,6 +9,7 @@ import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
 import { useAreaSelection } from "./useAreaSelection";
+import { useMeasure } from "./useMeasure";
 import type { CutAxis, CutThrough } from "./cutting";
 import type { Aims } from "./aim";
 import { DISPLAYS, type Display } from "./display";
@@ -73,6 +74,14 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
     aims.current?.fill(pressed);
     setTurned(true);
   };
+  const measure = useMeasure({ built: seen, surface });
+  const measuring = (on: boolean) => {
+    parts?.measure(on);
+    setSizes(on);
+    if (on) measure.start();
+    else measure.stop();
+  };
+  useEscape(() => measuring(false), measure.on);
   const putTogether = (open: boolean) => {
     reset();
     steps?.show(open);
@@ -85,15 +94,16 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} display={display} aims={aims}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} measuring={measure.on} parts={measure.on && steps ? { ...steps.parts, light: () => undefined } : (steps?.parts ?? null)} moved={trying.moved} display={display} aims={aims}>
         {spot.probe}
+        {measure.probe}
         {trying.scene}
       </View>
       {spot.layer}
       {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
-          <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>
+          <div className="foot-row" data-doing={cut !== null || spot.selecting || measure.on || undefined}>
             <div className="tools">
             {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} /> : cut ? (
               <div className="card bar" role="group" aria-label="Cut through">
@@ -104,6 +114,11 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 ))}
                 <input type="range" min={2} max={98} value={cut.at * 100} aria-label="How far" style={{ "--at": `${((cut.at * 100 - 2) / 96) * 100}%` } as React.CSSProperties} onChange={(event) => setCut({ ...cut, at: Number(event.target.value) / 100 })} />
                 <button type="button" className="done" onClick={() => setCut(null)}>Done</button>
+              </div>
+            ) : measure.on ? (
+              <div className="card bar" role="group" aria-label="Measure">
+                <p role="status">{measure.says}</p>
+                <button type="button" className="done" onClick={() => measuring(false)}>Done</button>
               </div>
             ) : spot.selecting ? (
               <div className="card bar">
@@ -125,7 +140,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                     <button key={way} type="button" aria-pressed={display === way} data-hint={more} onClick={() => { close(); setDisplay(way); }}><b>{says}</b></button>
                   ))}
                 </Pop>
-                <IconButton icon="measure" label="Measure" data-more="Shows how wide, deep and high it is" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
+                <IconButton icon="measure" label="Measure" data-more="How wide, deep and high it is, and between two points that you press" onClick={() => measuring(true)} />
                 <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
                 {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}

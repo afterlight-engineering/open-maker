@@ -6,6 +6,7 @@
 
 - *Draw it* shows a design solid, with its edges, as a wireframe or in X-ray, which lets you see the holes and walls inside.
 - The mouse wheel goes nearer to what the pointer is on, and much nearer than before. A double press on the design turns it around that spot from then on, and one on the empty ground shows all of it again. *View*, then *Fill the view*, makes the part you pressed, or the whole design, as large as it fits.
+- *Measure* also measures between two points that you press: how far apart, and how far across, deep and high. A hole counts from its middle, an edge from its end. You can still turn the design meanwhile.
 
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
