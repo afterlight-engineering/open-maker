@@ -7,11 +7,11 @@
 
 <h1 align="center">If you can describe it, you can make it</h1>
 
-<p align="center">Free AI text-to-CAD for 3D printing, on your own Mac or PC. An alternative to Claude's 3D Builds.<br><b>Beta</b></p>
+<p align="center">Free AI text-to-CAD for 3D printing, on your own Mac, Windows or Linux computer. An alternative to Claude's 3D Builds.<br><b>Beta</b></p>
 
 Tell [Open Maker](https://open-maker.app/) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
-It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key. Or [start free in your browser](https://open-maker.app/).
+It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key. Or [start free in your browser](https://open-maker.app/), on your phone too.
 
 <p align="center">
   <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
@@ -26,15 +26,17 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 
 ## Get Open Maker
 
+**In your browser,** go to [open-maker.app](https://open-maker.app/). There's nothing to install, and an AI is already there. It works on your phone too.
+
 **On your own computer,** paste this into the Terminal, or on Windows into the Command Prompt:
 
 ```sh
 npx open-maker
 ```
 
-On a Mac it installs Open Maker and opens it in your browser, and your Mac doesn't stop you. On Windows it installs the app and opens that. When we tried it on Windows 11, the blue warning didn't come up. The same line starts it again later.
+On a Mac and on Linux it installs Open Maker and opens it in your browser, and your Mac doesn't stop you. On Windows it installs the app and opens that. When we tried it on Windows 11, the blue warning didn't come up. The same line starts it again later.
 
-You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal). On Windows, download the app below. On Linux, [here's how to get it](docs/install.md#on-linux).
+You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal), and on Linux [this one](docs/install.md#on-linux). On Windows, download the app below.
 
 **Or let your AI do it.** Paste this into Claude Code, Codex, Cursor or whatever agent you use:
 
@@ -47,7 +49,7 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 **Or download the app.** It's the same Open Maker, in a window of its own.
 
 > [!WARNING]
-> **Your computer will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. That will come. For now, open it like this. You only have to do it once.
+> **Macs and Windows will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. That will come. For now, open it like this. You only have to do it once.
 >
 > | | On a Mac | On Windows |
 > | --- | --- | --- |
@@ -61,8 +63,11 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 <p align="center">
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"><img src="docs/brand/download-for-windows.svg" height="46" alt="Download for Windows"></a>
+  <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.deb"><img src="docs/brand/download-for-linux.svg" height="46" alt="Download for Linux"></a>
   <br><sub><a href="https://github.com/afterlight-engineering/open-maker/releases/latest">Every version, with its source code</a></sub>
 </p>
+
+The one for Linux is made for Ubuntu 22.04 and newer. Open the file, or type `sudo apt install ./Open-Maker.deb` in the folder where it lies.
 
 It's a beta, so some things can still go wrong. [Tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) when they do. New versions come by themselves.
 
@@ -114,9 +119,9 @@ Some things that came out of it:
 | Use it on your phone | ✅ | ✅, at [open-maker.app](https://open-maker.app/) |
 | Share it with a link | ✅ | Later |
 | Which AI | Claude | Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |
-| Runs on your own computer | No | ✅ |
+| Runs on your own computer | No | ✅, on Mac, Windows and Linux |
 | Open source: read it, change it, pass it on | No | ✅ |
-| Price | Paid Claude plan | Free, you bring your own AI |
+| Price | Paid Claude plan | Free with your own AI, or start free in the browser |
 
 ## Where we're going
 
@@ -143,9 +148,9 @@ Is something missing? [Tell us](https://github.com/afterlight-engineering/open-m
 
 ## Is it safe?
 
-Every design is a small program that your AI writes. We run that program in a locked box on your computer, so it can't get at your files. The box for Windows is new. [How that works](SECURITY.md)
+Every design is a small program that your AI writes. We run that program in a locked box on your computer, so it can't get at your files. The boxes for Windows and Linux are new. [How that works](SECURITY.md)
 
-Your designs are yours and stay in a folder on your computer.
+Your designs are yours and stay in a folder on your computer. If you use Open Maker in the browser, they're in your account there.
 
 ## Help us build it
 
