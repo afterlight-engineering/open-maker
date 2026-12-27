@@ -708,7 +708,7 @@ def test_every_card_says_enough_in_few_words(tmp_path: Path) -> None:
 MAY_START = re.compile(
     r"([A-Z_]+=\S+ )*("
     r"uvx --exclude-newer \d{4}-\d\d-\d\dT00:00:00Z [a-z0-9-]+==\d+(\.\d+)+( mcp| --transport stdio| --core --workspace HOME[/\\]\.mesh-repair-workspace)?"
-    r"|(cmd /c )?npx -y -p sculta-3d@\d+\.\d+\.\d+ sculta-mcp --root HOME[/\\]Downloads"  # it needs nothing else, and works only in this folder
+    r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p sculta-3d@\d+\.\d+\.\d+ sculta-mcp --root HOME[/\\]Downloads"  # works only in this folder
     r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p platformio-mcp@\d+\.\d+\.\d+ platformio-mcp"
     r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p mcp-remote@\d+\.\d+\.\d+ mcp-remote http://127\.0\.0\.1:\d+/mcp --transport http-only"  # a bridge to a program on this computer, never to one elsewhere
     r"|(python3 |py -3 )?(/Applications|/opt|HOME)[/\\][^ ]+( mcp)?"

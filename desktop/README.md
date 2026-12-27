@@ -72,6 +72,7 @@ It is no AppImage: since 23.10, Ubuntu lets a program put its pages into a box o
 
 ```sh
 npm ci
+node node_modules/electron/install.js
 npm start           # with the Open Maker of this folder, not an installed one
 npm test            # shows no window, reaches no internet, and works in folders of its own
 ```
