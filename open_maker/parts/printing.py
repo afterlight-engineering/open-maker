@@ -4,13 +4,14 @@ A part may say ``"print": {"walls": 8, "infill": 100, "layer_height": 0.12}``, a
 ``PARAMS``: the same words, for every part that doesn't say otherwise. Only the words of :data:`NUMBERS` and :data:`WORDS` are
 taken, each within its range. Anything else is refused, so that nothing reaches the slicer that Open Maker hasn't read.
 
-The project starts from ``printer/bambu-lab-a1.json`` (``tools/printer_settings.py``): Bambu Lab A1, 0.4 mm nozzle, the
-0.20 mm Standard process and a PLA+ filament in every slot, each slot in the colour of a filament of the design. Other
-materials need other temperatures, so then the 3MF carries no settings and the slicer keeps its own.
+The project starts from ``printer/bambu-lab-a1.json`` (``tools/printer_settings.py``): the 0.20 mm Standard process of a
+0.4 mm nozzle on a Bambu Lab A1, with only what the design changes, and a PLA+ filament in every slot, each slot in the
+colour of a filament of the design. The settings go along when the person switches to their own printer. Other materials
+need other temperatures, so then the 3MF carries no settings and the slicer keeps its own.
 
 What a design doesn't say, Open Maker gives where the part needs it (:func:`wanted`): supports when much of it hangs, a brim when
 it stands on little or is taller than it is wide. These are AutoSlicer's rules (Nidavellir, MIT), measured as the print
-check measures. A part that needs nothing gets nothing, and then its slicer keeps its own printer.
+check measures. A part that needs nothing gets nothing.
 """
 
 from __future__ import annotations
@@ -75,6 +76,9 @@ SUPPORTED = 0.08  # of a part's surface hanging in the air, from here on it gets
 _FULL = ("zig-zag", "concentric")  # the patterns that slicers print at 100 %. A grid, the usual one, they refuse there
 _SETTLED = {"PLA", "PLA+", ""}  # the materials that the settings of the filament fit. "": a colour that is no filament, printed in plain PLA
 APPLICATION = "BambuStudio-02.05.00.66"  # Bambu Studio reads the settings of a 3MF only from itself, and OrcaSlicer from it too
+# What a project names of PRINTER: what kind of file it is, and the presets that its settings change. Without a printer,
+# Bambu Studio makes one up and names it after the file, with none of a real printer's settings
+_NAMED = ("from", "name", "version", "printer_settings_id", "print_settings_id")
 
 
 def read(said: Any, whose: str, plate: bool = False) -> dict[str, Any] | None:
@@ -173,17 +177,19 @@ def fits(filaments: Sequence[Filament | None]) -> bool:
 
 
 def project(settings: Mapping[str, Any] | None, filaments: Sequence[Filament | None]) -> dict[str, Any]:
-    """``Metadata/project_settings.config``: the printer, the design's ``PRINT``, and a slot for each filament, in its colour."""
+    """``Metadata/project_settings.config``: the presets it starts from, the design's ``PRINT``, and a slot for each filament,
+    in its colour. Bambu Studio takes from the file only what ``different_settings_to_system`` lists, and the rest from the
+    presets that it names, so nothing else of them is written. What is listed goes along when the person switches to their
+    own printer. So every setting that the design says is listed, also where it is the A1's own, because another printer
+    may have another."""
 
     kept = _printer()
-    config: dict[str, Any] = json.loads(json.dumps(kept["settings"]))
+    config: dict[str, Any] = {key: kept["settings"][key] for key in _NAMED}
     changed = []
     for key, value in slicer(settings or {}).items():
-        before = config.get(key)
-        now: Any = [value] * len(before) if isinstance(before, list) else value
-        if now != before:
-            config[key] = now
-            changed.append(key)
+        before = kept["settings"].get(key)
+        config[key] = [value] * len(before) if isinstance(before, list) else value
+        changed.append(key)
     count = max(1, len(filaments))
     for key, value in kept["filament"].items():
         config[key] = [value] * count

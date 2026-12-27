@@ -107,7 +107,7 @@ def test_the_3mf_puts_each_part_on_the_slot_of_its_filament_with_its_settings_an
     assert settings is not None and settings["filament_colour"] == ["#8B97A3", "#F1ECE1"] and settings["filament_self_index"] == ["1", "2"]
     assert settings["wall_loops"] == "4" and settings["seam_position"] == "back" and settings["outer_wall_speed"] == ["100"] and settings["outer_wall_acceleration"] == ["3000"]
     assert settings["different_settings_to_system"] == ["bottom_shell_layers;outer_wall_acceleration;outer_wall_speed;seam_position;wall_loops", "", "", ""]
-    assert settings["printer_settings_id"] == "Bambu Lab A1 0.4 nozzle" and len(settings["filament_settings_id"]) == 2 and len(settings["flush_volumes_matrix"]) == 4
+    assert settings["printer_settings_id"] == "Bambu Lab A1 0.4 nozzle" and settings["print_settings_id"] == "0.20mm Standard @BBL A1" and len(settings["filament_settings_id"]) == 2 and len(settings["flush_volumes_matrix"]) == 4
     assert all(len(value) == 2 for key, value in settings.items() if key.startswith("filament_") and isinstance(value, list))
 
     (tmp_path / "lamp.3mf").write_bytes(packed)
@@ -128,6 +128,18 @@ def test_each_slot_is_named_after_its_filament_and_not_after_the_preset_its_valu
     assert b"@Bambu Lab A1 0.4 nozzle" not in packed  # the preset of whoever wrote the printer file is named nowhere
     nameless = printing.project(LAMP, [None])
     assert nameless["filament_settings_id"] == ["PLA"] and nameless["filament_vendor"] == ["Generic"]
+
+
+def test_the_project_names_the_presets_and_lists_what_it_changes_so_that_goes_along_to_another_printer() -> None:
+    settings = printing.project({"walls": 2, "brim": 8}, [PLA])
+    assert settings["printer_settings_id"] == "Bambu Lab A1 0.4 nozzle"  # without it Bambu Studio makes a printer up, named after the file
+    printer = {"printer_model", "printer_variant", "printable_area", "machine_start_gcode", "nozzle_diameter"}
+    assert not printer & set(settings)  # those come from the preset that it names
+    # two walls are the A1's own, and still listed: another printer's preset may have three
+    assert settings["different_settings_to_system"][0] == "brim_type;brim_width;wall_loops" and settings["wall_loops"] == "2"
+    assert not {"raft_first_layer_expansion", "tree_support_wall_count"} & set(settings)  # -1 there, "as it likes" to Bambu Studio, OrcaSlicer refuses
+    process = set(settings) - set(printing._printer()["filament"]) - {"different_settings_to_system", "inherits_group", "filament_colour", "filament_multi_colour", "filament_settings_id", "filament_vendor", "filament_self_index", "flush_volumes_matrix"}
+    assert process == {"from", "name", "version", "printer_settings_id", "print_settings_id", "brim_type", "brim_width", "wall_loops"}  # nothing the design didn't say
 
 
 def test_without_settings_the_parts_still_go_on_their_slots_and_the_slicer_keeps_its_own_printer() -> None:

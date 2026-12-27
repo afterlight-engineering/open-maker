@@ -40,8 +40,8 @@ def three_mf(parts: Sequence[Part], title: str, bed: tuple[float, float, float] 
 
     It is written as Bambu Studio writes a project, which OrcaSlicer reads as well: each part on the slot of its filament. When
     the design says how it is printed (``settings``: its ``PRINT``, and ``print`` of
-    its parts), the printer and the slots come along with those settings (printing.py). Other slicers read the shapes and the
-    colours of the materials.
+    its parts), the printer and the slots come along with those settings, and go along to the person's own printer (printing.py). Other
+    slicers read the shapes and the colours of the materials.
     """
 
     worn = [(dressed or {}).get(part.name, filament) for part in parts]
