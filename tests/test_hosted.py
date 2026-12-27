@@ -20,7 +20,7 @@ from conftest import Ask, events
 
 from open_maker import SOURCE, __version__, hosted, ours, updates
 from open_maker.ai import instructions
-from open_maker.engine import box, reading
+from open_maker.engine import reading
 from open_maker.engine.errors import MakerError
 from open_maker.server import PAGE, STRANGER, Maker, Server
 
@@ -418,9 +418,9 @@ def test_nothing_speaks_of_a_computer_of_ones_own(front: Front, maker: Maker, as
     assert not OF_A_COMPUTER.search(dict(say(ask))["trouble"]["message"])
     assert not OF_A_COMPUTER.search(hosted.stranger(STRANGER).decode()) and b"</html>" in hosted.stranger(STRANGER)
     assert not OF_A_COMPUTER.search(hosted.page((PAGE / "index.html").read_bytes()).decode()) and b"in their folder" not in hosted.page((PAGE / "index.html").read_bytes())
-    if reading.BY_PYTHON and not box.WINDOWS:  # the server is a Linux, and the visitor's computer is something else
-        with pytest.raises(MakerError, match="can’t be read here for now"):
-            reading.photo(Path("photo.heic"), "heic")
+    monkeypatch.setattr(reading, "BY_PYTHON", True)  # as on the server, which is a Linux. The visitor's computer is something else
+    with pytest.raises(MakerError, match="can’t be read here for now"):
+        reading.photo(Path("photo.heic"), "heic")
     assert "their own computer" not in instructions(maker.plugins) and "in their browser" in instructions(maker.plugins)
 
 

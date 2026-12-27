@@ -41,7 +41,6 @@ from .outside import Outside
 from .parts import named
 from .parts import page as several
 from .parts import turn as parts
-from .paths import stays
 from .plugins import Plugins
 from .roots import FIRST, Roots
 from .scene import says as scenes
@@ -640,12 +639,10 @@ class Handler(BaseHTTPRequestHandler):
             self._page(path)
 
     def _page(self, path: str) -> None:
-        root = PAGE.resolve()
-        wanted = path.lstrip("/")
-        file = (root / wanted).resolve() if stays(wanted) else root  # looked at first: on Windows a path may name another computer
-        if not file.is_relative_to(root) or not file.is_file():
-            file = root / "index.html"
-        if not file.is_file():
+        # Only what lies there is given, by its own name. What somebody asks for never becomes a path: on Windows one may name another computer.
+        files_of_the_page = {file.relative_to(PAGE).as_posix(): file for file in PAGE.rglob("*") if file.is_file()}
+        file = files_of_the_page.get(path.lstrip("/")) or files_of_the_page.get("index.html")
+        if not file:
             raise MakerError(404, "no_page", "The page was not built. See CONTRIBUTING.md.")
         if file.name == "index.html":  # somebody is here
             self.welcome = True  # so that the cookie lasts as long as somebody comes back

@@ -111,7 +111,8 @@ Some things that came out of it:
 | Stress test | ✅ | Working on it |
 | Open a CAD file and change it | ✅ | Working on it |
 | Things to cut from wood or cardboard | ✅ | Working on it |
-| Share it with a link, use it on your phone | ✅ | Later |
+| Use it on your phone | ✅ | ✅, at [open-maker.app](https://open-maker.app/) |
+| Share it with a link | ✅ | Later |
 | Which AI | Claude | Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |
 | Runs on your own computer | No | ✅ |
 | Open source: read it, change it, pass it on | No | ✅ |
