@@ -296,11 +296,11 @@ def held(path: Path, seconds: float) -> Iterator[None]:
 
 def test_a_talk_is_not_lost_when_its_file_is_held_for_a_moment(tmp_path: Path) -> None:
     designs = Designs(tmp_path / "designs", b"a key")
-    design = types.SimpleNamespace(folder=tmp_path / "designs" / "cup", lock=threading.RLock())
+    design = types.SimpleNamespace(folder=tmp_path / "designs" / "cup", lock=threading.RLock(), versions=[])
     designs.say(design, {"who": "you", "text": "A cup"})
     with held(design.folder / "talk.json", 0.3):
         designs.say(design, {"who": "ai", "text": "Here it is"})
-    assert [one["who"] for one in designs.talk(design)] == ["you", "ai"]
+    assert [one["who"] for one in designs.talk(design)] == ["you", "ai"] and designs.is_ours(design)
 
 
 def test_settings_are_kept_when_their_file_is_held_for_a_moment(tmp_path: Path) -> None:
