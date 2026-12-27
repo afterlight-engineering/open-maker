@@ -55,7 +55,7 @@ class Codex:
         if program is None:
             raise MakerError(409, "missing", "Codex is not on this computer.")
         word = self.door.open(turn)
-        servers = {NAME: self.door.program(word), **self.plugins.programs()}
+        servers = {NAME: self.door.program(word), **turn.programs}
         failed = ""
         try:
             with tempfile.TemporaryDirectory(prefix="open-maker-") as held:

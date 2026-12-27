@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from . import hosted
 from .engine.errors import MakerError
 from .plugins import fetch
 from .settings import Settings
@@ -49,7 +50,7 @@ class Updates:
     def __init__(self, settings: Settings, root: Path = ROOT, get: Callable[[str], bytes] = fetch, idle: Callable[[], bool] = lambda: True) -> None:
         self.settings, self.root, self._get, self._idle = settings, root, get, idle
         home = os.environ.get("OPEN_MAKER_HOME")
-        self.home = Path(home) if home and (root / ".release").is_file() else None  # where the installer put everything
+        self.home = Path(home) if home and (root / ".release").is_file() and not hosted.on() else None  # where the installer put everything
         self.looking = self.working = self.relaunching = False
         self._lock = threading.Lock()
 

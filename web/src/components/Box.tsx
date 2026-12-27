@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AreaSelection, Health } from "../api/types";
 import { Cards, PlusMenu, useAround, useSlash } from "../bring";
-import { useTyped } from "../lib/typed";
+import { giveBack, useTyped } from "../lib/typed";
 import { wholeUndo } from "../lib/wholeUndo";
+import { Offer, isSent, justSent } from "../shell/plugins/Offer";
+import { isCalled } from "../shell/plugins/fits";
 import type { Maker } from "../state";
 import { Icon } from "./Icon";
 import { PickAI, usable } from "./PickAI";
+import { GoodFor, LastOnes, PickIncluded, isIncluded } from "./PickIncluded";
 import { PickModel } from "./PickModel";
+import { WhyNot } from "./WhyNot";
 
 export interface BoxProps {
   health: Health | null;
@@ -37,17 +41,26 @@ export interface BoxProps {
 export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", back = null, spot, onSpot, onSettings, onSend, onWait, onStop, children }: BoxProps) {
   const [words, setWords] = useState(given);
   const gone = useTyped(`box:${of}`, words, setWords);
+  const [asked, setAsked] = useState(() => (large ? "" : justSent())); // an offer stays until one writes again
+  const [held, setHeld] = useState(false); // somebody took it: what it says next, and its sheet, stay although its plugin is on by now
   const [needed, setNeeded] = useState(false); // somebody wrote, and there is no AI that could answer
   const field = useRef<HTMLTextAreaElement>(null);
   const model = useRef<HTMLButtonElement>(null);
   const sent = useRef(0);
   const soon = useRef(false); // sent while a file was still being read: it goes as soon as that is done
   const ai = health?.ais.find((one) => one.chosen) ?? null;
+  const hosted = health?.hosted === true;
+  const ours = hosted && ai !== null && isIncluded(ai);
 
   const [before, setBefore] = useState(given);
   if (given !== before) {
     setBefore(given);
     setWords(given);
+  }
+  const [where, setWhere] = useState(of);
+  if (of !== where) {
+    setWhere(of);
+    if (where !== "new") setAsked(""); // that was about another design
   }
   const [came, setCame] = useState(back);
   if (back !== came) {
@@ -68,7 +81,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     if (spot) field.current?.focus();
   }, [spot]);
   const { brought, commands } = useAround();
-  const pickModel = () => (usable(ai) ? model.current?.click() : onSettings());
+  const pickModel = () => (usable(ai) && model.current ? model.current.click() : onSettings());
   const slash = useSlash({ words, setWords, field, below: large, say: brought.say, commands: commands.map((one) => (one.name === "model" ? { ...one, run: pickModel } : one)) });
   const send = async () => {
     const message = words.trim();
@@ -77,10 +90,13 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     if (!usable(ai)) return setNeeded(true); // the words stay, and can be sent once there is one
     sent.current = Date.now();
     setWords("");
+    setAsked(message);
+    isSent(message);
     gone();
     if (working) return onWait?.(message);
     if (await onSend(message)) return;
-    setWords((now) => now || message);
+    if (field.current) setWords((now) => now || message);
+    else giveBack(`box:${of}`, message); // the sheet of a phone went when it was sent
   };
   useEffect(() => {
     soon.current = false; // another design is open now, and it was not meant for that one
@@ -91,6 +107,8 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   });
   const adds = working && onWait !== undefined && words.trim() !== ""; // then there are two round buttons
   const wrong = brought.waiting.some((card) => card.trouble !== "");
+  const about = words.trim() ? words : asked;
+  const offer = !slash.list && (held || isCalled(health?.plugins_when, about)) ? <Offer words={about} own={ai?.id !== "api-key"} onHeld={setHeld} /> : null;
   useEffect(() => {
     if (brought.reading || !soon.current) return;
     soon.current = false;
@@ -98,6 +116,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   }, [brought.reading, wrong]);
   return (
     <div className="box" data-large={large || undefined}>
+      {large ? null : offer}
       <form onSubmit={(event) => { event.preventDefault(); void send(); }}>
         <Cards />
         {spot ? (
@@ -120,8 +139,8 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
           <PlusMenu below={large} backTo={field} onCommand={slash.choose} />
           {children}
           <i className="space" />
-          <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />
-          {ai && usable(ai) ? <PickModel ai={ai} backTo={field} opener={model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
+          {ours ? <PickIncluded ai={ai} left={health.left} opener={model} backTo={field} onOpen={() => void does.look().catch(() => undefined)} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} /> : hosted ? null : <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />}
+          {ai && usable(ai) ? <PickModel ai={ai} only={ours ? "thinking" : undefined} backTo={field} opener={ours ? undefined : model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
           {working ? (
             // A second tap of an impatient finger must not stop what it has just sent.
             <button type="button" className="go" data-beside={adds || undefined} aria-label="Stop" data-hint="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
@@ -130,13 +149,11 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
         </div>
       </form>
       {slash.list}
-      {ai?.state === "failed" ? (
-        <p className="under-box red" role="alert">{ai.says} <button type="button" className="link" onClick={() => void does.test(ai.id).catch(() => undefined)}>Try it again</button></p>
-      ) : ai?.state === "signed_out" ? (
-        <p className="under-box" role="status">{ai.says} <button type="button" className="link" onClick={() => void does.look().catch(() => undefined)}>I did</button></p>
-      ) : needed && !usable(ai) ? (
-        <p className="under-box" role="alert">For this it needs an AI of yours. <button type="button" className="link" onClick={onSettings}>See which ones it can use</button></p>
-      ) : null}
+      {large ? offer : null}
+      {large ? <GoodFor health={health} /> : null}
+      <WhyNot box health={health} does={does} onSettings={onSettings} left={ours && words.trim() ? <LastOnes ai={ai} left={health.left} /> : null} well={needed && !usable(ai) ? (
+        hosted ? <p className="under-box" role="alert">{ai?.says}</p> : <p className="under-box" role="alert">For this it needs an AI of yours. <button type="button" className="link" onClick={onSettings}>See which ones it can use</button></p>
+      ) : null} />
     </div>
   );
 }

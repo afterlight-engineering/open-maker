@@ -1,4 +1,4 @@
-# What the apps for Mac and Windows carry besides the packages in THIRD_PARTY.md, or inside them, and whose own package holds no licence text.
+# What the apps for Mac, Windows and Linux carry besides the packages in THIRD_PARTY.md, or inside them, and whose own package holds no licence text.
 #
 # `uv run python tools/in_the_apps.py --fetch` brings the texts from their makers, and `uv run python tools/third_party.py` writes the table.
 # `uv run python tools/in_the_apps.py <folder>` looks through an app that was made, and complains about every library that stands neither here
@@ -32,7 +32,7 @@ name = "FreeImage"
 version = "3.18.0"
 licence = "FreeImage Public License 1.0 (its makers also offer it under the GPL-2.0 and the GPL-3.0)"
 of = "the drawing library"
-files = ["freeimage"]
+files = ["freeimage", "freeimage-3"]
 texts = { "freeimage.txt" = "https://freeimage.sourceforge.io/freeimage-license.txt" }
 source = "https://sourceforge.net/projects/freeimage/files/Source%20Distribution/3.18.0/"
 
@@ -66,7 +66,7 @@ source = "https://github.com/libjpeg-turbo/libjpeg-turbo/tree/3.1.4"
 name = "jxrlib"
 licence = "BSD-2-Clause"
 of = "the drawing library"
-on = "Mac"
+on = "Mac and Linux"
 files = ["jpegxr", "jxrglue"]
 texts = { "jxrlib.txt" = "https://raw.githubusercontent.com/4creators/jxrlib/v2019.10.9/LICENSE" }
 source = "https://github.com/4creators/jxrlib"
@@ -195,10 +195,73 @@ texts = { "llvm.txt" = "https://raw.githubusercontent.com/llvm/llvm-project/llvm
 source = "https://github.com/llvm/llvm-project"
 
 [[part]]
-name = "libquadmath, libgfortran and libgcc, of GCC"
+name = "LibRaw, the older one"
+version = "0.19.5"
+licence = "LGPL-2.1 (its makers also offer it under the CDDL-1.0). The text is the same as above"
+of = "the drawing library"
+on = "Linux"
+texts = { "libraw-0.19.txt" = "https://raw.githubusercontent.com/LibRaw/LibRaw/0.19.5/COPYRIGHT" }
+source = "https://launchpad.net/ubuntu/+source/libraw/0.19.5-1ubuntu1.4"
+
+[[part]]
+name = "OpenEXR and IlmBase, the older ones"
+version = "2.3.0"
+licence = "BSD-3-Clause"
+of = "the drawing library"
+on = "Linux"
+files = ["half", "iex-2_3", "ilmimf-2_3", "ilmthread-2_3"]
+texts = { "openexr-2.3.txt" = "https://raw.githubusercontent.com/AcademySoftwareFoundation/openexr/v2.3.0/LICENSE" }
+source = "https://github.com/AcademySoftwareFoundation/openexr/tree/v2.3.0"
+
+[[part]]
+name = "JBIG-KIT"
+version = "2.1"
+licence = "GPL-2.0 or any later version"
+of = "the drawing library"
+on = "Linux"
+files = ["jbig"]
+texts = { "jbig-kit-gpl-2.0.txt" = "https://raw.githubusercontent.com/nu774/jbigkit/master/COPYING" }
+source = "https://launchpad.net/ubuntu/+source/jbigkit/2.1-3.1ubuntu0.20.04.1"
+
+[[part]]
+name = "Fontconfig"
+version = "2.13.1"
+licence = "HPND, much like MIT"
+of = "the drawing library"
+on = "Linux"
+files = ["fontconfig"]
+texts = { "fontconfig.txt" = "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/raw/2.13.1/COPYING" }
+source = "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/tree/2.13.1"
+
+[[part]]
+name = "libuuid, of util-linux"
+licence = "BSD-3-Clause"
+of = "the drawing library"
+on = "Linux"
+files = ["uuid"]
+texts = { "libuuid.txt" = "https://raw.githubusercontent.com/util-linux/util-linux/v2.41/Documentation/licenses/COPYING.BSD-3-Clause" }
+source = "https://github.com/util-linux/util-linux"
+
+[[part]]
+name = "Older versions of FreeType (2.10.1), libjpeg-turbo (2.0.3), Little CMS (2.9), libpng (1.6.37), LibTIFF (4.1.0), libwebp (0.6.1) and OpenJPEG (2.3.1)"
+licence = "The same as above"
+of = "the drawing library"
+on = "Linux"
+source = "https://launchpad.net/ubuntu/focal/+source"
+
+[[part]]
+name = "libavif with AOM, dav1d and libyuv, Brotli, HarfBuzz, libXau and libxcb"
+licence = "BSD-2-Clause, BSD-3-Clause, MIT and X11. The package Pillow holds their texts"
+of = "Pillow"
+on = "Linux"
+files = ["avif", "brotlicommon", "brotlidec", "harfbuzz", "webpdemux", "xau", "xcb"]
+source = "https://github.com/python-pillow/Pillow/tree/13.0.0/wheels"
+
+[[part]]
+name = "libquadmath, libgfortran, libgcc and, on Linux, libgomp, of GCC"
 licence = "LGPL-2.1 (libquadmath) and GPL-3.0 with the GCC runtime exception. The packages SciPy and NumPy hold the text of the second"
-of = "SciPy, NumPy"
-files = ["quadmath", "gfortran", "gcc_s*"]
+of = "SciPy, NumPy, the drawing library"
+files = ["quadmath", "gfortran", "gcc_s*", "gomp"]
 texts = { "libquadmath-lgpl-2.1.txt" = "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-15.2.0/libquadmath/COPYING.LIB" }
 source = "https://ftp.gnu.org/gnu/gcc/"
 
@@ -230,7 +293,7 @@ source = "https://github.com/astral-sh/python-build-standalone"
 name = "libedit and ncurses"
 licence = "BSD-3-Clause and X11"
 of = "Python"
-on = "Mac"
+on = "Mac and Linux"
 texts = { "python-libedit.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.libedit.txt", "python-ncurses.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.ncurses.txt" }
 source = "https://github.com/astral-sh/python-build-standalone"
 
@@ -264,7 +327,7 @@ source = "https://github.com/pypa/pip"
 name = "hatchling, editables, packaging, pathspec, pluggy, tomlkit and trove-classifiers"
 licence = "MIT, Apache-2.0 and, for pathspec, MPL-2.0. The texts lie in their folders"
 of = "installing"
-on = "Mac"
+on = "Mac and Linux"
 packages = ["hatchling", "editables", "packaging", "pathspec", "pluggy", "tomlkit", "trove-classifiers"]
 source = "https://github.com/pypa/hatch"
 
@@ -273,7 +336,7 @@ name = "uv"
 version = "0.13.5"
 licence = "MIT or Apache-2.0. It holds pubgrub (MPL-2.0) and others"
 of = "installing"
-on = "Mac"
+on = "Mac and Linux"
 files = ["uv", "uvx"]
 texts = { "uv.txt" = "https://raw.githubusercontent.com/astral-sh/uv/0.13.5/LICENSE-MIT" }
 source = "https://github.com/astral-sh/uv/tree/0.13.5"
@@ -283,7 +346,7 @@ name = "Electron, with Chromium and Node.js"
 version = "45.8.2"
 licence = "MIT, and those in LICENSES.chromium.html, which lies in the app"
 of = "the window"
-files = ["electron framework", "electron_wer", "egl", "glesv2", "vk_swiftshader", "vulkan-1", "dxcompiler", "dxil", "open maker*", "chrome_crashpad_handler", "shipit"]
+files = ["electron framework", "electron_wer", "egl", "glesv2", "vk_swiftshader", "vulkan-1", "vulkan", "dxcompiler", "dxil", "open maker*", "chrome_crashpad_handler", "shipit"]
 texts = { "electron.txt" = "https://raw.githubusercontent.com/electron/electron/v45.8.2/LICENSE" }
 source = "https://github.com/electron/electron/tree/v45.8.2"
 

@@ -132,7 +132,7 @@ class Plays:
             return
         except MakerError as exc:
             play.trouble = exc.message
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             play.trouble = f"Its parts could not be followed ({type(exc).__name__})."
 
     def _where_it_jerks(self, play: Play, version: Version, drawn: dict[float, list[ways.Solid]], draw: Callable[[float], list[ways.Solid]], fine: list[ways.Solid]) -> None:

@@ -9,6 +9,7 @@ import re
 import secrets
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -67,10 +68,21 @@ class Settings:
 
     def set(self, **changed: Any) -> None:
         with self._lock:
-            # Read again first: an app and the Terminal may both have an Open Maker running, with these settings.
-            kept = {name: value for name, value in {**self._read(), **changed}.items() if value is not None}
-            private(self._file, as_json(kept))
-            self._kept = kept  # only what was really saved counts
+            self._save(self._read(), changed)
+
+    def change(self, name: str, how: Callable[[Any], Any]) -> None:
+        """For what is made of what was there, such as a list with one more in it: ``how`` gets it as it stands in the file now, and not as this Open Maker knew it."""
+
+        with self._lock:
+            before = self._read()
+            self._save(before, {name: how(before.get(name))})
+
+    def _save(self, before: dict[str, Any], changed: dict[str, Any]) -> None:
+        """``before`` was read just now: an app and the Terminal may both have an Open Maker running, with these settings."""
+
+        kept = {name: value for name, value in {**before, **changed}.items() if value is not None}
+        private(self._file, as_json(kept))
+        self._kept = kept  # only what was really saved counts
 
     def mark_key(self) -> bytes:
         """What the programs that this Open Maker wrote are marked with (designs.py)."""

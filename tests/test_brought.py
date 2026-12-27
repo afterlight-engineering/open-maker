@@ -52,7 +52,7 @@ def send(server: Server) -> Send:
 
 not_on_windows = pytest.mark.skipif(sys.platform == "win32", reason="its system has other folders (test_windows.py)")
 reads_pdfs = pytest.mark.skipif(not reading.can_read(), reason="photos and PDFs are only read in a locked box")
-has_sips = pytest.mark.skipif(sys.platform != "darwin" or not reading.can_read(), reason="photos are read with a program of macOS, and on Windows in another way (test_windows.py)")
+has_sips = pytest.mark.skipif(sys.platform != "darwin" or not reading.can_read(), reason="photos are read with a program of macOS, and elsewhere in another way (test_photos.py)")
 
 
 @pytest.fixture

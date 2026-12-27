@@ -59,6 +59,61 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .last-row { display: flex; align-items: center; gap: var(--x4); }
 .last-row > button:first-child { flex: 1; }
 .list .last-row > .look { flex: none; width: auto; }
+/* Who is signed in, where there is an account: one row at the very end, and its list goes upwards from there. What the list stands in cuts off all that is wider, so it lets this one out. */
+.list:has(.me-menu), .window > [data-group] > [data-panel]:has(.me-menu), .window > [data-group] > [data-panel]:has(.me-menu) > div { overflow: visible !important; }
+.window > [data-group] > [data-panel]:has(.me-menu) { position: relative; z-index: 20; }
+/* The button is as wide as its words, and its ::after is as wide as the row: so one can press anywhere, and "Upgrade" stands beside the plan as a link of its own. */
+.me { position: relative; align-items: center; border-radius: var(--r-tile); }
+.list .me-row { flex: 0 1 auto; gap: var(--x8); width: auto; min-width: 0; padding: 0 0 0 var(--x8); }
+.list .me-row, .list .me-row:hover { background: none; }
+.me-row::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-tile); }
+.me:has(> .me-row:hover) { background: var(--over); }
+.me:has(> .me-row[aria-expanded="true"]) { background: var(--on); }
+.me-end { display: flex; align-items: center; gap: var(--x8); margin-left: auto; padding: 0 var(--x8) 0 var(--x4); }
+.list .me > .up { position: relative; z-index: 1; flex: none; width: auto; padding: 0 var(--x4) 0 var(--x8); background: none; font-size: var(--text-tiny); }
+.list .me > .up[hidden] { display: none; }
+.me > .up:not([hidden]) + .me-end > .icon { display: none; } /* there is room for one of them */
+.up { color: var(--olive); font-size: var(--text-small); font-weight: 500; text-decoration: none; }
+.up:hover { text-decoration: underline; }
+.credits .up { margin-left: var(--x8); }
+.list .me-name { display: flex; }
+.me-name b { overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
+.me-name i { flex: none; color: var(--soft); font-style: normal; font-weight: 400; white-space: pre; }
+.face { display: grid; flex: none; place-items: center; overflow: hidden; width: 24px; height: 24px; border-radius: 50%; background: var(--forest); color: var(--on-forest); font-size: var(--text-tiny); font-style: normal; font-weight: 600; line-height: 1; }
+.face img { width: 100%; height: 100%; object-fit: cover; }
+.face .icon { color: inherit; }
+.me-quiet { width: 96px; height: 10px; margin: auto 0; border-radius: 10px; background: var(--tile); }
+.list .me-row:disabled { opacity: 1; cursor: default; }
+.list .me-row:disabled:hover { background: none; }
+.list .me-row:disabled .face { background: var(--tile); }
+.me-ring { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--tile); stroke-width: 2.4; }
+.me-ring circle + circle { stroke: var(--olive); }
+.me-menu { bottom: calc(100% + var(--x6)); left: 0; z-index: 20; width: max(100%, var(--menu)); max-height: calc(100dvh - 120px); overflow-y: auto; font-weight: 400; }
+.list .me-menu :is(button, a) { height: auto; min-height: var(--row); gap: var(--x12); padding: var(--x6) var(--x12); border-radius: var(--r); }
+.list .me-menu b { flex: 1; font-weight: 500; }
+.me-menu small { color: var(--soft); }
+.pop .me-is { padding-bottom: var(--x8); color: var(--soft); overflow-wrap: anywhere; }
+.list .me-menu .me-help a { padding-left: calc(var(--x12) + var(--icon) + var(--x12)); }
+.me-help .icon { display: none; }
+.list .me-up :is(b, .icon) { color: var(--olive); }
+
+/* Usage: what is left, and what each model takes */
+.usage { display: grid; justify-items: start; }
+.usage > * { width: 100%; }
+.credits[data-large] { gap: var(--x24); max-width: 440px; font-size: var(--text); }
+.credits[data-large] section { gap: var(--x12); }
+.credits[data-large] h4 { color: var(--ink); font-weight: 600; }
+.credits[data-large] section > dl > dt { font-weight: 600; }
+.credits[data-large] h4 ~ dl > dt { font-weight: 400; }
+.credits[data-large] dl > i { height: 6px; border-radius: 6px; }
+.credits[data-large] :is(.exact, h4 > small) { font-size: var(--text-small); font-weight: 400; }
+.usage > .ways { display: flex; align-items: center; gap: var(--x16); margin-top: var(--x24); }
+.ways > .done { text-decoration: none; }
+.settings .usage h3 { margin: calc(1.5 * var(--x24)) 0 var(--x8); color: var(--ink); font-size: var(--text); font-weight: 600; }
+.takes-so-much { display: grid; gap: var(--x8); max-width: 440px; margin: 0; }
+.takes-so-much > div { display: flex; justify-content: space-between; gap: var(--x12); }
+.takes-so-much dd { margin: 0; color: var(--soft); }
+.usage > .hint { max-width: 440px; margin-top: var(--x12); }
 /* a new version waits for a new start, or needs a new app: a quiet card, darker than the list by a tone */
 .list .end .relaunch { height: auto; margin-bottom: var(--x8); padding: var(--x8) var(--x12); border-radius: var(--r-tile); background: var(--deep); }
 .relaunch > span { display: grid; line-height: 1.4; }
@@ -91,7 +146,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 }
 
 /* The list opens and closes softly, but follows the hand at once. */
-@media (prefers-reduced-motion: no-preference) { .window > [data-group]:not(:has([data-separator="active"])) > [data-panel] { transition: flex 0.18s cubic-bezier(0.22, 1, 0.36, 1); } }
+@media (prefers-reduced-motion: no-preference) { .window:not([data-begins]) > [data-group]:not(:has([data-separator="active"])) > [data-panel] { transition: flex 0.18s cubic-bezier(0.22, 1, 0.36, 1); } }
 
 /* a picture of a design */
 .thumb { position: relative; display: grid; flex: none; place-items: center; width: var(--thumb); height: var(--thumb); border-radius: var(--in); background: var(--tile); color: rgb(35 35 33 / 0.3); overflow: hidden; }

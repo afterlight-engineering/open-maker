@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { keys } from "../bring/context";
 import { OpenMaker } from "../components/Icon";
@@ -24,6 +24,8 @@ interface WindowProps {
   news?: string | undefined;
   /** A sheet lies over it. What goes on in here goes on, but nothing can be pressed. */
   under?: boolean;
+  /** On a phone: in a design the first button leads back to all of them, and the list comes from there. */
+  small?: boolean;
   onNew: () => void;
   onDesigns: () => void;
   onSettings: () => void;
@@ -33,13 +35,19 @@ interface WindowProps {
 }
 
 /** The one window: a bar and a list on the ground, and one card in the middle. The border between them can be moved, and is remembered. */
-export function Window({ shell: { folded, over, onFold }, bar, list, children, designOpen, busy = false, news, under = false, onNew, onDesigns, onSettings, onUpdates, onRelaunch }: WindowProps) {
+export function Window({ shell: { folded, over, onFold }, bar, list, children, designOpen, busy = false, news, under = false, small = false, onNew, onDesigns, onSettings, onUpdates, onRelaunch }: WindowProps) {
   const least = size("--side-least"); // narrower, and a line of the list would be cut off. Drawn further than that, the list folds away
   const { widths, onLayoutChanged } = useWidths("open-maker.widths", { list: size("--side") });
   const kept = useRef(widths.list);
   useEffect(() => {
     kept.current = widths.list;
   }, [widths.list]);
+  // The columns find their width in the first moments. Until then nothing glides, or the list would be seen moving with each new load.
+  const [begins, setBegins] = useState(true);
+  useEffect(() => {
+    const then = window.setTimeout(() => setBegins(false), 600);
+    return () => window.clearTimeout(then);
+  }, []);
   const beside = !over;
   const panel = useRef<PanelImperativeHandle>(null);
   useFollow(panel, widths.list);
@@ -94,9 +102,9 @@ export function Window({ shell: { folded, over, onFold }, bar, list, children, d
   }, [onFold, onNew, onDesigns, onSettings, onUpdates, onRelaunch]);
   const button = folded ? `Show the list${news ? `. ${news}` : ""}` : "Fold the list away";
   return (
-    <div className="window" data-app={APP} data-design={designOpen || undefined} data-busy={busy || undefined} inert={under}>
+    <div className="window" data-begins={begins || undefined} data-app={APP} data-design={designOpen || undefined} data-busy={busy || undefined} inert={under}>
       <header className="strip">
-        <button type="button" className="icon-button" data-news={(folded && news) || undefined} aria-label={button} data-hint={button} data-hotkey={keys("B")} aria-expanded={!folded} onPointerDown={(event) => event.stopPropagation()} onClick={onFold}><Sign name="list" /></button>
+        {small && designOpen ? <button type="button" className="icon-button" aria-label="Back to my projects" onClick={onDesigns}><Sign name="back" /></button> : <button type="button" className="icon-button" data-news={(folded && news) || undefined} aria-label={button} data-hint={button} data-hotkey={keys("B")} aria-expanded={!folded} onPointerDown={(event) => event.stopPropagation()} onClick={onFold}><Sign name="list" /></button>}
         <button type="button" className="text-button brand" data-hint="A new design" onClick={onNew}><OpenMaker /> <b>Open Maker</b></button>
         {designOpen ? null : <Beta />}
         {bar}

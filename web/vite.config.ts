@@ -6,7 +6,10 @@ const HOST = "http://127.0.0.1:8765";
 export default defineConfig({
   plugins: [react()],
   // For work on the page: start Open Maker, then `npm run dev`. Open Maker only answers requests that come from itself.
-  server: { port: 5173, strictPort: true, proxy: { "/api": { target: HOST, changeOrigin: true, headers: { origin: HOST, "sec-fetch-site": "same-origin" } } } },
+  // Some tests read our list of plugins, which lies beside the page.
+  server: { port: 5173, strictPort: true, fs: { allow: [".", "../open_maker/marketplace"] }, proxy: { "/api": { target: HOST, changeOrigin: true, headers: { origin: HOST, "sec-fetch-site": "same-origin" } } } },
+  // What a script or a stylesheet of ours loads lies beside it, whatever address the page stands below (src/lib/below.ts).
+  experimental: { renderBuiltUrl: (_, { hostType }) => (hostType === "html" ? undefined : { relative: true }) },
   build: {
     outDir: "../open_maker/page",
     emptyOutDir: true,

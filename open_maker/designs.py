@@ -7,6 +7,7 @@
         colours.json         the parts that have a filament of their own. Beside design.json, because an Open Maker before 0.1.2
                              writes that one anew without them
         talk.json            what you and your AI said
+        talk.mark            that it was said in this Open Maker, as each version has a mark for its program
         in-use.json          the scene that you asked your AI for (scene/says.py)
         1/part.py            the program that draws version 1
         1/part.stl           version 1 as a mesh
@@ -994,8 +995,28 @@ class Designs:
 
         with design.lock:
             self._keep_a_damaged_talk(design.folder)
-            talk = self.talk(design)
-            write(design.folder / "talk.json", as_json([*(talk[:-1] if instead_of and talk[-1:] == [instead_of] else talk), *said]))
+            talk, ours = self.talk(design), self.is_ours(design)
+            words = as_json([*(talk[:-1] if instead_of and talk[-1:] == [instead_of] else talk), *said])
+            write(design.folder / "talk.json", words)
+            write(design.folder / "talk.mark", self._mark(words) if ours else "")  # what somebody else began never becomes ours
+
+    def is_ours(self, design: Design) -> bool:
+        """Whether all of it was drawn and said in this Open Maker. Otherwise somebody else had it, and may have written there what they want."""
+
+        try:
+            if not all(self.version(design, one["number"]).ours for one in design.versions):
+                return False
+            words = words_in(inside(design.folder, "talk.json"))
+        except FileNotFoundError:
+            return True  # nothing was said yet
+        except (OSError, ValueError, MakerError):
+            return False
+        try:
+            return hmac.compare_digest(words_in(inside(design.folder, "talk.mark")).encode(), self._mark(words).encode())
+        except FileNotFoundError:
+            return bool(design.versions)  # from before 0.2.0, when a talk had no mark
+        except (OSError, ValueError):
+            return False
 
     def _keep_a_damaged_talk(self, folder: Path) -> None:
         """It can't be read, so it would count as empty, and the next message would be all that is left. It is put aside for whoever wants to look."""

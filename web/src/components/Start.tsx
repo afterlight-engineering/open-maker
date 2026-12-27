@@ -6,6 +6,8 @@ import { Lamp } from "../start/Lamp";
 import { Title } from "../start/Title";
 import { Box } from "./Box";
 import { IconButton } from "./Icon";
+import { keep, kept } from "../lib/kept";
+import { usePhone } from "../lib/small";
 
 interface StartProps {
   health: Health | null;
@@ -32,11 +34,27 @@ function OnTheirWay() {
   return long ? "Our designs are still being downloaded. Is a security program asking about Open Maker? Then it’s waiting for your answer." : "Our designs are being downloaded.";
 }
 
+const PHONE_LINE = "open-maker.phone-line";
+
+/** Quietly, for whoever comes with a phone. Its cross is for good in this browser. */
+function OnAPhone() {
+  const phone = usePhone();
+  const [gone, setGone] = useState(() => kept(PHONE_LINE) === "gone");
+  if (!phone || gone) return null;
+  return (
+    <p className="on-a-phone">
+      <span>Best on a computer. The phone version is still being worked on.</span>
+      <IconButton icon="close" label="Close" onClick={() => { keep(PHONE_LINE, "gone"); setGone(true); }} />
+    </p>
+  );
+}
+
 /** One line, the box, and designs of ours that open at once. It fits into the window at every size: with less room there are fewer pieces. */
 export function Start({ health, does, onExample, onMore, onSettings, onSend, into = null, onInto }: StartProps) {
   const ai = health?.ais.find((one) => one.chosen);
   const shelf = health?.examples ?? [];
   const pieces = shelf.slice(0, PIECES);
+  const coming = health?.hosted === true && health.version === ""; // their place is kept, so that nothing moves when they come
   return (
     <section className="start" aria-label="A new design">
       <Title>What should we make?</Title>
@@ -46,10 +64,12 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
         </Box>
         <Lamp />
       </div>
+      {health?.hosted ? <OnAPhone /> : null}
       {health?.why_not ? (
         <p className="quiet red" role="alert">Open Maker can’t draw here: {health.why_not}</p>
-      ) : health && !ai ? <p className="quiet">It draws with an AI of yours.{shelf.length ? " The designs below open without one." : ""}</p> : null}
-      <div className="pieces" role="group" aria-label="Pieces to start from">
+      ) : health && !ai && !health.hosted ? <p className="quiet">It draws with an AI of yours.{shelf.length ? " The designs below open without one." : ""}</p> : null}
+      <div className="pieces" role="group" aria-label="Pieces to start from" aria-busy={coming || undefined}>
+        {coming ? Array.from({ length: PIECES }, (_, at) => <button key={at} type="button" disabled aria-hidden="true"><span className="stands" /><b>&nbsp;<br />&nbsp;</b></button>) : null}
         {pieces.map(({ name, title, pictures }) => (
           <button key={name} type="button" onClick={() => onExample(name)}>
             <OnShow pictures={pictures} />
@@ -57,7 +77,8 @@ export function Start({ health, does, onExample, onMore, onSettings, onSend, int
           </button>
         ))}
       </div>
-      {health && !shelf.length ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
+      {health && !shelf.length && !health.hosted ? <p className="quiet" role="status">{health.examples_state === "coming" ? <OnTheirWay /> : "Our designs come from our website. They stand here as soon as you are online."}</p> : null}
+      {coming ? <p className="under-shelf" aria-hidden="true"><span className="more-there coming">&nbsp;</span></p> : null}
       {shelf.length ? <p className="under-shelf"><button type="button" className="more-there" onClick={onMore}>More in Community</button></p> : null}
     </section>
   );

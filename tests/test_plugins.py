@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import socket
@@ -85,6 +86,12 @@ def one(listed: list[dict], name: str) -> dict:
     return next(plugin for plugin in listed if plugin["name"] == name)
 
 
+def allow(mine: Plugins, name: str) -> None:
+    """As the page does it: with what the card shows."""
+
+    mine.allow(name, True, [program["starts"] for program in one(mine.all(), name)["programs"]])
+
+
 def until(true: Callable[[], Any], seconds: float = 5) -> None:
     end = time.monotonic() + seconds
     while not true():
@@ -163,7 +170,7 @@ def test_a_plugin_cannot_give_itself_a_mark(tmp_path: Path) -> None:
 
 def test_paths_that_lead_out_are_left_out(tmp_path: Path) -> None:
     out = (tmp_path / "out.md").as_posix()  # with the disk at the front on Windows, where that alone is a way out
-    mine, _ = plugins(tmp_path, {**FILES, ".mcp.json": "{}", "skills/../../../out.md": "x", "/skills/absolute.md": "x", out: "x", **{path: "x" for path in LEADS_OUT}})
+    mine, _ = plugins(tmp_path, {**FILES, ".mcp.json": "{}", "skills/../../../out.md": "x", "/skills/absolute.md": "x", out: "x", **dict.fromkeys(LEADS_OUT, "x")})
     install(mine, None, "somebody/threads")
     (folder,) = (one for one in mine.folder.iterdir() if one.name.startswith("threads-"))
     assert {file.relative_to(folder).as_posix() for file in folder.rglob("*") if file.is_file()} <= {*FILES, ".mcp.json"}
@@ -192,7 +199,7 @@ def test_a_program_runs_only_after_a_yes_and_a_new_version_asks_again(tmp_path: 
     assert threads["programs"] == [{"name": "cutter", "starts": f"NODE_OPTIONS=--require ./more.js node {mine.folder / folder}/cut.js {'a' * 400}"}]  # all that decides what it does
     assert (mine.folder / folder / "cut.js").is_file()
     assert mine.programs() == {}
-    mine.allow("threads", True)
+    allow(mine, "threads")
     assert mine.programs()["threads-cutter"]["args"][0] == f"{mine.folder / folder}/cut.js"
     mine.switch("threads", False)
     assert mine.programs() == {}
@@ -435,10 +442,36 @@ def test_closed_in_the_middle_nothing_half_is_left(tmp_path: Path) -> None:
     until(lambda: github.at == 2)
     (mine.folder / "hinges-0123abcd").mkdir(parents=True)  # what lies there when it is closed while it writes
     (mine.folder / "hinges-0123abcd" / "SKILL.md").write_text("half", encoding="utf-8")
+    os.utime(mine.folder / "hinges-0123abcd", (time.time() - 7200,) * 2)  # two hours ago
     again, _ = plugins(tmp_path, LOOSE, [ENTRY])
     card = one(again.all(), "hinges")
     assert not card["installed"] and card["job"] is None and left(again) == []
     mine.stop("hinges")
+
+
+def test_two_open_makers_never_take_a_plugin_from_each_other(tmp_path: Path) -> None:
+    """The app and the one in the Terminal have the same settings. Up to 0.1.6 the second wrote its older list over the first one's, and the plugin was gone."""
+
+    app, _ = plugins(tmp_path, LOOSE, [ENTRY, {**ENTRY, "name": "pins"}])
+    terminal, _ = plugins(tmp_path, LOOSE, [ENTRY, {**ENTRY, "name": "pins"}])
+    install(terminal, "hinges")
+    assert one(app.all(), "hinges")["installed"], "the other one sees it without a new start"
+    install(app, "pins")
+    app.switch("pins", False)
+    allow(terminal, "pins")
+    assert {name: bool(kept.get("off")) for name, kept in Settings(tmp_path / "settings").get("plugins").items() if name in {"hinges", "pins"}} == {"hinges": False, "pins": True}
+    app.remove("pins")
+    until(lambda: not app.at_work)
+    terminal.switch("hinges", True)
+    again, _ = plugins(tmp_path, LOOSE, [ENTRY, {**ENTRY, "name": "pins"}])
+    assert one(again.all(), "hinges")["installed"] and not one(again.all(), "pins")["installed"] and "Bend it" in again.read("hinges", "SKILL.md")
+
+
+def test_one_that_starts_leaves_alone_what_another_installs_right_now(tmp_path: Path) -> None:
+    mine, _ = plugins(tmp_path, LOOSE, [ENTRY])
+    (mine.folder / "hinges-0123abcd").mkdir(parents=True)
+    again, _ = plugins(tmp_path, LOOSE, [ENTRY])
+    assert left(again) == ["hinges-0123abcd"]
 
 
 def test_whoever_looks_while_it_is_removed_sees_no_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -514,6 +547,7 @@ def test_an_older_open_maker_gets_them_once_and_loses_the_print_plugin(tmp_path:
     for name in ("print-with-afterlight", "have-it-printed", "threads"):
         (old / name / "skills" / name).mkdir(parents=True)
         (old / name / "skills" / name / "SKILL.md").write_text(SKILL, encoding="utf-8")
+        os.utime(old / name, (time.time() - 7200,) * 2)
     ours = {"repo": None, "commit": None, "allowed": False}
     settings.set(plugins={"print-with-afterlight": ours, "have-it-printed": ours, "threads": {"repo": "somebody/threads", "commit": COMMIT, "allowed": False}})
     mine, _ = plugins(tmp_path)
@@ -598,11 +632,37 @@ def our_list() -> list[dict[str, Any]]:
     return listed["plugins"]
 
 
+def test_our_list_may_name_a_program_and_a_newer_one_is_allowed_anew(tmp_path: Path) -> None:
+    def named(version: str) -> dict[str, Any]:
+        return {**ENTRY, "strict": False, "mcpServers": {"Bend": {"command": "uvx", "args": [f"bend=={version}"], "env": {"QUIET": "1"}}, "far": {"type": "http", "url": "https://example.com"}}}
+
+    mine, github = plugins(tmp_path, LOOSE, [named("1.0")])
+    before = one(mine.all(), "hinges")
+    assert before["programs"] == [{"name": "bend", "starts": "QUIET=1 uvx bend==1.0"}] and not before["installed"]  # one sees it before one adds it
+    with pytest.raises(MakerError):
+        mine.allow("hinges", True)
+    hinges = one(install(mine, "hinges"), "hinges")
+    assert hinges["programs"] == before["programs"] and hinges["pages"] == PAGES and not hinges["programs_allowed"] and not hinges["newer"] and mine.programs() == {}
+    assert not any(".mcp.json" in url for url in github.asked)  # what its repository names itself never comes
+    with pytest.raises(MakerError, match="starts something else now"):
+        mine.allow("hinges", True, ["QUIET=1 uvx bend==0.9"])  # what an old window still shows
+    assert mine.programs() == {}
+    allow(mine, "hinges")
+    assert mine.programs() == {"hinges-bend": {"command": "uvx", "args": ["bend==1.0"], "env": {"QUIET": "1"}}}
+
+    (tmp_path / "marketplace" / ".claude-plugin" / "marketplace.json").write_text(json.dumps({"plugins": [named("2.0")]}))
+    newer = one(mine.all(), "hinges")
+    assert newer["newer"] and newer["programs"] == before["programs"] and mine.programs()["hinges-bend"]["args"] == ["bend==1.0"]  # still the one that was allowed
+    updated = one(install(mine, "hinges"), "hinges")
+    assert updated["programs"] == [{"name": "bend", "starts": "QUIET=1 uvx bend==2.0"}] and not updated["newer"]
+    assert not updated["programs_allowed"] and mine.programs() == {}
+
+
 def test_one_that_is_switched_off_stays_and_the_ai_hears_nothing_of_it(tmp_path: Path) -> None:
     servers = {"mcpServers": {"cutter": {"command": "node"}}}
     mine, _ = plugins(tmp_path, {**FILES, ".mcp.json": json.dumps(servers)})
     install(mine, None, "somebody/threads")
-    mine.allow("threads", True)
+    allow(mine, "threads")
     off = one(mine.switch("threads", False), "threads")
     assert off["installed"] and not off["on"] and off["programs_allowed"]
     assert "threads" not in mine.for_the_ai() and mine.programs() == {} and not mine.on("threads")
@@ -630,16 +690,96 @@ def test_every_card_says_enough_in_few_words(tmp_path: Path) -> None:
         assert card["pages"], card["name"]
         assert f"/tree/{card['commit']}" in card["link"], card["name"]
         assert card["words"] and card["teaches"], card["name"]  # how much there is, before one installs it
-        assert card["title"] != card["name"] and card["sign"], card["name"]  # what it is for, and not what its author called it
+        assert card["says"] and card["wish"] and card["sign"], card["name"]  # what it is, for people, and one thing to ask for
+        assert not card["programs"] or not card["installed"], card["name"]  # one that is on from the start never starts anything
+        assert bool(card["needs"]) == bool(card["programs"]), card["name"]
     for listed in our_list():
         more = listed.get("metadata", {})
         if more.get("pages"):
             folder = "" if more.get("folder", ".") == "." else f"{more['folder']}/"
-            assert {folder + page for page in more["pages"]} == {path for path in more["fingerprints"] if "/" in path}, listed["name"]
-            assert sum("/" not in path for path in more["fingerprints"]) == 1  # its licence comes along
+            licence = [path for path in more["fingerprints"] if path.rpartition("/")[2].startswith("LICENSE")]
+            assert len(licence) == 1 and {folder + page for page in more["pages"]} == set(more["fingerprints"]) - {*licence}, listed["name"]  # its licence comes along
         if listed.get("metadata", {}).get("on_from_the_start"):
             pages = [(MARKETPLACE / "theirs" / listed["name"] / page).read_text(encoding="utf-8") for page in listed["metadata"]["pages"]]
             assert listed["metadata"]["words"] == sum(len(page.split()) for page in pages)
+
+
+# What our list may start: one exact version, with what it needs as it was that day, or a program that the person put on this computer, at its full path.
+MAY_START = re.compile(
+    r"([A-Z_]+=\S+ )*("
+    r"uvx --exclude-newer \d{4}-\d\d-\d\dT00:00:00Z [a-z0-9-]+==\d+(\.\d+)+( mcp| --transport stdio| --core --workspace HOME[/\\]\.mesh-repair-workspace)?"
+    r"|(cmd /c )?npx -y -p sculta-3d@\d+\.\d+\.\d+ sculta-mcp --root HOME[/\\]Downloads"  # it needs nothing else, and works only in this folder
+    r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p platformio-mcp@\d+\.\d+\.\d+ platformio-mcp"
+    r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p mcp-remote@\d+\.\d+\.\d+ mcp-remote http://127\.0\.0\.1:\d+/mcp --transport http-only"  # a bridge to a program on this computer, never to one elsewhere
+    r"|(python3 |py -3 )?(/Applications|/opt|HOME)[/\\][^ ]+( mcp)?"
+    r")"
+)
+
+
+@pytest.mark.parametrize("system", ["darwin", "win32", "linux"])
+def test_our_list_starts_nothing_that_could_be_something_else_tomorrow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, system: str) -> None:
+    monkeypatch.setattr("open_maker.plugins.sys.platform", system)
+    monkeypatch.setattr(Path, "home", lambda: Path("HOME"))
+    starts = {card["name"]: program["starts"] for card in plugins(tmp_path)[0].all() for program in card["programs"]}
+    assert len(starts) > 5 and [start for start in starts.values() if not MAY_START.fullmatch(start)] == []
+    assert starts["sculta"].startswith("cmd /c npx") == (system == "win32")  # npx is no program there, but a script
+    assert {"darwin": "/Applications/", "win32": "HOME\\AppData\\", "linux": "/opt/"}[system] in starts["pancakeslicer"]
+
+
+def test_one_that_runs_on_another_system_is_not_offered_here(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for system, offered in (("win32", True), ("darwin", False), ("linux", False)):
+        monkeypatch.setattr("open_maker.plugins.sys.platform", system)
+        mine, _ = plugins(tmp_path / system)
+        assert ("solidworks-mcp-python" in mine.when()) == offered == bool(one(mine.all(), "solidworks-mcp-python")["when"])  # its card is there all the same
+
+
+def test_a_program_may_lie_elsewhere_on_another_system(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    here, there = ({"bend": {"command": f"${{HOME}}/{name}/bend", "args": ["mcp"]}} for name in ("here", "there"))
+    listed = {**ENTRY, "strict": False, "mcpServers": here, "metadata": {**ENTRY["metadata"], "elsewhere": {"win32": there}}}
+    for system, name in (("darwin", "here"), ("win32", "there")):
+        monkeypatch.setattr("open_maker.plugins.sys.platform", system)
+        mine, _ = plugins(tmp_path / system, LOOSE, [listed])
+        before = one(mine.all(), "hinges")["programs"]
+        install(mine, "hinges")
+        allow(mine, "hinges")
+        assert before == [{"name": "bend", "starts": f"{Path.home()}/{name}/bend mcp"}] == one(mine.all(), "hinges")["programs"] and not one(mine.all(), "hinges")["newer"]
+        assert mine.programs() == {"hinges-bend": {"command": f"{Path.home()}/{name}/bend", "args": ["mcp"], "env": {}}}
+
+
+def test_a_licence_in_its_own_folder_comes_along(tmp_path: Path) -> None:
+    """One repository may hold many things, each with a licence of its own, and then there may be none at its root."""
+
+    for own in (True, False):
+        files = {path: text for path, text in LOOSE.items() if path != "LICENSE" or not own} | ({"kit/skill/LICENSE": "MIT, its own\n"} if own else {"other/LICENSE": "Not this one\n"})
+        mine, _ = plugins(tmp_path / str(own), files, [ENTRY])
+        install(mine, "hinges")
+        kept = Settings(tmp_path / str(own) / "settings").get("plugins")["hinges"]
+        assert [path.read_text() for path in mine._folder_of("hinges", kept).rglob("LICENSE*")] == ["MIT, its own\n" if own else "MIT, by Somebody\n"]
+
+
+def test_without_a_computer_of_ones_own_only_those_are_there_that_work_there(tmp_path: Path) -> None:
+    """On a server nothing is fetched and no program starts. Whatever needs either isn't offered, and can't be asked for."""
+
+    here, github = plugins(tmp_path)
+    needs = {card["name"] for card in here.all() if card["needs_a_computer"]}
+    assert needs >= {card["name"] for card in here.all() if card["programs"]} and "mujoco" in needs and "workshop" not in needs
+    there = Plugins(Settings(tmp_path / "there"), github, own_computer=False)
+    assert there.all() and all(card["installed"] and not card["programs"] and not card["needs_a_computer"] for card in there.all())
+    assert there.when() == {}
+    for name in ("mcp-for-blender", "workshop"):
+        with pytest.raises(MakerError, match="not on the list"):
+            there.install(name)
+
+
+def test_the_page_hears_which_words_call_for_one_that_is_not_on(tmp_path: Path) -> None:
+    listed = {**ENTRY, "metadata": {**ENTRY["metadata"], "when": ["hinge", "folding lid"]}}
+    mine, _ = plugins(tmp_path, LOOSE, [listed])
+    assert mine.when() == {"hinges": ["hinge", "folding lid"]} and one(mine.all(), "hinges")["when"] == ["hinge", "folding lid"]
+    install(mine, "hinges")
+    assert mine.when() == {}
+    mine.switch("hinges", False)
+    assert mine.when() == {"hinges": ["hinge", "folding lid"]}  # it is there, and switched off
+    assert plugins(tmp_path / "ours")[0].when()["autodesk-fusion-mcp"]
 
 
 def test_each_sentence_of_our_list_says_when_to_read_it() -> None:

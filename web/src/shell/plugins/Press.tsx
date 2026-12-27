@@ -1,6 +1,7 @@
 import { IconButton } from "../../components/Icon";
 import type { Plugin, PluginJob } from "../../api/types";
 import { goesOn, type Does } from "./usePlugins";
+import { useHosted } from "../../lib/hosted";
 
 /** What the server is doing with it, in words. */
 export function inWords({ state, done, of }: PluginJob): string {
@@ -15,6 +16,7 @@ const far = ({ state, done, of }: PluginJob) => (state === "comparing" || state 
 /** The one thing to press, always at the same place: add it, see how far it is, or switch it. */
 export function Press({ plugin, does }: { plugin: Plugin; does: Does }) {
   const { name, title, job } = plugin;
+  const hosted = useHosted();
   const again = () => void does.install(plugin.listed ? { name } : { repo: plugin.from.replace("https://github.com/", "") });
   if (job && goesOn(plugin))
     return (
@@ -34,7 +36,7 @@ export function Press({ plugin, does }: { plugin: Plugin; does: Does }) {
   if (!plugin.installed) return <div className="press"><button type="button" className="done" onClick={again} aria-label={`Add ${title}`}>Add</button></div>;
   return (
     <div className="press">
-      {plugin.newer ? <button type="button" className="done" onClick={again} aria-label={`Update ${title}`}>Update</button> : does.ended.has(name) ? <em className="state-word">Added</em> : null}
+      {plugin.newer && !hosted ? <button type="button" className="done" onClick={again} aria-label={`Update ${title}`}>Update</button> : does.ended.has(name) ? <em className="state-word">Added</em> : null}
       <input type="checkbox" role="switch" className="toggle" checked={plugin.on} aria-label={title} data-hint={plugin.on ? "Switch it off" : "Switch it on"} onChange={(event) => void does.turn(name, event.target.checked)} />
     </div>
   );

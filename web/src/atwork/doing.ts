@@ -53,7 +53,7 @@ export function doingOf({ talk, working, drawing, version }: Pick<Now, "talk" | 
   }
   if (line?.status === "now") return now("drawing", "Drawing it");
   if (first && line?.says.startsWith("Version ")) return now("drawing", "It is drawn. Here it comes."); // the page is still fetching it
-  if (line?.status === "failed") return now("failed", "That try didn’t work. Your AI goes on."); // what went wrong is written for the AI, and stands in the chat
+  if (line?.status === "failed") return now("failed", line.says.includes("simpler") ? "Making it simpler" : "Trying another way"); // what went wrong is written for the AI, and stands in the chat
   if (line?.says.startsWith("Read ")) return now("reading", line.says);
   if (line?.says.startsWith("Looked ")) return now("looking", line.says);
   if (line?.says.startsWith("Checked ")) return now("checking", line.says);
