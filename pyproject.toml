@@ -17,21 +17,21 @@ keywords = ["text-to-cad", "ai-cad", "3d-printing", "parametric", "build123d", "
 dependencies = [
   # The drawing library. Pinned: a newer one draws some shapes differently, so it is changed on purpose and with the tests.
   "build123d==0.11.1",
-  "numpy>=2",
+  "numpy==2.5.5",
   # For the AIs that speak the Agent Client Protocol.
-  "agent-client-protocol>=1.1,<2",
+  "agent-client-protocol==1.1.0",
   # Only used with an API key of your own.
-  "anthropic>=1.15,<2",
+  "anthropic==1.17.0",
   # Read photos and PDFs in the locked box on Windows and on Linux. On a Mac programs of macOS do that.
-  "pillow>=13,<14; sys_platform != 'darwin'",
-  "pypdfium2>=5.16,<6; sys_platform != 'darwin'",
+  "pillow==13.0.0; sys_platform != 'darwin'",
+  "pypdfium2==5.16.0; sys_platform != 'darwin'",
 ]
 
 [project.scripts]
 open-maker = "open_maker.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=9", "ruff>=0.14", "basedpyright==1.40.2", "zizmor==1.33.1"]
+dev = ["pytest==9.2.0", "ruff==0.17.8", "basedpyright==1.40.2", "zizmor==1.33.1"]
 
 [tool.uv]
 default-groups = []
