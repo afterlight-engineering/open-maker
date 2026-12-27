@@ -55,6 +55,7 @@ PRINT_PAGE = "https://afterlight.engineering/custom"  # where "Have it printed" 
 APP_HEADER = "X-Afterlight-App"
 WORD = "word="  # in an address, for a browser that isn't known yet
 KNOWN_SECONDS = 365 * 24 * 3600
+REST_SECONDS = 2.0  # so long the rest of something that was refused may still come in
 _MAY_OPEN = re.compile(r"/(open/[a-z0-9-]+)?\Z")  # where one may arrive with a word
 PAGE = Path(__file__).with_name("page")
 # Said here, and not asked of the system: on Windows another program may have changed what it says of .js, and the page stayed empty.
@@ -123,7 +124,9 @@ class Maker:
         version = self.designs.shown(design)
         shown = describe(self.designs, design, version) if version else None
         turn = self.turns.get(design.id)  # before the talk is read: at its end a turn is kept there first
-        talk = [*self.designs.talk(design), *(turn.so_far() if turn else [])]
+        talk = self.designs.talk(design)
+        if turn:
+            talk = [*(talk[:-1] if turn.before else talk), *turn.so_far()]
         return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "permission": turn.waits if turn else None}
 
     def step(self, design: Design, version: Version) -> bytes:
@@ -191,11 +194,11 @@ class Maker:
         yield "over", {"design": turn.design.describe(), "seconds": turn.seconds, "next": turn.next}
 
     def _keep(self, turn: Turn, ai: str) -> None:
-        asked, answer = turn.so_far()
-        kept = {**answer, "ai": ai, "at": now(), "lines": [line for line in turn.lines if line["status"] != "now"]}
+        *asked, answer = turn.so_far()
+        kept = {**answer, "ai": ai, "at": now(), "lines": [line for line in answer["lines"] if line["status"] != "now"]}
         trouble = "You stopped it." if turn.stopped and not turn.trouble else turn.trouble
         try:
-            self.designs.say(turn.design, {**asked, "at": now()}, {**kept, **({"trouble": trouble} if trouble else {})})
+            self.designs.say(turn.design, *({**one, "at": now()} for one in asked), {**kept, **({"trouble": trouble} if trouble else {})}, instead_of=turn.before)
         except MakerError as exc:
             turn.fail(str(exc))
         finally:
@@ -530,10 +533,24 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._went_wrong(path, exc)
 
+    def _see_off(self) -> None:
+        """After an answer that came before everything was read. If the line were closed at once, the system would throw away the answer
+        together with the rest, and the page would only hear that nobody is there. Nothing of the rest is looked at."""
+
+        until = time.monotonic() + REST_SECONDS
+        with contextlib.suppress(OSError):
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)  # nothing more comes from here
+            while (left := until - time.monotonic()) > 0:
+                self.connection.settimeout(left)
+                if not self.connection.recv(65536):
+                    break
+
     def _went_wrong(self, path: str, exc: Exception) -> None:
         self.close_connection = True  # nobody knows how far it was read. What is left of it must not count as the next request
         print(f"[open-maker] {path}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
         self._json(500, error_payload(MakerError(500, "went_wrong", "Something went wrong in Open Maker. The Terminal shows what.")))
+        self._see_off()
 
     def _get(self, path: str) -> None:
         maker = self.server.maker
@@ -640,6 +657,7 @@ class Handler(BaseHTTPRequestHandler):
         except MakerError as exc:
             self.close_connection = True  # what was refused may not have been read to its end, and nothing may follow it
             self._json(exc.status, error_payload(exc))
+            self._see_off()
         except ConnectionError:
             self.close_connection = True
         except Exception as exc:

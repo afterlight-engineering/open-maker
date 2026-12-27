@@ -153,6 +153,7 @@ class Turn:
     recoloured: set[str | None] = field(default_factory=set)  # the parts for which the colour that they asked for in this message is there, and None for the design
     over: str | None = None  # why no further tool runs in this turn
     asks: dict[str, queue.SimpleQueue[str | None]] = field(default_factory=dict)  # permissions that wait for the person
+    before: dict[str, Any] | None = None  # the answer in the talk that this one goes on with, because the agent had only thought for long
 
     def __post_init__(self) -> None:
         self._stopped = threading.Event()
@@ -184,6 +185,9 @@ class Turn:
         """The message and what came of it until now, the way the talk keeps it."""
 
         answer = {"who": "ai", "text": "".join(self.said).strip(), "lines": list(self.lines), "versions": list(self.made), "questions": self.questions, "next": self.next, "seconds": self.seconds or round(time.monotonic() - self._begun)}
+        if self.before:
+            kept = self.before
+            return [{**kept, **answer, "text": kept.get("text") or answer["text"], **{what: [*(kept.get(what) or []), *answer[what]] for what in ("lines", "versions")}, "next": self.next or kept.get("next") or [], "seconds": (kept.get("seconds") or 0) + answer["seconds"]}]
         return [{"who": "you", "text": self.message, **({"files": [item.card() for item in self.along.new]} if self.along and self.along.new else {})}, answer]
 
     def line(self, says: str, status: str) -> None:

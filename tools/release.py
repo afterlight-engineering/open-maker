@@ -50,6 +50,8 @@ NUMBER = Path("open_maker/__init__.py")  # the one place where the number of the
 VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
 USED_UP = ("1.0.0", "1.0.1")  # npm had them in December 2026, when its package still had numbers of its own. It never gives one twice
 MAC, WINDOWS = "Open-Maker.dmg", "Open-Maker.exe"  # the apps under names that never change. The buttons in the README lead there
+PACKAGE = "desktop/package.json"
+WINDOW, WINDOW_WITH = ("desktop/src", "desktop/resources", "desktop/electron-builder.yml"), ("electron", "electron-builder", "esbuild")  # what the window is made of, and with
 CALLED = {MAC: "Open-Maker-{}-mac-arm64.dmg", WINDOWS: "Open-Maker-{}-windows-x64.exe"}  # and what each is called in a release
 SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)
 
@@ -70,6 +72,7 @@ def main() -> None:
     parser.add_argument("--tried", metavar="SHA256", help="the checksum of the installer that somebody tried on a real computer")
     parser.add_argument("--only-mac", action="store_true", help="without Windows. The button for it in the README leads nowhere then")
     parser.add_argument("--code", type=Path, metavar="FOLDER", help="what GitHub makes that installer of: the code and a list that nobody has signed, into this folder")
+    parser.add_argument("--window", action="store_true", help="only look whether the window around Open Maker changed since the last version, and whether its number went up then")
     parser.add_argument("--lines", action="store_true", help="only say once more how a version that was made is published")
     parser.add_argument("--key", type=Path, default=Path.home() / ".ssh" / "open-maker-release", help="the key that signs the list of versions")
     given = parser.parse_args()
@@ -77,6 +80,8 @@ def main() -> None:
     if given.code:
         version = re.search(r'__version__ = "([^"]*)"', (ROOT / NUMBER).read_text(encoding="utf-8"))[1]  # type: ignore[index]
         return pack(ROOT, version, [], None, given.code.resolve())
+    if given.window:
+        return window_has_its_number(ROOT)
     if not VERSION.match(given.version or ""):
         raise SystemExit("The number of a release has three parts, like 0.2.0.")
     out = ROOT / "dist" / given.version
@@ -97,6 +102,8 @@ def main() -> None:
     if run("git", "status", "--porcelain"):
         raise SystemExit("Commit your changes first: a release is made of what is committed.")
     first = not run("git", "tag")
+    if not first:
+        window_has_its_number(ROOT)
     notes(ROOT, given.version)
     if not first and f'"{given.version}"' not in (ROOT / NUMBER).read_text(encoding="utf-8"):
         raise SystemExit(f"The code doesn't say {given.version} yet. That comes to `main` with a pull request: uv run python tools/release.py {given.version} --number")
@@ -236,8 +243,7 @@ def publishing(version: str, root: Path, here: str, private: str) -> list[tuple[
     if here == "PUBLIC":
         if not on_main(root):
             return [(f"This is not what `main` on GitHub has, or GitHub could not be asked, so no line stands here. A version is made of `main` as everybody sees it. Look at that first, and then: uv run python tools/release.py {version} --lines",)]
-        npm = f"git push https://github.com/{REPO}.git refs/tags/v{version}:refs/tags/npm-{version}"  # last, so that npm hears of nothing that isn't there
-        return [(f"This publishes version {version}, for everybody who has Open Maker, and hands its number to npm. There you approve it, on npmjs.com:", f"git push https://github.com/{REPO}.git refs/tags/v{version}", put_up, npm)]
+        return [(f"This publishes version {version}, for everybody who has Open Maker. npm gets it by itself a few minutes later:", f"git push https://github.com/{REPO}.git refs/tags/v{version}", put_up)]
     if "?" in (here, private):
         return [(f"GitHub could not be asked what is there already, so no line stands here. Look whether you are online and signed in (gh auth status), and then: uv run python tools/release.py {version} --lines",)]
     if here and private:
@@ -302,14 +308,33 @@ def unlocked(key: Path) -> Iterator[dict[str, str]]:
             held_by.communicate()
 
 
+def window_has_its_number(root: Path) -> None:
+    """Open Maker brings its own new versions, but the window around it comes only with a new app. An app asks for one when `window` in
+    desktop/package.json is higher than its own. So when nobody raises it, everybody keeps the old window: from 0.1.1 to 0.1.6 that was so."""
+
+    def about(text: str) -> tuple[int, dict[str, str]]:
+        package = json.loads(text)
+        return package["window"], {name: package["devDependencies"].get(name) for name in WINDOW_WITH}
+
+    last = run("git", "tag", "--list", "v*", "--sort=-v:refname", folder=root).split("\n")[0]
+    if not last:
+        raise SystemExit("No version is here to compare the window with. Fetch the tags first: git fetch --tags")
+    (number, made_with), (before, was_made_with) = about((root / PACKAGE).read_text(encoding="utf-8")), about(run("git", "show", f"{last}:{PACKAGE}", folder=root))
+    changed = run("git", "diff", "--name-only", last, "--", *WINDOW, folder=root).split()
+    changed += [name for name in WINDOW_WITH if made_with[name] != was_made_with[name]]
+    if changed and number <= before:
+        raise SystemExit(f"The window around Open Maker has changed since {last} ({', '.join(changed[:4])}{' and more' if len(changed) > 4 else ''}). Raise `window` in {PACKAGE} to {before + 1}, or nobody who has the app gets it.")
+    print(f"The window has the number {number}. {f'It changed since {last}, which had {before}.' if changed else f'It is the one of {last}.'}")
+
+
 def set_number(root: Path, version: str) -> None:
     if version in USED_UP:
         raise SystemExit(f"npm has had {version} already, and it never gives a number twice. Take 1.0.2 or 1.1.0.")
     file = root / NUMBER
     file.write_text(re.sub(r'__version__ = "[^"]*"', f'__version__ = "{version}"', file.read_text(encoding="utf-8")), encoding="utf-8")
-    starter = root / "npm" / "package.json"  # `npx open-maker`
-    if starter.is_file():
-        starter.write_text(re.sub(r'(?m)^(  "version": )"[^"]*"', rf'\1"{version}"', starter.read_text(encoding="utf-8")), encoding="utf-8")
+    for starter in (root / "npm" / "package.json", root / "claude-plugin" / ".claude-plugin" / "plugin.json"):  # `npx open-maker`, and the plugin for Claude
+        if starter.is_file():
+            starter.write_text(re.sub(r'(?m)^(  "version": )"[^"]*"', rf'\1"{version}"', starter.read_text(encoding="utf-8")), encoding="utf-8")
     app = root / "desktop" / "package.json"
     if app.is_file():
         about = json.loads(app.read_text(encoding="utf-8"))

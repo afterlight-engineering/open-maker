@@ -22,6 +22,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 | `open_maker/box_reading` | The programs that read somebody's PDF or 3D file, in a box of their own (`engine/reading.py`) | Everything else |
 | `open_maker/ai` | One small file for each way to an AI, and one with the facts for each agent in `agents`. All get the same instructions and tools | The page |
 | `open_maker/connect.py`, `mcp_server.py` | The other way round: an agent that somebody sits in uses Open Maker's tools. Where each agent keeps its settings stands in one table | How anything is drawn |
+| `claude-plugin` | What people add to Claude: a small file that finds the installed Open Maker and starts `open-maker mcp`, and a page on when to use it | How anything is drawn. It fetches and installs nothing |
 | `open_maker/turn.py` | One message: the tools an AI has here, and the limits it can't change | Which AI it is |
 | `open_maker/brought.py`, `folder_for_ai.py` | What a person brings along, all limits for it, and how far an AI may read in it | Which AI it is |
 | `open_maker/designs.py`, `roots.py`, `folder.py`, `plugins.py`, `settings.py` | Plain files on this computer: the designs, the folders that they lie in, and moving them without losing any | |
@@ -85,7 +86,7 @@ Did an AI help you? That's fine, it helped us too. Say so in the pull request, r
 
 This part is for the few of us who can publish. `main` only accepts pull requests, so a release starts with one. Describe what's new in CHANGELOG.md, under the new number, and let `uv run python tools/release.py 0.2.0 --number` write that number into the code.
 
-Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --windows <run> --tried <checksum> --what "What is new, in a sentence"`. The run is the one on GitHub that made the installer for Windows, and the checksum is that of the file that somebody tried. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that. The same line hands the number to npm, for `npx open-maker`, and there one of us approves it.
+Once that's on `main`, the release itself is one command: `uv run python tools/release.py 0.2.0 --windows <run> --tried <checksum> --what "What is new, in a sentence"`. The run is the one on GitHub that made the installer for Windows, and the checksum is that of the file that somebody tried. It tests whatever GitHub hasn't tested for exactly these files already, builds and signs everything, and installs the result once in a separate folder. It doesn't publish anything. At the end it tells you how to do that. Once it's published, GitHub puts the same number on npm by itself, for `npx open-maker`. It takes that small package out of the archive that was signed.
 
 ## Your rights and ours
 

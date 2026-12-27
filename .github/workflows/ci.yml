@@ -66,6 +66,11 @@ jobs:
           prune-cache: true # its makers say that fetching finished packages anew is faster, and then each is compared with uv.lock again
       - run: uv sync --locked --group dev
       - run: uv run --no-sync ruff check .
+      - name: Who has the app gets a window that changed
+        run: |
+          last=$(git ls-remote --tags --refs --sort=-v:refname origin 'v*' | head -n 1 | cut -f 2)
+          git fetch --quiet --depth=1 origin "$last:$last"
+          uv run --no-sync python tools/release.py --window
       - name: The tests that need no drawing
         run: uv run --no-sync pytest -q
 

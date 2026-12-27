@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import re
 import socket
@@ -153,6 +154,25 @@ def test_a_file_that_could_not_be_kept_is_not_read_as_the_next_request(server: S
         except ConnectionResetError:
             pass  # it closed the line without reading the rest
     assert said.count(b"HTTP/1.1 ") <= 1 and b"HTTP/1.1 200" not in said and b'"designs"' not in said
+
+
+def test_who_is_refused_hears_why_whatever_they_send_along(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Up to 0.1.6 the answer got lost on Windows now and then: the line was closed while the rest was still on its way."""
+
+    for size in (2, 300_000):
+        for _ in range(40):
+            assert knock(server, "/api/new", "POST", b"x" * size, Content_Type="application/json").status == 403
+    monkeypatch.setattr("open_maker.server.REST_SECONDS", 0.3)
+    with socket.create_connection(("127.0.0.1", server.server_port), timeout=10) as line:  # and who never comes to an end is not waited for
+        line.sendall(f"POST /api/new HTTP/1.1\r\nHost: 127.0.0.1:{server.server_port}\r\nContent-Length: 1000000\r\n\r\nx".encode())
+        begun, said = time.monotonic(), b""
+        with contextlib.suppress(ConnectionError):
+            while piece := line.recv(65536):
+                said += piece
+            while time.monotonic() - begun < 5:
+                line.sendall(b"x")
+                time.sleep(0.02)
+        assert said.startswith(b"HTTP/1.1 403 ") and time.monotonic() - begun < 3
 
 
 def test_whatever_goes_wrong_the_line_is_closed(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
