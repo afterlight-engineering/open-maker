@@ -24,7 +24,7 @@ import threading
 import zipfile
 from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote
 
 import numpy as np
@@ -168,11 +168,14 @@ def usdz(placed: list[Placed]) -> bytes:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server: _Server
     protocol_version = "HTTP/1.1"
     timeout = 30
 
-    def log_message(self, _format: str, *_given: Any) -> None:
+    @property
+    def own(self) -> _Server:
+        return cast("_Server", self.server)
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
 
     def do_GET(self) -> None:  # noqa: N802
@@ -184,8 +187,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _answer(self, with_body: bool) -> None:
         word, _, name = self.path.split("?", 1)[0].lstrip("/").partition("/")
         found = None
-        if hmac.compare_digest(word.encode(), self.server.word.encode()):
-            found = ("text/html; charset=utf-8", self._page(), _PAGE) if name == "" else (*self.server.files[name], {}) if name in self.server.files else None
+        if hmac.compare_digest(word.encode(), self.own.word.encode()):
+            found = ("text/html; charset=utf-8", self._page(), _PAGE) if name == "" else (*self.own.files[name], {}) if name in self.own.files else None
         kind, content, more = found or ("text/plain; charset=utf-8", b"There is nothing here. In Open Maker, show the design on your phone again, and scan the new code.", {})
         self.send_response(200 if found else 404)
         for header, value in {"Content-Type": kind, "Content-Length": str(len(content)), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", **more}.items():
@@ -197,7 +200,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _page(self) -> bytes:
         """One button, which opens the USDZ in Quick Look on an iPhone or iPad, at its real size and no other."""
 
-        at, title = f"/{self.server.word}/", html.escape(self.server.title)
+        at, title = f"/{self.own.word}/", html.escape(self.own.title)
         if "Android" in (self.headers.get("User-Agent") or ""):
             button = "<p><b>AR works on iPhone and iPad for now.</b> Scan the code with one of those to see it in your room.</p>"
         else:
@@ -212,7 +215,7 @@ p {{ margin: 0 0 24px; color: #5d5a52; }}
 .button img {{ width: 24px; height: 24px; }}
 small {{ display: block; max-width: 22em; margin-top: 24px; color: #5d5a52; font-size: 14px; }}
 </style></head>
-<body><h1>{title}</h1><p>{html.escape(self.server.size)}</p>{button}
+<body><h1>{title}</h1><p>{html.escape(self.own.size)}</p>{button}
 <small>Point your phone at the floor or a table, and it stands there at its real size. This page works while Open Maker shows its code on your computer.</small>
 </body></html>""".encode()
 

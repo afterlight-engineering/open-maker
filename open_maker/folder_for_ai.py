@@ -27,8 +27,8 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from .engine.errors import MakerError
+from .system import LINUX, OWN_WINDOW, SYSTEM_NAME, WINDOWS
 
-WINDOWS = sys.platform == "win32"
 if WINDOWS:
     import ctypes
     import msvcrt
@@ -41,8 +41,7 @@ else:
 
 MAX_LISTED, MAX_DEPTH, MAX_LOOKED_AT = 300, 6, 20_000
 CHOOSE_SECONDS = 280
-OSASCRIPT = "/usr/bin/osascript"  # tests put a stand-in here: no test ever opens a window
-ON_WINDOWS = (sys.executable, "-I", "-X", "utf8", "-m", "open_maker.ask_windows")  # and here
+OSASCRIPT = "/usr/bin/osascript"  # tests put a stand-in here, and for OWN_WINDOW: no test ever opens a window
 TITLE, BUTTON = "Add a folder", "Add this folder"
 SENTENCE = "Your AI may read what is in this folder, for this design only. It can’t change anything there."
 # macOS shows a panel's message now under its title and now in place of it. So both say what the window is for, and the
@@ -75,7 +74,8 @@ function run([title, sentence, button, begin]) {
 
 # Of the system, or of everything at once. The first ones also with all that is in them.
 _SYSTEMS = ("/System", "/Library", "/Applications", "/usr", "/bin", "/sbin", "/dev", "/etc", "/opt", "/cores", "/private/etc", "/private/var/db", "/private/var/root")
-_ALL_OF_IT = ("/", "/Users", "/home", "/private", "/private/var", "/private/tmp", "/tmp", "/Volumes")  # noqa: S108 - to refuse them
+_SYSTEMS_OF_LINUX = ("/usr", "/bin", "/sbin", "/dev", "/etc", "/opt", "/boot", "/lib", "/lib32", "/lib64", "/proc", "/root", "/snap", "/sys", "/var")  # and /run, but for the disks that lie in it
+_ALL_OF_IT = ("/", "/Users", "/home", "/private", "/private/var", "/private/tmp", "/tmp", "/Volumes", "/media", "/mnt", "/run", "/run/media", "/srv")  # noqa: S108 - to refuse them
 # Folders of the cloud lie in the Library, although they are ordinary ones. Only what is inside them can be chosen.
 _CLOUDS = (("Library", "Mobile Documents", "com~apple~CloudDocs"), ("Library", "CloudStorage"))
 
@@ -94,7 +94,7 @@ _ODD = re.compile(r'[<>:"|?*\x00-\x1f]|[. ]$|^(con|prn|aux|nul|conin\$|conout\$|
 
 
 def _not_let_in(what: str, there: str = "") -> MakerError:
-    return MakerError(403, "not_allowed", f"{'Windows' if WINDOWS else 'macOS'} doesn’t let Open Maker {what}.{'' if WINDOWS else there}")
+    return MakerError(403, "not_allowed", f"{SYSTEM_NAME} doesn’t let Open Maker {what}.{there if SYSTEM_NAME == 'macOS' else ''}")
 
 
 class Found(NamedTuple):
@@ -108,11 +108,11 @@ def choose(begin: Path, running: Callable[[subprocess.Popen[str]], None] = lambd
     Whatever else becomes of the window is said in a sentence, and it never stays behind on the screen.
     """
 
-    if sys.platform not in ("darwin", "win32"):
-        raise MakerError(501, "no_window", "A folder can only be added on a Mac or on Windows for now.")
+    if sys.platform != "darwin" and not (WINDOWS or LINUX):
+        raise MakerError(501, "no_window", "A folder can only be added on a Mac, on Windows and on Linux for now.")
     failed = MakerError(502, "no_window", "The window for choosing a folder could not be shown, or it ended by itself. Nothing was added. You can try it again.")
     try:
-        command = [*ON_WINDOWS, f"{TITLE} for your AI", str(begin), BUTTON, SENTENCE] if WINDOWS else [OSASCRIPT, "-l", "JavaScript", "-e", WINDOW, TITLE, SENTENCE, BUTTON, str(begin)]
+        command = [*OWN_WINDOW, f"{TITLE} for your AI", str(begin), BUTTON, SENTENCE] if WINDOWS or LINUX else [OSASCRIPT, "-l", "JavaScript", "-e", WINDOW, TITLE, SENTENCE, BUTTON, str(begin)]
         hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", **hidden)
     except OSError as exc:
@@ -120,7 +120,7 @@ def choose(begin: Path, running: Callable[[subprocess.Popen[str]], None] = lambd
     running(process)
     try:
         said, _ = process.communicate(timeout=CHOOSE_SECONDS)
-        if WINDOWS:  # ask_windows.py: 0 and the folder, or 1 when it was closed
+        if WINDOWS or LINUX:  # ask_windows.py and ask_linux.py: 0 and the folder, or 1 when it was closed
             if process.returncode not in (0, 1) or (process.returncode == 0) != bool(said.strip()):
                 raise failed
             return Path(said.removesuffix("\n")) if said else None
@@ -163,13 +163,21 @@ def allowed(folder: Path, *ours: Path) -> Path:
         raise MakerError(422, "too_much", everything)
     if WINDOWS:
         return _allowed_on_windows(folder, home, everything)
-    if any(_holds(Path(one), folder) for one in _SYSTEMS):
+    if LINUX and (any(_holds(Path(one), folder) for one in _SYSTEMS_OF_LINUX) or (_holds(Path("/run"), folder) and not _holds(Path("/run/media"), folder)) or _a_disk(folder)):
+        raise MakerError(422, "not_this_one", "This folder belongs to the system, or is a whole disk. Choose one of your own in it.")
+    if not LINUX and any(_holds(Path(one), folder) for one in _SYSTEMS):
         raise MakerError(422, "not_this_one", "This folder belongs to the system. Choose one of your own.")
     inside = PurePosixPath(folder.relative_to(home)) if _holds(home, folder) else PurePosixPath(folder)
     in_a_cloud = len(inside.parts) > 3 and any(inside.parts[: len(cloud)] == cloud for cloud in _CLOUDS)
     if (_holds(home / "Library", folder) and not in_a_cloud) or any(part.startswith(".") for part in inside.parts):
         raise MakerError(422, "not_this_one", "Settings and keys lie in there. Choose an ordinary folder.")
     return folder
+
+
+def _a_disk(folder: Path) -> bool:
+    """All of a disk that was plugged in, or the folder where those of one person lie."""
+
+    return os.path.ismount(folder) or folder.parent in (Path("/media"), Path("/run/media"))
 
 
 def _allowed_on_windows(folder: Path, home: Path, everything: str) -> Path:

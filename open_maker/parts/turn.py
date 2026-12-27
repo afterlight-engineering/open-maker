@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -87,7 +87,7 @@ def _standing(parts: tuple[Part, ...]) -> list[tuple[str, list[Triangle]]]:
     if not any(part.bends for part in parts):
         return [(part.name, part.triangles) for part in parts]
     there = apart.posed(parts, [np.asarray(part.triangles, dtype=np.float64) for part in parts], apart.at_first(parts))
-    return [(part.name, [tuple(map(tuple, face)) for face in one.tolist()]) for part, one in zip(parts, there, strict=True)]
+    return [(part.name, cast("list[Triangle]", [tuple(map(tuple, face)) for face in one.tolist()])) for part, one in zip(parts, there, strict=True)]
 
 
 def three_mf(designs: Designs, design: Design, version: Version) -> bytes:

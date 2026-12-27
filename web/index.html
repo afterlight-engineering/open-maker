@@ -11,6 +11,10 @@
     <style>
       /* our logo, printed once, until the page draws itself (desktop/src/start.html has the same). In the look and the theme that first.js has set */
       .load { position: fixed; inset: 0; display: grid; place-items: center; background: var(--ground, #f3f1ea); }
+      /* on a server the page is there in a moment, so nothing is printed first. And when it begins in a design, this is already its floor */
+      [data-hosted] .load svg { animation: soon 0s 1.5s both; }
+      [data-opens] .load { background: var(--stage, #eeebe2); }
+      [data-look="dark"][data-opens] .load { background: var(--stage, #070d1d); }
       .load svg { width: 104px; overflow: visible; }
       .load .sun{fill:#ffe9a8;transform-origin:16px 18px;animation:s .5s cubic-bezier(.2,1.3,.4,1) both,g 2.4s 2.6s ease-in-out infinite}
       .load .gold{fill:#ffc21a}
@@ -30,6 +34,7 @@
       [data-look="dark"] .load .late { color: var(--ink, #f7f8fc); }
       [data-look="dark"] .load .late a { background: var(--ink, #f7f8fc); color: var(--paper, #0c1427); }
       @keyframes late { to { visibility: visible; } }
+      @keyframes soon { from { visibility: hidden; } }
     </style>
   </head>
   <body>

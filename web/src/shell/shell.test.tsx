@@ -203,7 +203,7 @@ describe("the settings", () => {
     const { rerender } = render(<Settings {...settings} />);
     const sheet = screen.getByRole("dialog", { name: "Settings" });
     expect(sheet).toHaveFocus();
-    expect(within(sheet).getAllByRole("listitem").map((one) => one.textContent?.trim())).toEqual(["Your AI", "My workshop", "Folder", "Themes", "Notices", "Keyboard", "Updates", "What leaves this computer", "About"]);
+    expect(within(sheet).getAllByRole("listitem").map((one) => one.textContent?.trim())).toEqual(["Your AI", "My workshop", "Folder", "Themes", "Notifications", "Keyboard", "Updates", "What leaves this computer", "About"]);
     expect(screen.getByText("Choose one")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Folder" }));
     expect(settings.onSection).toHaveBeenCalledWith("designs");

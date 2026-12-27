@@ -31,12 +31,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import __version__, system
+from . import __version__, outside, system
 from .ai import INSTRUCTIONS, always
 from .designs import Design, as_json
 from .engine.errors import MakerError
 from .server import Handler, Maker, Server
-from .settings import private
+from .settings import private, usual_folder
 from .turn import TOOLS as IN_THE_WINDOW
 from .turn import Answer, Turn
 from .updates import ROOT
@@ -46,9 +46,13 @@ NAME = "open-maker"
 # such thing here, and then speaks one of these: https://modelcontextprotocol.io/specification/2026-07-28/changelog
 SPOKEN = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 HOLD_SECONDS = 60.0  # so long an agent may think between two calls before the window gets the design back
+RESIZED_SECONDS = 10.0  # the same when it only changed sizes: that is mostly all, and nobody should wait a minute for their sliders
 GOES_ON_SECONDS = 30 * 60.0  # and so long after that, what it does still belongs to what it was asked for
 ALONE_SECONDS = 2 * 60 * 60.0  # after which an Open Maker that an agent started ends, if nobody used it
+ALONE_LOOKS_SECONDS = 5.0  # how often it looks whether that is so
 BEGIN_SECONDS, AGAIN_SECONDS = 90.0, 15.0
+APP_SECONDS = 30.0  # so long an agent waits for the app to start
+AT_ONCE_SECONDS, SHOW_SECONDS = 3.0, 20.0  # for the window's answer: when it is open, and when it has to come first
 BACKGROUND = "OPEN_MAKER_BACKGROUND"
 # What a started Open Maker gets of the agent's environment. The rest, keys among it, belongs to the agent.
 PASSED_ON = re.compile(r"(HOME|USER|LOGNAME|PATH|SHELL|TMPDIR|LANG|LC_\w+|BROWSER|(HTTPS?|ALL|NO)_PROXY|SSL_CERT_(FILE|DIR))\Z", re.IGNORECASE)
@@ -65,7 +69,7 @@ Open Maker is a program on this person's computer in which one designs a thing t
 - For a new thing, use `draw` without `design`. The answer names the design. Give that name with every later call about it.
 - To change one that exists, find it with `list_designs`, read it with `read_design`, then use `resize` for a size, or `draw` with the whole new program.
 - After drawing, `look` at it once and mend what looks wrong, then `check` it.
-- When you have finished, use `open_window` once. The person sees the design then.
+- When you have finished, use `open_window` once, and tell the person what it answers.
 - If a size matters that only they can measure, ask them yourself before you draw.
 - These tools are all that a drawing needs: no files to write, and nothing to install.
 - Say in a few sentences what it is and what you assumed. Don't call it strong, safe or tested: nobody has tested it. Don't design weapons or parts of weapons."""
@@ -121,7 +125,7 @@ def _tools() -> list[dict[str, Any]]:
         taken_over("filaments", design, ["design"]),
         taken_over("in_use", design, ["design"]),
         taken_over("steps", design, ["design"]),
-        _tool("open_window", "Show the design to the person, in Open Maker's window. Use it once, when you have finished.", design, ["design"], reads=False),
+        _tool("open_window", "Show the design to the person, in Open Maker's app or in their browser. Use it once, when you have finished. The answer says where it is: tell them that. Later versions show there by themselves.", design, ["design"], reads=False),
     ]
 
 
@@ -148,7 +152,7 @@ def how_to_draw() -> str:
 def _without_offers(line: re.Match[str]) -> str:
     """The files to download are worth knowing from outside, too."""
 
-    files = line[0].partition(" “Have it printed”")[0]
+    files = line[0].partition(" “Order a print”")[0]
     return f"{files}\n" if files != line[0] else ""
 
 
@@ -164,10 +168,12 @@ class _Work:
         self.over = False  # the window has the design back
         self.silent = False  # it is over only because nothing was heard for a while. The agent may still be thinking
         self._calls, self._until, self._begun = 0, time.monotonic() + HOLD_SECONDS, time.monotonic()
+        self._drew = False
         self._changed = threading.Condition()
         turn.text(f"Made by {by}, which you asked in its own window.")
         self._holding = threading.Thread(target=self._hold, name="maker-visitor", daemon=True)
         self._holding.start()
+        maker.outside.changed(turn.design.id)
 
     @property
     def refuses(self) -> bool:
@@ -185,6 +191,7 @@ class _Work:
             if not self.goes_on():
                 return None
             self._calls += 1
+            self._drew = self._drew or name == "draw"
             refused = self.refuses
         try:
             return self.turn.use(name, given)
@@ -192,9 +199,10 @@ class _Work:
             with self._changed:
                 self._calls -= 1
                 if not refused:
-                    self._until = time.monotonic() + HOLD_SECONDS
+                    self._until = time.monotonic() + (HOLD_SECONDS if self._drew else min(HOLD_SECONDS, RESIZED_SECONDS))
                     self.turn.seconds = max(1, round(time.monotonic() - self._begun))
                 self._changed.notify_all()
+            self.maker.outside.changed(self.turn.design.id)
 
     def was_only_silent(self, by: str) -> bool:
         return self.by == by and self.over and self.silent and time.monotonic() - self._until < GOES_ON_SECONDS
@@ -214,6 +222,7 @@ class _Work:
                 self.maker._keep(self.turn, self.by)
             finally:
                 self.over = True
+        self.maker.outside.changed(self.turn.design.id)
 
 
 class Visitors:
@@ -223,7 +232,8 @@ class Visitors:
         self.server, self.maker = server, server.maker
         self._works: dict[str, _Work] = {}
         self._last: dict[str, _Work] = {}  # the last one for each design, also when it is over
-        self._lock = threading.Lock()
+        self._lock, self._showing = threading.Lock(), threading.Lock()
+        self._hands_over = 0.0  # to the app, until then: this one may not end before the agent has its answer
 
     def use(self, name: Any, given: Any) -> Answer:
         given = dict(given) if isinstance(given, dict) else {}
@@ -281,9 +291,9 @@ class Visitors:
             said = work.use(name, given)
         return Answer(f"Design: {work.turn.design.id}\n{said.text}", said.failed, said.picture)
 
-    def _begin(self, design: Design | None, given: dict[str, Any], by: str, request: str) -> _Work:
+    def _begin(self, chosen: Design | None, given: dict[str, Any], by: str, request: str) -> _Work:
         maker = self.maker
-        design = design or maker.designs.new(_one_line(given.get("title")) or request or "New design")
+        design: Design = chosen or maker.designs.new(_one_line(given.get("title")) or request or "New design")
         turn = Turn(maker.engine, maker.designs, design, maker.plugins, request or f"(Asked in {by})", watched=False)
         last = self._last.get(design.id)
         if not request and last and last.was_only_silent(by):  # it had not finished, and says nothing of a new wish
@@ -300,20 +310,68 @@ class Visitors:
         work = self._works.get(design.id)
         if work and work.by == by:
             work.finish()
+        # With folders of its own, the app would show other designs than this one does.
+        app = None if self.maker.given or self.maker.settings.folder != usual_folder().resolve() else outside.the_app()
         if self.server.secret:  # it belongs to an app, and a browser would be refused
-            return Answer(f"Open Maker runs as an app here. “{design.title}” is in its list, at the top. Tell the person to look there.")
+            return Answer(self._in_our_window(design, by, app))
+        # Somebody who is at work in their browser on this one stays there: the app would end it.
+        if app and os.environ.get(BACKGROUND) and not self.maker.outside.is_seen:
+            self._hands_over = float("inf")
+            try:
+                if said := self._in_the_app(design, by, app):
+                    return said
+            finally:
+                self._hands_over = time.monotonic() + 2
         address = self.server.way_in(f"open/{design.id}", once=True)
         if not webbrowser.open(address):
             return Answer(f"No browser could be opened. Give the person this address: {address}")
         return Answer(f"“{design.title}” is open in Open Maker's window, in their browser.")
+
+    def _in_our_window(self, design: Design, by: str, app: Path | None) -> str:
+        """This Open Maker belongs to the app. Its window goes to the design and comes to the front, unless the person is in the middle of something."""
+
+        with self._showing:  # one after the other: the window can only go to one
+            went = self.maker.outside.show(design.id, design.title, by, AT_ONCE_SECONDS)
+            if went is not False and app:  # the window may be closed. Then this opens it
+                outside.to_front(app)
+            if went is None:
+                went = self.maker.outside.show(design.id, design.title, by, SHOW_SECONDS)
+        if went:
+            return f"“{design.title}” is open in the window of the Open Maker app."
+        if went is None:
+            return f"“{design.title}” is in the Open Maker app, at the top of its list. The window did not go there by itself. Tell the person to look there."
+        return f"The person is in the middle of something else in the Open Maker app, so the window stayed where it is. A line in it says that “{design.title}” is ready, with a button to open it. Tell them so."
+
+    def _in_the_app(self, design: Design, by: str, app: Path) -> Answer | None:
+        """The app is on this computer, and closed. It brings an Open Maker of its own, which is asked to show the design. This one here ends then,
+        because two would write into the same folder (``end_when_alone``). ``None``: the app can't be started, so the browser has to do."""
+
+        folder, until, begun = self.maker.settings.folder, time.monotonic() + APP_SECONDS, time.time() - 1
+        if not outside.to_front(app):
+            return None
+        wants = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "open_window", "arguments": {"design": design.id, "by": by}}}).encode()
+        while time.monotonic() < until:
+            for file in _files(folder):
+                about = _about(file)
+                its = about and about.get("app", _when(file) > begun)  # until 0.1.6 it didn't say whose it is. Such a one says where its list is
+                try:
+                    said = Link(None, folder)._ask(about, wants) if about and its else None
+                except NotThere:
+                    return Answer(f"“{design.title}” is in the Open Maker app, at the top of its list. Tell the person to look there.")
+                if said:
+                    return Answer(said["content"][0]["text"], bool(said.get("isError")))
+            time.sleep(0.3)
+        # No browser now: its page would stop as soon as the app is there. The first start of an app takes longest.
+        address = self.server.way_in(f"open/{design.id}", once=True)
+        return Answer(f"The Open Maker app has been started, and isn't ready yet. “{design.title}” is at the top of its list as soon as it is. Tell the person so. Only if the app doesn't come at all, this address shows the design in their browser: {address}")
 
     def end_when_alone(self) -> None:
         """For one that an agent started: nobody would think of ending it."""
 
         mine = _file(self.maker.settings.folder, os.getpid())
         while True:
-            time.sleep(5)
-            if self.maker.turns or self.maker.engine.at_work or self.maker.designs.moving:
+            time.sleep(ALONE_LOOKS_SECONDS)
+            if self.maker.turns or self.maker.engine.at_work or self.maker.designs.moving or time.monotonic() < self._hands_over:
                 continue
             # The person started one themselves. Two would write into the same folder, so this one goes.
             newer = any(file != mine and _about(file) and file.stat().st_mtime > mine.stat().st_mtime for file in _files(self.maker.settings.folder)) if mine.is_file() else False
@@ -347,9 +405,9 @@ def let_in(server: Server) -> None:
     visitors, file = Visitors(server), _file(server.maker.settings.folder, os.getpid())
     word = server.maker.door.open(visitors)  # type: ignore[arg-type] - it is used like a turn
     server.RequestHandlerClass = _Pages
-    private(file, as_json({"tools": server.maker.door.address, "word": word, "version": __version__}))
+    private(file, as_json({"tools": server.maker.door.address, "word": word, "version": __version__, "app": bool(server.secret)}))
     atexit.register(file.unlink, missing_ok=True)
-    if os.environ.get(BACKGROUND):
+    if os.environ.get(BACKGROUND) and not server.secret:
         threading.Thread(target=visitors.end_when_alone, name="maker-alone", daemon=True).start()
 
 
@@ -360,16 +418,17 @@ def _file(settings: Path, pid: int) -> Path:
     return settings / f"running-{pid}.json"
 
 
+def _when(file: Path) -> float:
+    with contextlib.suppress(OSError):
+        return file.stat().st_mtime
+    return 0.0
+
+
 def _files(settings: Path) -> list[Path]:
-    def when(file: Path) -> float:
-        with contextlib.suppress(OSError):
-            return file.stat().st_mtime
-        return 0.0
-
-    return sorted(settings.glob("running-*.json"), key=when, reverse=True)
+    return sorted(settings.glob("running-*.json"), key=_when, reverse=True)
 
 
-def _about(file: Path) -> dict[str, str] | None:
+def _about(file: Path) -> dict[str, Any] | None:
     """Where it is and the word that opens it, or ``None`` if that Open Maker has ended."""
 
     try:
@@ -510,7 +569,7 @@ def serve(designs: Path | None, settings: Path) -> int:
     def call(number: Any, name: Any, given: Any) -> None:
         try:
             result = link.call(name, {**(given if isinstance(given, dict) else {}), "by": who["name"]})
-        except Exception as exc:  # the agent has to hear of it, whatever it is
+        except Exception as exc:  # the agent has to hear of it, whatever it is  # noqa: BLE001
             says = str(exc) if isinstance(exc, NotThere) else f"Open Maker could not be reached: {type(exc).__name__}: {exc}"
             result = {"content": [{"type": "text", "text": says}], "isError": True}
         say(number, result=result)
@@ -528,8 +587,8 @@ def serve(designs: Path | None, settings: Path) -> int:
             number, method, given = message["id"], message["method"], message.get("params")
             given = given if isinstance(given, dict) else {}
             if method == "initialize":
-                client = given.get("clientInfo") if isinstance(given.get("clientInfo"), dict) else {}
-                who["name"] = _called(client) or who["name"]
+                client = given.get("clientInfo")
+                who["name"] = _called(client if isinstance(client, dict) else {}) or who["name"]
             if method == "tools/call" and not inside:
                 calls.submit(call, number, given.get("name"), given.get("arguments"))
             elif (result := _answer(method, given, inside=inside)) is not None:

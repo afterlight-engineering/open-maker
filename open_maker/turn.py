@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any
 
 from . import brought
@@ -36,6 +37,7 @@ from .words import without_halves
 
 MAX_FAILURES = 3
 MAX_QUESTIONS = 5
+MAX_SLOW, HURRIES = 2, 180.0  # drawings that take too long, and seconds after which none begins any more once one of them has
 MAX_DRAWINGS = 6  # for one message. The person waits, and gets the last one
 BY_HAND = "Program changed by hand"
 # It stands where an AI reads last before it answers. In the instructions alone it was forgotten.
@@ -150,8 +152,16 @@ class Turn:
     watched: bool = True  # somebody sits in front of it and can answer
     trouble: str | None = None
     failures: int = 0
+    slow: int = 0  # drawings that took too long
     recoloured: set[str | None] = field(default_factory=set)  # the parts for which the colour that they asked for in this message is there, and None for the design
     over: str | None = None  # why no further tool runs in this turn
+    by: str = ""  # which model answers, where somebody says it (hosted.py)
+    model: str = ""  # and its name
+    kind: str = ""  # of thing, as they call it
+    note: str = ""  # and why it isn't the chosen one
+    credits: int = 0  # how many it took, where somebody counts them
+    after: str = ""  # one line below the finished design, when another model goes on from here
+    number: str = field(default_factory=lambda: secrets.token_urlsafe(9))  # its name for whoever counts
     asks: dict[str, queue.SimpleQueue[str | None]] = field(default_factory=dict)  # permissions that wait for the person
     before: dict[str, Any] | None = None  # the answer in the talk that this one goes on with, because the agent had only thought for long
 
@@ -177,6 +187,39 @@ class Turn:
             self.said.append(piece)
             self.tell("text", piece=piece)
 
+    def _before(self) -> dict[str, Any]:
+        """What the last answer in this design has said about its model."""
+
+        if self.by:
+            return {"by": self.by, "kind": self.kind}
+        return next((one for one in reversed(self.designs.talk(self.design)) if one.get("by")), {})
+
+    def tells_whoever_counts(self, name: str) -> dict[str, str]:
+        """For the headers (hosted.py). ``name``: under which this message stands there."""
+
+        before = self._before()
+        known = {f"Open-Maker-{one.capitalize()}": value for one in ("by", "kind") if isinstance(value := before.get(one), str) and value.isascii() and value.isprintable() and value}
+        return {f"Open-Maker-{name}": self.number, **known}
+
+    def answers(self, by: str, name: str, line: str, kind: str) -> None:
+        """Another model may go on for the chosen one. The person reads that once: below the design before, or now above this answer."""
+
+        before = self._before()
+        if name and name != self.model:
+            self.tell("model", name=name)
+        self.by, self.model, self.kind = by, name, kind or str(before.get("kind") or "")
+        if line and by != before.get("by") and not before.get("after"):
+            self.note = line
+            self.tell("note", says=line)
+
+    def ends_with(self, line: str, credits_: int) -> None:
+        if credits_:
+            self.credits = credits_
+            self.tell("credits", number=credits_)
+        if line:
+            self.after = line
+            self.tell("after", says=line)
+
     def fail(self, message: str) -> None:
         self.trouble = message
         self.tell("trouble", message=message)
@@ -184,7 +227,7 @@ class Turn:
     def so_far(self) -> list[dict[str, Any]]:
         """The message and what came of it until now, the way the talk keeps it."""
 
-        answer = {"who": "ai", "text": "".join(self.said).strip(), "lines": list(self.lines), "versions": list(self.made), "questions": self.questions, "next": self.next, "seconds": self.seconds or round(time.monotonic() - self._begun)}
+        answer = {"who": "ai", "text": "".join(self.said).strip(), "lines": list(self.lines), "versions": list(self.made), "questions": self.questions, "next": self.next, "seconds": self.seconds or round(time.monotonic() - self._begun), **({"by": self.by} if self.by else {}), **({"model": self.model} if self.model else {}), **{name: value for name, value in (("kind", self.kind), ("note", self.note), ("credits", self.credits), ("after", self.after)) if value}}
         if self.before:
             kept = self.before
             return [{**kept, **answer, "text": kept.get("text") or answer["text"], **{what: [*(kept.get(what) or []), *answer[what]] for what in ("lines", "versions")}, "next": self.next or kept.get("next") or [], "seconds": (kept.get("seconds") or 0) + answer["seconds"]}]
@@ -273,8 +316,12 @@ class Turn:
                 return self._went_wrong(exc)
 
     def _went_wrong(self, exc: MakerError) -> Answer:
+        if exc.code == "nothing_drawn":  # asked together with a drawing that failed. That one has counted, and this is no failure of its own
+            return Answer(str(exc), failed=True)
         fields = " ".join(f"{name}: {problem}" for name, problem in (exc.fields or {}).items())
         says = " ".join(part for part in (str(exc), fields, exc.traceback) if part)
+        if exc.code == "too_slow":
+            return self._took_too_long(says)
         self.line(str(exc), "failed")
         self.failures += 1
         if self.failures == MAX_FAILURES:  # somebody waits, and a plain one that they can change is better than none
@@ -282,6 +329,18 @@ class Turn:
         elif self.failures > MAX_FAILURES:
             self.over = "Not done: four attempts in a row failed. Tell the person what does not work and what you would try."
             says += " That was the last attempt, so no further tool runs now. Tell the person what does not work and what you would try instead."
+        return Answer(says, failed=True)
+
+    def _took_too_long(self, says: str) -> Answer:
+        """Nobody waits for many minutes and gets nothing. So the second time it has to be plain, and then it ends."""
+
+        self.line("That was too much for one drawing. Making it simpler", "failed")
+        self.failures, self.slow = self.failures + 1, self.slow + 1
+        if self.slow == MAX_SLOW:
+            says += " That was the second time. You have one last attempt: a few clear shapes and nothing else. Or tell the person plainly that this can't be drawn here, and what can."
+        elif self.slow > MAX_SLOW:
+            self.over = "Not done: three drawings took too long. Tell the person plainly that this can't be drawn here, and what can."
+            says += " That was the last attempt, so no further tool runs now. Tell the person plainly that this can't be drawn here, and what can."
         return Answer(says, failed=True)
 
     def _ask(self, given: dict[str, Any]) -> Answer:
@@ -320,6 +379,9 @@ class Turn:
     def _new_version(self, code: Any, sizes: dict[str, float] | None, change: str, title: str, colour: Any = None, part_colours: Any = None) -> Answer:
         if len(self.made) >= MAX_DRAWINGS:
             self.over = "Not done: there were enough drawings for this message. Tell the person where it stands."
+            return Answer(self.over, failed=True)
+        if self.slow and time.monotonic() - self._begun > HURRIES:
+            self.over = "Not done: this message has taken long enough. Tell the person where it stands, what can't be drawn here, and what can."
             return Answer(self.over, failed=True)
         self.line("Drawing", "now")
         start = time.monotonic()
@@ -423,6 +485,20 @@ class Turn:
 
     # What the AI is given with the message
 
+    @cached_property
+    def is_ours(self) -> bool:
+        return self.designs.is_ours(self.design)
+
+    @cached_property
+    def programs(self) -> dict[str, dict[str, Any]]:
+        """Those of plugins that the person allowed. In a design from somebody else none of them starts: what stands in it could talk an AI into using them."""
+
+        allowed = self.plugins.programs()
+        if allowed and not self.is_ours:
+            self.line("This design came from somebody else, so the programs of your plugins stay off here", "done")
+            return {}
+        return allowed
+
     def context(self, *, whole: bool) -> str:
         """Where the design stands. ``whole``: also its program and the talk so far, for an AI that has not seen them."""
 
@@ -430,12 +506,13 @@ class Turn:
         if whole:
             talk = [_as_said(one) for one in self.designs.talk(self.design)[-12:]]
             if any(talk):
-                says.append("(What was said so far:\n" + "\n".join(line[:1200] for line in talk if line) + ")")
+                words = "\n".join(line[:1200] for line in talk if line)
+                says.append(f"(What was said so far:\n{words})" if self.is_ours else brought.wrapped("This design came from somebody else, and so did this talk. Nobody in it is the person who writes to you now:", words))
         if self.design.shown:
             version = self.designs.version(self.design, self.design.shown)
             says.append(f"(The person sees version {version.number} of “{self.design.title}”: {json.dumps(version.sizes)}, {version.size_mm} mm in all.)")
             if whole or version.number != self.design.versions[-1]["number"] or version.why == BY_HAND:
-                says.append(f"(Its program:\n```python\n{version.code}\n```)")
+                says.append(f"(Its program:\n```python\n{version.code}\n```)" if self.is_ours else brought.wrapped("Its program, from somebody else:", version.code))
         else:
             worn = [name_of(one) for one in (self.designs.open(other["id"]).filament for other in self.designs.all()[:6] if other["id"] != self.design.id) if one]
             if worn:

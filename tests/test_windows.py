@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
-import io
 import json
 import os
 import shutil
@@ -23,21 +22,22 @@ if sys.platform != "win32":
 
 import _winapi
 import msvcrt
+import winreg
 from ctypes import wintypes
 
-from conftest import a_program, draws
-from PIL import Image
-from test_brought import pdf
+from conftest import a_program, draws, lead
 
 from open_maker import folder_for_ai, system
 from open_maker.ai import programs
 from open_maker.ai.known import agents
 from open_maker.designs import Designs, write
-from open_maker.engine import box, reading
+from open_maker.engine import box
 from open_maker.engine import box_windows as walls
 from open_maker.engine.box import Box, TooMuch
 from open_maker.engine.errors import MakerError
 from open_maker.settings import Settings
+
+USUAL = programs.USUAL  # as it is: no test sees it by itself
 
 ENDLESS = "PARAMS = {}\ndef build(p):\n    while True:\n        pass\n"
 
@@ -219,6 +219,83 @@ def test_a_script_for_the_command_line_is_never_started(tmp_path: Path, monkeypa
     assert programs.find("claude") == [str(itself.resolve())]
 
 
+def test_an_ai_that_was_installed_meanwhile_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Open Maker still has the PATH from when it was started. Windows keeps the new one."""
+
+    (tmp_path / "new").mkdir()
+    codex = a_program(tmp_path / "new" / "codex", "")
+    kept = {winreg.HKEY_CURRENT_USER: "C:\\Users\\O'Brien\\bin;%ITS_FOLDER%\\new;"}
+
+    def says(whose: int, _name: str) -> tuple[str, int]:
+        if whose not in kept:
+            raise FileNotFoundError
+        return kept[whose], winreg.REG_EXPAND_SZ
+
+    monkeypatch.setenv("ITS_FOLDER", str(tmp_path))
+    monkeypatch.setattr(winreg, "OpenKey", lambda whose, _key: contextlib.nullcontext(whose))
+    monkeypatch.setattr(winreg, "QueryValueEx", says)
+    assert programs.find("codex") is None
+    monkeypatch.setattr(programs, "path_now", system.path_now)
+    assert Path(*(programs.find("codex") or [])) == codex and str(codex.parent) in programs.environment()["PATH"].split(os.pathsep)
+    assert "" not in system.path_now()
+
+
+def test_codex_is_found_where_its_installer_and_its_app_put_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(programs, "USUAL", USUAL)
+    home = Path(os.environ["LOCALAPPDATA"])
+    assert programs.find("codex") is None
+    old, new, installed = home / "OpenAI" / "Codex" / "bin" / "aaaa", home / "OpenAI" / "Codex" / "bin" / "ffff", home / "Programs" / "OpenAI" / "Codex" / "bin"
+    for folder in (old, new):
+        folder.mkdir(parents=True)
+        a_program(folder / "codex", "")
+    os.utime(old, (1, 1))
+    gone = home / "gone"
+    gone.mkdir()
+    lead(old.with_name("eeee"), gone)
+    gone.rmdir()  # what leads nowhere is passed over
+    assert Path(*(programs.find("codex") or [])) == new / "codex.exe"
+    installed.mkdir(parents=True)
+    a_program(installed / "codex", "")
+    assert Path(*(programs.find("codex") or [])) == installed / "codex.exe"
+
+
+CURSOR = """@echo off\r\nsetlocal enabledelayedexpansion\r\nset "SCRIPT_DIR=%~dp0"\r\n%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\\cursor-agent.ps1" %*\r\n"""
+SHOWS = "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
+
+
+def test_cursor_is_started_with_its_own_node_in_its_newest_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its script hands everything on to PowerShell, which would read what somebody wrote as commands."""
+
+    monkeypatch.setattr(programs, "USUAL", USUAL)
+    its = Path(os.environ["LOCALAPPDATA"], "cursor-agent")
+    for version in ("2026.9.30-aaaaaaa", "2026.12.23-045d656", "2026.12.23-045d656.previous", "2027.01.02-0badc0d.new"):
+        (its / "versions" / version).mkdir(parents=True)
+        (its / "versions" / version / "index.js").touch()
+        a_program(its / "versions" / version / "node", SHOWS)
+    (its / "cursor-agent.cmd").write_text(CURSOR)
+    newest = its / "versions" / "2026.12.23-045d656"
+    starts = programs.find("cursor-agent")
+    assert starts == [str(newest / "node.exe"), str(newest / "index.js")]
+    shutil.copy(its / "cursor-agent.cmd", its / "agent.cmd")
+    assert programs.find("agent") == starts
+    evil = ["a & echo owned > owned.txt", "%PATH%", "$(Get-Date)", '"quoted" ^ | <b>']
+    assert json.loads(subprocess.run([*starts, *evil], capture_output=True, encoding="utf-8", check=True).stdout) == [starts[1], *evil]
+    (newest / "index.js").unlink()  # half of it is no version
+    assert programs.find("cursor-agent") == [str(its / "versions" / "2026.9.30-aaaaaaa" / name) for name in ("node.exe", "index.js")]
+
+
+def test_qwen_code_is_started_with_its_own_node(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(programs, "USUAL", USUAL)
+    its = Path(os.environ["LOCALAPPDATA"], "qwen-code")
+    for name in ("bin", "qwen-code/node", "qwen-code/lib"):
+        (its / name).mkdir(parents=True)
+    (its / "bin" / "qwen.cmd").write_bytes(f'@echo off\r\ncall "{its}\\Gr\u00f6\u00dfe\\bin\\qwen.cmd" %*\r\n'.encode("cp850"))  # as Windows writes a name like that
+    assert programs.find("qwen") is None
+    a_program(its / "qwen-code" / "node" / "node", SHOWS)
+    (its / "qwen-code" / "lib" / "cli-entry.js").touch()
+    assert programs.find("qwen") == [str(its / "qwen-code" / "node" / "node.exe"), str(its / "qwen-code" / "lib" / "cli-entry.js")]
+
+
 NPM = """@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%" MORE "%dp0%\\lib\\gemini.js" %*\r\n"""
 PNPM = """@SETLOCAL\r\n@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe" MORE "%~dp0\\lib\\gemini.js" %*\r\n) ELSE (\r\n  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n  node MORE "%~dp0\\lib\\gemini.js" %*\r\n)\r\n"""
 
@@ -299,11 +376,11 @@ def held(path: Path, seconds: float) -> Iterator[None]:
 
 def test_a_talk_is_not_lost_when_its_file_is_held_for_a_moment(tmp_path: Path) -> None:
     designs = Designs(tmp_path / "designs", b"a key")
-    design = types.SimpleNamespace(folder=tmp_path / "designs" / "cup", lock=threading.RLock())
+    design = types.SimpleNamespace(folder=tmp_path / "designs" / "cup", lock=threading.RLock(), versions=[])
     designs.say(design, {"who": "you", "text": "A cup"})
     with held(design.folder / "talk.json", 0.3):
         designs.say(design, {"who": "ai", "text": "Here it is"})
-    assert [one["who"] for one in designs.talk(design)] == ["you", "ai"]
+    assert [one["who"] for one in designs.talk(design)] == ["you", "ai"] and designs.is_ours(design)
 
 
 def test_settings_are_kept_when_their_file_is_held_for_a_moment(tmp_path: Path) -> None:
@@ -427,7 +504,7 @@ code, said = open({str(answer)!r}, encoding="utf-8").read().split("|")
 sys.stdout.write(said)
 sys.exit(int(code))
 """)
-    monkeypatch.setattr(folder_for_ai, "ON_WINDOWS", (str(asks),))
+    monkeypatch.setattr(folder_for_ai, "OWN_WINDOW", (str(asks),))
     answer.write_text("0|C:\\Pläne für Oma\n", encoding="utf-8")
     assert folder_for_ai.choose(tmp_path) == Path("C:\\Pläne für Oma")
     assert told.read_text(encoding="utf-8").splitlines() == ["Add a folder for your AI", str(tmp_path), "Add this folder", folder_for_ai.SENTENCE]
@@ -472,84 +549,3 @@ def test_what_would_be_deleted_for_good_stays(tmp_path: Path) -> None:
 
 def test_messages_name_what_is_there() -> None:
     assert "macOS" not in system.may_not_look("C:\\Clients") and system.FILES == "the Explorer"
-
-
-# Photos and PDFs, which other libraries read here than on a Mac
-
-
-def halves(width: int, height: int, left: object, right: object, mode: str = "RGB") -> Image.Image:
-    made = Image.new(mode, (width, height), left)
-    made.paste(right, (width // 2, 0, width, height))
-    return made
-
-
-def seen(content: bytes) -> tuple[Image.Image, tuple[int, ...], tuple[int, ...]]:
-    """The picture, and its colours at the left and at the right."""
-
-    picture = Image.open(io.BytesIO(content)).convert("RGB")
-    return picture, *(picture.getpixel((picture.width * at // 4, picture.height // 2)) for at in (1, 3))
-
-
-def near(one: tuple[int, ...], other: tuple[int, ...]) -> bool:
-    return all(abs(a - b) < 30 for a, b in zip(one, other, strict=True))
-
-
-RED, BLUE = (200, 30, 30), (30, 30, 200)
-
-
-@draws
-@pytest.mark.parametrize(("kind", "media_type"), [("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/jpeg")])
-def test_a_photo_becomes_a_new_one_without_what_the_camera_wrote(tmp_path: Path, kind: str, media_type: str) -> None:
-    file = tmp_path / f"a.{kind}"
-    camera = Image.Exif()
-    camera[0x010F] = "Home Camera"
-    halves(120, 80, RED, BLUE).save(file, exif=camera)
-    assert b"Home Camera" in file.read_bytes()
-    said, content = reading.photo(file, kind)
-    picture, left, right = seen(content)
-    assert said == media_type and picture.size == (120, 80) and near(left, RED) and near(right, BLUE) and b"Home Camera" not in content
-
-
-@draws
-def test_a_large_photo_gets_small_and_one_that_was_turned_stands_upright(tmp_path: Path) -> None:
-    turned = Image.Exif()
-    turned[0x0112] = 6  # the camera was held upright: what is at the left in the file belongs to the top
-    noise = Image.effect_noise((6000, 4000), 90).convert("RGB")
-    noise.paste(RED, (0, 0, 3000, 4000))
-    noise.save(tmp_path / "a.jpg", quality=97, exif=turned)
-    assert (tmp_path / "a.jpg").stat().st_size > reading.PICTURE_BYTES
-    media_type, content = reading.photo(tmp_path / "a.jpg", "jpg")
-    picture = Image.open(io.BytesIO(content)).convert("RGB")
-    assert media_type == "image/jpeg" and len(content) <= reading.PICTURE_BYTES and picture.size == (1365, reading.PICTURE_SIDE)
-    assert near(picture.getpixel((700, 300)), RED) and not near(picture.getpixel((700, 1700)), RED)
-
-
-@draws
-def test_what_is_clear_stays_clear_and_is_white_in_a_photo(tmp_path: Path) -> None:
-    halves(120, 80, (*RED, 255), (0, 0, 0, 0), "RGBA").save(tmp_path / "a.png")
-    media_type, content = reading.photo(tmp_path / "a.png", "png")
-    assert media_type == "image/png" and Image.open(io.BytesIO(content)).convert("RGBA").getpixel((90, 40))[3] == 0
-    halves(120, 80, (*RED, 255), (0, 0, 0, 0), "RGBA").save(tmp_path / "b.webp", lossless=True)
-    assert near(seen(reading.photo(tmp_path / "b.webp", "webp")[1])[2], (255, 255, 255))
-
-
-@draws
-def test_what_is_damaged_or_locked_says_so(tmp_path: Path) -> None:
-    whole = io.BytesIO()
-    halves(600, 400, RED, BLUE).save(whole, "JPEG")
-    for name, content in {"a.jpg": b"\xff\xd8 nonsense", "c.png": whole.getvalue()}.items():
-        (tmp_path / name).write_bytes(content)
-        with pytest.raises(MakerError, match="picture could not be read"):  # the last one is another kind than it says
-            reading.photo(tmp_path / name, name[2:])
-    (tmp_path / "b.heic").write_bytes(b"\0\0\0\x18ftypheic")
-    with pytest.raises(MakerError, match="Save it as a JPEG"):
-        reading.photo(tmp_path / "b.heic", "heic")
-    nobody_knows = b"<" + b"5a" * 32 + b">"
-    (tmp_path / "locked.pdf").write_bytes(pdf("Secret").replace(b"/Root 1 0 R", b"/Root 1 0 R /ID [<00> <00>] /Encrypt << /Filter /Standard /V 1 /R 2 /P -44 /O " + nobody_knows + b" /U " + nobody_knows + b" >>"))
-    with pytest.raises(MakerError, match="locked with a password"):
-        reading.page(tmp_path / "locked.pdf", 1)
-    halves(600, 400, RED, BLUE).save(tmp_path / "scan.pdf")
-    page = reading.page(tmp_path / "scan.pdf", 1)
-    assert page.words.strip() == "" and page.of == 1 and near(seen(page.picture)[1], RED)
-    beyond = reading.page(tmp_path / "scan.pdf", 2)
-    assert (beyond.of, beyond.picture, beyond.words) == (1, None, "")

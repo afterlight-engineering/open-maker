@@ -1,5 +1,8 @@
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, OnPhone, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, OnPhone, Outside, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import { through } from "../lib/awake";
+import { below } from "../lib/below";
+import { isHosted, setHosted } from "../lib/hosted";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
@@ -8,19 +11,19 @@ export class Trouble extends Error {
   }
 }
 
-const GONE = "Open Maker does not answer. Is it still running in the Terminal?";
+const gone = () => (isHosted() ? "Open Maker does not answer. Are you online? Then try it again in a moment." : "Open Maker does not answer. Is it still running in the Terminal?");
 
 /** `body` goes as JSON, and a file goes as it is. `keepalive`: it arrives also when the page is closed in this moment. */
 export async function ask<T>(path: string, body?: object, signal: AbortSignal | null = null, more: Record<string, string> = {}, keepalive = false): Promise<T> {
   let answer: Response;
   const file = body instanceof Blob;
   try {
-    answer = await fetch(path, body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : undefined);
+    answer = await through(() => fetch(below(path), body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : undefined), signal);
   } catch {
-    throw new Trouble(GONE, true);
+    throw new Trouble(gone(), true);
   }
   const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; traceback?: string } } | null;
-  if (!said?.ok) throw new Trouble([said?.error?.message ?? GONE, said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code);
+  if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code);
   return said.data;
 }
 
@@ -30,9 +33,23 @@ interface Added {
 }
 
 export const api = {
-  health: () => ask<Health>("/api/health"),
+  health: async () => {
+    const health = await ask<Health>("/api/health");
+    setHosted(health.hosted === true);
+    return health;
+  },
+  /** What somebody typed before they signed in. Whoever stands in front of Open Maker kept it, and gives it once. */
+  typed: async (address: string): Promise<string> => {
+    const said = (await fetch(address, { method: "POST" }).then((answer) => answer.json()).catch(() => null)) as { data?: { words?: unknown } | null } | null;
+    const words = said?.data?.words;
+    return typeof words === "string" ? words.trim() : "";
+  },
   designs: () => ask<AllDesigns>("/api/designs"),
   open: (design: string) => ask<WholeDesign>(`/api/designs/${design}`),
+  /** What agents outside did since `after`. The answer waits until there is something, for half a minute at most. */
+  outside: (after: number | undefined, signal: AbortSignal) => ask<Outside>("/api/outside", { after }, signal),
+  /** What came of the wish to show a design of theirs. `null`: it could not be opened. */
+  wentThere: (number: number, went: boolean | null) => ask<object>("/api/outside", { number, went }),
   example: (name: string, into: Where | null) => ask<WholeDesign>("/api/examples", { name, ...into }),
   show: (design: string, number: number) => ask<Added>("/api/show", { design, number }),
   /** One version with all that was changed by hand. */
@@ -88,7 +105,7 @@ export const api = {
   remove: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/remove", { name }),
   stopPlugin: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/stop", { name }),
   switchPlugin: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/switch", { name, yes }),
-  allow: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/allow", { name, yes }),
+  allow: (name: string, yes: boolean, starts: string[]) => ask<{ plugins: Plugin[] }>("/api/plugins/allow", { name, yes, starts }),
   /** Fetch the newest version and try it. The one that runs goes on. */
   update: () => ask<Update>("/api/update", {}),
   /** Start again with the new version, as soon as nothing is being drawn. */
@@ -120,6 +137,10 @@ export interface Message {
 export type Heard =
   | { kind: "begun"; design: Design }
   | { kind: "text"; piece: string }
+  | { kind: "model"; name: string }
+  | { kind: "note"; says: string }
+  | { kind: "credits"; number: number }
+  | { kind: "after"; says: string }
   | ({ kind: "line" } & Line)
   | { kind: "version"; design: Design; version: Version }
   | { kind: "checked"; number: number; rows: CheckRow[] }
@@ -131,16 +152,16 @@ export type Heard =
   | { kind: "trouble"; message: string }
   | { kind: "over"; design: Design; seconds: number; next: string[] };
 
-export async function say(message: Message, hear: (heard: Heard) => void): Promise<void> {
+export async function say(message: Message, hear: (heard: Heard) => void, signal: AbortSignal | null = null): Promise<void> {
   let answer: Response;
   try {
-    answer = await fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message) });
+    answer = await through(() => fetch(below("/api/say"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message), signal }), signal);
   } catch {
-    throw new Trouble(GONE);
+    throw new Trouble(gone());
   }
   if (!answer.ok || !answer.body) {
     const said = (await answer.json().catch(() => null)) as { error?: { message: string } } | null;
-    throw new Trouble(said?.error?.message ?? GONE);
+    throw new Trouble(said?.error?.message ?? gone());
   }
   let over = false;
   await readEvents(answer.body, (kind, data) => {

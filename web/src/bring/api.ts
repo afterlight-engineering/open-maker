@@ -1,5 +1,6 @@
 import { api, ask } from "../api/client";
 import type { Plugin } from "../api/types";
+import { below } from "../lib/below";
 
 export type Kind = "picture" | "text" | "pdf" | "model" | "design" | "folder" | "other";
 
@@ -43,4 +44,4 @@ export const bring = {
 };
 
 /** The address of its picture, before and after its message was sent. */
-export const pictureOf = (card: Card, design: string | null) => (card.picture ? `/api/${design ? `designs/${design}/` : ""}files/${card.id}/picture` : null);
+export const pictureOf = (card: Card, design: string | null) => (card.picture ? below(`/api/${design ? `designs/${design}/` : ""}files/${card.id}/picture`) : null);

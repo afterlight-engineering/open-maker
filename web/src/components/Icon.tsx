@@ -49,7 +49,7 @@ export function Drawn({ d, size, dots = false }: { d: string; size?: SignSize; d
 
 export const Icon = ({ name, size }: { name: IconName; size?: SignSize }) => <Drawn d={PATHS[name]} size={size} />;
 
-/** Open Maker itself: our sun while it is being printed. Around it is the same air as around a sign, so it stands in line with them. The same drawing is in index.html, and in docs/brand for larger sizes. */
+/** Open Maker itself: our sun while it is being printed. Around it is the same air as around a sign, so it stands in line with them. The same drawing is in index.html, on our home page (see AGENTS.md), and in docs/brand for larger sizes. */
 export const OpenMaker = () => (
   <svg className="icon sun" viewBox="-1 -1 18 18" aria-hidden="true">
     <circle cx="8" cy="9" r="7" fill="#ffe9a8" />

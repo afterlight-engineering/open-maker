@@ -30,6 +30,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from . import hosted
 from .designs import write
 from .engine import Drawing
 from .engine.errors import MakerError
@@ -99,7 +100,7 @@ class OurDesigns:
         """Those with all their pictures, in our order."""
 
         return [
-            {"name": one["name"], "title": one["title"], "colour": one["colour"], "pictures": {kind: f"/api/ours/{one['name']}/{kind}?{one['files'][kind][:12]}" for kind in PICTURES}}
+            {"name": one["name"], "title": one["title"], "colour": one["colour"], "pictures": {kind: f"{hosted.below()}/api/ours/{one['name']}/{kind}?{one['files'][kind][:12]}" for kind in PICTURES}}
             for one in self._list
         ]
 
@@ -205,7 +206,7 @@ class OurDesigns:
     def soon(self) -> None:
         """Somebody opened the page."""
 
-        if self._list and not self.on:
+        if hosted.on() or (self._list and not self.on):  # what stands on a server was put there beforehand
             return
         due = time.time() - float(self.settings.get("designs_looked_at", 0)) > A_DAY if self._list else time.time() - self._failed_at > AGAIN
         if due and not self.busy:
@@ -266,6 +267,8 @@ class OurDesigns:
         name, wanted = self._name(one, kind), one["files"][kind]
         if name in self._files:
             return
+        if hosted.on():
+            raise MakerError(404, "not_fetched", "This design was not put here.")
         content = self._get(f"{self.where}/{name}", MAX_FILE)
         if hashlib.sha256(content).hexdigest() != wanted:
             raise MakerError(502, "not_fetched", "This design did not arrive whole. Try it again.")

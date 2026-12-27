@@ -35,7 +35,7 @@ export function useNotices(designs: Listed[] | null, onOpen: (design: string) =>
 export function Notices() {
   const [on, setOn] = useState(wanted);
   const [refused, setRefused] = useState(false);
-  if (!can()) return <p>This browser can’t show notices.</p>;
+  if (!can()) return <p>This browser can’t show notifications.</p>;
   const change = async (yes: boolean) => {
     const may = !yes || (await Notification.requestPermission()) === "granted";
     setRefused(!may);
@@ -51,7 +51,7 @@ export function Notices() {
       <input type="checkbox" checked={on} onChange={(event) => void change(event.target.checked)} />
       <span>
         Tell me when a design is ready
-        <span className="hint">{refused ? "Notices from Open Maker are not allowed on this computer. Allow them in its settings, and try again." : "With a notice of your computer, only while this window isn’t in front. It goes on drawing in any case."}</span>
+        <span className="hint">{refused ? "Notifications from Open Maker are not allowed on this computer. Allow them in its settings, and try again." : "With a notification of your computer, only while this window isn’t in front. It goes on drawing in any case."}</span>
       </span>
     </label>
   );

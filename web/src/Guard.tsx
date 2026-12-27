@@ -1,5 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { forget } from "./state";
+import { below } from "./lib/below";
+import { isHosted } from "./lib/hosted";
 
 /** Whatever goes wrong while the page draws itself, the window never stays empty. How this looks stands in `index.html`, which says the same when the page doesn't even come.
  *
@@ -16,7 +18,7 @@ export class Guard extends Component<{ children: ReactNode }, { broken: boolean;
     if (!broken) return this.props.children;
     return (
       <div className="load" role="alert">
-        <p className="late now"><b>Something went wrong on this page{open ? ` while “${open}” was open` : ""}.</b><br />Your designs are safe in their folder.<br /><a href="/">Load it again</a></p>
+        <p className="late now"><b>Something went wrong on this page{open ? ` while “${open}” was open` : ""}.</b><br />{isHosted() ? "Your designs are safe." : "Your designs are safe in their folder."}<br /><a href={below("/")}>Load it again</a></p>
       </div>
     );
   }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useEscape } from "../lib/keyboard";
 
 interface PopProps {
@@ -15,6 +15,8 @@ interface PopProps {
   onOpen?: () => void;
   /** It stays when the whole window loses the focus, for a list that opens another page. */
   stays?: boolean;
+  /** It may be long: then it ends at the edge of the window, and scrolls. */
+  fits?: boolean;
   /** Where the focus goes after a choice. Without it, back to the button. */
   backTo?: RefObject<HTMLElement | null> | undefined;
   /** For somebody else who opens it: a command. */
@@ -23,13 +25,15 @@ interface PopProps {
   children: (close: () => void) => ReactNode;
 }
 
+const EDGE = 24; // so much stays free at the edge of the window
+const LEAST = 200;
 const ROWS = "a[href], button:not(:disabled), input";
 
 /**
  * A button with a small list. The list goes when something is chosen, with Escape, with a press anywhere else, and when the focus leaves.
  * It stands where its nearest positioned parent puts it.
  */
-export function Pop({ button, label, hint, more, className = "", listClass = "", disabled = false, onOpen, stays = false, backTo, opener: given, children }: PopProps) {
+export function Pop({ button, label, hint, more, className = "", listClass = "", disabled = false, onOpen, stays = false, fits = false, backTo, opener: given, children }: PopProps) {
   const [state, setState] = useState<"shut" | "open" | "done">("shut"); // done: shut by a choice or with Escape, so the focus goes back
   const open = state === "open";
   const own = useRef<HTMLButtonElement>(null);
@@ -59,6 +63,12 @@ export function Pop({ button, label, hint, more, className = "", listClass = "",
       window.removeEventListener("blur", close);
     };
   }, [open, stays, opener]);
+
+  useLayoutEffect(() => {
+    if (!open || !fits || !list.current || !opener.current) return;
+    const [it, by] = [list.current.getBoundingClientRect(), opener.current.getBoundingClientRect()];
+    list.current.style.maxHeight = `${Math.max(LEAST, (it.top > by.top ? window.innerHeight - it.top : it.bottom) - EDGE)}px`; // it opens below its button or above it
+  }, [open, fits, opener]);
 
   const walk = (event: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
