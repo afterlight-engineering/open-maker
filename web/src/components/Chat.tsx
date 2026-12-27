@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type UIEvent } from "react";
-import type { AreaSelection, Design, Health, Permission, Question, Said } from "../api/types";
+import type { AreaSelection, Design, Health, Line, Permission, Question, Said } from "../api/types";
 import { Sent } from "../bring";
 import { inWords, useWaiting } from "../lib/awake";
+import { isHosted } from "../lib/hosted";
 import { useTyped } from "../lib/typed";
 import { Thumb } from "../shell/Thumb";
+import { SWITCH } from "../shell/words";
 import type { Maker } from "../state";
 import { Elsewhere, Row, type Waits } from "../waits";
 import { Box } from "./Box";
@@ -49,6 +51,8 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
   const follows = useRef(true); // it stays at the end, but nobody who reads further up is pulled away
   const last = talk.at(-1);
   const long = talk.length + waits.ones.length;
+  /** The first answer that names the switch for the web, as long as it is off. An AI that can't search has nothing to offer. */
+  const offers = health?.looks_up === false && health.ais.some((ai) => ai.chosen && ai.looks_up) ? talk.findIndex((one) => one.who === "ai" && one.text.includes(SWITCH)) : -1;
   const [back, setBack] = useState<{ text: string } | null>(null);
   const [other, setOther] = useState<number | null>(null); // so long was the talk when somebody wanted to write something else than an answer
   const alone = asks && other !== long && !health?.left?.full && health?.left?.share !== 0; // the box says when nothing is left, so it stays then
@@ -100,13 +104,13 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
           one.who === "you" ? (
             <p key={at} className="you"><span className="unseen">You: </span><Sent files={one.files} design={design?.id ?? null} />{one.text}</p>
           ) : (
-            <Answer key={at} one={one} design={design} now={working && at === talk.length - 1} last={at === talk.length - 1 && !working} onNext={alone} shown={shown} onShow={onShow} onSend={(text) => void onSend(text)} onStop={onStop} />
+            <Answer key={at} one={one} design={design} now={working && at === talk.length - 1} last={at === talk.length - 1 && !working} onNext={alone} shown={shown} onShow={onShow} onSend={(text) => void onSend(text)} onStop={onStop} onSwitch={at === offers ? onSettings : undefined} asked={permission !== null} />
           ),
         )}
         {permission ? (
           <div className="permission" role="alertdialog" aria-label="Your agent asks for a permission">
-            <p>Your agent wants to do something of its own on this computer:</p>
-            <code>{permission.wants}</code>
+            <p>{permission.why ?? "Your agent wants to do something of its own on this computer:"}</p>
+            {permission.why ? <p className="wants">{permission.wants}</p> : <code>{permission.wants}</code>}
             <div>
               {permission.options.map((option) => (
                 <button key={option.id} type="button" className={option.kind.startsWith("allow") ? "done" : "strong"} onClick={() => onAnswer(option.id)}>{option.says}</button>
@@ -135,11 +139,17 @@ interface AnswerProps {
   onShow: (version: number) => void;
   onSend: (text: string) => void;
   onStop: () => void;
+  /** To the settings, when the AI has just said that a search on the web would help. */
+  onSwitch?: () => void;
+  /** The person is asked for a permission, and until they answer nothing goes on. */
+  asked: boolean;
 }
 
-function Answer({ one, design, now, last, onNext, shown, onShow, onSend, onStop }: AnswerProps) {
+function Answer({ one, design, now, last, onNext, shown, onShow, onSend, onStop, onSwitch, asked }: AnswerProps) {
   const took = [one.model, one.credits && inCredits(one.credits)].filter(Boolean).join(" · ");
-  const steps = one.lines?.filter((line) => line.status !== "now") ?? [];
+  const steps = one.lines?.filter((line) => line.status !== "now" && !line.links) ?? [];
+  const web = one.lines?.filter((line) => line.links) ?? [];
+  const newest = one.lines?.at(-1);
   const made = one.versions?.at(-1);
   const about = design?.versions.find((version) => version.number === made);
   const before = design?.versions.findLast((version) => version.number < (one.versions?.[0] ?? 0))?.number;
@@ -148,7 +158,9 @@ function Answer({ one, design, now, last, onNext, shown, onShow, onSend, onStop 
       <span className="unseen">Your AI: </span>
       {one.note ? <p className="note">{one.note}</p> : null}
       {one.text.trim() ? <RichText text={one.text.trim()} className="text" /> : null}
-      {now ? <Working says={one.lines?.at(-1)?.says ?? "Thinking"} begun={one.seconds ?? 0} onStop={onStop} /> : null}
+      {onSwitch && !now ? <button type="button" className="done" onClick={() => onSwitch()}>Open Settings, {isHosted() ? "Usage" : "Your AI"}</button> : null}
+      {web.length ? <OnTheWeb lines={web} now={now} /> : null}
+      {now ? <Working says={asked ? "Waiting for your answer" : newest?.links ? "Looking it up" : (newest?.says ?? "Thinking")} begun={one.seconds ?? 0} onStop={onStop} /> : null}
       {made && design && !now ? (
         <button type="button" className="made" aria-current={made === shown} onClick={() => onShow(made)}>
           <Thumb design={design.id} number={made} />
@@ -182,6 +194,39 @@ function Answer({ one, design, now, last, onNext, shown, onShow, onSend, onStop 
       ) : null}
     </div>
   );
+}
+
+const FEW = 3;
+const count = (many: number, one: string, more: string) => (many ? [`${many} ${many === 1 ? one : more}`] : []);
+
+/** Each search and each page, whole. Open while it works, so that nobody has to look for what goes out. Many of them, or many links, fold up behind the answer, and the line says how many there were. */
+function OnTheWeb({ lines, now }: { lines: Line[]; now: boolean }) {
+  const pages = lines.filter(({ says }) => says.startsWith("Web page")).length;
+  const many = lines.length > FEW || lines.flatMap(({ links = [] }) => links.filter(place)).length > FEW ? `: ${[...count(lines.length - pages, "search", "searches"), ...count(pages, "page", "pages")].join(" and ")}` : "";
+  return (
+    <details className="web" open={now || !many}>
+      <summary>Looked up on the web{many}</summary>
+      <ul>
+        {lines.map(({ says, status, asks, links = [] }) => {
+          const good = links.filter(place);
+          const itself = good.find((url) => says.endsWith(url));
+          const name = (url: string) => (url === itself ? url : good.some((other) => other !== url && place(other) === place(url)) ? url.slice("https://".length) : place(url)); // two pages of one website have to be told apart
+          return (
+            <li key={`${says} ${asks}`}>
+              {itself ? says.slice(0, -itself.length) : says} {good.map((url) => <a key={url} className={url === itself ? "link whole" : "link"} href={url} target="_blank" rel="noopener noreferrer">{name(url)}</a>)}
+              {status === "failed" ? <small>{says.startsWith("Web page") ? "It stayed shut, because it doesn’t lead out to the web." : "It brought nothing back."}</small> : null}
+              {asks ? <small>It wanted to know: “{asks}”</small> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
+/** The name of a website, if it is one that may be pressed: a talk can come from somebody else, too. */
+function place(url: string) {
+  return /^https:\/\/(?:www\.)?([a-z0-9.-]+)(?:[/?#]|$)/.exec(url)?.[1] ?? "";
 }
 
 const time = (seconds: number) => (seconds === 1 ? "1 second" : seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`);

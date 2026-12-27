@@ -1,10 +1,16 @@
-"""Asks Claude directly, with an API key of your own. Anthropic bills your account for it, token by token."""
+"""Asks Claude directly, with an API key of your own. Anthropic bills your account for it, token by token.
+
+It may search the web with Anthropic's own tool (:mod:`looking_up`). The search runs on their side, and what it brings back comes in the
+same answer. It opens no page, and no website hears of this computer. Not every account and every server lets that tool through. Then the
+message goes on without it, and the AI knows that it can't search.
+"""
 
 from __future__ import annotations
 
 import contextlib
 import os
 import queue
+import re
 import socket
 import threading
 from collections import OrderedDict
@@ -17,7 +23,7 @@ from ..engine.errors import MakerError
 from ..plugins import Plugins
 from ..settings import Settings
 from ..turn import TOOLS, Turn
-from . import always, instructions
+from . import always, instructions, looking_up
 from .claude_code import _content
 from .models import How, from_anthropic
 
@@ -27,6 +33,14 @@ MAX_TOKENS = 64_000  # of one answer, thinking and a whole program included
 MAX_STEPS = 24
 AGAIN_AFTER = (1.0, 5.0)  # seconds, when Anthropic was busy
 MAX_MESSAGES = 80  # then the conversation begins anew with a summary of where the design stands
+# Their first one: it only searches. The later ones also run programs on their side, which nobody here needs. Whoever stands before Anthropic lets through exactly this.
+# Anthropic counts to five over all the answers to one message, as long as nothing but the results of our tools goes back in between. So it is the same number each time:
+# a smaller one would count what was searched twice. See https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#max-uses
+MOST = 5
+SEARCHES = {"type": "web_search_20250305", "name": "web_search", "max_uses": MOST}
+ABOUT_THE_TOOL = re.compile(r"web.?search|\btools?\b", re.IGNORECASE)
+OLD_SEARCHES = "web_search_tool_result"  # what an earlier one brought back, as it stands in the conversation
+NOT_THE_WEB = (401, 402, 429)  # the key, the money and a limit. Whatever else is refused may be the web
 
 
 class ApiKey:
@@ -38,6 +52,19 @@ class ApiKey:
         # together with everything before it, and refuses a conversation that was changed.
         self._talks: OrderedDict[str, tuple[str, list[dict[str, Any]]]] = OrderedDict()
         self._lock = threading.Lock()
+        self._refused: set[tuple[str, str]] = set()  # the keys and models with which nobody let it search, for as long as Open Maker runs
+        self._searching: set[_Web] = set()  # the messages that may use the web right now
+
+    @property
+    def looks_up(self) -> bool:
+        return (self.key() or "", (self.settings.get("ai_models") or {}).get(self.id) or MODEL) not in self._refused
+
+    def end_searches(self) -> None:
+        """Somebody has switched the web off. Once it is on again, all of them are tried anew."""
+
+        self._refused.clear()
+        for web in list(self._searching):
+            web.switch_off()
 
     def own(self) -> str:
         """The one that was typed in the settings."""
@@ -83,8 +110,10 @@ class ApiKey:
         client = anthropic.Anthropic(api_key=key, max_retries=0)  # see _heard
         knows = turn.designs.knows()
         told, own = instructions(self.plugins, knows), always(knows)  # one for the whole turn, even if a plugin is installed meanwhile
+        model, thinking = how.model or MODEL, how.thinking or THINKING
+        cant = looking_up.why_not(turn, self.settings, able=(key, model) not in self._refused)
         try:
-            self._loop(client, told, own, turn, how.model or MODEL, how.thinking or THINKING)
+            self._as_far_as_it_may(partial(self._loop, client, told, own, turn, model, thinking), turn, (key, model), cant)
         except (anthropic.APIError, httpx2.TransportError) as exc:
             if turn.stopped:
                 return  # then it is no fault that nothing comes any more
@@ -95,15 +124,51 @@ class ApiKey:
             # The library passes the others on as they are, once an answer has begun.
             raise MakerError(502, "broke_off", "The connection to Anthropic broke off in the middle of the answer. Send it again.") from exc
 
-    def _loop(self, client: Any, told: str, own: str, turn: Turn, model: str, thinking: str) -> None:
+    def _as_far_as_it_may(self, go: Callable[[str], None], turn: Turn, who: tuple[str, str], cant: str, anew: bool = False) -> None:
+        """With the web, and once more without it when somebody refuses that. ``anew``: what earlier searches brought was refused, and is left out."""
+
+        import anthropic
+
+        try:
+            return go(cant)
+        except anthropic.APIStatusError as exc:
+            status, says = exc.status_code, str(exc)
+            refused = (400 <= status < 500 and status not in NOT_THE_WEB and "credit balance" not in says) or status == 501
+            if cant or not refused or turn.stopped or turn.said or turn.made or any(line["status"] != "now" for line in turn.lines):
+                raise
+        if OLD_SEARCHES in says and not anew:
+            return self._as_far_as_it_may(go, turn, who, cant, anew=True)  # the conversation is forgotten already, so this one begins without them
+        go(looking_up.CANT)
+        if status in (403, 404, 405, 501) or ABOUT_THE_TOOL.search(says):  # and not because of something else that a new conversation has mended
+            self._refused.add(who)
+
+    def _loop(self, client: Any, told: str, own: str, turn: Turn, model: str, thinking: str, cant: str) -> None:
+        """``cant``: why it can't search the web."""
+
+        web = None if cant else _Web(turn)
+        if web is None:
+            return self._steps(client, told, own, turn, model, thinking, cant, None)
+        self._searching.add(web)
+        try:
+            self._steps(client, told, own, turn, model, thinking, cant, web)
+        finally:
+            self._searching.discard(web)
+            web.over()
+
+    def _steps(self, client: Any, told: str, own: str, turn: Turn, model: str, thinking: str, cant: str, web: _Web | None) -> None:
         with self._lock:
             before, messages = self._talks.pop(turn.design.id, ("", []))
-        told_to = f"{model}\n{told}"  # another model can't go on with this one's thinking
+        # Another model can't go on with this one's thinking, and without the tool nobody takes back what a search has brought.
+        told_to = f"{model}\n{'it searches' if web else ''}\n{told}"
         if before != told_to or len(messages) > MAX_MESSAGES:
             messages = []
-        messages.append({"role": "user", "content": _content(turn, whole=not messages)})
-        tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS]
+        messages.append({"role": "user", "content": _content(turn, whole=not messages, web=looking_up.told(cant, opens=False))})
+        tools: list[dict[str, Any]] = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS]
+        if web:
+            tools.append(SEARCHES)
         for _step in range(MAX_STEPS):
+            if web and not looking_up.is_on(self.settings):
+                raise MakerError(409, "web_off", looking_up.SWITCHED_OFF)
             ask = partial(
                 client.messages.stream,
                 model=model,
@@ -116,32 +181,115 @@ class ApiKey:
                 cache_control={"type": "ephemeral"},
                 extra_headers=turn.tells_whoever_counts("Turn") if self.included else None,
             )
-            answer, begun = None, False
-            for piece in _heard(ask, turn):
+            answer, begun, searched = None, False, web.searched if web else 0
+            for piece in _heard(ask, turn, web):
                 if isinstance(piece, hosted.Who):
                     turn.answers(*piece)
                 elif isinstance(piece, str):
                     turn.text(piece if begun or not turn.said else "\n\n" + piece)
                     begun = True
-                else:
+                elif hasattr(piece, "stop_reason"):
                     answer = piece
+                elif web:
+                    web.hears(piece)
+                    begun = False  # what it says about it is a new paragraph
             if turn.stopped or answer is None:
                 return  # half a conversation is not gone on with: the next message tells it everything anew
             if answer.stop_reason == "refusal":
                 raise MakerError(422, "declined", f"{_name()} declined to answer this. Try saying it another way.")
             if answer.stop_reason == "max_tokens":
                 raise MakerError(502, "cut_off", f"{_name()}'s answer reached its longest length before it was finished, so nothing of it was used. Ask for less at once.")
-            messages.append({"role": "assistant", "content": [block.model_dump(exclude_none=True) for block in answer.content]})
+            messages.append({"role": "assistant", "content": [_as_it_came(block) for block in answer.content]})
+            if web:
+                web.cites(answer.content)
+            if answer.stop_reason == "pause_turn":
+                continue  # their searches took long. It goes on where it was, as soon as it gets back what it has said
             calls = [block for block in answer.content if block.type == "tool_use"]
             if calls:
                 messages.append({"role": "user", "content": [_result(block.id, turn.use(block.name, block.input)) for block in calls]})
+                if web and MOST <= web.searched != searched:  # it needn't try a sixth time, and somebody who counts otherwise might let it through
+                    messages[-1]["content"][-1]["content"].append({"type": "text", "text": looking_up.ENOUGH})
             if not calls or turn.questions:
+                if web and web.waits:
+                    return  # a search that has not run yet can only be followed by results, and not by what the person says next
                 with self._lock:
                     self._talks[turn.design.id] = (told_to, messages)
                     while len(self._talks) > 8:
                         self._talks.popitem(last=False)
                 return
         raise MakerError(502, "too_many_steps", "It took too many steps and was stopped. Send a message to go on.")
+
+
+class _Web:
+    """What is looked up for one message, as the person sees it, and the end of it when somebody switches the web off meanwhile."""
+
+    def __init__(self, turn: Turn) -> None:
+        self.turn, self.off, self.searched = turn, False, 0
+        self.waits: dict[str, str] = {}  # the searches that have no result yet, by their number: it can come with the next answer
+        self._found: dict[str, list[str]] = {}  # the pages that each of them brought back, by its line in the chat
+        self._cited: list[str] = []
+        self._on_off: list[Callable[[], None]] = []
+        self._lock = threading.Lock()
+
+    def hears(self, block: Any) -> None:
+        if block.type == "server_tool_use":
+            says = looking_up.search(str(block.input.get("query") if isinstance(block.input, dict) else ""))
+            self.waits[block.id] = says
+            self.searched += 1
+            self.turn.line(says, "done", self._links(says))
+            return
+        says = self.waits.pop(block.tool_use_id, "")
+        if says:
+            back = [one.url for one in block.content if isinstance(one.url, str)] if isinstance(block.content, list) else []
+            self._found[says] = [*self._found.get(says, []), *back]
+            self.turn.line(says, "done" if self._found[says] else "failed", self._links(says))
+
+    def cites(self, content: list[Any]) -> None:
+        """The pages that its words came from stand beside the search that brought them. Anthropic asks for that, and all of them can be pressed."""
+
+        cited = [one.url for block in content if block.type == "text" for one in block.citations or [] if one.type == "web_search_result_location"]
+        if not cited:
+            return
+        self._cited = list(dict.fromkeys([*self._cited, *cited]))
+        for says, back in self._found.items():
+            if set(back) & set(cited):
+                self.turn.line(says, "done", self._links(says))
+        if earlier := [one for one in self._cited if looking_up.is_plain(one) and not any(one in back for back in self._found.values())]:
+            self.turn.line("From an earlier web search", "done", earlier)
+
+    def _links(self, says: str) -> list[str]:
+        """Those that it has cited. Before that, and when it cites none, the first that came back."""
+
+        back = self._found.get(says, [])
+        return [one for one in self._cited if one in back and looking_up.is_plain(one)] or looking_up.links(back)
+
+    def over(self) -> None:
+        for says in self.waits.values():
+            if not self._found.get(says):
+                self.turn.line(says, "failed", [])
+
+    def on_off(self, do: Callable[[], None]) -> None:
+        """At once, when it is off already."""
+
+        with self._lock:
+            if not self.off:
+                self._on_off.append(do)
+                return
+        do()
+
+    def switch_off(self) -> None:
+        with self._lock:
+            self.off, now = True, list(self._on_off)
+        for do in now:
+            do()
+
+
+def _as_it_came(block: Any) -> dict[str, Any]:
+    """Anthropic takes a search and what it brought back only letter by letter, and a page without a title has to say so."""
+
+    if block.type in ("server_tool_use", "web_search_tool_result") or getattr(block, "citations", None):
+        return block.model_dump(mode="json", exclude_unset=True, exclude={"parsed_output"}, warnings=False)
+    return block.model_dump(exclude_none=True)
 
 
 def beginning(told: str, own: str, *, shared: bool) -> Any:
@@ -153,8 +301,9 @@ def beginning(told: str, own: str, *, shared: bool) -> Any:
     return [{"type": "text", "text": told.removesuffix(own), "cache_control": {"type": "ephemeral"}}, *([{"type": "text", "text": own}] if own else [])]
 
 
-def _heard(ask: Callable[[], Any], turn: Turn) -> Iterator[Any]:
-    """What Anthropic says to one question, piece by piece, and at the end the whole message. Nothing more once the person has pressed Stop.
+def _heard(ask: Callable[[], Any], turn: Turn, web: _Web | None = None) -> Iterator[Any]:
+    """What Anthropic says to one question, piece by piece, each search and what it brought back, and at the end the whole message. Nothing
+    more once the person has pressed Stop.
 
     Whoever listens to a line stands still until the next piece comes, and on Windows nobody can wake them. So somebody else listens, and
     here one can always leave. When Anthropic is busy or can't be reached it is asked again twice, as its own library would do, but that
@@ -172,28 +321,35 @@ def _heard(ask: Callable[[], Any], turn: Turn) -> Iterator[Any]:
             try:
                 with ask() as stream:
                     turn.on_stop(partial(_hang_up, stream))
+                    if web:
+                        web.on_off(partial(_hang_up, stream))
                     if by := hosted.who(stream.response.headers):
                         came.put(by)
-                    for piece in stream.text_stream:
+                    for piece in stream:
                         if turn.stopped:
                             return
-                        came.put(piece)
+                        if piece.type == "text":
+                            came.put(piece.text)
+                        elif piece.type == "content_block_stop" and piece.content_block.type in ("server_tool_use", "web_search_tool_result"):
+                            came.put(piece.content_block)
                     came.put(stream.get_final_message())
             except Exception as exc:  # noqa: BLE001 - raised again where it belongs
                 came.put(exc)
 
         turn.on_stop(partial(came.put, None))
+        if web:
+            web.on_off(partial(came.put, MakerError(409, "web_off", looking_up.SWITCHED_OFF)))
         threading.Thread(target=listen, name="maker-listens", daemon=True).start()
         while not isinstance(found := came.get(), Exception):
             if turn.stopped:
                 return
             yield found
-            if not isinstance(found, str | hosted.Who):
+            if hasattr(found, "stop_reason"):
                 return
         if turn.stopped:
             return
         away = isinstance(found, anthropic.APIConnectionError) and not isinstance(found, anthropic.APITimeoutError)
-        busy = isinstance(found, anthropic.APIStatusError) and (found.status_code >= 500 or (found.status_code == 429 and _soon(found)))
+        busy = isinstance(found, anthropic.APIStatusError) and ((found.status_code >= 500 and found.status_code != 501) or (found.status_code == 429 and _soon(found)))
         if pause is None or not (away or busy):
             raise found
         turn.sleep(pause)

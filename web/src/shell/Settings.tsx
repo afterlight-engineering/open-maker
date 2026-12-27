@@ -10,7 +10,7 @@ import { FolderChoice } from "./FolderChoice";
 import { Notices } from "./notices";
 import { CODE, ON_X, PARTS, partsOf, SHOP, type Section } from "./places";
 import { Updates } from "./Updates";
-import { WITH } from "./words";
+import { onTheWeb, WITH } from "./words";
 import { below } from "../lib/below";
 import { isHosted } from "../lib/hosted";
 import { WhereTheyAre } from "./Hosted";
@@ -60,7 +60,7 @@ export function Settings({ health, section, onSection, ai, printer, onChanged, o
     notices: () => <Notices />,
     keyboard: () => <Keyboard />,
     updates: () => <Updates health={health} onChanged={onChanged} />,
-    leaves: () => (hosted ? <WhereTheyAre account={health.account} ais={health.ais} /> : <Leaves health={health} onPart={onSection} />),
+    leaves: () => (hosted ? <WhereTheyAre account={health.account} ais={health.ais} looks_up={health.looks_up} /> : <Leaves health={health} onPart={onSection} />),
     about: () => <About version={health.version} source={health.source} />,
   };
   return (
@@ -142,14 +142,15 @@ function Kept(folder: ComponentProps<typeof FolderChoice>) {
 }
 
 /** Every case in which something goes out. If the server gets a new one, it belongs here. */
-function Leaves({ health: { ais, knows, update, examples_on }, onPart }: { health: Health; onPart: (section: Section) => void }) {
+function Leaves({ health: { ais, knows, update, examples_on, looks_up }, onPart }: { health: Health; onPart: (section: Section) => void }) {
   const ai = ais.find(({ chosen }) => chosen);
   const to = (section: Section) => <button type="button" className="link" onClick={() => onPart(section)}>{NAMES[section]}</button>;
   return (
     <>
-      <p className="lead">We don’t count what you do, and there is no account. Three things can leave, and each has its reason.</p>
+      <p className="lead">We don’t count what you do, and there is no account. Four things can leave, and each has its reason.</p>
       <div className="rows">
         <p><b>To your AI</b><small>What you write, the files and pictures you add, what it reads in a folder that you added, and the design it works on: its program, pictures of it, and what was said before. In a folder it reads only what it needs, never what is hidden or looks like a key or a password, and the chat shows each file. {knows ? <>Also what it should always know: {to("workshop")}. </> : null}{ai ? <>At the moment that is <b>{ai.name}</b>. How it treats them is between you and it. You can change it: {to("ai")}</> : "There is none yet, so nothing goes anywhere."}</small></p>
+        <p><b>To the web, through your AI</b><small>{onTheWeb(ais, looks_up)} The switch is here: {to("ai")}</small></p>
         <p><b>To GitHub</b><small>{!update.possible ? "This copy doesn’t look for new versions by itself." : update.on ? "When this page opens, and every six hours while it is open, our list of versions is fetched from there and compared here, so nobody learns which one you have. A new version is fetched from there too, about 3 MB." : "It isn’t asked for new versions: you switched that off."} A plugin is fetched from there when you press its button.</small></p>
         <p><b>To Afterlight Engineering</b><small>{examples_on ? "Our own designs come from our website: at the first start, and once a day for new ones. It sees your internet address then, as every website does, and nothing else about you." : "Our own designs came from our website at the first start. It isn’t asked for new ones: you switched that off."} “Shop” and “Order a print” open our website, and your design goes there only if you attach its file.</small></p>
       </div>

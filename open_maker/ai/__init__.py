@@ -115,7 +115,7 @@ class AIs:
         known, how = self.known.get(id_), self._how(id_)
         about = {
             "id": id_, "state": state, "says": says, "version": self._versions.get(id_, ""), "tried": known.tried if known else False,
-            "models": self._models(id_), "asking": id_ in self._asking, "model": how.model, "thinking": how.thinking, "worked_at": (self._tested(id_) or {}).get("at"),
+            "models": self._models(id_), "asking": id_ in self._asking, "model": how.model, "thinking": how.thinking, "worked_at": (self._tested(id_) or {}).get("at"), "looks_up": getattr(self.all[id_], "looks_up", False),
         }  # fmt: skip
         if known:
             return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in, "logo": known.logo}
@@ -132,7 +132,7 @@ class AIs:
         if self.key.included:
             return ("ready", "It is included.") if self.key.key() else ("no_key", "Open Maker's AI isn't here right now. Try it again later.")
         if id_ == "api-key" and not self.key.key():
-            return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you."
+            return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you. A search on the web costs one US cent more."
         if id_ == "agent" and not self.own.command():
             command = self.settings.get("agent_command")
             return "missing", f"“{command}” was not found on this computer." if command else "Any other one that speaks the Agent Client Protocol. Write the command that starts it."
@@ -229,6 +229,14 @@ class AIs:
             raise MakerError(409, "ai_not_ready", says if state == "signed_out" or hosted.on() else f"{self._about(id_)['name']}: {says}")
         return self.all[id_], self._how(id_)
 
+    def look_up(self, on: Any) -> None:
+        """Whether an AI may look things up on the web. Claude Code asks for each search. The others don't, so they are stopped when this is switched off."""
+
+        self.settings.set(looks_up=on is not False)
+        if on is False:
+            for ai in self.all.values():
+                getattr(ai, "end_searches", lambda: None)()
+
     # Finding out
 
     def look(self) -> None:
@@ -292,6 +300,8 @@ class AIs:
         """One message to this AI. What comes of it says whether the AI works here."""
 
         tested, start = self._with(ai.id), time.monotonic()
+        if not hasattr(ai, "looks_up") or self.plugins.programs():
+            turn.designs.brings(turn.design)  # another agent, or the programs of a plugin, may have read files of theirs
         try:
             ai.work(turn, how)
         except MakerError as exc:

@@ -108,6 +108,8 @@ export const api = {
   /** Start again with the new version, as soon as nothing is being drawn. */
   relaunch: () => ask<Update>("/api/update", { relaunch: true }),
   updates: (on: boolean) => ask<Update>("/api/updates", { on }),
+  /** Whether the AI may look things up on the web. */
+  looksUp: (on: boolean) => ask<{ on: boolean }>("/api/ai/looks-up", { on }),
   /** Look for new designs of ours each day. */
   ours: (on: boolean) => ask<{ on: boolean }>("/api/ours", { on }),
   /** Look for a new version: at once, or only if the last time was six hours ago. */

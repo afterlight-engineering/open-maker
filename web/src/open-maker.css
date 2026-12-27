@@ -196,6 +196,11 @@ input[type="range"]:disabled { opacity: 0.45; cursor: default; }
 .made > span:last-child { display: grid; min-width: 0; line-height: 1.4; }
 .made b { font-weight: 500; }
 .made em { overflow: hidden; color: var(--soft); font-size: var(--text-small); text-overflow: ellipsis; white-space: nowrap; }
+.web { width: 100%; font-size: var(--text-small); }
+.talk .web ul { gap: var(--x8); }
+.web .link { display: inline-block; max-width: 100%; margin-right: var(--x8); font-size: inherit; }
+.web .whole:not(:hover) { text-decoration: none; }
+.web small { display: block; font-size: inherit; }
 .how { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--x2) var(--x16); font-size: var(--text-small); }
 .how .link { font-size: inherit; }
 .how .link[aria-current="true"] { color: var(--ink); font-weight: 600; }
@@ -210,6 +215,7 @@ input[type="range"]:disabled { opacity: 0.45; cursor: default; }
 .answer { display: flex; align-items: center; gap: var(--x8); }
 .answer input { flex: 1; min-width: 0; }
 .permission { display: grid; gap: var(--x8); padding: var(--x12); border-radius: var(--r-tile); background: var(--pale); }
+.wants { padding: var(--x8) var(--x12); border-radius: var(--in); background: var(--tile); font-size: var(--text-small); overflow-wrap: anywhere; white-space: pre-line; }
 .permission > div { display: flex; flex-wrap: wrap; gap: var(--x8); }
 code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); background: var(--tile); font: var(--text-code)/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
 

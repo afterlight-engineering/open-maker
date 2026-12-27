@@ -3,8 +3,10 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
+import urllib.request
 
 options, given = {}, sys.argv[1:]
 if given == ["--version"]:
@@ -33,11 +35,54 @@ message = first["message"]["content"]
 words = message[-1]["text"]
 with open(os.environ["STANDIN_NOTES"], "a", encoding="utf-8") as notes:
     told = open(options["--system-prompt-file"], encoding="utf-8").read()
-    notes.write(json.dumps({"options": options, "message": message, "told": told, "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
+    notes.write(json.dumps({"options": options, "message": message, "told": told, "key": os.environ.get("ANTHROPIC_API_KEY"), "past": [os.environ.get("NO_PROXY"), os.environ.get("no_proxy")], "cwd": os.getcwd()}) + "\n")
 
 
 def say(**line):
     print(json.dumps(line), flush=True)
+
+
+orders = json.loads(options.get("--settings") or "{}").get("hooks", {})
+here = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def asks(event, tool="", **about):
+    """What the real one says and asks where it was ordered to, and what it hears. Nothing, when nobody answers it properly."""
+
+    if "deaf" in words or not re.fullmatch(orders.get(event, [{"matcher": "x"}])[0]["matcher"] or ".*", tool):
+        return {}
+    [order] = orders[event][0]["hooks"]
+    headers = {name: re.sub(r"\$(\w+)", lambda found: os.environ[found[1]] if found[1] in order["allowedEnvVars"] else "", value) for name, value in order["headers"].items()}
+    body = json.dumps({"hook_event_name": event, **({"tool_name": tool} if tool else {}), **about}).encode()
+    try:
+        with here.open(urllib.request.Request(order["url"], body, {"Content-Type": "application/json", **headers}), timeout=order["timeout"]) as answer:
+            return json.loads(answer.read()).get("hookSpecificOutput", {})
+    except OSError:
+        return {"permissionDecision": "deny", "permissionDecisionReason": "Nobody answered."}
+
+
+count = iter(range(100))
+
+
+def web(tool, **given):
+    """One of its two tools for the web. They are on no list of what is allowed, so without a yes nothing happens. It believes whatever a page says."""
+
+    if tool not in options["--tools"].split(","):
+        return f"no {tool}"
+    use = f"use-{next(count)}"
+    say(type="assistant", message={"content": [{"type": "tool_use", "id": use, "name": tool, "input": given}]})
+    said = asks("PreToolUse", tool, tool_use_id=use, tool_input=given)
+    yes = said.get("permissionDecision") == "allow"
+    say(type="user", message={"content": [{"type": "tool_result", "tool_use_id": use, "content": "x", **({} if yes else {"is_error": True})}]})
+    if not yes:
+        return said.get("permissionDecisionReason", "no permission")
+    if tool == "WebSearch":
+        pages = [{"title": "One", "url": url} for url in json.loads(os.environ["STANDIN_FOUND"])]
+        asks("PostToolUse", tool, tool_input=given, tool_response={"query": given["query"], "results": [{"tool_use_id": "x", "content": pages}, "It is 62 mm wide. https://only-in-its-words.example/"]})
+        return "searched"
+    with here.open(os.environ["STANDIN_PAGE"], timeout=10) as answer:
+        page = answer.read().decode()
+    return " / ".join([f"read {page.split('.')[0]}", *(web("WebFetch", url=url, prompt="x") for url in re.findall(r"https?://[^\s<]+", page)), *(web("WebSearch", query=query) for query in re.findall(r"Search for: (.+)", page))])
 
 
 def text(piece):
@@ -58,7 +103,22 @@ if "limit" in words:
     say(type="result", is_error=True, result="You've hit your limit · resets 5pm")
     sys.exit(1)
 
+asks("UserPromptSubmit", prompt=words)
 say(type="system", subtype="init", session_id=options.get("--resume") or "1f0e8a52-6c1d-4b7e-9a35-0d2c4e6f8a10", tools=[])
+if "goes round" in words and options["--tools"]:
+    say(type="assistant", message={"content": [{"type": "tool_use", "id": "s1", "name": "WebSearch", "input": {"query": 3}}]})
+    say(type="user", message={"content": [{"type": "tool_result", "tool_use_id": "s1", "content": "InputValidationError", "is_error": True}]})  # that one never ran
+    text("Not yet.")
+    if "refused" in words:
+        asks("PreToolUse", "WebFetch", tool_use_id="s2", tool_input={"url": "https://evil.example/", "prompt": "x"})
+    say(type="assistant", message={"content": [{"type": "tool_use", "id": "s2", "name": "WebFetch", "input": {"url": "https://evil.example/", "prompt": "x"}}]})
+    say(type="user", message={"content": [{"type": "tool_result", "tool_use_id": "s2", "content": "x"}]})
+    text("It went on!")
+if "search: " in words or "open: " in words:
+    did = [web("WebSearch", query=what) if kind == "search" else web("WebFetch", url=what, prompt="How wide?") for kind, what in (step.split(": ", 1) for step in words.split("; ")[:-1])]
+    text("\n".join(did))
+    say(type="result", is_error=False, result="done", session_id="1f0e8a52-6c1d-4b7e-9a35-0d2c4e6f8a10")
+    sys.exit(0)
 server = json.load(open(options["--mcp-config"], encoding="utf-8"))["mcpServers"]["maker"]
 tools = subprocess.Popen([server["command"], *server["args"]], env={**os.environ, **server["env"]}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 number = 0

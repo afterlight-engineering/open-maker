@@ -13,7 +13,7 @@ import queue
 import secrets
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
@@ -144,7 +144,7 @@ class Turn:
     along: brought.Along | None = None  # files, folders and designs that the person added
     events: queue.SimpleQueue[Any] = field(default_factory=queue.SimpleQueue)
     said: list[str] = field(default_factory=list)
-    lines: list[dict[str, str]] = field(default_factory=list)
+    lines: list[dict[str, Any]] = field(default_factory=list)
     made: list[int] = field(default_factory=list)
     questions: list[dict[str, str]] = field(default_factory=list)
     next: list[str] = field(default_factory=list)  # what the AI thinks the person might want after this
@@ -170,6 +170,7 @@ class Turn:
         self._half = ""
         self._begun = time.monotonic()
         self.waits: dict[str, Any] | None = None  # the permission that the person is asked for right now
+        self._writing = threading.Lock()
         self._on_stop: list[Callable[[], None]] = []
         self._one_by_one = threading.Lock()
 
@@ -233,11 +234,16 @@ class Turn:
             return [{**kept, **answer, "text": kept.get("text") or answer["text"], **{what: [*(kept.get(what) or []), *answer[what]] for what in ("lines", "versions")}, "next": self.next or kept.get("next") or [], "seconds": (kept.get("seconds") or 0) + answer["seconds"]}]
         return [{"who": "you", "text": self.message, **({"files": [item.card() for item in self.along.new]} if self.along and self.along.new else {})}, answer]
 
-    def line(self, says: str, status: str) -> None:
-        if self.lines and self.lines[-1]["status"] == "now":
-            self.lines.pop()
-        self.lines.append({"says": says, "status": status})
-        self.tell("line", says=says, status=status)
+    def line(self, says: str, status: str, links: Iterable[str] | None = None, asks: str = "") -> None:
+        """``links`` make it one about the web (ai/looking_up.py). It comes once before it happens, and once more with what came back.
+        ``asks``: what the AI wants to know from a page."""
+
+        said = {"says": says, "status": status, **({"links": list(links)} if links is not None else {}), **({"asks": asks} if asks else {})}
+        with self._writing:  # what an AI asks comes beside its other tools
+            if self.lines and self.lines[-1]["status"] == "now":
+                self.lines.pop()
+            self.lines = [*(line for line in self.lines if links is None or (line["says"], line.get("asks", "")) != (says, asks)), said]
+            self.tell("line", **said)
 
     # Stopping
 
@@ -272,14 +278,14 @@ class Turn:
 
     # Asking the person whether an agent may do something of its own
 
-    def may(self, wants: str, options: list[dict[str, str]], seconds: float = 300) -> str | None:
-        """The id of the option that the person pressed, or ``None`` when they did not."""
+    def may(self, wants: str, options: list[dict[str, str]], seconds: float = 300, why: str = "") -> str | None:
+        """The id of the option that the person pressed, or ``None`` when they did not. ``why``: a sentence to put before it."""
 
         if not self.watched:
             return None
         number, waiting = secrets.token_urlsafe(9), queue.SimpleQueue()  # never one that was there before: a late answer must not count for another question
         self.asks[number] = waiting
-        self.waits = {"id": number, "wants": wants, "options": options}
+        self.waits = {"id": number, "wants": wants, "options": options, **({"why": why} if why else {})}
         self.tell("permission", **self.waits)
         try:
             return None if self.stopped else waiting.get(timeout=seconds)

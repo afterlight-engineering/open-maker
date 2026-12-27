@@ -464,7 +464,7 @@ class Designs:
         design = Design(design_id, folder / design_id, title, now())
         with self._lock:
             self._open[design_id] = design
-        self._save(design)
+        self._save(design, alone=True)
         self._tell(None, design.folder)
         self.began()
         return design
@@ -548,8 +548,35 @@ class Designs:
         write(design.folder / "colours.json", as_json({"format": FORMAT, "parts": dressed}))
         design.seen = _as_it_lies(design.folder)
 
-    def _save(self, design: Design) -> None:
+    @writes
+    def brings(self, design: Design) -> None:
+        """A file, a folder, or an agent with tools of its own comes into it. Kept before anything else happens, and for good: an AI
+        remembers what it has read, also when that is gone."""
+
+        with design.lock:
+            self._save(design, alone=False)
+
+    def alone(self, design: Design) -> bool:
+        """Nothing has come into it but what was said and drawn here (ai/looking_up.py). In doubt it isn't: only our mark says so, because
+        the folder of somebody else can say anything. The mark is made with the talk, so a talk that was changed from outside has none.
+        Read each time, because a second Open Maker may have this design open, too."""
+
+        try:
+            said = _read(design.folder, "design.json").get("alone")
+        except MakerError:
+            return False
+        return isinstance(said, str) and said.isascii() and hmac.compare_digest(said, self._mark_of_alone(design))
+
+    def _mark_of_alone(self, design: Design) -> str:
+        said = b""
+        with contextlib.suppress(OSError):
+            said = inside(design.folder, "talk.json").read_bytes()
+        return self._mark(f"alone {design.id} {hashlib.sha256(said).hexdigest()}")
+
+    def _save(self, design: Design, alone: bool | None = None) -> None:
         kept = {what: value for what, value in design.describe().items() if what != "dressed"}
+        if self.alone(design) if alone is None else alone:
+            kept["alone"] = self._mark_of_alone(design)
         write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions}))
         design.seen = _as_it_lies(design.folder)
 
@@ -590,7 +617,7 @@ class Designs:
                 for one in twin.versions:
                     shutil.copytree(inside(design.folder, str(one["number"])), beside / str(one["number"]), ignore=_links)
                 twin.folder = beside
-                self._save(twin)
+                self._save(twin, alone=self.alone(design))
                 if twin.dressed:
                     self._dress(twin, twin.dressed)
                 patiently(lambda: os.rename(beside, place))
@@ -994,11 +1021,14 @@ class Designs:
         """``instead_of``: the last answer, when this one goes on with it. If something was said since, both stay."""
 
         with design.lock:
+            alone = self.alone(design)
             self._keep_a_damaged_talk(design.folder)
             talk, ours = self.talk(design), self.is_ours(design)
             words = as_json([*(talk[:-1] if instead_of and talk[-1:] == [instead_of] else talk), *said])
             write(design.folder / "talk.json", words)
             write(design.folder / "talk.mark", self._mark(words) if ours else "")  # what somebody else began never becomes ours
+            if alone:
+                self._save(design, alone=True)  # with a new mark. If it ends before that, it counts as one that something came into
 
     def is_ours(self, design: Design) -> bool:
         """Whether all of it was drawn and said in this Open Maker. Otherwise somebody else had it, and may have written there what they want."""
