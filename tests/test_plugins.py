@@ -722,6 +722,7 @@ def test_our_list_starts_nothing_that_could_be_something_else_tomorrow(tmp_path:
     monkeypatch.setattr(Path, "home", lambda: Path("HOME"))
     starts = {card["name"]: program["starts"] for card in plugins(tmp_path)[0].all() for program in card["programs"]}
     assert len(starts) > 5 and [start for start in starts.values() if not MAY_START.fullmatch(start)] == []
+    assert starts["solidcraft"].startswith("SOLIDCRAFT_NO_DOWNLOAD=1 uvx ")  # else it fetches its program from a page where somebody could put another one
     assert starts["sculta"].startswith("cmd /c npx") == (system == "win32")  # npx is no program there, but a script
     assert {"darwin": "/Applications/", "win32": "HOME\\AppData\\", "linux": "/opt/"}[system] in starts["pancakeslicer"]
 
