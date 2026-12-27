@@ -23,6 +23,7 @@ if sys.platform != "win32":
 
 import _winapi
 import msvcrt
+import winreg
 from ctypes import wintypes
 
 from conftest import a_program, draws
@@ -38,6 +39,8 @@ from open_maker.engine import box_windows as walls
 from open_maker.engine.box import Box, TooMuch
 from open_maker.engine.errors import MakerError
 from open_maker.settings import Settings
+
+USUAL = programs.USUAL  # as it is: no test sees it by itself
 
 ENDLESS = "PARAMS = {}\ndef build(p):\n    while True:\n        pass\n"
 
@@ -217,6 +220,42 @@ def test_a_script_for_the_command_line_is_never_started(tmp_path: Path, monkeypa
     itself = a_program(tmp_path / "behind", "")
     (tmp_path / "claude.cmd").write_text('@ECHO off\nSET dp0=%~dp0\n"%dp0%\\behind.exe"   %*\n')
     assert programs.find("claude") == [str(itself.resolve())]
+
+
+def test_an_ai_that_was_installed_meanwhile_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Open Maker still has the PATH from when it was started. Windows keeps the new one."""
+
+    (tmp_path / "new").mkdir()
+    codex = a_program(tmp_path / "new" / "codex", "")
+    kept = {winreg.HKEY_CURRENT_USER: "%ITS_FOLDER%\\new;"}
+
+    def says(whose: int, _name: str) -> tuple[str, int]:
+        if whose not in kept:
+            raise FileNotFoundError
+        return kept[whose], winreg.REG_EXPAND_SZ
+
+    monkeypatch.setenv("ITS_FOLDER", str(tmp_path))
+    monkeypatch.setattr(winreg, "OpenKey", lambda whose, _key: contextlib.nullcontext(whose))
+    monkeypatch.setattr(winreg, "QueryValueEx", says)
+    assert programs.find("codex") is None
+    monkeypatch.setattr(programs, "path_now", system.path_now)
+    assert Path(*(programs.find("codex") or [])) == codex and str(codex.parent) in programs.environment()["PATH"].split(os.pathsep)
+    assert "" not in system.path_now()
+
+
+def test_codex_is_found_where_its_installer_and_its_app_put_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(programs, "USUAL", USUAL)
+    home = Path(os.environ["LOCALAPPDATA"])
+    assert programs.find("codex") is None
+    old, new, installed = home / "OpenAI" / "Codex" / "bin" / "ffff", home / "OpenAI" / "Codex" / "bin" / "aaaa", home / "Programs" / "OpenAI" / "Codex" / "bin"
+    for folder in (old, new):
+        folder.mkdir(parents=True)
+        a_program(folder / "codex", "")
+    os.utime(old, (1, 1))
+    assert Path(*(programs.find("codex") or [])) == new / "codex.exe"
+    installed.mkdir(parents=True)
+    a_program(installed / "codex", "")
+    assert Path(*(programs.find("codex") or [])) == installed / "codex.exe"
 
 
 NPM = """@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%" MORE "%dp0%\\lib\\gemini.js" %*\r\n"""

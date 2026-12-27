@@ -14,18 +14,26 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ..system import WINDOWS, end
+from ..system import WINDOWS, end, path_now
 from ..turn import Turn
 
 # Where installers put programs. An app that is started from the Dock does not know the Terminal's PATH.
 USUAL = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin")
 if WINDOWS:
-    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin")
+    # Codex' installer puts it into the first one of OpenAI, and the Codex app a copy into a folder for each version in the second one
+    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin", "~/AppData/Local/Programs/OpenAI/Codex/bin", "~/AppData/Local/OpenAI/Codex/bin/*")
 
 
 def path() -> str:
     known = os.environ.get("PATH", "" if WINDOWS else "/usr/bin:/bin").split(os.pathsep)
-    return os.pathsep.join([*known, *(folder for folder in (str(Path(usual).expanduser()) for usual in USUAL) if folder not in known)])
+    more = [*path_now(), *(folder for usual in USUAL for folder in _folders(Path(usual).expanduser()))]
+    return os.pathsep.join(dict.fromkeys([*known, *more]))
+
+
+def _folders(usual: Path) -> list[str]:
+    """This one, or with a ``*`` each that is there, the newest first."""
+
+    return [str(usual)] if usual.name != "*" else [str(folder) for folder in sorted(usual.parent.glob("*"), key=os.path.getmtime, reverse=True)]
 
 
 def find(name: str) -> list[str] | None:
