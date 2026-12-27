@@ -54,6 +54,8 @@ npm run build                       # before you commit, because the built page 
 
 If you add or change a library, please run `uv run python tools/third_party.py` as well. It updates the list of licences.
 
+Everything that we take from others is locked to one version and to the checksum of its file. npm takes no package that is younger than a week, because most of those that somebody has tampered with are found within days. `tests/test_packages.py` looks after that.
+
 ## What GitHub checks
 
 Everything is checked in your pull request, and it can be merged once **All checks** is green. That takes a few minutes. After the merge nothing runs a second time, so your branch has to contain the newest `main`: if it doesn't, press *Update branch* on the page of your pull request.
