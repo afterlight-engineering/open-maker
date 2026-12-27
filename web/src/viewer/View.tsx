@@ -1,6 +1,6 @@
 import { ContactShadows, Grid, Html, Line, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
-import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { memo, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, SrcAlphaFactor, Vector3 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { AreaSelection, BuiltRevision } from "../api/types";
@@ -16,6 +16,7 @@ import type { Moved } from "../tryit";
 import { AreaBox } from "./AreaProbe";
 import { CutAway, CutHandle, SeesAll } from "./Cut";
 import { planeOf, type CutThrough } from "./cutting";
+import { drawn, Shown, type Display } from "./display";
 import { Held } from "./Held";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
@@ -58,6 +59,8 @@ export interface ViewProps {
   moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
   children?: ReactNode;
+  /** Solid, with edges, wireframe or X-ray. */
+  display?: Display;
 }
 
 const EYES: Record<From, Vector3> = {
@@ -172,16 +175,21 @@ function Shape({ geometry, surface, colour, cut, dimmed, dark }: ShapeProps) {
   const planes = useMemo(() => (cut ? [planeOf(cut, geometry)] : []), [cut, geometry]);
   const { invalidate } = useThree();
   useEffect(() => invalidate(), [geometry, invalidate]); // the corners may have moved without anything new being there
+  const display = useContext(Shown);
+  const looks = drawn(display);
   const deep = new Color(colour.hexes[0]).getHSL({ h: 0, s: 0, l: 0 }).l < 0.34; // a dark plastic: at night its edges are drawn light
   return (
     <group scale={geometry.stretch as [number, number, number]}>
       <mesh ref={surface} geometry={geometry.surface} castShadow>
-        <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        {/* a new material for each way of drawing: one that only changes its settings may keep the old picture */}
+        <meshStandardMaterial key={`${key}${display}`} {...material} {...looks.surface} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
       {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
-      <lineSegments geometry={geometry.edges}>
-        <lineBasicMaterial color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
-      </lineSegments>
+      {looks.edges ? (
+        <lineSegments geometry={geometry.edges} renderOrder={looks.edges.depthTest ? 0 : 4}>
+          <lineBasicMaterial key={display} color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : (looks.edges.opacity ?? (dark && deep ? 0.4 : 0.28))} depthTest={looks.edges.depthTest} clippingPlanes={planes} />
+        </lineSegments>
+      ) : null}
     </group>
   );
 }
@@ -248,7 +256,7 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, display = "edges" }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -267,17 +275,19 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         <directionalLight position={[-90, 50, 40]} intensity={0.5} />
         <directionalLight position={[20, -120, 40]} intensity={0.5} />
         {geometry && built ? (
-          <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
-            <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
-              {parts && geometry.parts.length === parts.list.length ? (
-                <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} area={area} spot={spot} shape={Shape} />
-              ) : (
-                <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
-              )}
-              {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
-              {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
+          <Shown.Provider value={display}>
+            <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
+              <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
+                {parts && geometry.parts.length === parts.list.length ? (
+                  <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} area={area} spot={spot} shape={Shape} />
+                ) : (
+                  <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
+                )}
+                {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
+                {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
+              </group>
             </group>
-          </group>
+          </Shown.Provider>
         ) : null}
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
         {/* it grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}

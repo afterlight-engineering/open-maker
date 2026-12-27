@@ -2,6 +2,10 @@
 
 ## Not released yet
 
+**Look at a design as in a CAD program**
+
+- *Draw it* shows a design solid, with its edges, as a wireframe or in X-ray, which lets you see the holes and walls inside.
+
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
 

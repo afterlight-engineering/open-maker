@@ -10,6 +10,7 @@ import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps
 import { useTryIt } from "../tryit";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
+import { DISPLAYS, type Display } from "./display";
 import { View, type From, type Room } from "./View";
 
 export interface StageProps {
@@ -46,6 +47,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
+  const [display, setDisplay] = useState<Display>("edges");
   const [cut, setCut] = useState<CutThrough | null>(null);
   const [turned, setTurned] = useState(false);
   const wasTurned = useCallback(() => setTurned(true), []);
@@ -75,7 +77,7 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} display={display}>
         {spot.probe}
         {trying.scene}
       </View>
@@ -105,6 +107,11 @@ export function Stage({ built, version, colour, room: free, dimmed, area, onArea
                 <Pop className="icon-button" listClass="views" label="View" more="See it from the front, the side or the top" button={<Icon name="view" />}>
                   {(close) => VIEWS.map(([from, says]) => (
                     <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); lookFrom(from); }}><b>{says}</b></button>
+                  ))}
+                </Pop>
+                <Pop className="icon-button" listClass="views" label="Draw it" more="Solid, with its edges, as a wireframe or seen through" button={<Icon name="display" />}>
+                  {(close) => DISPLAYS.map(([way, says, more]) => (
+                    <button key={way} type="button" aria-pressed={display === way} data-hint={more} onClick={() => { close(); setDisplay(way); }}><b>{says}</b></button>
                   ))}
                 </Pop>
                 <IconButton icon="measure" label="Measure" data-more="Shows how wide, deep and high it is" aria-pressed={sizes} onClick={() => { parts?.measure(!sizes); setSizes(!sizes); }} />
