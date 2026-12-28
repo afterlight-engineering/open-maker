@@ -252,7 +252,7 @@ def test_the_settings_of_a_slicer_are_looked_for_where_each_system_keeps_them(mo
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setattr(slicers.os, "name", "posix")
     monkeypatch.setattr(slicers.sys, "platform", "linux")
-    assert slicers.where() == tmp_path
+    assert str(slicers.where()) == str(tmp_path)  # on Windows the two are of different kinds, with the same words
     monkeypatch.setattr(slicers.sys, "platform", "darwin")
     assert slicers.where().parts[-2:] == ("Library", "Application Support")
 
