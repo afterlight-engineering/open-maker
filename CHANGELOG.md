@@ -1,5 +1,9 @@
 # What changed
 
+## 0.2.1
+
+- **Choose your printer.** Under *Settings*, *My workshop*, or right in *Will it print?*, you pick yours out of 131 printers of 17 makers, or type its three sizes. Then the check goes by it, your AI hears how large it prints, and the bed under your design is as large as yours. One design can have another printer than all the others. On your own computer Open Maker can also ask Bambu Studio or OrcaSlicer which printer is set there.
+
 ## 0.2.0, December 2026
 
 - **Every plugin has its own name now,** the one its author gave it, with a picture, who made it, what it is in plain words and one thing to ask for. *Bent sheet metal* is text-to-cad again.

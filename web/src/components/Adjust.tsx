@@ -17,6 +17,10 @@ interface AdjustProps {
   /** What one sets for its colour (filaments/Colour.tsx). */
   colour: ReactNode;
   checks: CheckRow[] | null;
+  /** These are about another printer. The new ones are on their way. */
+  old?: boolean | undefined;
+  /** The printer that it is measured against. */
+  printer?: ReactNode;
   /** Whether "Will it print?" is open: 0 is no, and a number that goes up brings it into view. */
   checking: number;
   onChecking: (open: boolean) => void;
@@ -27,7 +31,7 @@ interface AdjustProps {
 }
 
 /** What one sets by hand. */
-export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
+export function Adjust({ version, rests, saving, unsaved, colour, checks, old, printer, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
   const held = useSizes(version);
   const changed = useChanged(version);
   const sizes = Object.entries(version.schema);
@@ -57,7 +61,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
           <button type="button" className="quiet-press" disabled={busy} aria-expanded={checking > 0} aria-controls="will-it-print" onClick={() => onChecking(!checking)}>Will it print?</button>
           <button type="button" className="quiet-press" onClick={onProgram}><Icon name="code" /> View code</button>
         </div>
-        {checking ? <Checks asked={checking} rows={checks} moving={moving} busy={busy || saving} onCheck={onCheck} onAgain={() => onChecking(true)} onFix={onFix} /> : null}
+        {checking ? <Checks asked={checking} rows={checks} old={old} moving={moving} busy={busy || saving} printer={printer} onCheck={onCheck} onAgain={() => onChecking(true)} onFix={onFix} /> : null}
       </div>
     </section>
   );

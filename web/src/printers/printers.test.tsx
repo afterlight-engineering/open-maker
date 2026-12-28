@@ -1,0 +1,145 @@
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Trouble } from "../api/client";
+import type { ListedPrinter, Printer } from "../api/types";
+import { Checks } from "../components/Checks";
+import { useMaker } from "../state";
+import { MyPrinter, PickPrinter } from "./MyPrinter";
+
+const a1: Printer = { name: "Bambu Lab A1", size: [256, 256, 256] };
+const mini: Printer = { name: "Bambu Lab A1 mini", size: [180, 180, 180] };
+const printers: ListedPrinter[] = [{ ...a1, from: "https://bambulab.com/a1" }, { ...mini, from: "https://bambulab.com/a1-mini" }, { name: "Prusa MK4S", size: [250, 210, 220], from: "https://prusa3d.com/mk4s" }];
+
+const onChoose = vi.fn();
+let asked: string[];
+let slicers: object;
+beforeEach(() => {
+  onChoose.mockReset().mockResolvedValue(undefined);
+  asked = [];
+  slicers = { found: [], looked: ["Bambu Studio", "OrcaSlicer"] };
+  vi.stubGlobal("fetch", vi.fn((path: string) => {
+    asked.push(path);
+    return Promise.resolve(new Response(JSON.stringify({ ok: true, data: path === "/api/printer/slicers" ? slicers : { printers } })));
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const field = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "My printer" });
+const says = () => field().selectedOptions[0]!.textContent;
+const listed = () => screen.findByRole("option", { name: "Prusa MK4S, 250 × 210 × 220 mm" });
+
+describe("the list of printers", () => {
+  it("says what counts until one is chosen, and chooses one for all designs", async () => {
+    render(<PickPrinter printer={null} design="tray-1" onChoose={onChoose} />);
+    await listed();
+    expect(says()).toBe("Choose my printer");
+    expect(screen.queryByRole("checkbox")).toBeNull(); // there is nothing yet that could differ from it
+    await userEvent.selectOptions(field(), "Prusa MK4S, 250 × 210 × 220 mm");
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith({ name: "Prusa MK4S" }, undefined);
+  });
+
+  it("chooses for one design alone while that is ticked, and without the tick it has the usual one again", async () => {
+    const { rerender } = render(<PickPrinter printer={a1} design="tray-1" onChoose={onChoose} />);
+    await listed();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Only for this design" }));
+    expect(onChoose).toHaveBeenLastCalledWith(a1, "tray-1");
+    rerender(<PickPrinter printer={a1} design="tray-1" own={mini} onChoose={onChoose} />);
+    expect(says()).toBe("Bambu Lab A1 mini, 180 × 180 × 180 mm");
+    await userEvent.selectOptions(field(), "Prusa MK4S, 250 × 210 × 220 mm");
+    expect(onChoose).toHaveBeenLastCalledWith({ name: "Prusa MK4S" }, "tray-1");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Only for this design" }));
+    expect(onChoose).toHaveBeenLastCalledWith({ none: true }, "tray-1");
+  });
+
+  it("shows one that isn’t on it, or that has another size there", async () => {
+    const { rerender } = render(<PickPrinter printer={{ name: "", size: [310, 300, 405] }} onChoose={onChoose} />);
+    await listed();
+    expect(says()).toBe("My own, 310 × 300 × 405 mm");
+    rerender(<PickPrinter printer={{ ...a1, size: [256, 256, 250] }} onChoose={onChoose} />);
+    expect(says()).toBe("Bambu Lab A1, 256 × 256 × 250 mm");
+  });
+
+  it("says what went wrong", async () => {
+    onChoose.mockRejectedValueOnce(new Trouble("Open Maker does not answer."));
+    render(<PickPrinter printer={null} onChoose={onChoose} />);
+    await listed();
+    await userEvent.selectOptions(field(), "Bambu Lab A1, 256 × 256 × 256 mm");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Open Maker does not answer.");
+  });
+});
+
+describe("the printer in the settings", () => {
+  it("leads to the page that its size is from", async () => {
+    render(<MyPrinter printer={mini} onChoose={onChoose} />);
+    expect(screen.getByText(/your AI hears which one it is and how large it prints/)).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Its maker’s page" })).toHaveAttribute("href", "https://bambulab.com/a1-mini");
+  });
+
+  it("comes from a slicer only after a press", async () => {
+    slicers = { found: [{ slicer: "Bambu Studio", ...mini }, { slicer: "OrcaSlicer", name: "", size: [310, 300, 405] }], looked: [] };
+    render(<MyPrinter printer={null} onChoose={onChoose} />);
+    await listed();
+    expect(asked).toEqual(["/api/printers"]);
+    await userEvent.click(screen.getByRole("button", { name: "From my slicer" }));
+    expect(await screen.findByText("Bambu Studio is set to Bambu Lab A1 mini, 180 × 180 × 180 mm.")).toBeVisible();
+    expect(screen.getByText(/Only its name and its size were read there. Your AI gets both/)).toBeVisible();
+    await userEvent.click(screen.getAllByRole("button", { name: "Take it" })[1]!);
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith({ name: "", size: [310, 300, 405] });
+    await waitFor(() => expect(screen.queryByText(/is set to/)).toBeNull());
+  });
+
+  it("says so when no slicer is there", async () => {
+    render(<MyPrinter printer={null} onChoose={onChoose} />);
+    await userEvent.click(screen.getByRole("button", { name: "From my slicer" }));
+    expect(await screen.findByText(/No printer was found in Bambu Studio or OrcaSlicer/)).toBeVisible();
+  });
+
+  it("can be given by its three sizes, with a comma too, and says when they can’t be right", async () => {
+    onChoose.mockRejectedValueOnce(new Trouble("Give three sizes in millimetres."));
+    render(<MyPrinter printer={null} onChoose={onChoose} />);
+    await userEvent.click(screen.getByRole("button", { name: "By its size" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Wide" }), "300");
+    await userEvent.type(screen.getByRole("textbox", { name: "Deep" }), "300,5");
+    expect(screen.getByRole("button", { name: "Use it" })).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: "High" }), "400{Enter}");
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith({ size: [300, 300.5, 400] });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Give three sizes in millimetres.");
+    await userEvent.click(screen.getByRole("button", { name: "Use it" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Wide" })).toBeNull());
+  });
+});
+
+it("never shows what was measured against the printer before", async () => {
+  const measured: ((rows: object[]) => void)[] = [];
+  const answer = (data: object) => new Response(JSON.stringify({ ok: true, data }));
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path === "/api/check") return answer({ rows: await new Promise<object[]>((done) => measured.push(done)) });
+    if (path === "/api/printer") return answer({ printer: mini, own_printers: {} });
+    if (path === "/api/designs/tray-1") return answer({ design: { id: "tray-1", title: "Tray", versions: [] }, version: { design: "tray-1", number: 1, sizes: {}, parts: [], mesh: { vertices: [], indices: [] } }, talk: [], busy: false, permission: null });
+    return answer({ ais: [], update: {} });
+  }));
+  const { result } = renderHook(useMaker);
+  await act(() => result.current.open("tray-1"));
+  let checking: Promise<void> | undefined;
+  await act(async () => void (checking = result.current.check()));
+  await act(() => result.current.printer({ name: mini.name }));
+  expect(result.current.now.health?.printer).toEqual(mini);
+  await act(async () => measured[0]!([{ id: "fits", says: "in the one before" }]));
+  expect(result.current.now.checks).toBeNull();
+  await act(async () => { measured[1]!([{ id: "fits", says: "in this one" }]); await checking; });
+  expect(result.current.now.checks).toEqual({ design: "tray-1", number: 1, rows: [{ id: "fits", says: "in this one" }] });
+  // Then another one again. What stands there stays, marked as old: with nothing there, the open list would ask for it and save first.
+  await act(async () => void (checking = result.current.printer({ name: mini.name })));
+  expect(result.current.now.checks).toMatchObject({ old: true, rows: [{ says: "in this one" }] });
+  await act(async () => { measured[2]!([]); await checking; });
+  expect(result.current.now.checks).toEqual({ design: "tray-1", number: 1, rows: [] });
+  window.localStorage.clear();
+});
+
+it("shows that what stands there is about the printer before, until it is measured again", () => {
+  const checks = (old?: boolean) => <Checks asked={1} rows={[{ id: "fits", label: "Fits the printer", status: "good", says: "" }]} old={old} moving={false} busy={false} onCheck={vi.fn()} onAgain={vi.fn()} onFix={vi.fn()} />;
+  const { container, rerender } = render(checks(true));
+  expect(container.firstChild).toHaveAttribute("data-old");
+  rerender(checks());
+  expect(container.firstChild).not.toHaveAttribute("data-old");
+});

@@ -17,6 +17,7 @@ import { AreaBox } from "./AreaProbe";
 import { CutAway, CutHandle, SeesAll } from "./Cut";
 import { planeOf, type CutThrough } from "./cutting";
 import { Held } from "./Held";
+import { Plate } from "./Plate";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
 import { sizeOf, type PartGeometry } from "./geometry";
@@ -43,6 +44,8 @@ export interface ViewProps {
   built: BuiltRevision | null;
   colour: Paint;
   room: Room;
+  /** How large the bed of the chosen printer is. */
+  plate?: readonly number[] | undefined;
   /** Each new `turn` looks at the design from there again. */
   look: { from: From; turn: number };
   sizes: boolean;
@@ -251,7 +254,10 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
+/** By more than rounding, as printers/fit.py measures it. */
+const isOver = ({ box }: PartGeometry, plate: readonly number[]) => box.max.x - box.min.x > plate[0]! + 0.01 || box.max.y - box.min.y > plate[1]! + 0.01;
+
+export function View({ built, colour, room, plate, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -285,6 +291,8 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
         {/* it grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
         <Grid ref={under} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={10} cellThickness={0.8} cellColor={scene.cell} sectionSize={50} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, reach * 9)} fadeStrength={1.5} infiniteGrid />
+        {/* not under several parts: they lie on it one by one, and not as they stand here */}
+        {plate && geometry && !geometry.parts.length && !moved ? <Plate size={plate} colour={scene.measure} over={isOver(geometry, plate)} /> : null}
         {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}
         {children}
         <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />

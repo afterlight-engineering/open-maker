@@ -72,6 +72,25 @@ export interface Filament {
   density?: number;
 }
 
+export interface Printer {
+  /** Maker and name, as on our list. Empty when it isn’t on it: then only its sizes are known. */
+  name: string;
+  /** How wide, deep and high it prints, in mm. */
+  size: number[];
+}
+
+/** One on our list, with its maker’s page that this is from. */
+export type ListedPrinter = Printer & { from: string };
+
+/** One from the list, one by its size, or none: for a design that means the one for all designs again. */
+export type PrinterWanted = { name: string } | Printer | { size: number[] } | { none: true };
+
+export interface FoundInSlicers {
+  found: (Printer & { slicer: string })[];
+  /** Where it looked. */
+  looked: string[];
+}
+
 export interface Filaments {
   on: boolean;
   makers: { name: string; lines: { line: string; colours: number }[] }[];
@@ -401,6 +420,10 @@ export interface Health extends Limits {
   update: Update;
   /** The plugin “Filament colours” is switched on. */
   filaments?: boolean;
+  /** The one for all designs, once somebody has chosen it. */
+  printer?: Printer | null;
+  /** The designs that are for another one, by their ids. */
+  own_printers?: Record<string, Printer>;
   /** A plugin is being fetched or removed. */
   plugins_busy?: boolean;
   /** For each plugin on our list that isn't on: the words that call for it. */

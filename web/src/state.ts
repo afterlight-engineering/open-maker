@@ -2,8 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, say, Trouble, type Heard, type Message } from "./api/client";
 import type { Card } from "./bring/api";
 import type { Where } from "./explorer/where";
+import { newBed } from "./parts/about";
 import { bring, isUnsaved, onTrouble, saved, toSave, written } from "./live/live";
-import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
+import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, PrinterWanted, Said, Version, WholeDesign } from "./api/types";
 import { goesTo, hasAddresses, inTheAddress } from "./lib/address";
 import { BEFORE, keepUnsent, wordsAtFirst } from "./lib/first";
 import { isAhead, isHosted } from "./lib/hosted";
@@ -23,7 +24,8 @@ export interface Now {
   drawing: boolean;
   /** What was changed by hand becomes a version. The design on the screen has it already. */
   settling: boolean;
-  checks: { design: string; number: number; rows: CheckRow[] } | null;
+  /** `old`: another printer was chosen since, and it is being measured again. */
+  checks: { design: string; number: number; rows: CheckRow[]; old?: boolean } | null;
   permission: Permission | null;
   trouble: string | null;
   /** How many scenes the AI has made since the page was opened. */
@@ -193,6 +195,7 @@ export function useMaker() {
     }
   }, [change]);
 
+  const printersChosen = useRef(0);
   const saving = useRef<{ design: string; made: Promise<Version | null> } | null>(null);
   /**
    * What was changed by hand becomes a version, and here is the one to go on with: the same as before when nothing was changed, and
@@ -211,6 +214,20 @@ export function useMaker() {
     saving.current = mine;
     return mine.made;
   }, [drawn]);
+
+  /** Whether this version will print, as it is saved. */
+  const measure = async (version: Version) => {
+    try {
+      for (;;) {
+        const before = printersChosen.current;
+        const { rows } = await api.check(version.design, version.number);
+        if (open.current !== version.design) return;
+        if (before === printersChosen.current) return change({ checks: { design: version.design, number: version.number, rows } }); // else these are about the printer before
+      }
+    } catch (error) {
+      change({ trouble: said(error) });
+    }
+  };
 
   useEffect(() => onTrouble((error) => change({ trouble: said(error) })), [change]);
 
@@ -438,15 +455,18 @@ export function useMaker() {
     program: async (code: string) => (now.design && (await save()) ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),
     /** All of it, or only one part. */
     paint: (filament: Filament, part?: string) => now.design && paint(now.design, filament, part),
+    /** For all designs, or for this one alone. What was measured against another one is measured again. Nothing is saved for that: somebody chose a printer, and no sizes. */
+    printer: async (wanted: PrinterWanted, id?: string) => {
+      const printers = await api.choosePrinter(wanted, id);
+      newBed();
+      printersChosen.current += 1;
+      setNow((before) => ({ ...before, checks: before.checks && { ...before.checks, old: true }, health: before.health && { ...before.health, ...printers } }));
+      const { version, checks } = latest.current;
+      if (version && checks) await measure(version);
+    },
     check: async () => {
       const version = await save();
-      if (!version) return;
-      try {
-        const { rows } = await api.check(version.design, version.number);
-        if (open.current === version.design) change({ checks: { design: version.design, number: version.number, rows } });
-      } catch (error) {
-        change({ trouble: said(error) });
-      }
+      if (version) await measure(version);
     },
     rename: async (title: string) => {
       const design = now.design?.id;

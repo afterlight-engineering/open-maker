@@ -19,6 +19,8 @@ export interface StageProps {
   version: number | null;
   colour: Paint;
   room: Room;
+  /** How large the bed of the chosen printer is. */
+  plate?: readonly number[] | undefined;
   dimmed: boolean;
   area: AreaSelection | null;
   /** Present when an AI is ready: then a spot can be chosen to talk about. */
@@ -43,7 +45,7 @@ const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["sid
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: given, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
+export function Stage({ built, version, colour, room: given, plate, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -82,7 +84,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
+      <View built={built} colour={colour} room={room} plate={plate} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
         {spot.probe}
         {trying.scene}
       </View>

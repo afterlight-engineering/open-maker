@@ -36,6 +36,7 @@ import { ago, ideasIn } from "./lib/words";
 import { useChanges, useSeen } from "./live/live";
 import { Unsaved } from "./live/Unsaved";
 import { roomToPick, SaveParts } from "./parts";
+import { MyPrinter, PickPrinter } from "./printers/MyPrinter";
 import { Sign } from "./shell/signs";
 import { CommunityPage, DesignsPage, FolderGone, IncludedAI, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
 import { said, useMaker } from "./state";
@@ -274,6 +275,7 @@ export function App() {
   });
 
   const painting = { rests: now.working || now.drawing, filaments: health?.filaments ?? false };
+  const ownPrinter = design ? health?.own_printers?.[design.id] : undefined;
   const colouring = (part: string, onPicking: (open: boolean) => void) => {
     const its = colour.parts?.[part] ?? colour;
     return <Colour {...painting} part={part} filament={design?.dressed?.[part] ?? design?.filament} hex={its.hexes[0]!} onPaint={(one) => void maker.paint(one, part)} onPicking={onPicking} />;
@@ -285,6 +287,8 @@ export function App() {
       rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
       colour={<Colour {...painting} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
       checks={checks}
+      old={now.checks?.old}
+      printer={<PickPrinter printer={health?.printer ?? null} design={design.id} own={ownPrinter} rests={!resting} onChoose={maker.printer} />}
       checking={checking}
       onChecking={(open) => void check(open ? 1 : 0)}
       saving={now.settling}
@@ -336,7 +340,7 @@ export function App() {
   const viewing = (
     <div className="view">
       <Without3D>
-        <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
+        <Stage built={built} version={version?.number ?? null} colour={colour} room={room} plate={(ownPrinter ?? health?.printer)?.size} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
         {inUse.scene}
       </Without3D>
       {open3d && !(away && (now.working || talk.at(-1)?.trouble)) ? <Words style={{ left: room.left, right: room.right }} /> : null}
@@ -464,7 +468,7 @@ export function App() {
       <Bring brought={brought} files={files} onArrived={() => { back(); setFolded((is) => ({ ...is, chat: false })); }} />
       {panel === "help" ? <Help commands={commands} onClose={() => setPanel(null)} /> : null}
     </Window>
-    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={health.hosted ? <IncludedAI health={health} does={maker.ai} onChanged={() => void maker.refresh()} /> : <YourAI ais={health.ais} does={maker.ai} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
+    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={health.hosted ? <IncludedAI health={health} does={maker.ai} onChanged={() => void maker.refresh()} /> : <YourAI ais={health.ais} does={maker.ai} />} printer={<MyPrinter printer={health.printer ?? null} onChoose={maker.printer} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
     </AroundTheBox>
   );
 }

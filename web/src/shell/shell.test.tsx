@@ -270,6 +270,13 @@ describe("the settings", () => {
     rerender(<Settings {...settings} section="leaves" health={{ ...health, ais: [], update: { ...update, on: false } }} />);
     expect(screen.getByText(/There is none yet/)).toBeVisible();
     expect(screen.getByText(/you switched that off/)).toBeVisible();
+    const own = { name: "", size: [200, 200, 200] };
+    expect(screen.queryByText(/which printer you chose/)).toBeNull();
+    for (const printers of [{ printer: own }, { printer: null, own_printers: { "tray-1": own } }]) {
+      rerender(<Settings {...settings} section="leaves" health={{ ...health, ...printers }} />);
+      expect(screen.getByText(/which printer you chose, and how large it prints/)).toBeVisible();
+      rerender(<Settings {...settings} section="leaves" health={health} />);
+    }
     rerender(<Settings {...settings} section="leaves" health={{ ...health, knows: "I print in PETG." }} />);
     expect(screen.getByText(/Also what it should always know/)).toBeVisible();
   });
