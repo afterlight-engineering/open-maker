@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import type { Eye } from "../viewer/eye";
 import type { Room } from "../viewer/View";
+import { Pace } from "./pace";
 import { Theatre, type Played, type Scenario } from "./theatre";
 
 /** So many pictures are put together for one, step by step, once nothing moves. */
@@ -10,10 +11,16 @@ const OVER = 550;
 /** First the room grows out of the design, and while it does the camera begins to step back. The way out is the same, backwards and faster. */
 const OPENS = { all: 1300, room: [0, 850], camera: [280, 1300] } as const;
 const CLOSES = { all: 700, room: [220, 700], camera: [0, 480] } as const;
-/** So many points of the screen a graphics card of a laptop fills in time, with a film being made beside it. */
-const POINTS = 1_600_000;
-/** Slower than this for a while, in seconds a picture, and it takes fewer. */
-const SLOW = 1 / 38;
+/** So many points a picture has at most: as many as a sharp screen of a laptop, and fewer on what one holds in the hand. */
+const POINTS = { large: 5_000_000, small: 2_200_000 };
+/** More than two points for each one of the layout nobody sees. */
+const SHARP = 2;
+/** With fewer points than this for each one of the layout, the dark corners are left out as well. */
+const PLAIN = 1;
+/** Fewer than this it never has. */
+const LEAST = 0.64;
+/** What this graphics card has managed until now. The next scene goes on with it. */
+let pace: Pace | null = null;
 
 const clamp = (one: number) => Math.min(1, Math.max(0, one));
 const soft = (one: number) => { const s = clamp(one); return s * s * s * (s * (6 * s - 15) + 10); };
@@ -77,8 +84,8 @@ export class Show {
   private was = 0;
   private finer = 0;
   private fits = false;
-  private pixels: number;
-  private slow = 0;
+  private readonly pixels: number;
+  private readonly pace: Pace;
   private over: Room = { left: 0, right: 0, top: 0, bottom: 0 };
   private readonly veil: Veil;
   private readonly watch: ResizeObserver;
@@ -90,7 +97,9 @@ export class Show {
   /** `eye`: from where somebody has looked until now. Without it, or for somebody who wants no movement, it is simply there. */
   constructor(private readonly canvas: HTMLCanvasElement, veil: HTMLCanvasElement, private readonly picture: HTMLElement, private readonly eye: Eye | null) {
     this.veil = new Veil(veil, canvas);
-    this.pixels = Math.min(1.5, window.devicePixelRatio || 1);
+    this.pixels = Math.min(SHARP, window.devicePixelRatio || 1);
+    const held = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    this.pace = pace ??= new Pace(held ? POINTS.small : POINTS.large);
     this.picture.style.visibility = "hidden";
     this.watch = new ResizeObserver(() => { this.fits = false; });
     this.watch.observe(canvas);
@@ -187,7 +196,8 @@ export class Show {
     if (!this.fits) {
       this.fits = true;
       const [width, height] = [canvas.clientWidth, canvas.clientHeight];
-      stage.size(width, height, Math.min(this.pixels, Math.sqrt(POINTS / (width * height))), this.over);
+      const pixels = Math.min(this.pixels, Math.sqrt(this.pace.most / (width * height)));
+      stage.size(width, height, pixels, this.over, pixels >= PLAIN || pixels === this.pixels);
     }
     stage.from = this.eye && this.gone < 1 ? { eye: this.eye, gone: this.gone } : null;
     stage.draw(this.at, many);
@@ -220,11 +230,9 @@ export class Show {
 
   /** Too slow for a while: from now on with fewer points. That, too, goes over softly. */
   private hurry(step: number) {
-    this.slow = step > SLOW ? this.slow + step : Math.max(0, this.slow - 2 * step);
-    if (this.slow < 1.5 || this.pixels <= 0.8) return;
-    this.slow = 0;
+    const { width, height, clientWidth, clientHeight } = this.canvas;
+    if (!this.pace.after(step, width * height, LEAST * clientWidth * clientHeight)) return;
     this.veil.hold();
-    this.pixels = Math.max(0.8, Math.min(this.pixels, Math.sqrt(POINTS / (this.canvas.clientWidth * this.canvas.clientHeight))) * 0.75);
     this.fits = false;
     this.veil.go(OVER);
   }

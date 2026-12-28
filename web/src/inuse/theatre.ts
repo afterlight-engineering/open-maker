@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, AmbientLight, BackSide, Box3, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, HalfFloatType, HemisphereLight, Matrix4, Mesh,
+  ACESFilmicToneMapping, AmbientLight, BackSide, Box3, BufferAttribute, BufferGeometry, Color, DirectionalLight, FrontSide, Group, HalfFloatType, HemisphereLight, Matrix4, Mesh,
   MeshLambertMaterial, MeshPhysicalMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Quaternion, Scene, ShaderMaterial, SphereGeometry, SpotLight, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type DepthTexture, type Light, type Material, type MeshStandardMaterial,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -8,6 +8,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Fire, VOLUMES, type Blow } from "./fire";
+import { softly } from "../room/soft";
 import { forAll } from "../room/surfaces";
 import type { Eye } from "../viewer/eye";
 import { Gather, scattered } from "./gather";
@@ -128,16 +129,31 @@ function rounded(line: number[][]): number[][] {
   }));
 }
 
-/** Filament with wood in it comes out lighter and darker, layer by layer: on a slope that looks like the grain of a board. */
-function grained(material: MeshPhysicalMaterial, layers: number[]) {
+/** How high one layer is, and how wide one line. */
+const [LAYER, LINE] = [0.2, 0.45];
+
+/**
+ * What comes off a printer: fine layers at its sides and lines side by side on top. They are there for whoever comes close, and gone where they
+ * would be finer than the picture. Filament with wood in it is lighter and darker as well, layer by layer: on a slope that looks like the grain of a board.
+ */
+function printed(material: MeshPhysicalMaterial, layers: number[], wood: boolean) {
+  material.customProgramCacheKey = () => `printed|${wood}`;
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uLayers = { value: new Vector3(...(layers as [number, number, number])).normalize() };
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vOwn;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvOwn = position;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-        varying vec3 vOwn; uniform vec3 uLayers;
+    const up = new Vector3(...(layers as [number, number, number])).normalize();
+    const along = new Vector3(1, 1, 0).addScaledVector(up, -up.dot(new Vector3(1, 1, 0))).normalize();
+    Object.assign(shader.uniforms, { uLayers: { value: up }, uLines: { value: along } });
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vOwn, vUp, vLine; uniform vec3 uLayers, uLines;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvOwn = position; vUp = normalMatrix * uLayers; vLine = normalMatrix * uLines;");
+    shader.fragmentShader = softly(shader.fragmentShader).replace("#include <common>", `#include <common>
+        varying vec3 vOwn, vUp, vLine; uniform vec3 uLayers, uLines;
         float bit(float x) { return fract(sin(x * 91.17) * 4375.85); }
         float band(float x) { float i = floor(x), f = fract(x); return mix(bit(i), bit(i + 1.), smoothstep(.2, .8, f)); }`)
-      .replace("#include <color_fragment>", `#include <color_fragment>
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        vec3 up3 = normalize(vUp);
+        float level = abs(dot(normal, up3)), one = dot(vOwn, uLayers) / ${LAYER.toFixed(2)}, two = dot(vOwn, uLines) / ${LINE.toFixed(2)};
+        normal = normalize(normal + up3 * sin(one * 6.2832) * .3 * (1. - level) * (1. - smoothstep(.25, .55, fwidth(one)))
+          + normalize(vLine) * sin(two * 6.2832) * .1 * smoothstep(.96, .995, level) * (1. - smoothstep(.25, .55, fwidth(two))));`);
+    if (wood) shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
         float layer = dot(vOwn, uLayers) + .12 * sin(vOwn.x * .11 + vOwn.z * .07);
         float grain = band(layer * 1.15) * .6 + band(layer * 3.1 + 40.) * .4;
         diffuseColor.rgb *= mix(vec3(.5, .42, .36), vec3(1.22, 1.16, 1.05), grain);`);
@@ -228,9 +244,10 @@ export class Theatre {
       boxes.push(boxOf(solid));
       const own = says.parts?.[solid.part];
       const { hex, finish = "", layers = [0, 0, 1] } = own ?? says.colour;
-      const plastic = new MeshPhysicalMaterial({ color: hex, metalness: 0, clearcoatRoughness: 0.38, ...FINISHES[""], ...FINISHES[finish] });
+      // what faces the light throws the shadow. three takes the far side, and then light creeps in under an edge that is broken
+      const plastic = new MeshPhysicalMaterial({ color: hex, metalness: 0, clearcoatRoughness: 0.38, shadowSide: FrontSide, ...FINISHES[""], ...FINISHES[finish] });
       if (!own) plastic.color.lerp(new Color("#ffffff"), shades[parts.indexOf(solid.part) % shades.length]!);
-      if (finish === "wood") grained(plastic, layers);
+      printed(plastic, layers, finish === "wood");
       const mesh = new Mesh(surface, plastic);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
@@ -275,7 +292,7 @@ export class Theatre {
     for (const effect of effects) this.bring(effect, look);
 
     this.composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
-    this.gather = new Gather((_, one, many) => this.take(one, many), (_, depth) => this.volumes(depth));
+    this.gather = new Gather(this.camera, (_, one, many) => this.take(one, many), (_, depth) => this.volumes(depth));
     this.composer.addPass(this.gather);
     // only lamps and fire shine over their edge. A white cloth in the sun would lie like fog over everything near it
     if (says.light === "night" || effects.length) this.composer.addPass(new UnrealBloomPass(new Vector2(256, 256), look.bloom, 0.55, says.light === "night" ? 3.4 : 6));
@@ -504,7 +521,8 @@ export class Theatre {
     scene.add(sky, floor, lamp, lamp.target, rim, rim.target, side, side.target, above, above.target, this.hemisphere, new AmbientLight("#ffffff", 0.02));
   }
 
-  size(width: number, height: number, pixels = 1, over: Partial<Theatre["over"]> = {}) {
+  size(width: number, height: number, pixels = 1, over: Partial<Theatre["over"]> = {}, corners = true) {
+    this.gather.withCorners = corners;
     Object.assign(this.over, { left: 0, right: 0, top: 0, bottom: 0 }, over);
     this.renderer.setPixelRatio(pixels);
     this.renderer.setSize(width, height, false);
