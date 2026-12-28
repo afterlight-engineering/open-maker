@@ -17,7 +17,6 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
   <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
   <a href="https://github.com/afterlight-engineering/open-maker/discussions">Discussions</a> ·
   <a href="https://discord.gg/VsUXsETWeS">Discord</a> ·
-  <a href="https://www.reddit.com/r/openmaker/">Reddit</a> ·
   <a href="https://x.com/openmakerapp">X</a> ·
   <a href="https://www.youtube.com/@openmakerapp">YouTube</a> ·
   <a href="https://afterlight.engineering">Afterlight Engineering</a>
@@ -163,7 +162,7 @@ We're [Afterlight Engineering](https://afterlight.engineering), four founders in
 
 We think everyone should be able to say what they want and get it made. Open Maker is our way of giving that to everybody.
 
-[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Discord](https://discord.gg/VsUXsETWeS) · [Reddit](https://www.reddit.com/r/openmaker/) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
+[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Discord](https://discord.gg/VsUXsETWeS) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
 
 ## Licence
 
