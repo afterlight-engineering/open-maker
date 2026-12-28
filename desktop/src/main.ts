@@ -447,7 +447,7 @@ app.on("second-instance", () => {
 async function onlyTry() {
   const trial = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
   const fine = await trial.loadFile(join(HERE, "start.html")).then(() => Boolean(installed?.brought), () => false);
-  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // a part of Chromium may still write into it
+  rmSync(folder, { recursive: true, force: true });
   app.exit(fine ? 0 : 1);
 }
 
