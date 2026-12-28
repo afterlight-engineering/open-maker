@@ -25,7 +25,7 @@ _NOZZLE = re.compile(r"\s+\d(?:\.\d+)? nozzle\Z")  # both name a printer togethe
 
 
 def where() -> Path:
-    if os.name == "nt":
+    if sys.platform == "win32":
         return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support"

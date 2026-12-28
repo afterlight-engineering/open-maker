@@ -249,10 +249,12 @@ def slicer(folder: str, chosen: object, pages: dict[str, dict], inside: str = "s
 
 
 def test_the_settings_of_a_slicer_are_looked_for_where_each_system_keeps_them(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.setattr(slicers.os, "name", "posix")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "linux"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "windows"))
     monkeypatch.setattr(slicers.sys, "platform", "linux")
-    assert str(slicers.where()) == str(tmp_path)  # on Windows the two are of different kinds, with the same words
+    assert slicers.where() == tmp_path / "linux"
+    monkeypatch.setattr(slicers.sys, "platform", "win32")
+    assert slicers.where() == tmp_path / "windows"
     monkeypatch.setattr(slicers.sys, "platform", "darwin")
     assert slicers.where().parts[-2:] == ("Library", "Application Support")
 
