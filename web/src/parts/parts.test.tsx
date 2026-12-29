@@ -38,6 +38,17 @@ describe("where a part is", () => {
     expect([0, 0.5, 0.75, 1].map((apart) => at(second, apart, 0)[1])).toEqual([0, 0, -20, -40]);
   });
 
+  it("uses the current slide distance for a drawer and the parts it carries", () => {
+    const drawer = { ...box, opens: { to: "front", by: 200 } };
+    const handle = { ...lid, on: box.name };
+    const moves = [{ ...still, move: [0, 600, 0], opens: { move: [0, -600, 0] } }, still];
+    const poses = posesOf([drawer, handle], moves, 0, [0.5, 0], []);
+    expect(poses.map((pose) => pose.elements[13])).toEqual([-100, -100]);
+    expect(posesOf([drawer], moves, 1, [0], [])[0]!.elements[13]).toBe(600);
+    const farther = { ...drawer, opens: { to: "front", by: 400 } };
+    expect(partsBetween([drawer], [farther], 0.25)[0]!.opens).toEqual({ to: "front", by: 250 });
+  });
+
   it("opens in one direction, or round an edge that stays where it is", () => {
     expect(at(about.parts[1]!, 0, 0.5)).toEqual([0, 0, 15]);
     const hinge: Moves = { ...still, opens: { turn: -90, point: [0, 30, 40], along: [1, 0, 0] } };

@@ -26,6 +26,7 @@ export function useMovingGeometry(built: BuiltRevision | null): { own: PartGeome
 }
 
 function shape({ stand }: Shown, blend: ReturnType<typeof blender>): PartGeometry {
-  const part = "from" in stand ? blend.at(stand.from, stand.to, stand.share) : partGeometry(stand.mesh);
+  let part = "from" in stand ? blend.at(stand.from, stand.to, stand.share) : partGeometry(stand.mesh);
+  if ("parts" in stand && stand.parts) part = { ...part, parts: stand.parts };
   return stand.stretch.every((by) => by === 1) ? part : stretched(part, stand.stretch);
 }

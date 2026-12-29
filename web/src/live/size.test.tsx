@@ -3,7 +3,7 @@ import type { Mesh, Size, Version } from "../api/types";
 import { atPercent, percentOf } from "../byhand/edits";
 import { Adjust } from "../components/Adjust";
 import { PartsCard, type PartOfDesign, type Parts } from "../parts";
-import { grown, poseOf } from "../parts/pose";
+import { grown, poseOf, posesOf } from "../parts/pose";
 import { sizeOf } from "../viewer/geometry";
 import { follow, type Drawn } from "./follow";
 import { forget, toSave, useChanges, useMoving, type Changes } from "./live";
@@ -27,6 +27,14 @@ describe("a shape that is larger as a whole", () => {
     const real: Drawn = { ...first, mesh: block(60, 30, 15), percent: 150 };
     expect(follow([first, real], schema, { wide: 40 }, {}, 150)).toMatchObject({ mesh: real.mesh, stretch: [1, 1, 1], size_mm: [60, 30, 15], percent: 150 });
     expect(follow([real], schema, { wide: 40 }, {}, 75)).toMatchObject({ mesh: real.mesh, stretch: [0.5, 0.5, 0.5], size_mm: [30, 15, 7.5] });
+  });
+
+  it("does not guess which slide to move from an unrelated or ambiguous size", () => {
+    const drawer = { name: "Drawer", triangles: 6, size_mm: [35, 15, 6], lies_on: "bottom", opens: { to: "front", by: 40 } };
+    const one = { ...first, mesh: { ...first.mesh, parts: [drawer] } };
+    expect(follow([one], schema, { wide: 60 })).not.toHaveProperty("parts");
+    const pair = { ...first, mesh: { ...first.mesh, parts: [drawer, { ...drawer, name: "Second" }] } };
+    expect(follow([pair], { wide: { ...wide, label: "Travel" } }, { wide: 60 })).not.toHaveProperty("parts");
   });
 
   it("goes along with another slider as its program says, only larger", () => {
@@ -110,6 +118,44 @@ describe("the slider for all of it", () => {
     expect(screen.queryByText(/0.3 mm of air/)).toBeNull();
     slide(100);
     expect(screen.getByText(/0.3 mm of air/)).toBeVisible();
+  });
+
+  it("moves an open drawer on the first drag, through redraws, undo and reset without saving", async () => {
+    const version = at(1, 88);
+    const mesh = (by: number): Mesh => ({
+      ...version.mesh,
+      parts: [
+        { name: "Case", triangles: 6, size_mm: [35.2, 17.6, 8.8], lies_on: "bottom", opens: null },
+        { name: "Drawer", triangles: 6, size_mm: [30, 15, 6], lies_on: "bottom", opens: { to: "front", by } },
+      ],
+    });
+    const label = "Opening distance";
+    const saved = mesh(545.6);
+    render(<Page version={{ ...version, mesh: saved, sizes: { travel: 620 }, schema: { travel: { value: 620, min: 100, max: 620, step: 10, label } } }} />);
+    const still = { move: [0, 0, 0], begins: 0, ends: 1, opens: null };
+    const moves = [still, { ...still, opens: { move: [0, -545.6, 0] } }];
+    const position = (open = 1) => {
+      const { parts, stretch } = shown.geometry!;
+      return posesOf(parts, grown(moves, shown.larger), 0, [0, open], [0, 0])[1]!.elements[13] * stretch[1];
+    };
+    slide(100, label);
+    expect(position()).toBeCloseTo(-88);
+    expect(position(0)).toBe(0);
+    await act(async () => drawings()[0]!.answer(mesh(88), version.size_mm));
+    slide(300, label);
+    expect(position()).toBeCloseTo(-264);
+    await act(async () => { fireEvent.pointerUp(slider(label)); });
+    await act(async () => drawings().at(-1)!.answer(mesh(264), version.size_mm));
+    expect(position()).toBeCloseTo(-264);
+    slide(200);
+    expect(position()).toBeCloseTo(-600);
+    await letGo();
+    await act(async () => changes.undo!());
+    expect(position()).toBeCloseTo(-264);
+    await act(async () => changes.reset());
+    expect(position()).toBeCloseTo(-545.6);
+    expect(saved.parts![1]!.opens).toEqual({ to: "front", by: 545.6 });
+    expect(asked.some((one) => one.path === "/api/resize")).toBe(false);
   });
 
   it("keeps the same slide travel when a drawing replaces the stretched preview", async () => {

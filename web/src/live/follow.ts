@@ -14,7 +14,7 @@ export interface Drawn {
 }
 
 /** What stands for a size until it is drawn: a real shape as it is, one that is stretched, or one between two others. */
-export type Stand = { size_mm: number[]; stretch: Three; percent: number } & ({ mesh: Mesh } | { from: Mesh; to: Mesh; share: number });
+export type Stand = { size_mm: number[]; stretch: Three; percent: number } & ({ mesh: Mesh; parts?: Mesh["parts"] } | { from: Mesh; to: Mesh; share: number });
 
 const NAMED: [RegExp, readonly number[]][] = [
   [/height|high|tall/i, [2]],
@@ -87,13 +87,31 @@ function drawnOut(drawn: readonly Drawn[], schema: Record<string, Size>, wanted:
   const far = (one: Drawn) => Object.keys(wanted).reduce((all, name) => all + Math.abs(wanted[name]! - one.sizes[name]!) / (schema[name] ? schema[name].max - schema[name].min || 1 : 1), 0);
   const nearest = drawn.reduce((best, one) => (far(one) < far(best) ? one : best));
   const stretch = [1, 1, 1];
+  const slide = slideOf(nearest, schema);
+  let parts: Mesh["parts"];
   for (const name of Object.keys(wanted)) {
     const more = wanted[name]! - nearest.sizes[name]!;
     if (!more) continue;
+    if (name === slide?.name && wanted[name]! > 0) {
+      const opens = { to: slide.to, by: wanted[name]! * (percentIn(nearest) / 100) };
+      parts = nearest.mesh.parts?.map((part) => part === slide.part ? { ...part, opens } : part);
+      continue;
+    }
     const grows = slopes[name] ?? slopesByName(name, schema, nearest);
     for (const axis of [0, 1, 2]) stretch[axis]! *= Math.min(6, Math.max(0.15, 1 + (more * grows[axis]!) / nearest.size_mm[axis]!));
   }
-  return { mesh: nearest.mesh, stretch: stretch as unknown as Three, percent: percentIn(nearest), size_mm: nearest.size_mm.map((side, axis) => side * stretch[axis]!) };
+  return { mesh: nearest.mesh, ...(parts && { parts }), stretch: stretch as unknown as Three, percent: percentIn(nearest), size_mm: nearest.size_mm.map((side, axis) => side * stretch[axis]!) };
+}
+
+/** Until a second drawing arrives, only predict travel for one slide with one matching size and label. */
+function slideOf(drawn: Drawn, schema: Record<string, Size>) {
+  const [part, other] = drawn.mesh.parts?.filter(({ opens }) => opens && "by" in opens) ?? [];
+  if (other || !part?.opens || !("by" in part.opens)) return;
+  const { by, to } = part.opens;
+  const [name, second] = Object.keys(drawn.sizes).filter((key) =>
+    /\b(?:opening distance|slide distance|travel)\b/i.test(schema[key]?.label ?? "") &&
+    Math.abs(by - drawn.sizes[key]! * (percentIn(drawn) / 100)) <= Number.EPSILON * by);
+  if (name && !second) return { name, part, to };
 }
 
 const slopesByName = (name: string, schema: Record<string, Size>, drawn: Drawn) => {
