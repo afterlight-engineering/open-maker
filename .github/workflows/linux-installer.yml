@@ -33,7 +33,9 @@ jobs:
           package-manager-cache: false
       - name: A release of this commit
         run: uv run --no-project --python "$(cat .python-version)" python tools/release.py --code made
-      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: desktop
+      - run: node node_modules/electron/install.js
         working-directory: desktop
       - name: Make the package
         run: npm run linux

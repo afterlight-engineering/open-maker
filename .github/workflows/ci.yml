@@ -176,7 +176,34 @@ jobs:
         run: npm audit --omit=dev --prefix web
       - name: In those of the app
         if: ${{ !cancelled() }}
-        run: npm audit --omit=dev --prefix desktop
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const { readFileSync } = require("node:fs");
+            const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
+            let out;
+            try { out = execFileSync("npm", ["audit", "--prefix", "desktop", "--json"], { encoding: "utf8" }); }
+            catch (e) {
+              if (typeof e.stdout !== "string" || !e.stdout.trim()) {
+                console.error("npm audit failed without a report:", e.message);
+                process.exit(1);
+              }
+              out = e.stdout;
+            }
+            const report = JSON.parse(out);
+            const hasVersion = typeof report?.auditReportVersion === "number";
+            const hasVulns = report?.vulnerabilities && typeof report.vulnerabilities === "object" && !Array.isArray(report.vulnerabilities);
+            if (!report || typeof report !== "object" || report.error || !hasVersion || !hasVulns) {
+              console.error("npm audit returned an unreadable report:", report?.error ?? report);
+              process.exit(1);
+            }
+            const shipped = ["electron", ...Object.keys(pkg.dependencies || {})];
+            const found = shipped.filter((name) => report.vulnerabilities[name]);
+            if (found.length) {
+              for (const name of found) console.error(name, report.vulnerabilities[name]);
+              process.exit(1);
+            }
+          '
 
   commits:
     name: Commits
@@ -332,7 +359,8 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: uv sync --locked
         working-directory: .
-      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
       - run: npm run typecheck
       - run: npm run build
       - name: Every second file of its tests
@@ -369,7 +397,8 @@ jobs:
         run: printf 'UV_PYTHON_INSTALL_DIR=%s\nUV_LINK_MODE=copy\n' "$GITHUB_WORKSPACE\\.open-maker\\python" >> "$GITHUB_ENV"
       - run: uv sync --locked
         working-directory: .
-      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
       - name: All of its tests that are not about the Mac
         run: npm test
 
@@ -399,7 +428,8 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: uv sync --locked
         working-directory: .
-      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
       - name: Its page may have a box of its own, which Ubuntu gives only to programs that were installed. "Installer for Linux" tries that
         run: sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: All of its tests that are not about the Mac, on a screen that nobody sees
