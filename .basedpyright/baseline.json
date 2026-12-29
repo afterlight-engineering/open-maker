@@ -408,24 +408,6 @@
                 }
             }
         ],
-        "./open_maker/engine/__init__.py": [
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 92,
-                    "endColumn": 99,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 59,
-                    "endColumn": 64,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./open_maker/engine/box.py": [
             {
                 "code": "reportPossiblyUnboundVariable",

@@ -154,24 +154,24 @@ describe("the panel", () => {
     const onSave = vi.fn();
     const Panel = ({ saving = false }: { saving?: boolean }) => <Whole {...nothing} saving={saving} unsaved={<Unsaved changes={useChanges(nothing.version)} saving={saving} onSave={onSave} />} />;
     const { rerender } = render(<Panel />);
+    const slider = () => screen.getByRole("slider", { name: "Width, slider" });
     const slide = (to: string) => {
-      const slider = screen.getAllByRole("slider")[0]!;
-      fireEvent.pointerDown(slider);
-      fireEvent.change(slider, { target: { value: to } });
-      fireEvent.pointerUp(slider);
+      fireEvent.pointerDown(slider());
+      fireEvent.change(slider(), { target: { value: to } });
+      fireEvent.pointerUp(slider());
     };
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     slide("50");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledOnce();
     rerender(<Panel saving />);
-    for (const one of [screen.getByRole("button", { name: "Save" }), screen.getByRole("button", { name: "Reset" }), screen.getAllByRole("slider")[0]!]) expect(one).toBeDisabled();
+    for (const one of [screen.getByRole("button", { name: "Save" }), screen.getByRole("button", { name: "Reset" }), slider()]) expect(one).toBeDisabled();
     rerender(<Panel />);
     slide("40"); // back by hand: there is nothing to save any more
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     slide("60");
     await userEvent.click(screen.getByRole("button", { name: "Reset" }));
-    expect(screen.getAllByRole("slider")[0]).toHaveValue("40");
+    expect(slider()).toHaveValue("40");
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
     vi.unstubAllGlobals();
   });

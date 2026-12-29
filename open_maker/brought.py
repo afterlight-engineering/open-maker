@@ -34,6 +34,7 @@ from urllib.parse import unquote
 from . import folder_for_ai as folder
 from . import hosted
 from .designs import Design, Designs, as_json, is_link, write
+from .edits import percent
 from .engine import picture, reading
 from .engine.errors import MakerError
 from .engine.photo import NotAPhoto, only_the_picture, sides
@@ -241,7 +242,7 @@ class Brought:
         version = self.designs.version(design, given.get("number") or design.shown)
         id_ = secrets.token_hex(6)
         item = Item(id_, design.title, "design", f"Version {version.number}, {_measures(version.size_mm)}", file="part.py", seen="image/png", place=self._room / id_)
-        item = replace(item, more=f"Version {version.number}, {_measures(version.size_mm)} (x, y, z). Its sizes: {json.dumps(version.sizes)}")
+        item = replace(item, more=f"Version {version.number}, {_measures(version.size_mm)} (x, y, z). Its sizes: {json.dumps(version.sizes)}{f', and all of it at {percent(version.edits):g} % of what its program draws' if version.edits else ''}")
         write(item.place / "part.py", version.code)
         write(item.place / ".picture", picture.sheet_png(self.designs.triangles(design, version), tile=360))
         return item

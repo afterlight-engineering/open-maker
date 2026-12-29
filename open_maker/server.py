@@ -18,7 +18,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -28,6 +28,7 @@ from . import SOURCE, __version__, brought, files, hosted, spot
 from .ai import AIs, looking_up
 from .ai.tools import ASKED_AT, ToolDoor
 from .designs import Design, Designs, Version, is_link, now
+from .edits import Edit, wanted
 from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
@@ -142,7 +143,7 @@ class Maker:
         if file.is_file() and not is_link(file):
             return file.read_bytes()
         name = files.file_name(design.title, version.number, "step").removesuffix(".step")
-        step = self.engine.step(may_run(version).code, version.sizes, name)
+        step = self.engine.step(may_run(version).code, version.sizes, name, version.edits)
         with contextlib.suppress(MakerError):  # the designs are being moved: then it is made anew the next time
             self.designs.keep_with(design, version.number, "part.step", step)
         return step
@@ -325,10 +326,10 @@ class Maker:
         if path in ("/api/resize", "/api/unsaved"):
             design = self.designs.open(given.get("design"))
             before = may_run(self.designs.version(design, given.get("number")))
-            sizes, bent = _by_hand(before, given)
+            (sizes, bent), edits = _by_hand(before, given), wanted(before, given)
             if path == "/api/resize":
-                return self._added(design, self._resized(design, before, sizes, bent))
-            self.designs.change(design, before.number, sizes, bent)
+                return self._added(design, self._resized(design, before, sizes, bent, edits))
+            self.designs.change(design, before.number, sizes, bent, edits if "edits" in given else None)
             return {}
         if path == "/api/settle":
             design = self.designs.open(given.get("design"))
@@ -346,7 +347,7 @@ class Maker:
             design = self.designs.open(given.get("design"))
             code = given.get("code")
             before = self.designs.version(design, design.shown) if design.shown else None
-            drawn = self.engine.draw(code, set_by_hand(before, code) if before else None)
+            drawn = self.engine.draw(code, set_by_hand(before, code) if before else None, edits=before.edits if before else ())
             self.designs.brings(design)  # somebody else may have written it, and an AI reads it
             return self._added(design, self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None))
         if path == "/api/show":
@@ -462,17 +463,17 @@ class Maker:
             return self.listed()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
 
-    def _resized(self, design: Design, before: Version, sizes: dict[str, float], bent: dict[str, float]) -> Version:
+    def _resized(self, design: Design, before: Version, sizes: dict[str, float], bent: dict[str, float], edits: Sequence[Edit]) -> Version:
         """One version with everything that somebody changed by hand. Bending alone changes no shape, so nothing is drawn for it."""
 
-        if sizes:
-            drawn = self.moving.drawn(before.code, {**before.sizes, **sizes})
+        if sizes or tuple(edits) != before.edits:
+            drawn = self.moving.drawn(before.code, {**before.sizes, **sizes}, edits=edits)
         else:
             triangles = self.designs.triangles(design, before)
-            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles))
+            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles), before.edits)
         left = named.left_so(drawn.parts, before.parts, {**before.bent, **bent})
         stand = {part.name: left.get(part.name, part.bends["at"]) for part in drawn.parts if part.bends and part.name in bent}  # with other sizes a joint may go less far
-        return self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)
+        return self.designs.add(design, drawn, changed(before, sizes, stand, edits), left, saves=before.number)
 
     def _settle(self, design: Design) -> None:
         """Whoever takes a design along takes it as they saw it last. What they had not saved becomes a version."""
@@ -480,7 +481,7 @@ class Maker:
         change = design.unsaved.get(str(design.shown))
         if change:
             before = may_run(self.designs.version(design, design.shown))
-            self._resized(design, before, *_by_hand(before, change))
+            self._resized(design, before, *_by_hand(before, change), wanted(before, change))
 
     def _added(self, design: Design, version: Any) -> dict[str, Any]:
         return {"design": design.describe(), "version": describe(self.designs, design, version)}

@@ -42,6 +42,12 @@ describe("where the parts are", () => {
     expect(corner(during(1, 0.1), 1, true)[2]).toBe(-4); // for whoever wants nothing to move it is there at once
   });
 
+  it("begins further away when all of it was made larger", () => {
+    const twice = boxes.map((box) => new Box3(box.min.clone().multiplyScalar(2), box.max.clone().multiplyScalar(2)));
+    const [was, is] = [standing(STEPS, boxes, 0, during(1, 1.25)), standing(STEPS, twice, 0, during(1, 1.25), false, 2)].map(({ poses }) => new Vector3().applyMatrix4(poses[1]!).z);
+    expect(is).toBeCloseTo(2 * was!);
+  });
+
   it("turns what is screwed in, around its own middle", () => {
     const middle = boxes[2]!.getCenter(new Vector3());
     const pose = standing(STEPS, boxes, 0, during(2, 0.8)).poses[2]!;

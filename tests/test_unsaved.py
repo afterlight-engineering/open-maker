@@ -114,7 +114,7 @@ def test_what_was_looked_at_finely_is_saved_without_drawing_it_again(ask: Ask, m
 def test_saving_waits_for_the_drawing_that_is_on_its_way_and_a_newer_size_ends_it(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
     began, go, drawn = threading.Event(), threading.Event(), []
 
-    def draw(_code: str, sizes: dict[str, float], stopped: Any) -> str:
+    def draw(_code: str, sizes: dict[str, float], stopped: Any, _edits: Any) -> str:
         began.set()
         while not go.wait(0.01):
             if stopped():

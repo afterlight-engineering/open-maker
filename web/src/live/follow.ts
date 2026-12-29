@@ -5,13 +5,16 @@ import type { Three } from "../viewer/geometry";
 export interface Drawn {
   sizes: Record<string, number>;
   mesh: Mesh;
+  /** As its program says, so before *Size* made all of it larger or smaller. */
   size_mm: readonly number[];
+  /** How large *Size* made the mesh. 100 when nothing is said. */
+  percent?: number;
   /** Drawn soon rather than finely. */
   rough?: boolean;
 }
 
 /** What stands for a size until it is drawn: a real shape as it is, one that is stretched, or one between two others. */
-export type Stand = { size_mm: number[] } & ({ mesh: Mesh; stretch: Three } | { from: Mesh; to: Mesh; share: number });
+export type Stand = { size_mm: number[]; stretch: Three; percent: number } & ({ mesh: Mesh; parts?: Mesh["parts"] } | { from: Mesh; to: Mesh; share: number });
 
 const NAMED: [RegExp, readonly number[]][] = [
   [/height|high|tall/i, [2]],
@@ -22,6 +25,10 @@ const NAMED: [RegExp, readonly number[]][] = [
 const WHOLE: Three = [1, 1, 1];
 /** Beyond two shapes that are known one can only guess. A little is right for nearly every shape, much is not. */
 const BEYOND = 4;
+
+export const percentIn = ({ percent = 100 }: Pick<Drawn, "percent">) => percent;
+/** What the server drew and measured with this percentage. */
+export const drawnAt = (percent: number, one: Drawn): Drawn => ({ ...one, percent, size_mm: percent === 100 ? one.size_mm : one.size_mm.map((side) => (side * 100) / percent) });
 
 export const same = (a: Record<string, number>, b: Record<string, number>) => Object.keys(a).every((name) => a[name] === b[name]);
 
@@ -40,11 +47,14 @@ export function slopesFrom(one: Drawn, others: readonly Drawn[]): Slopes {
 }
 
 /** Of what was drawn, whatever comes closest to these sizes. The newest stands first. */
-export function follow(drawn: readonly Drawn[], schema: Record<string, Size>, wanted: Record<string, number>, slopes: Slopes = {}): Stand {
+export function follow(drawn: readonly Drawn[], schema: Record<string, Size>, wanted: Record<string, number>, slopes: Slopes = {}, percent = 100): Stand {
   const right = drawn.filter((one) => same(wanted, one.sizes));
-  const real = right.find((one) => !one.rough) ?? right[0];
-  if (real) return { mesh: real.mesh, stretch: WHOLE, size_mm: [...real.size_mm] };
-  return blended(drawn, wanted) ?? drawnOut(drawn, schema, wanted, slopes);
+  const fine = right.filter((one) => !one.rough);
+  const real = fine.find((one) => percentIn(one) === percent) ?? fine[0] ?? right[0];
+  const stand = real ? { mesh: real.mesh, stretch: WHOLE, size_mm: [...real.size_mm], percent: percentIn(real) } : (blended(drawn, wanted) ?? drawnOut(drawn, schema, wanted, slopes));
+  // All of it larger or smaller is no guess: every shape there is only has to be stretched the same way along each axis.
+  const by = percent / stand.percent;
+  return { ...stand, stretch: by === 1 ? stand.stretch : (stand.stretch.map((one) => one * by) as unknown as Three), size_mm: stand.size_mm.map((side) => side * (percent / 100)) };
 }
 
 /** Two shapes that differ from it in nothing but this one size, and have the same corners: each corner goes on along its way. */
@@ -52,12 +62,13 @@ function blended(drawn: readonly Drawn[], wanted: Record<string, number>): Stand
   const apart = (one: Drawn) => Object.keys(wanted).filter((name) => one.sizes[name] !== wanted[name]);
   for (const name of new Set(drawn.flatMap(apart))) {
     const goal = wanted[name]!;
-    const [near, next] = drawn
+    const [near, ...others] = drawn
       .filter((one) => apart(one).join() === name)
       .sort((a, b) => Math.abs(a.sizes[name]! - goal) - Math.abs(b.sizes[name]! - goal));
+    const next = others.find((one) => near && percentIn(one) === percentIn(near));
     if (!near || !next || !alike(near.mesh, next.mesh)) continue;
     const share = (goal - near.sizes[name]!) / (next.sizes[name]! - near.sizes[name]!);
-    if (Math.abs(share) <= BEYOND) return { from: near.mesh, to: next.mesh, share, size_mm: near.size_mm.map((side, axis) => side + (next.size_mm[axis]! - side) * share) };
+    if (Math.abs(share) <= BEYOND) return { from: near.mesh, to: next.mesh, share, stretch: WHOLE, percent: percentIn(near), size_mm: near.size_mm.map((side, axis) => side + (next.size_mm[axis]! - side) * share) };
   }
   return null;
 }
@@ -76,13 +87,31 @@ function drawnOut(drawn: readonly Drawn[], schema: Record<string, Size>, wanted:
   const far = (one: Drawn) => Object.keys(wanted).reduce((all, name) => all + Math.abs(wanted[name]! - one.sizes[name]!) / (schema[name] ? schema[name].max - schema[name].min || 1 : 1), 0);
   const nearest = drawn.reduce((best, one) => (far(one) < far(best) ? one : best));
   const stretch = [1, 1, 1];
+  const slide = slideOf(nearest, schema);
+  let parts: Mesh["parts"];
   for (const name of Object.keys(wanted)) {
     const more = wanted[name]! - nearest.sizes[name]!;
     if (!more) continue;
+    if (name === slide?.name && wanted[name]! > 0) {
+      const opens = { to: slide.to, by: wanted[name]! * (percentIn(nearest) / 100) };
+      parts = nearest.mesh.parts?.map((part) => part === slide.part ? { ...part, opens } : part);
+      continue;
+    }
     const grows = slopes[name] ?? slopesByName(name, schema, nearest);
     for (const axis of [0, 1, 2]) stretch[axis]! *= Math.min(6, Math.max(0.15, 1 + (more * grows[axis]!) / nearest.size_mm[axis]!));
   }
-  return { mesh: nearest.mesh, stretch: stretch as unknown as Three, size_mm: nearest.size_mm.map((side, axis) => side * stretch[axis]!) };
+  return { mesh: nearest.mesh, ...(parts && { parts }), stretch: stretch as unknown as Three, percent: percentIn(nearest), size_mm: nearest.size_mm.map((side, axis) => side * stretch[axis]!) };
+}
+
+/** Until a second drawing arrives, only predict travel for one slide with one matching size and label. */
+function slideOf(drawn: Drawn, schema: Record<string, Size>) {
+  const [part, other] = drawn.mesh.parts?.filter(({ opens }) => opens && "by" in opens) ?? [];
+  if (other || !part?.opens || !("by" in part.opens)) return;
+  const { by, to } = part.opens;
+  const [name, second] = Object.keys(drawn.sizes).filter((key) =>
+    /\b(?:opening distance|slide distance|travel)\b/i.test(schema[key]?.label ?? "") &&
+    Math.abs(by - drawn.sizes[key]! * (percentIn(drawn) / 100)) <= Number.EPSILON * by);
+  if (name && !second) return { name, part, to };
 }
 
 const slopesByName = (name: string, schema: Record<string, Size>, drawn: Drawn) => {

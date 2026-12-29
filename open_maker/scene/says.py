@@ -13,6 +13,7 @@ from itertools import pairwise
 from typing import Any
 
 from ..designs import Design, Designs, Version, inside
+from ..edits import percent
 from ..engine.errors import MakerError
 from ..words import understood
 from .sizes import goes_round, movers
@@ -168,7 +169,7 @@ def held(given: dict[str, Any], version: Version) -> tuple[dict[str, Any], list[
     limits = {"around": (-1440.0, 1440.0), "height": (-5.0, 80.0), "distance": (0.2, 3.0)}
     scene["camera"] = {name: track for name, (low, high) in limits.items() if (track := take.track(camera.get(name), seconds, low, high))}
     effects = given.get("effects") if isinstance(given.get("effects"), list) else []
-    scene["effects"] = [one for effect in effects[:MOST_EFFECTS] if (one := _effect(effect, take, parts, seconds, max(version.size_mm or [100])))]
+    scene["effects"] = [one for effect in effects[:MOST_EFFECTS] if (one := _effect(effect, take, parts, seconds, max(version.size_mm or [100]) * 100 / percent(version.edits)))]
     if scene["effects"] and not by and any("open" in one for one in scene["effects"]):
         take.left_out.append("nothing in it moves, so nothing opens")
     return scene, take.left_out
@@ -232,7 +233,11 @@ def kept(designs: Designs, design: Design) -> dict[str, Any] | None:
         return None
     if not isinstance(scene, dict) or scene.get("format") != FORMAT or not design.shown:
         return None
-    return held(scene, designs.version(design, design.shown))[0]
+    version = designs.version(design, design.shown)
+    scene, larger = held(scene, version)[0], percent(version.edits) / 100
+    for one in scene["effects"]:  # they were said in the program's own millimetres
+        one |= {"at": [[along * larger for along in point] for point in one["at"]], "size": one["size"] * larger} if "at" in one else {}
+    return scene
 
 
 def use(designs: Designs, design: Design, version: Version, given: dict[str, Any], line: Callable[[str], None]) -> str:

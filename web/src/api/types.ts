@@ -1,3 +1,4 @@
+import type { Edit } from "../byhand/edits";
 import type { PartOfDesign } from "../parts/pose";
 import type { Feature } from "../viewer/features";
 
@@ -32,6 +33,8 @@ export interface Version {
   code: string;
   /** This Open Maker wrote its program, so it may be drawn again. */
   ours: boolean;
+  /** What was changed by hand after its program: how large all of it is. It is in the mesh already. */
+  edits?: Edit[] | undefined;
   mesh: Mesh;
 }
 
@@ -49,10 +52,12 @@ export interface Design {
   unsaved?: Record<string, Change>;
 }
 
-/** What differs from a version: its sizes, and the joints by the names of their parts, in degrees. */
+/** What differs from a version: its sizes, how large all of it is, and the joints by the names of their parts, in degrees. */
 export interface Change {
   sizes: Record<string, number>;
   bent: Record<string, number>;
+  /** Only when all of it is larger or smaller than the version. */
+  edits?: Edit[] | undefined;
 }
 
 /** A real filament, or one of our own eight colours: then it has no maker and no `id`. */

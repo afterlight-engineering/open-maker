@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from ..edits import Edit, job
 from ..parts import named
 from . import Rough
 from .box import Box, Boxes, left
@@ -33,20 +34,21 @@ class Live:
         self._drawing = threading.Lock()
         self._held = threading.Lock()  # whoever looks at the box, or closes it
         self._box: Box | None = None
-        self._code = ""
+        self._code: tuple[str, Any] = ("", None)  # and what was changed on it by hand
         self._took: float | None = None  # how long this program took the last time
         self._timer: threading.Timer | None = None
         self._closed = False
 
-    def draw(self, code: str, sizes: dict[str, float], newer: Callable[[], bool]) -> Rough | None:
+    def draw(self, code: str, sizes: dict[str, float], newer: Callable[[], bool], edits: Sequence[Edit] = ()) -> Rough | None:
         """``newer``: other sizes are wanted by now. What has waited for its turn is not drawn then, and gives ``None``."""
 
+        by_hand = job(edits)
         with self._drawing:
             said: dict[str, Any] | None = None
             while said is None:
                 if newer():
                     return None
-                box = self._box_for(code)
+                box = self._box_for((code, by_hand.get("edits")))
                 if newer():  # it took a while to load, and stays open for them
                     return None
                 tired, gave_up, begun = box.drew, False, time.monotonic()
@@ -57,7 +59,7 @@ class Live:
                     return gave_up
 
                 try:
-                    said = box.rough(code, sizes, stopped)
+                    said = box.rough(code, sizes, stopped, **by_hand)
                 except MakerError:
                     tired = tired and not box.waits  # it had drawn much already, and used up its share: once more in a new one
                     self._close_box()  # whatever it was doing goes on in there
@@ -70,9 +72,9 @@ class Live:
             if not said.get("ok"):
                 raise MakerError(422, "not_drawn", "The program could not draw this.", traceback=safe_traceback(str(said.get("exception")), str(said.get("traceback"))))
             triangles = _corners(box.stl)
-            return Rough(triangles, named.read(said["parts"], len(triangles)) if said.get("parts") else [])
+            return Rough(triangles, named.read(said["parts"], len(triangles), edits) if said.get("parts") else [])
 
-    def _box_for(self, code: str) -> Box:
+    def _box_for(self, code: tuple[str, Any]) -> Box:
         with self._held:
             if self._closed:
                 raise MakerError(409, "stopped", "Open Maker is ending.")
