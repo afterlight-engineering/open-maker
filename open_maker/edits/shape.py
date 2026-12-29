@@ -10,8 +10,6 @@ from build123d import Part
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform  # pyright: ignore[reportAttributeAccessIssue]
 from OCP.gp import gp_Pnt, gp_Trsf  # pyright: ignore[reportAttributeAccessIssue]
 
-FARTHEST = 1000.0  # as `parts/named.py` has it: so far a part may slide open
-
 
 def on_a_design(given, edits, solid):
     """What a program gave back, with these edits: one shape, or several parts by their names, each with what the program says about it.
@@ -42,9 +40,9 @@ def _larger(said, by, what):
     """What the program says about a part, when all of it grows: lengths and places do, and angles don't."""
 
     if isinstance(said, (int, float)):
-        return said * by if what == "round" else min(said * by, max(said, FARTHEST))
+        return said if isinstance(said, bool) else said * by
     if isinstance(said, dict):
-        return {name: one if name == "turn" or (what == "bends" and name != "round") else _larger(one, by, "round" if name == "round" else what) for name, one in said.items()}
+        return {name: one if name == "turn" or (what == "bends" and name != "round") else _larger(one, by, name) for name, one in said.items()}
     return said if isinstance(said, str) else [_larger(one, by, what) for one in said]
 
 

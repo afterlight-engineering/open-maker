@@ -40,7 +40,7 @@ class Native:
         code, schema, values = _asked(program, sizes)
         with self._boxes.one() as box:
             said = _drawn(box, code, values, stopped, **job(edits))
-            built, parts = together(box.stl, said["parts"]) if said.get("parts") else (proven(box.stl), ())
+            built, parts = together(box.stl, said["parts"], edits) if said.get("parts") else (proven(box.stl), ())
         sharp, notes = said.get("left_sharp"), built.notes
         if type(sharp) is int and sharp > 0:
             notes = (*notes, f"Not all roundings fit: {min(sharp, 999)} of the edges are still sharp.")
@@ -57,7 +57,7 @@ class Native:
 
     def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never, edits: Sequence[Edit] = ()) -> Rough | None:
         code, _schema, values = _asked(program, sizes)
-        return self._live.draw(code, values, newer, job(edits))
+        return self._live.draw(code, values, newer, edits)
 
 
 def left_in_the_box(path: Path, begins: bytes) -> bytes | None:

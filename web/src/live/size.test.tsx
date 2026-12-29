@@ -3,6 +3,7 @@ import type { Mesh, Size, Version } from "../api/types";
 import { atPercent, percentOf } from "../byhand/edits";
 import { Adjust } from "../components/Adjust";
 import { PartsCard, type PartOfDesign, type Parts } from "../parts";
+import { grown, poseOf } from "../parts/pose";
 import { sizeOf } from "../viewer/geometry";
 import { follow, type Drawn } from "./follow";
 import { forget, toSave, useChanges, useMoving, type Changes } from "./live";
@@ -109,6 +110,24 @@ describe("the slider for all of it", () => {
     expect(screen.queryByText(/0.3 mm of air/)).toBeNull();
     slide(100);
     expect(screen.getByText(/0.3 mm of air/)).toBeVisible();
+  });
+
+  it("keeps the same slide travel when a drawing replaces the stretched preview", async () => {
+    render(<Page version={at(1)} />);
+    const drawer = { move: [0, 0, 0], begins: 0, ends: 1, opens: { move: [0, -600, 0] } };
+    const travel = () => poseOf(grown([drawer], shown.larger)[0], 0, 1).elements[13] * shown.geometry!.stretch[1]!;
+    slide(200);
+    expect(travel()).toBe(-1200);
+    await letGo();
+    await act(async () => drawings()[0]!.answer(block(80, 40, 20), [80, 40, 20]));
+    expect(travel()).toBe(-1200);
+    slide(50);
+    await letGo();
+    expect(travel()).toBe(-300);
+    await act(async () => changes.undo!());
+    expect(travel()).toBe(-1200);
+    await act(async () => changes.reset());
+    expect(travel()).toBe(-600);
   });
 
   it("goes back with Undo and with Reset", async () => {

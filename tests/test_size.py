@@ -19,6 +19,7 @@ from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import size_mm
 from open_maker.engine.native import Native
 from open_maker.engine.stl import read_stl_bytes
+from open_maker.parts import named
 from open_maker.parts import turn as parts
 from open_maker.scene import says
 from open_maker.server import Maker
@@ -109,6 +110,41 @@ def test_the_joints_and_the_way_that_a_lid_opens_grow_along(ask: Ask, maker: Mak
     assert slides.opens == {"to": "up", "by": 60} and size_mm(slides.triangles) == [80, 40, 8]
     hinged = maker.engine.draw(box % '{"turn": 110, "round": [(0, 10, 18), (1, 10, 18)]}', edits=listed(at(50))).parts[1]
     assert hinged.opens == {"turn": 110, "round": [[0, 5, 9], [0.5, 5, 9]]}
+
+
+@pytest.mark.parametrize(("scale", "limit"), [(5, 50), (62.5, 625), (100, 1000), (200, 2000), (2000, 20000)])
+def test_only_valid_travel_is_restored_from_a_saved_version(scale: float, limit: float) -> None:
+    edits = kept(at(scale))
+    block = {"name": "A", "triangles": 12, "size_mm": [10, 10, 10]}
+    slide = {**block, "name": "B", "opens": {"to": "up", "by": limit}}
+    assert named.again([block, slide], edits)[1]["opens"] == slide["opens"]
+    for invalid in (limit + 0.01, True, 0, -1):
+        assert not named.again([block, {**slide, "opens": {"to": "up", "by": invalid}}], edits)
+
+
+@draws
+def test_a_slide_scales_once_in_preview_and_after_reopening(ask: Ask, maker: Maker) -> None:
+    code = TRAY.replace('return Box(p["width"], 20, p["high"])',
+                        'return {"A": Box(p["width"], 20, p["high"]), "B": {"shape": Pos(0, 0, 20) * Box(40, 20, 4), "opens": {"front": 600}}}')
+    design = maker.designs.new("Drawer")
+    maker.designs.add(design, maker.engine.draw(code), "First")
+    for scale, travel in ((200, 1200), (100, 600), (62.5, 375)):
+        version = saved(ask, maker, design, scale)
+        assert version.parts[1]["opens"] == {"to": "front", "by": travel}
+        address = f"/api/designs/{design.id}/{version.number}"
+        assert ask(address + "/parts")[1]["data"]["parts"][1]["opens"] == {"move": [0, -travel, 0]}
+        if scale == 200:
+            preview = maker.engine.rough(code, {"width": 50}, edits=version.edits)
+            assert preview is not None and preview.parts[1]["opens"] == version.parts[1]["opens"]
+    assert maker.designs.version(design, 2).parts[1]["opens"]["by"] == 1200
+
+
+@draws
+def test_scaling_cannot_make_an_invalid_slide_valid(engine: Native) -> None:
+    code = TRAY.replace('return Box(p["width"], 20, p["high"])',
+                        'return {"A": Box(10, 10, 10), "B": {"shape": Pos(0, 0, 20) * Box(10, 10, 4), "opens": {"up": 1001}}}')
+    with pytest.raises(MakerError, match="opens"):
+        engine.draw(code, edits=listed(at(5)))
 
 
 @draws

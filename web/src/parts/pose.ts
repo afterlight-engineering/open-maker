@@ -37,10 +37,9 @@ export interface Moves {
 export const grown = (moves: Moves[], by: number): Moves[] => {
   if (by === 1) return moves;
   const far = (three: number[]) => three.map((one) => one * by);
-  const limit = 1000; // FARTHEST in open_maker/edits/shape.py, only for sliding open
   return moves.map(({ opens, ...one }) => ({
     ...one, move: far(one.move),
-    opens: opens && ("turn" in opens ? { ...opens, point: far(opens.point) } : { move: far(opens.move).map((mm) => Math.max(-limit, Math.min(limit, mm))) }),
+    opens: opens && ("turn" in opens ? { ...opens, point: far(opens.point) } : { move: far(opens.move) }),
   }));
 };
 

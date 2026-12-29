@@ -45,12 +45,14 @@ describe("where a part is", () => {
     expect(at(hinge, 0, 1, new Vector3(5, -30, 40))).toEqual([5, 30, 100]); // the front of the lid stands above the hinge
   });
 
-  it("stops a sliding part at the saved travel limit in either direction without shortening the exploded view", () => {
+  it("scales slides in both directions and returns to the original travel without shortening the exploded view", () => {
     const slide: Moves = { ...still, move: [0, 600, 0], opens: { move: [0, -600, 0] } };
     const up: Moves = { ...still, opens: { move: [0, 0, 600] } };
     const [drawer, lid] = grown([slide, up], 2) as [Moves, Moves];
-    expect(at(drawer, 0, 1)).toEqual([0, -1000, 0]);
-    expect(at(lid, 0, 1)).toEqual([0, 0, 1000]);
+    expect(at(drawer, 0, 1)).toEqual([0, -1200, 0]);
+    expect(at(lid, 0, 1)).toEqual([0, 0, 1200]);
+    expect(grown([drawer, lid], 0.5)).toEqual([slide, up]);
+    expect(at(grown([slide], 20)[0]!, 0, 1)).toEqual([0, -12000, 0]);
     expect(at(drawer, 1, 0)).toEqual([0, 1200, 0]);
   });
 

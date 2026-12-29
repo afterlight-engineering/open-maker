@@ -978,10 +978,11 @@ class Designs:
         try:
             code = inside(folder, "part.py").read_text(encoding="utf-8")
             inside(folder, "part.stl")  # so that it is known before somebody sees the design
+            edits = tuple(kept(about.get("edits")))
             return Version(
                 number, code, dict(about["schema"]), {str(name): float(value) for name, value in dict(about["sizes"]).items()}, [float(side) for side in about["size_mm"]],
                 [str(note) for note in about.get("notes", [])], str(about.get("made_at", "")), str(about.get("why", "")),
-                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts")), _numbers(about.get("bent")), tuple(kept(about.get("edits"))),
+                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts"), edits), _numbers(about.get("bent")), edits,
             )  # fmt: skip
         except Leads as exc:
             raise _it_leads() from exc
