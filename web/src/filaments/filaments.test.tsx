@@ -7,6 +7,7 @@ import { colourOf, mainOf, paint, partsOf } from "../lib/colours";
 import { heard, type Now } from "../state";
 import { Colour } from "./Colour";
 import { sample } from "./look";
+import { FilamentBrandPreference } from "./FilamentBrand";
 import { MoreColours } from "./MoreColours";
 import { useColours } from "./useColours";
 import { nameOf, valuesOf } from "./words";
@@ -29,7 +30,7 @@ beforeEach(() => {
   });
   vi.spyOn(api, "filaments").mockImplementation(() => Promise.resolve(all()));
   vi.spyOn(api, "findFilaments").mockImplementation((what) => {
-    const found = every.filter((one) => ("words" in what ? what.words.split(" ").every((word) => nameOf(one).toLowerCase().includes(word)) : one.maker === what.maker && one.line === what.line));
+    const found = every.filter((one) => (what.words ? what.words.split(" ").every((word) => nameOf(one).toLowerCase().includes(word)) : one.maker === what.maker && (what.material ? one.material === what.material : one.line === what.line)));
     const lines = [...new Set(found.map(({ maker, line }) => `${maker}|${line}`))];
     return Promise.resolve({ groups: lines.map((both) => ({ maker: both.split("|")[0]!, line: both.split("|")[1]!, colours: found.filter(({ maker, line }) => `${maker}|${line}` === both) })), more: 0, exact: found.length > 0 });
   });
@@ -54,15 +55,58 @@ const open = async (from: Filament | null = null) => {
 };
 
 describe("more colours", () => {
-  it("begins with Bambu Lab's basic PLA, and Numakers is there without a search", async () => {
+  it("uses one brand dropdown, starting with Bambu Lab unless the user selects another brand", async () => {
     const card = await open();
-    expect(within(card).getByRole("button", { name: "Bambu Lab" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(card).getByRole("button", { name: "Filament brand" })).toHaveTextContent("Bambu Lab");
     expect(within(card).getByRole("radiogroup", { name: "Bambu Lab, PLA Basic" })).toBeVisible();
+    await userEvent.click(within(card).getByRole("button", { name: "Filament brand" }));
     await userEvent.click(within(card).getByRole("button", { name: "Numakers" }));
     await userEvent.click(await within(card).findByRole("radio", { name: "Grass Green" }));
     expect(onChoose).toHaveBeenCalledExactlyOnceWith(grass);
     expect(card).toHaveTextContent("nozzle 200–230 °C, bed 40–60 °C");
     expect(document.querySelector(".more-colours")).toHaveTextContent("Grass Green, Numakers PLA+");
+  });
+
+  it("keeps the active line when the current brand is chosen again", async () => {
+    const card = await open(tan);
+    const brand = within(card).getByRole("button", { name: "Filament brand" });
+    await userEvent.click(brand);
+    await userEvent.click(within(card).getByRole("button", { name: "Bambu Lab", pressed: true }));
+    expect(brand).toHaveFocus();
+    expect(within(card).getByRole("button", { name: "Material" })).toHaveTextContent("PLA Matte");
+    expect(within(card).getByRole("radio", { name: "Desert Tan, matte" })).toBeChecked();
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it("keeps colour counts in the material menu and closes only the top menu with Escape", async () => {
+    const card = await open();
+    const material = within(card).getByRole("button", { name: "Material" });
+    await userEvent.click(material);
+    expect(within(card).getByRole("button", { name: "PLA Basic", pressed: true })).toHaveTextContent("2 colours");
+    expect(within(card).getByRole("button", { name: "PLA Matte" })).toHaveTextContent("one colour");
+    await userEvent.keyboard("{Escape}");
+    expect(material).toHaveFocus();
+    expect(material).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(material);
+    await userEvent.click(within(card).getByRole("button", { name: "PLA Matte" }));
+    expect(material).toHaveTextContent("PLA Matte");
+    expect(await within(card).findByRole("radio", { name: "Desert Tan, matte" })).toBeVisible();
+  });
+
+  it("remembers the workshop brand while leaving the chosen filament alone", async () => {
+    onChoose.mockClear();
+    render(<><FilamentBrandPreference /><Page /></>);
+    const preference = screen.getByRole("button", { name: "Default filament brand" });
+    await waitFor(() => expect(preference).toHaveTextContent("Bambu Lab"));
+    await userEvent.click(preference);
+    await userEvent.click(screen.getByRole("button", { name: "Numakers" }));
+    expect(preference).toHaveTextContent("Numakers");
+    await userEvent.click(screen.getByRole("button", { name: "More colours" }));
+    const card = screen.getByRole("dialog", { name: "More colours" });
+    await within(card).findByRole("radio", { name: "Grass Green" });
+    expect(within(card).getByRole("button", { name: "Filament brand" })).toHaveTextContent("Numakers");
+    expect(onChoose).not.toHaveBeenCalled();
+    localStorage.removeItem("open-maker.default-filament-brand");
   });
 
   it("says once that a screen is no plastic, and names where the colours come from", async () => {
@@ -102,15 +146,17 @@ describe("more colours", () => {
     const card = await open(grass);
     await userEvent.click(within(card).getByRole("button", { name: "Put it into My filaments" }));
     expect(api.myFilament).toHaveBeenCalledExactlyOnceWith(grass.id, true);
+    await userEvent.click(within(card).getByRole("button", { name: "Filament brand" }));
     expect(await within(card).findByRole("button", { name: "My filaments" })).toBeVisible();
     expect(within(card).getByRole("button", { name: "Take it out of My filaments" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("shows mine first when nothing is chosen", async () => {
+  it("offers favourite filaments in the brand dropdown", async () => {
     mine = [grass];
     const card = await open();
-    expect(within(card).getByRole("button", { name: "My filaments" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(card).getByRole("radio", { name: "Numakers · PLA+ · Grass Green" })).toBeVisible();
+    await userEvent.click(within(card).getByRole("button", { name: "Filament brand" }));
+    await userEvent.click(within(card).getByRole("button", { name: "My filaments" }));
+    expect(await within(card).findByRole("radio", { name: "Numakers · PLA+ · Grass Green" })).toBeVisible();
   });
 
   it("goes when somebody presses anywhere else, but not when they turn the design", async () => {
@@ -128,7 +174,7 @@ it("still shows a filament that the list has no more", async () => {
   const gone = one("Bambu Lab", "PLA Old", "Lost Blue", "#0000ff");
   const card = await open(gone);
   expect(document.querySelector(".more-colours")).toHaveTextContent("Lost Blue, Bambu Lab PLA Old");
-  expect(within(card).getByRole("button", { name: "Bambu Lab" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(card).getByRole("button", { name: "Filament brand" })).toHaveTextContent("Bambu Lab");
 });
 
 it("says what is known and what isn't", () => {
@@ -154,8 +200,9 @@ describe("the colour of a design", () => {
 
   it("is said by its name, and none of the eight is ringed", () => {
     render(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} />);
-    expect(screen.getByText("Bahama Yellow, Numakers PLA+")).toBeVisible();
-    for (const each of screen.getAllByRole("radio")) expect(each).not.toBeChecked();
+    expect(screen.getByText(/Bahama Yellow/)).toBeVisible();
+    expect(screen.getAllByRole("radio")).toHaveLength(8);
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
   });
 
   it("is one of the eight when somebody presses it", async () => {
@@ -190,7 +237,7 @@ describe("the colour of a design", () => {
 
   it("of all parts can be chosen again when some have their own, also the one that it has", async () => {
     render(<Colour filament={lemon.filament} hex="#ffcc33" paintsAll filaments {...nothing} />);
-    expect(screen.getByText("for all parts")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Colour for all parts" })).toBeVisible();
     expect(screen.queryByText(/Bahama Yellow/)).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));

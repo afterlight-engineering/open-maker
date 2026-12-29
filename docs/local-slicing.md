@@ -2,6 +2,16 @@
 
 Open Maker can ask an installed OrcaSlicer or Bambu Studio to produce a sliced 3MF containing G-code. The model 3MF remains a separate editable export. Slicing requires no pairing, camera or printer on the network. These routes are unavailable on the hosted service.
 
+## From Adjust to a saved file
+
+1. Save the design in **Adjust**, then choose **Print**. **Prepare** shows print checks for the chosen printer. Open the printer picture to search installed models by manufacturer. Select the slicer, material, build plate and filament profile. The colour follows the design between Adjust and Prepare.
+2. Choose **Slice settings**. Pick a preset or adjust its values. **More settings** lists additional controls the adapter supports. To ask for advice, enter a goal and choose **Recommend a preset**. Review the changes or undo them.
+3. For separate parts, check which parts fit on each plate. Changing the brim can change that list. Choose one plate and select **Slice**. Repeat for each remaining plate.
+4. In **Layers**, review the estimates and warnings. Move the layer slider to inspect the toolpaths. Under **Toolpaths**, isolate the current layer, scrub through its moves or colour the paths by feature. The viewer reads the completed file. For large slices it samples the overview and fetches the selected layer in detail.
+5. Download the sliced 3MF to keep the complete slicer output. **Download G-code** saves just the instructions for this plate. On a phone, open **Download** and look under **Printer files**. Both choices use the reviewed file. Neither runs the slicer again or contacts a printer.
+
+Return to **Prepare** to edit the settings. If nothing changed, **Layers** reopens the last slice. A changed design, printer or slice setting requires another slice.
+
 ## Where the settings come from
 
 - [The saved printer](printers.md) supplies the model and build limits. A design override takes precedence over the workshop default. Supplying a different printer name in a slice request fails.
@@ -31,7 +41,17 @@ Use the existing local session and a saved version with no outstanding edits. Re
 
 ## Limits and verification
 
-One worker handles at most eight outstanding requests. Four recently reviewed files stay in private temporary folders until eviction or shutdown. Tickets and file IDs have separate lifetimes. An expired file returns 404. Only backend code can read the file by ID. There is no download or send route in this change.
+One worker handles at most eight outstanding requests. Four recently reviewed files stay in private temporary folders until eviction or shutdown. Tickets and file IDs have separate lifetimes. An expired file returns 404. Use the job ID from the slice result with the local session. There is no route to send a file to a printer.
+
+| GET request | Returns |
+| --- | --- |
+| `/api/printers?slicer=OrcaSlicer` | Installed factory models for the named engine |
+| `/api/printing?preview=JOB` | Layer heights and toolpaths, with a sampling stride for large previews |
+| `/api/printing?preview=JOB&layer=2` | The second layer alone, in detail |
+| `/api/printing/download?job=JOB` | The retained slicer output |
+| `/api/printing/download?job=JOB&format=gcode` | Raw G-code or the single plate’s G-code from the archive |
+
+Preview and download recheck the saved version, design and printer. An archive with several plate files cannot be extracted as one G-code file. A missing preview does not change the retained output.
 
 Native slicing supports rectangular beds with a zero origin, a single filament per plate and by-layer printing. The layout keeps print-in-place geometry together and places named parts in their print orientations. Unsupported layouts, mixed materials and reserved-area collisions need review in a slicer. Export a model 3MF in those cases.
 

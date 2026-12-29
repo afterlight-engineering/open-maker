@@ -13,24 +13,33 @@
 .size .limit { color: var(--blue); font-size: var(--text-small); font-weight: 500; }
 .entry { display: flex; align-items: baseline; height: var(--entry); padding: 0 var(--x8); border-radius: var(--r); background: var(--tile); font-weight: 500; line-height: var(--entry); cursor: text; }
 .entry:hover:has(input:enabled) { background: var(--tile-over); }
-.entry:focus-within { background: var(--tile-over); box-shadow: 0 0 0 2px var(--cobalt); }
+.entry:focus-within { background: var(--tile-over); }
 .entry input { width: calc(var(--digits, 3) * 1ch + 2px); height: 100%; padding: 0; border: 0; outline: 0; background: none; font-weight: inherit; text-align: right; }
 .entry em { width: 2.9ch; padding-left: var(--x4); color: var(--soft); font-size: var(--text-small); font-weight: 400; user-select: none; -webkit-user-select: none; }
 
 /* The slider is drawn by us and moved by the browser's own, which lies on it unseen: so it can be caught from a little beside it. */
-.slide { --place: calc(var(--at) * (100% - var(--knob-size))); position: relative; grid-column: 1 / -1; height: var(--slider); }
+.slide { --place: calc(var(--at) * (100% - var(--knob-size))); position: relative; display: block; grid-column: 1 / -1; height: var(--slider); }
 .slide::before, .slide::after, .slide > i { content: ""; position: absolute; top: 50%; pointer-events: none; }
 .slide::before { right: 0; left: 0; height: calc(2 * var(--x2)); margin-top: calc(-1 * var(--x2)); border-radius: var(--x2); background: var(--groove); }
 .slide::after { left: 0; width: calc(var(--place) + var(--knob-size) / 2); height: calc(2 * var(--x2)); margin-top: calc(-1 * var(--x2)); border-radius: var(--x2); background: var(--olive); }
-.slide > i { z-index: 1; left: var(--place); width: var(--knob-size); height: var(--knob-size); margin-top: calc(var(--knob-size) / -2); border-radius: 50%; background: var(--olive); box-shadow: 0 0 0 3px var(--paper); }
-.slide:hover:has(input:enabled) > i { box-shadow: 0 0 0 3px var(--paper), 0 0 0 8px var(--over); }
-.size[data-held] .slide > i { box-shadow: 0 0 0 3px var(--paper), 0 0 0 10px var(--on); }
-.slide:has(input:focus-visible) > i { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--cobalt); }
-.slide input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: grab; }
-.slide input[type="range"]::-webkit-slider-thumb { width: var(--knob-size); height: var(--slider); }
-.size[data-held] .slide input[type="range"] { cursor: grabbing; }
+.slide > i { z-index: 1; left: var(--place); width: var(--knob-size); height: var(--knob-size); margin-top: calc(var(--knob-size) / -2); border-radius: 50%; background: var(--olive); }
+.slide:hover:has(input:enabled) > i { scale: 1.12; }
+.slide:has(input:enabled:active) > i, .slide:has(input:enabled:focus-visible) > i { scale: 1.35; }
+.slide input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; appearance: none; opacity: 0; cursor: grab; touch-action: none; }
+@media (forced-colors: none) {
+  .slide input::-webkit-slider-thumb { width: var(--knob-size); height: var(--slider); appearance: none; }
+  .slide input::-moz-range-thumb { width: var(--knob-size); height: var(--slider); border: 0; }
+}
+.slide input:enabled:active { cursor: grabbing; }
+.slide input:disabled { cursor: default; }
+.slide:has(input:disabled) { opacity: 0.45; }
+.adjust[data-rests] .slide { opacity: 1; }
+@media (forced-colors: active) {
+  .slide::before, .slide::after, .slide > i { display: none; }
+  .slide input[type="range"] { appearance: auto; opacity: 1; }
+}
 /* Let go between two steps it slides onto the nearer one. While it is held nothing may lag behind the finger. */
-@media (prefers-reduced-motion: no-preference) { .size:not([data-held]) .slide > i { transition: left 0.12s ease-out, box-shadow 0.12s; } .size:not([data-held]) .slide::after { transition: width 0.12s ease-out; } }
+@media (prefers-reduced-motion: no-preference) { .size:not([data-held]) .slide > i { transition: left 0.12s ease-out, scale 0.12s; } .size:not([data-held]) .slide::after { transition: width 0.12s ease-out; } }
 
 /* A size that somebody else changed lights up for a moment. */
 .was-changed { position: absolute; inset: calc(-1 * var(--x4)) calc(-1 * var(--x8)); border-radius: var(--r-tile); background: var(--cobalt); opacity: 0; pointer-events: none; }
@@ -50,7 +59,6 @@
 .adjust[data-rests] :is(.sizes, .colours) * { cursor: default; pointer-events: none; }
 .adjust :is(.sizes, .colours, .whole, .checks) { transition: opacity 0.16s; }
 .adjust[data-rests] .quiet-press:disabled { opacity: 0.5; }
-.slide input[type="range"]:disabled { opacity: 0; }
 
 /* What was measured */
 .checks { display: grid; gap: var(--x8); padding-top: var(--x2); font-size: var(--text-small); }

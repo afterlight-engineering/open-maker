@@ -1,0 +1,15 @@
+.slice-tools.card.bar { display: grid; height: auto; gap: var(--x4); padding: var(--x6) var(--x8); max-width: 100%; min-width: 0; }
+.slice-layer, .slice-actions, .slice-progress > span:first-child { display: flex; align-items: center; gap: var(--x8); }
+.slice-detail { text-align: center; color: var(--soft); }
+.slice-layer { padding-inline: var(--x6); }
+.slice-layer > output { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.slice-layer > output > span, .slice-progress output { color: var(--soft); }
+.slice-layer .slide { flex: 1 1 min(10rem, 20vw); min-width: var(--slider); }
+.slice-actions { justify-content: center; flex-wrap: wrap; gap: var(--x2); position: relative; }
+.slice-tools .slice-options { width: min(17rem, calc(100vw - 3rem)); padding: var(--x12); }
+.slice-tools .slice-views { width: calc(var(--menu) / 2); }
+.slice-progress { display: block; padding: var(--x8) 0; margin-bottom: var(--x4); border-bottom: 1px solid var(--rule); }
+.slice-progress > span:first-child { justify-content: space-between; }
+.slice-tools .slice-check { display: flex; align-items: center; gap: var(--x8); min-height: var(--press-small); cursor: pointer; }
+.slice-check:not(.switch) input { accent-color: var(--olive); }
+.slice-swatch { display: inline-block; width: 0.58em; height: 0.58em; border-radius: 50%; flex: none; }

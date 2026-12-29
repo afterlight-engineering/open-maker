@@ -1,0 +1,109 @@
+import { useEffect, useState, type ComponentProps, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
+import type { Filament, Version } from "../api/types";
+import { CheckList, type Checks } from "../components/Checks";
+import { Icon, IconButton } from "../components/Icon";
+import { useSizes } from "../live/live";
+import type { SliceSource } from "./SlicePreview";
+import { PrintPath } from "./PrintPath";
+import { PrintPanel } from "./PrintPanel";
+import type { PrinterSetup } from "./usePrinterChoices";
+
+interface Props {
+  placement?: { card: HTMLElement | null; path: HTMLElement | null; resume?: () => void; reveal: () => void };
+  active?: boolean;
+  fixing?: boolean;
+  version: Version;
+  reviewKey?: string;
+  filament?: Filament | undefined;
+  filaments?: boolean | undefined;
+  printerSetup: PrinterSetup;
+  checks: Pick<ComponentProps<typeof Checks>, "rows" | "old" | "busy" | "printer" | "onFix"> & { onCheck: () => void | Promise<boolean> };
+  unsaved: ReactNode;
+  onBack: (slicer: string) => void;
+  slicer?: string | undefined;
+  previewing?: string;
+  onColour?: (one: Filament) => void;
+  onDownload?: ComponentProps<typeof PrintPanel>["onDownload"];
+  onPreview?: ((source: SliceSource | null) => void) | undefined;
+  onFold: () => void;
+}
+
+export function PrintCard({ ref, children }: { ref?: Ref<HTMLElement>; children?: ReactNode }) {
+  return <section ref={ref} className="card adjust print-sidebar" id="print-sidebar" aria-labelledby="print-heading" tabIndex={-1}>{children}</section>;
+}
+
+export function PrintSidebar({ placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onDownload, onPreview, onColour, previewing }: Props) {
+  const held = useSizes(version);
+  const moving = held.sizes !== version.sizes;
+  const versionKey = `${version.design}/${version.number}`;
+  const [failed, setFailed] = useState<string | null>(null);
+  const [selection, setSelection] = useState({ design: version.design, printer: "", slicer: "" });
+  const preferred = selection.design === version.design ? selection : undefined;
+  const ready = !moving && !checks.busy && !checks.old && !unsaved && !fixing;
+  const measure = () => {
+    void Promise.resolve(checks.onCheck()).then((okay) => setFailed(okay === false ? versionKey : null));
+  };
+  const needsMeasurement = active && ready && checks.rows === null;
+  useEffect(() => {
+    if (needsMeasurement) measure();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- measure once when a version needs its checks
+  }, [needsMeasurement, versionKey]);
+  const rows = ready ? checks.rows ?? [] : [];
+  const issues = rows.filter((row) => row.status === "look");
+  const passed = rows.filter((row) => row.status === "good");
+  const blocked = issues.some(({ id }) => /^(solid|fits)(-\d+)?$/.test(id));
+  const needsSupports = issues.some(({ id }) => /^hangs(-\d+)?$/.test(id));
+  const status = fixing ? "Fixing the design…" : moving || unsaved ? "Save these changes to check the new shape."
+    : checks.busy ? "Updating the design…" : failed === versionKey && !rows.length ? "Print checks couldn’t finish." : "Checking the design…";
+  const card = placement?.card;
+  useEffect(() => {
+    if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+  }, [card]);
+
+  // Keep the same print when its controls move between the sidebar and the phone sheet, or fold away.
+  const layout: NonNullable<ComponentProps<typeof PrintPanel>["layout"]> = (panel, path) => {
+    const contents = <>
+      <div className="head">
+        <h2 id="print-heading">Print</h2>
+        <IconButton icon="unfold" label="Fold Print away" onClick={onFold} />
+      </div>
+      <div key={path.current} className="body">{unsaved}{panel}</div>
+    </>;
+    if (!placement) return <PrintCard>{contents}</PrintCard>;
+    const show = (action?: () => void) => action && (() => { placement.reveal(); action(); });
+    return <>
+      {placement.path && createPortal(<PrintPath current={placement.resume ? "Adjust" : path.current}
+        adjust={show(path.adjust)} prepare={placement.resume ? checks.busy ? undefined : placement.resume : show(path.prepare)}
+        layers={show(path.layers)} />, placement.path)}
+      {card && createPortal(contents, card)}
+    </>;
+  };
+
+  return (
+    <PrintPanel reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
+      material={filament?.material || "PLA"} colour={filament?.hexes[0]} filament={filament} filaments={filaments}
+      multipart={!!version.mesh.parts?.length} supports={needsSupports} sliceBlocked={!ready || !rows.length || blocked} initialPrinter={preferred?.printer} initialSlicer={preferred?.slicer || slicer}
+      onChooseDevice={(kind, id) => setSelection((before) => ({
+        ...(before.design === version.design ? before : { design: version.design, printer: "", slicer: "" }), [kind]: id,
+      }))}
+      checks={<section className="print-checks" aria-labelledby="print-checks-heading">
+        <div className="print-check-heading">
+          <h3 id="print-checks-heading">Print checks</h3>
+          <span aria-live="polite">{issues.length ? `${issues.length} to review` : null}</span>
+        </div>
+        {rows.length ? <>
+          {issues.length ? <div className="checks print-issues" aria-label="Checks to review">
+            <CheckList rows={issues} onFix={checks.onFix} />
+          </div> : null}
+          {passed.length ? <details className="print-preflight">
+            <summary><Icon name="good" size="small" /><span>{passed.length} passed</span><Icon name="down" size="small" /></summary>
+            <div className="checks"><CheckList rows={passed} /></div>
+          </details> : null}
+        </> : <div className="print-check-progress">
+          <p role="status">{status}</p>
+          {ready && failed === versionKey ? <button type="button" className="quiet-press" onClick={() => { setFailed(null); measure(); }}>Retry checks</button> : null}
+        </div>}
+      </section>} />
+  );
+}

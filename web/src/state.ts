@@ -2,8 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, say, Trouble, type Heard, type Message } from "./api/client";
 import type { Card } from "./bring/api";
 import type { Where } from "./explorer/where";
+import { newBed } from "./parts/about";
 import { bring, isUnsaved, onTrouble, saved, toSave, written } from "./live/live";
-import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
+import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, PrinterWanted, Said, Version, WholeDesign } from "./api/types";
 import { goesTo, hasAddresses, inTheAddress } from "./lib/address";
 import { BEFORE, keepUnsent, wordsAtFirst } from "./lib/first";
 import { isAhead, isHosted } from "./lib/hosted";
@@ -23,7 +24,8 @@ export interface Now {
   drawing: boolean;
   /** What was changed by hand becomes a version. The design on the screen has it already. */
   settling: boolean;
-  checks: { design: string; number: number; rows: CheckRow[] } | null;
+  /** `old`: another printer was chosen since, and it is being measured again. */
+  checks: { design: string; number: number; rows: CheckRow[]; old?: boolean } | null;
   permission: Permission | null;
   trouble: string | null;
   /** How many scenes the AI has made since the page was opened. */
@@ -79,7 +81,8 @@ export function heard(now: Now, event: Heard): Now {
     case "version":
       return { ...saying({ versions: [...(answer.versions ?? []), event.version.number] }), design: event.design, version: event.version, checks: null };
     case "checked":
-      return { ...now, checks: now.design && { design: now.design.id, number: event.number, rows: event.rows } };
+      return now.design && now.version?.number === event.number
+        ? { ...now, checks: { design: now.design.id, number: event.number, rows: event.rows } } : now;
     case "questions":
       return saying({ questions: event.questions });
     case "trouble":
@@ -172,10 +175,10 @@ export function useMaker() {
   /** One after the other, so that the last colour somebody pressed is the one that is kept. */
   const painting = useRef(Promise.resolve());
   /** It is seen at once and kept with the design. When it can't be kept, it goes back to what it was. */
-  const paint = useCallback((design: Design, filament: Filament, part?: string) => {
+  const paint = useCallback((design: Design, filament: Filament, part?: string, keepParts = false) => {
     const put = ({ filament, dressed }: Pick<Design, "filament" | "dressed">) => setNow((before) => (before.design?.id === design.id ? { ...before, design: { ...before.design, filament, dressed } } : before));
-    put(part === undefined ? { filament, dressed: undefined } : { filament: design.filament, dressed: { ...design.dressed, [part]: filament } });
-    painting.current = painting.current.then(() => api.paint(design.id, filament, part)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
+    put(part === undefined ? { filament, dressed: keepParts ? design.dressed : undefined } : { filament: design.filament, dressed: { ...design.dressed, [part]: filament } });
+    painting.current = painting.current.then(() => api.paint(design.id, filament, part, keepParts)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
   }, [change]);
 
   const drawn = useCallback(async (work: () => Promise<{ design: Design; version: Version }>, how: "drawing" | "settling" = "drawing") => {
@@ -194,6 +197,7 @@ export function useMaker() {
     }
   }, [change]);
 
+  const printersChosen = useRef(0);
   const saving = useRef<{ design: string; made: Promise<Version | null> } | null>(null);
   /**
    * What was changed by hand becomes a version, and here is the one to go on with: the same as before when nothing was changed, and
@@ -212,6 +216,25 @@ export function useMaker() {
     saving.current = mine;
     return mine.made;
   }, [drawn]);
+
+  /** Whether this version will print, as it is saved. */
+  const measure = async (version: Version) => {
+    try {
+      for (;;) {
+        const before = printersChosen.current;
+        const { rows } = await api.check(version.design, version.number);
+        if (open.current !== version.design) return true;
+        if (before !== printersChosen.current) continue;
+        setNow((current) => current.version?.design === version.design && current.version.number === version.number
+          ? { ...current, checks: { design: version.design, number: version.number, rows } } : current);
+        return true;
+      }
+    } catch (error) {
+      setNow((current) => current.version?.design === version.design && current.version.number === version.number
+        ? { ...current, checks: null, trouble: said(error) } : current);
+      return false;
+    }
+  };
 
   useEffect(() => onTrouble((error) => change({ trouble: said(error) })), [change]);
 
@@ -438,16 +461,19 @@ export function useMaker() {
     save,
     program: async (code: string) => (now.design && (await save()) ? (await drawn(() => api.program(now.design!.id, code))) !== null : false),
     /** All of it, or only one part. */
-    paint: (filament: Filament, part?: string) => now.design && paint(now.design, filament, part),
+    paint: (filament: Filament, part?: string, keepParts = false) => now.design && paint(now.design, filament, part, keepParts),
+    /** For all designs, or for this one alone. What was measured against another one is measured again. Nothing is saved for that: somebody chose a printer, and no sizes. */
+    printer: async (wanted: PrinterWanted, id?: string) => {
+      const printers = await api.choosePrinter(wanted, id);
+      newBed();
+      printersChosen.current += 1;
+      setNow((before) => ({ ...before, checks: before.checks && { ...before.checks, old: true }, health: before.health && { ...before.health, ...printers } }));
+      const { version, checks } = latest.current;
+      if (version && checks) await measure(version);
+    },
     check: async () => {
       const version = await save();
-      if (!version) return;
-      try {
-        const { rows } = await api.check(version.design, version.number);
-        if (open.current === version.design) change({ checks: { design: version.design, number: version.number, rows } });
-      } catch (error) {
-        change({ trouble: said(error) });
-      }
+      return version ? measure(version) : false;
     },
     rename: async (title: string) => {
       const design = now.design?.id;

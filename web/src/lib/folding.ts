@@ -48,7 +48,7 @@ function writes(): boolean {
 }
 
 /** `one`: there is room for one of them only. `goes`: and when the AI is done with a change, the design needs that room. */
-export function useFolding(now: Parameters<typeof news>[1], one = false, goes = false) {
+export function useFolding(now: Parameters<typeof news>[1], one = false, goes = false, keepAdjust = false) {
   const [folded, setFolded] = useState<Both>({ adjust: null, chat: null });
   const fold = (to: Both | ((is: Both) => Both)) => setFolded((is) => {
     const next = typeof to === "function" ? to(is) : to;
@@ -58,7 +58,7 @@ export function useFolding(now: Parameters<typeof news>[1], one = false, goes = 
   const next = news(seen, now);
   if (Object.keys(seen).some((key) => seen[key as keyof Seen] !== next.seen[key as keyof Seen])) {
     setSeen(next.seen);
-    if (next.adjust || next.chat) setFolded({ adjust: next.adjust ? null : folded.adjust, chat: next.chat || (goes && next.changed && !writes()) ? null : folded.chat });
+    if (next.adjust || next.chat) setFolded({ adjust: next.adjust && !keepAdjust ? null : folded.adjust, chat: next.chat || (goes && !keepAdjust && next.changed && !writes()) ? null : folded.chat });
   }
   return [folded, fold] as const;
 }

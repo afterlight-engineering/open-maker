@@ -1,0 +1,9 @@
+.choice-field { display: flex; min-width: 0; flex: 1 1 0; }
+.choice-field .drop.labelled { height: auto; padding: var(--x8) var(--x12); gap: var(--x8); border-radius: var(--r-tile); }
+.choice-field .labelled > span { flex: 1; min-width: 0; }
+.choice-field .labelled small { display: block; color: var(--soft); font-size: var(--text-tiny); white-space: normal; }
+.choice-field .labelled b { display: block; font-size: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.choice-field .drop[aria-expanded="true"] > .icon:last-child { transform: rotate(180deg); }
+.choice-field .pop .two-lines { white-space: normal; overflow-wrap: anywhere; }
+.choice-field .pop input { position: sticky; top: 0; }
+.choice-field .pop button .icon { color: var(--blue); }

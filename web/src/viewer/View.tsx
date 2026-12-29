@@ -1,5 +1,5 @@
 import { ContactShadows, Grid, Html, Line, OrbitControls } from "@react-three/drei";
-import { Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
+import { applyProps, Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, SrcAlphaFactor, Vector3 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -18,6 +18,7 @@ import { AreaBox } from "./AreaProbe";
 import { CutAway, CutHandle, SeesAll } from "./Cut";
 import { planeOf, type CutThrough } from "./cutting";
 import { Held } from "./Held";
+import { BuildPlate, PlateEdge } from "./Plate";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
 import { sizeOf, type PartGeometry } from "./geometry";
@@ -44,6 +45,9 @@ export interface ViewProps {
   built: BuiltRevision | null;
   colour: Paint;
   room: Room;
+  plate?: readonly number[];
+  sliced?: boolean;
+  sliceHeight?: number;
   /** Each new `turn` looks at the design from there again. */
   look: { from: From; turn: number };
   sizes: boolean;
@@ -71,6 +75,7 @@ const EYES: Record<From, Vector3> = {
   side: new Vector3(1, 0.12, 0).normalize(),
   top: new Vector3(0, 1, 0.001).normalize(),
 };
+const BED_EYE = new Vector3(0.68, 1.1, 1).normalize();
 const FLY_SECONDS = 0.45;
 const FIELD = 30;
 const STEP = 1.3;
@@ -89,11 +94,11 @@ function leaves({ surface, offset, stretch }: PartGeometry, camera: PerspectiveC
 }
 
 /** Puts the design in the middle of what is free, from where it was asked for. Draws only while it moves. */
-function Camera({ of, geometry, room, look, still, stands, spread, percent, reach }: { of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread>; percent: number; reach: number }) {
+function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, spread, percent, reach }: { of: string; geometry: PartGeometry | null; plate: ViewProps["plate"]; sliceHeight: number; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread>; percent: number; reach: number }) {
   const { camera, controls, size, invalidate } = useThree();
   const store = useStore();
   const flight = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number } | null>(null);
-  const key = `${look.from}|${look.turn}|${geometry ? of : "none"}|${room.held ? `${room.held} ${size.width > size.height}` : ""}`; // another design is looked at anew, and so is one on a phone that was turned, once the picture has its new shape
+  const key = `${look.from}|${look.turn}|${geometry ? of : "none"}|${plate ?? ""}|${sliceHeight}|${room.held ? `${room.held} ${size.width > size.height}` : ""}`; // another design is looked at anew, and so is one on a phone that was turned, once the picture has its new shape
   const shown = useRef("");
   const offset = useRef<{ x: number; y: number } | null>(null);
   const stepped = useRef(1);
@@ -144,7 +149,7 @@ function Camera({ of, geometry, room, look, still, stands, spread, percent, reac
     const far = Math.max(6000, reach * 20); // something metres long is seen to its end, too
     Object.assign(eye, { far, near: far / 6000 }).updateProjectionMatrix();
     invalidate();
-  }, [camera, invalidate, reach]);
+  }, [camera, invalidate, reach, plate]);
 
   useEffect(() => seenBy(() => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
@@ -156,15 +161,18 @@ function Camera({ of, geometry, room, look, still, stands, spread, percent, reac
     if (!orbit || shown.current === key) return;
     const first = shown.current === "";
     shown.current = key;
-    const sides = geometry ? sizeOf(geometry.box) : new Vector3(80, 80, 60);
+    const sides = geometry ? sizeOf(geometry.box) : new Vector3(0, 0, sliceHeight);
+    if (plate) sides.max(new Vector3(plate[0], plate[1], 0));
+    else if (!geometry) sides.set(80, 80, 60);
     const radius = Math.max(sides.length() / 2, 8);
     stepped.current = back;
     looked.current = judged.current = percent;
     const away = (radius * (room.held === "below" ? 1 : 1.12)) / (Math.tan((FIELD * Math.PI) / 360) * free) * stands * seen.current.far;
     const target = new Vector3(0, sides.z / 2, 0).add(seen.current.shift);
-    flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(EYES[look.from], away)], t: still || first ? 1 : 0 };
+    const direction = plate && look.from === "corner" ? BED_EYE : EYES[look.from];
+    flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(direction, away)], t: still || first ? 1 : 0 };
     invalidate();
-  }, [back, camera, controls, free, geometry, invalidate, key, look.from, percent, room.held, stands, still]);
+  }, [back, camera, controls, free, geometry, invalidate, key, look.from, percent, plate, room.held, sliceHeight, stands, still]);
 
   useEffect(() => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
@@ -187,7 +195,16 @@ function Camera({ of, geometry, room, look, still, stands, spread, percent, reac
     const orbit = controls as unknown as OrbitControlsImpl | null;
     const going = flight.current;
     if (orbit && follow(seen, spread.current, [[orbit.target, camera.position], ...(going ? [going.from, going.to] : [])])) orbit.update();
-    if (!orbit || !going) return;
+    if (!orbit) return;
+    // Resolve the plate, contact shadow and plastic separately even when zoomed out.
+    if (plate) {
+      const near = Math.max(1, camera.position.distanceTo(orbit.target) / 20);
+      if (near !== camera.near) {
+        applyProps(camera, { near });
+        camera.updateProjectionMatrix();
+      }
+    }
+    if (!going) return;
     going.t = Math.min(1, going.t + Math.min(delta, 0.05) / FLY_SECONDS);
     const eased = going.t >= 1 ? 1 : easeOutQuint(going.t);
     orbit.target.lerpVectors(going.from[0], going.to[0], eased);
@@ -281,14 +298,19 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
+export function View({ built, colour, room, plate, sliced = false, sliceHeight = 0, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
   const { own, geometry, larger } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
   const scene = useScene(dark);
   const sides = own ? sizeOf(own.box) : null;
   const reach = sides ? Math.max((sides.length() / 2) * larger, 8) : 50;
+  // A multipart assembly is not the arrangement on the build plate.
+  const bed = sliced || (geometry && !geometry.parts.length && !moved) ? plate : undefined;
+  const orbitRadius = bed ? Math.max(reach, Math.hypot(bed[0]!, bed[1]!, sliceHeight) / 2) : reach;
+  const over = bed && sides && (sides.x * larger > bed[0]! + 0.01 || sides.y * larger > bed[1]! + 0.01);
   const spread = useRef(together());
+  const fixed = useRef(together());
   const spot = area && !area.feature ? <AreaBox area={area} color={scene.measure} /> : null;
   return (
     <Held>
@@ -299,7 +321,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         <directionalLight position={[60, 140, 90]} intensity={1.7} />
         <directionalLight position={[-90, 50, 40]} intensity={0.5} />
         <directionalLight position={[20, -120, 40]} intensity={0.5} />
-        {geometry && built ? (
+        {!sliced && geometry && built ? (
           <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
             <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
               {parts && geometry.parts.length === parts.list.length ? (
@@ -314,14 +336,23 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         ) : null}
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
         {/* it grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
-        <Grid ref={under} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={10} cellThickness={0.8} cellColor={scene.cell} sectionSize={50} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, reach * 9)} fadeStrength={1.5} infiniteGrid />
-        {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}
+        {bed ? <>
+          <BuildPlate size={bed} />
+          {!sliced && built ? <ContactShadows key={built.revision} name={SHADE}
+            position={[0, 0.025, 0]} scale={Math.max(bed[0]!, bed[1]!)} far={Math.max(10, reach)}
+            opacity={0.55} color="#100e0d" frames={1} resolution={512} blur={3} /> : null}
+          {!sliced && over ? <PlateEdge size={bed} colour={scene.measure} /> : null}
+        </> : <>
+          <Grid ref={under} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={10} cellThickness={0.8} cellColor={scene.cell} sectionSize={50} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, reach * 9)} fadeStrength={1.5} infiniteGrid />
+          {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}
+        </>}
         {children}
-        <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />
+        {!sliced && <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />}
         <SeesAll />
         <Turned onTurned={onTurned} />
-        <OrbitControls makeDefault enabled={!choosing} enableDamping={false} minDistance={reach * 0.6} maxDistance={reach * 14} />
-        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} percent={percentOf(built?.of?.edits) * larger} reach={reach} />
+        <OrbitControls makeDefault enabled={sliced || !choosing} enableDamping={false} maxPolarAngle={bed ? Math.PI / 2 : Math.PI}
+          minDistance={sliced ? 12 : reach * 0.6} maxDistance={orbitRadius * 14} />
+        <Camera of={built?.kind ?? ""} geometry={sliced ? null : geometry} plate={bed} sliceHeight={sliceHeight} room={room} look={look} still={still} stands={sliced ? 1 : moved?.away ?? (sizes ? STEP : 1)} spread={sliced ? fixed : spread} percent={percentOf(built?.of?.edits) * larger} reach={orbitRadius} />
       </Canvas>
     </Held>
   );
