@@ -362,6 +362,8 @@ class Maker:
         if path == "/api/check":
             design = self.designs.open(given.get("design"))
             return {"rows": parts.rows(self.designs, design, self.designs.version(design, given.get("number")), self.room(design))}
+        if path == "/api/check/supports":
+            return self.slicing.request(given, cost=True)
         if path == "/api/rename":
             design = self.designs.open(given.get("design"))
             self.designs.rename(design, given.get("title"), by_hand=True)
