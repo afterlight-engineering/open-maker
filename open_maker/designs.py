@@ -181,6 +181,8 @@ class Design:
     painted: bool = False  # the person chose it, so no AI changes that
     dressed: dict[str, Filament] = field(default_factory=dict)  # the parts that have one of their own, by name. ``by_hand``: the person chose it
     unsaved: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since
+    web: bool = False  # an AI has looked something up for it. So its program and what the AI said may hold words from a website
+    may_search: tuple[bytes, bool] | None = field(default=None, compare=False)  # the notes the AI got (as a digest) and the person's answer, only for this run
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     seen: tuple[str, ...] = field(default=(), repr=False, compare=False)  # its files as this Open Maker read or wrote them last
 
@@ -352,7 +354,7 @@ class Designs:
             if there == design.seen or not there[0]:
                 return
             now_ = self._load(design.id, design.folder)
-            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "seen"):
+            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "web", "seen"):
                 setattr(design, what, getattr(now_, what))
         except MakerError:
             pass  # damaged there, and whole here: then what is here is written
@@ -464,7 +466,7 @@ class Designs:
         design = Design(design_id, folder / design_id, title, now())
         with self._lock:
             self._open[design_id] = design
-        self._save(design)
+        self._save(design, alone=True)
         self._tell(None, design.folder)
         self.began()
         return design
@@ -510,7 +512,7 @@ class Designs:
             ]
             # Only a number: this file may be from anybody, and what stands here goes to a program.
             sessions = {str(ai): session for ai, session in dict(kept.get("sessions", {})).items() if isinstance(session, str) and CONVERSATION.fullmatch(session)}
-            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), seen=seen)
+            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), kept.get("web") is True, seen=seen)
         except (KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_design", "This design's files are damaged.") from exc
 
@@ -548,9 +550,46 @@ class Designs:
         write(design.folder / "colours.json", as_json({"format": FORMAT, "parts": dressed}))
         design.seen = _as_it_lies(design.folder)
 
-    def _save(self, design: Design) -> None:
+    @writes
+    def brings(self, design: Design) -> None:
+        """A file, a folder, or an agent with tools of its own comes into it. Kept before anything else happens, and for good: an AI
+        remembers what it has read, also when that is gone."""
+
+        with design.lock:
+            design.may_search = None  # a yes was for what was in it then
+            self._save(design, alone=False)
+
+    @writes
+    def meets_the_web(self, design: Design) -> None:
+        """An AI is about to look something up for it. Kept before that, and for good, so that it holds after a crash, too."""
+
+        with design.lock:
+            if not design.web:
+                design.web = True
+                self._save(design)
+
+    def alone(self, design: Design) -> bool:
+        """Nothing has come into it but what was said and drawn here (ai/looking_up.py). In doubt it isn't: only our mark says so, because
+        the folder of somebody else can say anything. The mark is made with the talk, so a talk that was changed from outside has none.
+        Read each time, because a second Open Maker may have this design open, too."""
+
+        try:
+            said = _read(design.folder, "design.json").get("alone")
+        except MakerError:
+            return False
+        return isinstance(said, str) and said.isascii() and hmac.compare_digest(said, self._mark_of_alone(design))
+
+    def _mark_of_alone(self, design: Design) -> str:
+        said = b""
+        with contextlib.suppress(OSError):
+            said = inside(design.folder, "talk.json").read_bytes()
+        return self._mark(f"alone {design.id} {hashlib.sha256(said).hexdigest()}")
+
+    def _save(self, design: Design, alone: bool | None = None) -> None:
         kept = {what: value for what, value in design.describe().items() if what != "dressed"}
-        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions}))
+        if self.alone(design) if alone is None else alone:
+            kept["alone"] = self._mark_of_alone(design)
+        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions, **({"web": True} if design.web else {})}))
         design.seen = _as_it_lies(design.folder)
 
     def _size_of(self, design: Design) -> list[float] | None:
@@ -583,14 +622,14 @@ class Designs:
         words = numbered[1] if numbered and numbered[1].casefold() in titles else design.title
         title = next(says for number in itertools.count(2) if (says := f"{words[: MAX_TITLE - 5].rstrip()} {number}").casefold() not in titles)
         with design.lock:
-            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed)
+            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed, web=design.web)
             place, beside = design.folder.parent / twin.id, design.folder.parent / f".{twin.id}"
             try:
                 beside.mkdir()
                 for one in twin.versions:
                     shutil.copytree(inside(design.folder, str(one["number"])), beside / str(one["number"]), ignore=_links)
                 twin.folder = beside
-                self._save(twin)
+                self._save(twin, alone=self.alone(design))
                 if twin.dressed:
                     self._dress(twin, twin.dressed)
                 patiently(lambda: os.rename(beside, place))
@@ -916,6 +955,20 @@ class Designs:
         write(design.folder / self.SCENE, as_json(scene))
 
     def version(self, design: Design, number: Any) -> Version:
+        folder = design.folder
+        try:
+            return self._version(design, number)
+        except MakerError:
+            if not design.lock.acquire(timeout=5):
+                raise
+            design.lock.release()
+            if design.folder != folder:
+                return self._version(design, number)  # it was just being moved, and nothing is wrong with it
+            if not is_design(folder) and (deleted := self._missing(design.id)):
+                raise deleted from None  # and here it was just being deleted
+            raise
+
+    def _version(self, design: Design, number: Any) -> Version:
         if type(number) is not int or not any(one["number"] == number for one in design.versions):
             raise MakerError(404, "unknown_version", "This design has no such version.")
         folder = design.folder / str(number)
@@ -994,11 +1047,14 @@ class Designs:
         """``instead_of``: the last answer, when this one goes on with it. If something was said since, both stay."""
 
         with design.lock:
+            alone = self.alone(design)
             self._keep_a_damaged_talk(design.folder)
             talk, ours = self.talk(design), self.is_ours(design)
             words = as_json([*(talk[:-1] if instead_of and talk[-1:] == [instead_of] else talk), *said])
             write(design.folder / "talk.json", words)
             write(design.folder / "talk.mark", self._mark(words) if ours else "")  # what somebody else began never becomes ours
+            if alone:
+                self._save(design, alone=True)  # with a new mark. If it ends before that, it counts as one that something came into
 
     def is_ours(self, design: Design) -> bool:
         """Whether all of it was drawn and said in this Open Maker. Otherwise somebody else had it, and may have written there what they want."""

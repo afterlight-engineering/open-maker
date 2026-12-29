@@ -1,5 +1,9 @@
 # What changed
 
+## Not released yet
+
+- **Your AI looks things up on the web.** Say "a stand for my iPhone 17 Pro" or "a lamp for a light I can buy", and it finds the real size and uses it. It works with Claude Code, Codex and your own Anthropic API key, from the start. The chat shows each search, and the pages it came from. When it may know files or notes of yours, you’re asked before it searches. You can switch it off under *Settings*, *Your AI*. [Who learns what](docs/your-data.md#when-it-looks-something-up-on-the-web)
+
 ## 0.2.0, December 2026
 
 - **Every plugin has its own name now,** the one its author gave it, with a picture, who made it, what it is in plain words and one thing to ask for. *Bent sheet metal* is text-to-cad again.

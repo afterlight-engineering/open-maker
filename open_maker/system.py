@@ -21,6 +21,7 @@ WINDOWS, LINUX = sys.platform == "win32", sys.platform.startswith("linux")
 if WINDOWS:
     import ctypes
     import msvcrt
+    import winreg
     from ctypes import wintypes
 
     _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -52,9 +53,7 @@ def path_now() -> list[str]:
     not on it. On a Mac nobody keeps one for all."""
 
     found: list[str] = []
-    if sys.platform == "win32":  # written out, so that the check of the kinds of values understands it
-        import winreg
-
+    if sys.platform == "win32":  # and not WINDOWS, so that basedpyright knows it, too
         for whose, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), (winreg.HKEY_CURRENT_USER, "Environment")):
             with contextlib.suppress(OSError), winreg.OpenKey(whose, key) as kept:  # not everybody has one of their own
                 found += winreg.ExpandEnvironmentStrings(str(winreg.QueryValueEx(kept, "Path")[0])).split(os.pathsep)

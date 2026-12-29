@@ -138,6 +138,14 @@ def environment() -> dict[str, str]:
     return {**os.environ, **NO_BROWSER, "PATH": path()}
 
 
+def straight_to_us() -> dict[str, str]:
+    """For a program that asks Open Maker something: whoever has a proxy sends everything there, and from there nobody finds back to this
+    computer. What they have excepted themselves stays, whichever of the two names it stands under."""
+
+    excepted = {name: os.environ.get(name) or os.environ.get(other) or "" for name, other in (("NO_PROXY", "no_proxy"), ("no_proxy", "NO_PROXY"))}
+    return {name: its if its.strip() == "*" else ",".join(filter(None, (its, "127.0.0.1", "localhost"))) for name, its in excepted.items()}
+
+
 class Running:
     """A program that is told one thing and answers in lines of JSON. It ends with the turn, together with what it started."""
 
