@@ -95,3 +95,18 @@ it("keeps the print visible above the plate and permits underside inspection in 
   turnUnder();
   expect(camera.position.y).toBeLessThan(orbit.target.y);
 });
+
+it("places three beds in centred rows without moving their local origins or copying the assembly", async () => {
+  const { displayedPart, plateGrid } = await import("./PlateGrid");
+  const pose = { name: "Side", plate: 2, center: [93, 104, 5] as [number, number, number], axes: [0, 0, -1, 0, 1, 0, 1, 0, 0] };
+  const overview = { size: [200, 180, 120] as [number, number, number], count: 3, placements: [pose], selected: 2, locked: false, choose: vi.fn() };
+  const { positions, height } = plateGrid(overview);
+  expect(height).toBe(10);
+  expect(positions[1]!.x - positions[0]!.x).toBeGreaterThan(200);
+  expect(positions[2]!.z - positions[0]!.z).toBeGreaterThan(180);
+  expect(positions[2]!.x).toBe(0);
+  const middle = new Vector3(18, 19, 100);
+  const matrix = displayedPart(pose, overview.size, middle);
+  expect(middle.clone().applyMatrix4(matrix).toArray()).toEqual([-7, 14, expect.closeTo(5.05)]);
+  expect(middle.clone().addScalar(-5).applyMatrix4(matrix).z).toBeCloseTo(0.05);
+});

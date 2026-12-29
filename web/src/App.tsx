@@ -51,6 +51,7 @@ import { Without3D } from "./Without3D";
 import { below } from "./lib/below";
 import { PrintPage } from "./printing/PrintPage";
 import type { SliceSource } from "./printing/SlicePreview";
+import type { PlateOverview } from "./printing/usePlates";
 import { SliceDownload, type SliceFile } from "./printing/PrintPanel";
 import { PrintPath } from "./printing/PrintPath";
 import { PrintCard, PrintSidebar } from "./printing/PrintSidebar";
@@ -324,6 +325,7 @@ export function App() {
   const foldDesigner = () => setFolded({ ...folded, adjust: true });
   const measure = () => maker.check();
   const [printCard, setPrintCard] = useState<HTMLElement | null>(null);
+  const [arrangement, setArrangement] = useState<PlateOverview | null>(null);
   const [sliceFile, setSliceFile] = useState<SliceFile | null>(null);
   const [printPath, setPrintPath] = useState<HTMLElement | null>(null);
   const print = design && version && printRevision ? (
@@ -349,6 +351,7 @@ export function App() {
         setAdjustingPrint(printSetup());
         setChecking(0);
       }}
+      onArrangement={setArrangement}
       onDownload={setSliceFile}
       onPreview={onPreview}
       onColour={(one) => maker.paint(one, undefined, true)}
@@ -415,14 +418,15 @@ export function App() {
     ...(me ? [{ sign: <Sign name="account" />, says: "Account", press: () => window.location.assign(health?.account?.out ?? "/") }] : []),
   ] : undefined;
   const inUse = useInUse(design?.title ?? "", version, colour, room, maker.save, now.scenes);
-  const shownPlate = printing ? sliced?.plate ?? chosenPrinter?.size : undefined;
+  const overview = printing && !sliced ? arrangement : null;
+  const shownPlate = printing ? sliced?.plate ?? overview?.size ?? chosenPrinter?.size : undefined;
   const viewing = (
     <div className="view">
       <Without3D>
-        <Stage built={built} version={version?.number ?? null} colour={colour} room={room} plate={shownPlate} sliced={sliced} onCloseSlice={() => setPreview(null)} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
+        <Stage built={built} version={version?.number ?? null} colour={colour} room={room} plate={shownPlate} overview={overview} sliced={sliced} onCloseSlice={() => setPreview(null)} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
         {inUse.scene}
         {shownPlate && place === "make" ? <div className="print-plate-caption" style={{ left: room.left, right: room.right }}>
-          <p className="card">Build plate · {chosenPrinter?.name || "Selected printer"} · {shownPlate.slice(0, 2).join(" × ")} mm</p>
+          <p className="card">{overview && overview.count > 1 ? `${overview.count} plates` : "Build plate"} · {chosenPrinter?.name || "Selected printer"} · {shownPlate.slice(0, 2).join(" × ")} mm</p>
         </div> : null}
       </Without3D>
       {open3d && !(away && (now.working || talk.at(-1)?.trouble)) ? <Words style={{ left: room.left, right: room.right }} /> : null}

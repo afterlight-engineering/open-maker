@@ -28,6 +28,7 @@ class Layout:
     beds: list[bed.Laid]
     filaments: list[Filament | None]
     named_parts: bool
+    placements: list[dict[str, Any]]
     arranged: ClassVar[bool] = True  # Even a single object has a build transform.
 
     def listing(self) -> list[dict[str, Any]]:
@@ -84,7 +85,8 @@ def plan(designs: Designs, design: Design, version: Version, room: Room, *, brim
 
     layout = bed.laid(pieces, room.size, margin=margin)
     beds = [bed.Laid([], 1, []) for _ in range(layout.beds)]
-    for name, triangles, place in layout.parts:
+    placements = []
+    for piece, (name, triangles, place) in zip(pieces, layout.parts, strict=True):
         # Check exactly the translations that the 3MF writer emits, in physical bed coordinates.
         points = np.asarray(triangles).reshape(-1, 3)
         offset = (round(place.x, 3), round(place.y, 3))
@@ -94,7 +96,14 @@ def plan(designs: Designs, design: Design, version: Version, room: Room, *, brim
             raise MakerError(422, "too_large", "The design does not fit on this printer with the chosen settings.")
         if any(left < x1 and right > x0 and front < y1 and back > y0 for x0, y0, x1, y1 in exclusions):
             raise MakerError(422, "excluded_area", "Part of the layout crosses an excluded area. Arrange the model in your slicer.")
+        # The viewer already has the mesh. Send only the rotation and the final box centre.
+        if version.parts:
+            axes = np.asarray(bed.TURNED[piece.lies_on])
+            if place.quarter:
+                axes = np.stack([-axes[1], axes[0], axes[2]])
+            placements.append({"name": name, "plate": place.bed + 1, "axes": axes.ravel().tolist(),
+                               "center": [*offset, float(points[:, 2].max()) / 2]})
         # Every file starts at the same bed origin, even on the second plate.
         beds[place.bed].parts.append((name, triangles, place._replace(bed=0)))
     named_parts = bool(version.parts)
-    return Layout(design.title, room, beds, [_filament(design, plate, named_parts) for plate in beds], named_parts)
+    return Layout(design.title, room, beds, [_filament(design, plate, named_parts) for plate in beds], named_parts, placements)

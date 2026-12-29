@@ -1,5 +1,5 @@
 import { Line, RoundedBox } from "@react-three/drei";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Path, SrcAlphaFactor, Vector3 } from "three";
 import { plateMap, springSheet } from "../printing/plate";
 
@@ -21,14 +21,14 @@ function Footprint({ width, depth, y }: { width: number; depth: number; y: numbe
   </mesh>;
 }
 
-export function BuildPlate({ size }: { size: readonly number[] }) {
+export function BuildPlate({ size, children }: { size: readonly number[]; children?: (sheet: ReactNode) => ReactNode }) {
   const width = size[0]!, depth = size[1]!;
   const thickness = Math.min(...size) / 56;
   const map = useMemo(() => plateMap(width, depth), [width, depth]);
   const sheet = useMemo(() => springSheet(width, thickness, depth), [width, thickness, depth]);
   useEffect(() => () => map.dispose(), [map]);
   useEffect(() => () => sheet.dispose(), [sheet]);
-  return (
+  const plate = (
     <group name="Build plate preview">
       <Footprint width={width} depth={depth} y={-thickness - 1} />
       <RoundedBox name="Heated bed" position={[0, -thickness * 0.6, 0]} args={[width, thickness * 0.8, depth]} radius={thickness * 0.26} smoothness={2}>
@@ -40,6 +40,7 @@ export function BuildPlate({ size }: { size: readonly number[] }) {
       </mesh>
     </group>
   );
+  return children ? children(plate) : plate;
 }
 
 /** Mark the edge through a model that extends beyond the plate. */

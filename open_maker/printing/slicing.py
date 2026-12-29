@@ -193,7 +193,8 @@ class Slicing:
             listing = plan.listing()
         current()
         if operation == "plates":
-            return {"plates": listing, "nozzle": library.nozzle(model) if library else None}
+            return {"plates": listing, "nozzle": library.nozzle(model) if library else None,
+                    "arrangement": {"size": room.size, "placements": plan.placements} if plan.placements else None}
         plate = given.get("plate")
         body, total = plan.model(plate)
         selected = listing[(plate or 1) - 1]

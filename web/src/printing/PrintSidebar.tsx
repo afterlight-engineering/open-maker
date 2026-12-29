@@ -24,6 +24,7 @@ interface Props {
   slicer?: string | undefined;
   previewing?: string;
   onColour?: (one: Filament) => void;
+  onArrangement?: ComponentProps<typeof PrintPanel>["onArrangement"];
   onDownload?: ComponentProps<typeof PrintPanel>["onDownload"];
   onPreview?: ((source: SliceSource | null) => void) | undefined;
   onFold: () => void;
@@ -33,7 +34,7 @@ export function PrintCard({ ref, children }: { ref?: Ref<HTMLElement>; children?
   return <section ref={ref} className="card adjust print-sidebar" id="print-sidebar" aria-labelledby="print-heading" tabIndex={-1}>{children}</section>;
 }
 
-export function PrintSidebar({ placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onDownload, onPreview, onColour, previewing }: Props) {
+export function PrintSidebar({ placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
   const held = useSizes(version);
   const moving = held.sizes !== version.sizes;
   const versionKey = `${version.design}/${version.number}`;
@@ -81,7 +82,7 @@ export function PrintSidebar({ placement, active = true, fixing = false, reviewK
   };
 
   return (
-    <PrintPanel reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
+    <PrintPanel reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onArrangement={onArrangement} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
       material={filament?.material || "PLA"} colour={filament?.hexes[0]} filament={filament} filaments={filaments}
       multipart={!!version.mesh.parts?.length} supports={needsSupports} sliceBlocked={!ready || !rows.length || blocked} initialPrinter={preferred?.printer} initialSlicer={preferred?.slicer || slicer}
       onChooseDevice={(kind, id) => setSelection((before) => ({

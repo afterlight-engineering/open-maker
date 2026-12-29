@@ -13,7 +13,7 @@ import { Device, Swatch, colourName } from "./PrintOptions";
 import { NATIVE_SLICERS, deviceTitle } from "./devices";
 import { below } from "../lib/below";
 import { Icon } from "../components/Icon";
-import { usePlates } from "./usePlates";
+import { usePlates, type PlateOverview } from "./usePlates";
 import { usePrinting } from "./usePrinting";
 import "./printing.css";
 
@@ -29,6 +29,7 @@ interface Props {
   initialSlicer?: string | undefined;
   onChooseDevice?: (kind: "printer" | "slicer", id: string) => void;
   onColour?: (one: Filament) => void;
+  onArrangement?: ((overview: PlateOverview | null) => void) | undefined;
   onDownload?: (file: SliceFile | null) => void;
   onPreview?: ((source: SliceSource | null) => void) | undefined;
   design: string;
@@ -63,7 +64,7 @@ export function SliceDownload({ file: { job, filename }, close }: { file: SliceF
   </div>;
 }
 
-export function PrintPanel({ layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, supports, multipart, filaments, filament, printerSetup, checks, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
+export function PrintPanel({ layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, supports, multipart, filaments, filament, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
   const [printer, setPrinter] = useState(initialPrinter || "");
   const { slicers, slicer, setSlicer, step, setStep, measure, native, inspectSlicer, progress, edit, problem } = usePrinting(design, version, initialSlicer || printerSetup.model?.slicer);
   const catalogues = NATIVE_SLICERS.filter((name) => slicers?.some((one) => one.native && one.id === name));
@@ -146,6 +147,15 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
   const revised = usePlates(repack && setup ? { ...setup, brim, process: { brim_width: width } } : null, sliceBlocked);
   const layoutPlates = repack ? revised : initial;
   const plate = layoutPlates.selected;
+  const { arrangement, choose: choosePlate } = layoutPlates;
+  const count = layoutPlates.plates?.length ?? 0;
+  const arranging = !sliceBlocked && step !== "review";
+  const locked = plan.pending || step === "slicing";
+  useLayoutEffect(() => {
+    if (!arranging || !arrangement || !plate || !onArrangement) return;
+    onArrangement({ ...arrangement, selected: plate.plate, count, locked, choose: choosePlate });
+    return () => onArrangement(null);
+  }, [arranging, arrangement, plate, count, locked, choosePlate, onArrangement]);
   const plateSummary = plate && plate.parts.length > 0 && <p className="hint">Plate {plate.plate} · {plate.parts.join(", ")}</p>;
   const plateChoice = layoutPlates.loading ? <p role="status">Arranging parts on plates…</p>
     : plate && layoutPlates.plates && layoutPlates.plates.length > 1 ? <Choice label="Plate to slice" value={String(plate.plate)}

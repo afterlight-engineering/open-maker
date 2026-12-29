@@ -18,6 +18,8 @@ import { AreaBox } from "./AreaProbe";
 import { CutAway, CutHandle, SeesAll } from "./Cut";
 import { planeOf, type CutThrough } from "./cutting";
 import { Held } from "./Held";
+import type { PlateOverview } from "../printing/usePlates";
+import { PlateGrid, plateGrid } from "./PlateGrid";
 import { BuildPlate, PlateEdge } from "./Plate";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
@@ -46,6 +48,7 @@ export interface ViewProps {
   colour: Paint;
   room: Room;
   plate?: readonly number[];
+  overview?: PlateOverview | null;
   sliced?: boolean;
   sliceHeight?: number;
   /** Each new `turn` looks at the design from there again. */
@@ -226,7 +229,7 @@ function Shape({ geometry, surface, colour, cut, dimmed, dark }: ShapeProps) {
   return (
     <group scale={geometry.stretch as [number, number, number]}>
       <mesh ref={surface} geometry={geometry.surface} castShadow>
-        <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
       {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
       <lineSegments geometry={geometry.edges}>
@@ -298,7 +301,7 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, plate, sliced = false, sliceHeight = 0, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
+export function View({ built, colour, room, plate, overview, sliced = false, sliceHeight = 0, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
   const { own, geometry, larger } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -306,7 +309,9 @@ export function View({ built, colour, room, plate, sliced = false, sliceHeight =
   const sides = own ? sizeOf(own.box) : null;
   const reach = sides ? Math.max((sides.length() / 2) * larger, 8) : 50;
   // A multipart assembly is not the arrangement on the build plate.
-  const bed = sliced || (geometry && !geometry.parts.length && !moved) ? plate : undefined;
+  const grid = useMemo(() => overview ? plateGrid(overview) : undefined, [overview]);
+  const bed = grid?.size ?? (sliced || (geometry && !geometry.parts.length && !moved) ? plate : undefined);
+  const onPlate = sliced || !!grid;
   const orbitRadius = bed ? Math.max(reach, Math.hypot(bed[0]!, bed[1]!, sliceHeight) / 2) : reach;
   const over = bed && sides && (sides.x * larger > bed[0]! + 0.01 || sides.y * larger > bed[1]! + 0.01);
   const spread = useRef(together());
@@ -321,7 +326,7 @@ export function View({ built, colour, room, plate, sliced = false, sliceHeight =
         <directionalLight position={[60, 140, 90]} intensity={1.7} />
         <directionalLight position={[-90, 50, 40]} intensity={0.5} />
         <directionalLight position={[20, -120, 40]} intensity={0.5} />
-        {!sliced && geometry && built ? (
+        {!onPlate && geometry && built ? (
           <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
             <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
               {parts && geometry.parts.length === parts.list.length ? (
@@ -336,7 +341,7 @@ export function View({ built, colour, room, plate, sliced = false, sliceHeight =
         ) : null}
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
         {/* it grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
-        {bed ? <>
+        {overview && grid && geometry ? <PlateGrid grid={grid} overview={overview} geometry={geometry} colour={colour} dark={dark} shape={Shape} /> : bed ? <>
           <BuildPlate size={bed} />
           {!sliced && built ? <ContactShadows key={built.revision} name={SHADE}
             position={[0, 0.025, 0]} scale={Math.max(bed[0]!, bed[1]!)} far={Math.max(10, reach)}
@@ -347,12 +352,12 @@ export function View({ built, colour, room, plate, sliced = false, sliceHeight =
           {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}
         </>}
         {children}
-        {!sliced && <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />}
+        {!onPlate && <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />}
         <SeesAll />
         <Turned onTurned={onTurned} />
-        <OrbitControls makeDefault enabled={sliced || !choosing} enableDamping={false} maxPolarAngle={bed ? Math.PI / 2 : Math.PI}
-          minDistance={sliced ? 12 : reach * 0.6} maxDistance={orbitRadius * 14} />
-        <Camera of={built?.kind ?? ""} geometry={sliced ? null : geometry} plate={bed} sliceHeight={sliceHeight} room={room} look={look} still={still} stands={sliced ? 1 : moved?.away ?? (sizes ? STEP : 1)} spread={sliced ? fixed : spread} percent={percentOf(built?.of?.edits) * larger} reach={orbitRadius} />
+        <OrbitControls makeDefault enabled={onPlate || !choosing} enableDamping={false} maxPolarAngle={bed ? Math.PI / 2 : Math.PI}
+          minDistance={onPlate ? 12 : reach * 0.6} maxDistance={orbitRadius * 14} />
+        <Camera of={built?.kind ?? ""} geometry={onPlate ? null : geometry} plate={bed} sliceHeight={grid?.height ?? sliceHeight} room={room} look={look} still={still} stands={onPlate ? 1 : moved?.away ?? (sizes ? STEP : 1)} spread={onPlate ? fixed : spread} percent={percentOf(built?.of?.edits) * larger} reach={orbitRadius} />
       </Canvas>
     </Held>
   );

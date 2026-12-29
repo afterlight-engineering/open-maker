@@ -273,3 +273,30 @@ it("switches the saved profile when the new slicer has a different bed for the s
   fireEvent.click(screen.getByText("Bambu Studio"));
   await waitFor(() => expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ size: [250, 250, 256], slicer: "Bambu Studio" })));
 });
+
+it("lets a click in the 3D plate overview choose the physical plate sent to the slicer", async () => {
+  const requests = nativeFixture();
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  const arrangement = { size: a1.size, placements: ["Base", "Lid"].map((name, i) => ({
+    name, plate: i + 1, center: [128, 128, 2], axes: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  })) };
+  vi.mocked(fetch).mockImplementation(async (input, options) => {
+    if (String(input).endsWith("/plates")) return Response.json({ ok: true, data: {
+      arrangement, nozzle: 0.4, plates: arrangement.placements.map(({ name, plate }) => ({ plate, parts: [name], brim: false, supports: false })),
+    } });
+    return fallback(input, options);
+  });
+  const show = vi.fn();
+  const view = render(<PrintPanel {...props} multipart onArrangement={show} />);
+  await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ ...arrangement, selected: 1 })));
+  act(() => show.mock.lastCall![0].choose(2));
+  expect(screen.getByRole("button", { name: "Plate to slice" })).toHaveTextContent("Lid");
+  fireEvent.click(screen.getByRole("button", { name: "Slice settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Slice" }));
+  await waitFor(() => expect(requests.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ plate: 2 }));
+  expect(show).toHaveBeenCalledWith(expect.objectContaining({ selected: 2, locked: true }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("parts on this plate changed");
+  expect(screen.queryByText("Download G-code")).toBeNull();
+  view.unmount();
+  expect(show).toHaveBeenLastCalledWith(null);
+});

@@ -11,6 +11,7 @@ import { useTall } from "../lib/small";
 import { PartsCard, roomBeside, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
+import type { PlateOverview } from "../printing/usePlates";
 import { SlicePaths } from "../printing/SlicePaths";
 import { SlicePreview, useSliceInspection, type SliceSource } from "../printing/SlicePreview";
 import { useAreaSelection } from "./useAreaSelection";
@@ -23,6 +24,7 @@ export interface StageProps {
   colour: Paint;
   room: Room;
   plate?: readonly number[];
+  overview?: PlateOverview | null;
   sliced?: SliceSource;
   onCloseSlice?: () => void;
   dimmed: boolean;
@@ -49,7 +51,7 @@ const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["sid
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: given, plate, sliced, onCloseSlice, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
+export function Stage({ built, version, colour, room: given, plate, overview = null, sliced, onCloseSlice, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
   const inspection = useSliceInspection(sliced?.job, sliced?.colour ?? colour.hexes[0]);
   const slice = inspection.view;
   const surface = useRef<Mesh>(null);
@@ -68,7 +70,7 @@ export function Stage({ built, version, colour, room: given, plate, sliced, onCl
     setCut(null);
     lookFrom("corner");
   };
-  const spot = useAreaSelection({ built: seen, version, area, onSelectArea: sliced ? undefined : onArea, surface, facings, canvas });
+  const spot = useAreaSelection({ built: seen, version, area, onSelectArea: sliced || overview ? undefined : onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
   // On a phone the words of the bar may stand in a second row. The design stands above that as well.
   const phone = given.held === "below";
@@ -84,18 +86,25 @@ export function Stage({ built, version, colour, room: given, plate, sliced, onCl
   };
   const around = steps?.open ? roomForSteps(free, window.innerWidth) : parts && !parts.folded ? beside.room : free;
   const trying = useTryIt(built, { seen, room: around, filament: colour, parts, rests: !onAsk, onAsk });
-  const room = sliced ? free : trying.room;
+  const room = sliced || overview ? free : trying.room;
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
+      <View built={built} colour={colour} room={room} overview={overview} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
         sliceHeight={slice?.layers.at(-1)?.height ?? 0} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
         {sliced && slice ? <SlicePaths filament={inspection.filament} layers={slice.layers} plate={sliced.plate} roles={inspection.roles} hidden={slice.hidden}
-          first={slice.only ? slice.layer : 1} last={slice.layer} current={inspection.visible} /> : !sliced ? <>{spot.probe}{trying.scene}</> : null}
+          first={slice.only ? slice.layer : 1} last={slice.layer} current={inspection.visible} /> : !sliced && !overview ? <>{spot.probe}{trying.scene}</> : null}
       </View>
-      {!sliced && spot.layer}
-      {!sliced && (steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} of={built?.of} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} /> : null)}
-      {sliced ? (
+      {!sliced && !overview && spot.layer}
+      {!sliced && !overview && (steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} of={built?.of} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} /> : null)}
+      {overview ? (
+        <div className="foot" style={{ left: room.left, right: room.right }}>
+          <div className="foot-row"><div className="card bar">
+            <button type="button" className="text-button" onClick={() => lookFrom("top")}>Top view</button>
+            <button type="button" className="text-button" onClick={reset}>Reset view</button>
+          </div></div>
+        </div>
+      ) : sliced ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" ref={phone ? barRef : undefined}>
             <SlicePreview inspection={inspection} close={onCloseSlice ?? reset} top={() => lookFrom("top")} reset={reset} />

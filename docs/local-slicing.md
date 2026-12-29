@@ -6,7 +6,7 @@ Open Maker can ask an installed OrcaSlicer or Bambu Studio to produce a sliced 3
 
 1. Save the design in **Adjust**, then choose **Print**. **Prepare** shows print checks for the chosen printer. Open the printer picture to search installed models by manufacturer. Select the slicer, material, build plate and filament profile. The colour follows the design between Adjust and Prepare.
 2. Choose **Slice settings**. Pick a preset or adjust its values. **More settings** lists additional controls the adapter supports. To ask for advice, enter a goal and choose **Recommend a preset**. Review the changes or undo them.
-3. For separate parts, check which parts fit on each plate. Changing the brim can change that list. Choose one plate and select **Slice**. Repeat for each remaining plate.
+3. For separate parts, Prepare shows the planned plates together. Select a bed in the 3D view, press its numbered label or use **Plate to slice**. Changing the brim can change how many plates are needed. Check the selected parts before choosing **Slice**. After reviewing the file, choose **Choose another plate** to continue.
 4. In **Layers**, review the estimates and warnings. Move the layer slider to inspect the toolpaths. Under **Toolpaths**, isolate the current layer, scrub through its moves or colour the paths by feature. The viewer reads the completed file. For large slices it samples the overview and fetches the selected layer in detail.
 5. Download the sliced 3MF to keep the complete slicer output. **Download G-code** saves just the instructions for this plate. On a phone, open **Download** and look under **Printer files**. Both choices use the reviewed file. Neither runs the slicer again or contacts a printer.
 
@@ -34,7 +34,7 @@ Use the existing local session and a saved version with no outstanding edits. Re
 ```
 
 1. Post the design, version and engine to `/api/printing/filaments`. Use an exact `filament_profile` name, `plate_type` and optional hex `colour` from that selection.
-2. Post the settings to `/api/printing/plates` to see the nozzle, part names per plate and suggestions for supports and brim. Use the same settings when slicing. Explicit booleans override the suggestions. A brim can change the number of plates.
+2. Post the settings to `/api/printing/plates` to see the nozzle, part names per plate and suggestions for supports and brim. For named parts, `arrangement` contains the bed dimensions and each part’s plate number, rotation (nine row-major entries) and box centre in millimetres from that plate’s origin. Use the same settings when slicing. Explicit booleans override the suggestions. A brim can change the number of plates.
 3. Post to `/api/printing/slice`. Choose one physical plate per request. A single plate may omit its number. The presets are `looks`, `every_day` and `strong`. Process edits override the preset.
 4. With `background` enabled, post the returned `{"ticket":"…"}` to `/api/printing/status`. States are `waiting`, `running`, `done` and `failed`. A completed slice includes a job ID, plate, settings, layers, estimated seconds and grams, and warnings. Native results also include the resolved profile and engine version. Without background mode the call returns the result directly.
 5. To compare support costs, post `{"job":"…"}` to `/api/check/supports`. This varies only supports. A design and version alone use the most recently reviewed setup for that plate when available. A null estimate means there is no measured comparison. It does not mean zero cost.
