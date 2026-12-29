@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from .. import checks
 from ..engine import picture
+from ..printers.printer import USUAL, Room
 from . import fit
 from .apart import at_first, posed, pulled
 from .bed import in_words, laid, lying, says
@@ -15,14 +16,14 @@ from .named import Part
 Row = dict[str, str]
 
 
-def rows(parts: Sequence[Part], measured: Measured, bed: tuple[float, float, float] = checks.BED_MM) -> list[Row]:
+def rows(parts: Sequence[Part], measured: Measured, room: Room = USUAL) -> list[Row]:
     found = []
     for at, part in enumerate(parts, 1):
-        for row in checks.look(lying(part), bed):
+        for row in checks.look(lying(part), room):
             found.append({**row, "id": f"{row['id']}-{at}", "label": f"{part.name}: {row['label'].lower()}", "says": _of_a_part(row["says"])})
-    on_it = laid(parts, bed)
+    on_it = laid(parts, room.size)
     if not on_it.too_large:  # that was said of the part already. And to print in two goes is nothing to mend
-        found.append(_row("bed", "On the bed", True, says(on_it, bed)))
+        found.append(_row("bed", "On the bed", True, says(on_it, room)))
     return found + together(parts, measured)
 
 

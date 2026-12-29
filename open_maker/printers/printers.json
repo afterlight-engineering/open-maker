@@ -1,0 +1,167 @@
+{"read":"2026-12-25","makers":[
+{"name":"Bambu Lab","printers":[
+{"name":"A1","size":[256,256,256],"from":"https://bambulab.com/en/a1/tech-specs","quoted":true},
+{"name":"A1 mini","size":[180,180,180],"from":"https://bambulab.com/en/a1-mini/tech-specs","quoted":true},
+{"name":"A2L","size":[330,320,325],"from":"https://bambulab.com/en/a2l/specs","quoted":true},
+{"name":"P1S","size":[256,256,250],"from":"https://wiki.bambulab.com/en/knowledge-sharing/print-volume-limitations","quoted":true},
+{"name":"P1P","size":[256,256,250],"from":"https://wiki.bambulab.com/en/knowledge-sharing/print-volume-limitations","quoted":true},
+{"name":"P2S","size":[256,256,256],"from":"https://bambulab.com/en/p2s/specs","quoted":true},
+{"name":"P3C","size":[256,256,260],"from":"https://bambulab.com/en/support/buying-guide","quoted":true},
+{"name":"X1 Carbon","size":[256,256,250],"from":"https://wiki.bambulab.com/en/knowledge-sharing/print-volume-limitations","quoted":true},
+{"name":"X1E","size":[256,256,250],"from":"https://wiki.bambulab.com/en/knowledge-sharing/print-volume-limitations","quoted":true},
+{"name":"X2D","size":[256,256,260],"from":"https://bambulab.com/en/x2d/specs","quoted":true},
+{"name":"H2S","size":[340,320,340],"from":"https://bambulab.com/en-us/h2s/tech-specs","quoted":true},
+{"name":"H2D","size":[325,320,325],"from":"https://bambulab.com/en/h2d/tech-specs","quoted":true},
+{"name":"H2C","size":[325,320,320],"from":"https://bambulab.com/en/h2c/specs","quoted":true},
+{"name":"H3C","size":[330,320,325],"from":"https://bambulab.com/en-us/h3c/specs","quoted":true}
+]},
+{"name":"Prusa","printers":[
+{"name":"CORE One+","size":[250,220,270],"from":"https://www.prusa3d.com/product/prusa-core-one/"},
+{"name":"CORE One L+","size":[300,300,330],"from":"https://www.prusa3d.com/product/prusa-core-one-l/"},
+{"name":"MK4S","size":[250,210,220],"from":"https://www.prusa3d.com/product/original-prusa-mk4s-3d-printer-5/"},
+{"name":"MK4","size":[250,210,220],"from":"https://www.prusa3d.com/en/product/original-prusa-mk4-4/","quoted":true},
+{"name":"MK3.9S","size":[250,210,220],"from":"https://help.prusa3d.com/article/faq-frequently-asked-questions_1932","quoted":true},
+{"name":"MK3S+","size":[250,210,210],"from":"https://www.prusa3d.com/product/original-prusa-i3-mk3s-3d-printer-kit-7/","quoted":true},
+{"name":"MINI+","size":[180,180,180],"from":"https://www.prusa3d.com/product/original-prusa-mini-semi-assembled-3d-printer-9/"},
+{"name":"XL","size":[360,360,360],"from":"https://www.prusa3d.com/product/original-prusa-xl-2/"}
+]},
+{"name":"Creality","printers":[
+{"name":"Ender-3","size":[220,220,250],"from":"https://store.creality.com/blogs/all/ender-3-3d-printer-guide","quoted":true},
+{"name":"Ender-3 Pro","size":[220,220,250],"from":"https://store.creality.com/blogs/all/ender-series-3d-printers-parameter-comparison","quoted":true},
+{"name":"Ender-3 V2","size":[220,220,250],"from":"https://store.creality.com/blogs/all/ender-series-3d-printers-parameter-comparison","quoted":true},
+{"name":"Ender-3 S1","size":[220,220,270],"from":"https://store.creality.com/blogs/all/ender-series-3d-printers-parameter-comparison","quoted":true},
+{"name":"Ender-3 S1 Pro","size":[220,220,270],"from":"https://www.creality.com/uk/blog/ender-3-s1-pro-a-mythical-3d-printer-that-returns-with-improvements","quoted":true},
+{"name":"Ender-3 S1 Plus","size":[300,300,300],"from":"https://store.creality.com/blogs/all/ender-series-3d-printers-parameter-comparison","quoted":true},
+{"name":"Ender-3 V3","size":[220,220,250],"from":"https://www.creality.com/products/ender-3-v3-3d-printer"},
+{"name":"Ender-3 V3 SE","size":[220,220,250],"from":"https://www.creality.com/compare/compare-ender-3-v3-series","quoted":true},
+{"name":"Ender-3 V3 KE","size":[220,220,240],"from":"https://www.creality.com/compare/compare-ender-3-v3-series","quoted":true},
+{"name":"Ender-3 V3 Plus","size":[300,300,330],"from":"https://www.creality.com/products/creality-ender-3-v3-plus"},
+{"name":"Ender-5 Max","size":[400,400,400],"from":"https://www.creality.com/products/ender-5-max"},
+{"name":"K1","size":[220,220,250],"from":"https://store.creality.com/blogs/all/creality-k1-vs-k1-max"},
+{"name":"K1C","size":[220,220,250],"from":"https://www.creality.com/products/creality-k1c-3d-printer"},
+{"name":"K1 Max","size":[300,300,300],"from":"https://www.creality.com/support/creality-k1-max-3d-printer"},
+{"name":"K1 SE","size":[220,220,250],"from":"https://www.creality.com/support/creality-k1-se-3d-printer"},
+{"name":"K2","size":[260,260,260],"from":"https://www.creality.com/products/k2-series-3d-printer","quoted":true},
+{"name":"K2 Pro","size":[300,300,300],"from":"https://www.creality.com/products/creality-k2-pro"},
+{"name":"K2 Plus","size":[350,350,350],"from":"https://www.creality.com/products/creality-k2-plus-cfs-combo"},
+{"name":"Hi","size":[260,260,300],"from":"https://www.creality.com/products/creality-hi-combo"}
+]},
+{"name":"Elegoo","printers":[
+{"name":"Centauri Carbon","size":[256,256,256],"from":"https://www.elegoo.com/products/centauri-carbon","quoted":true},
+{"name":"Centauri Carbon 2","size":[256,256,256],"from":"https://www.elegoo.com/products/centauri-carbon-2","quoted":true},
+{"name":"Centauri 2","size":[256,256,256],"from":"https://www.elegoo.com/products/centauri-2"},
+{"name":"Neptune 4","size":[225,225,265],"from":"https://www.elegoo.com/products/neptune-4-fdm-3d-printer-2"},
+{"name":"Neptune 4 Pro","size":[225,225,265],"from":"https://www.elegoo.com/products/neptune-4-pro-fdm-3d-printer-2"},
+{"name":"Neptune 4 Plus","size":[320,320,385],"from":"https://www.elegoo.com/products/neptune-4-plus-fdm-3d-printer"},
+{"name":"Neptune 4 Max","size":[420,420,480],"from":"https://www.elegoo.com/products/neptune-4-max-fdm-3d-printer"},
+{"name":"Neptune 3 Pro","size":[225,225,280],"from":"https://www.elegoo.com/products/elegoo-neptune-3-pro-fdm-3d-printer-225x225x280mm"},
+{"name":"Neptune 3 Plus","size":[320,320,400],"from":"https://www.elegoo.com/products/elegoo-neptune-3-plus-fdm-3d-printer-with-larger-build-volume-of-320x320x400mm"},
+{"name":"Neptune 3 Max","size":[420,420,500],"from":"https://www.elegoo.com/products/elegoo-neptune-3-max-fdm-3d-printer-massive-printing-size-of-420x420x500mm"},
+{"name":"Neptune X","size":[220,220,300],"from":"https://www.elegoo.com/products/elegoo-neptune-x-fdm-3d-printer"},
+{"name":"OrangeStorm Giga","size":[800,800,1000],"from":"https://www.elegoo.com/products/orangestorm-giga"}
+]},
+{"name":"Anycubic","printers":[
+{"name":"Kobra X","size":[260,260,260],"from":"https://store.anycubic.com/products/kobra-x"},
+{"name":"Kobra 4","size":[260,260,260],"from":"https://store.anycubic.com/products/kobra-4-3d-printer"},
+{"name":"Kobra S1","size":[250,250,250],"from":"https://store.anycubic.com/products/kobra-s1-combo"},
+{"name":"Kobra S1 Max","size":[350,350,350],"from":"https://store.anycubic.com/products/kobra-s1-max"},
+{"name":"Kobra 3","size":[250,250,260],"from":"https://wiki.anycubic.com/en/fdm-3d-printer/kobra-3","quoted":true},
+{"name":"Kobra 3 V2","size":[255,255,260],"from":"https://store.anycubic.com/products/kobra-3-v2-combo","quoted":true},
+{"name":"Kobra 3 Max V2","size":[420,420,500],"from":"https://store.anycubic.com/products/kobra-3-max-v2-3d-printer"},
+{"name":"Kobra 2","size":[220,220,250],"from":"https://store.anycubic.com/products/kobra-2"},
+{"name":"Kobra 2 Neo","size":[220,220,250],"from":"https://store.anycubic.com/products/kobra-2-neo"},
+{"name":"Kobra 2 Pro","size":[220,220,250],"from":"https://store.anycubic.com/products/kobra-2-pro"},
+{"name":"Kobra 2 Plus","size":[320,320,400],"from":"https://store.anycubic.com/products/kobra-2-plus"},
+{"name":"Kobra 2 Max","size":[420,420,500],"from":"https://store.anycubic.com/products/kobra-2-max"},
+{"name":"Kobra Go","size":[220,220,250],"from":"https://store.anycubic.com/products/kobra-go"},
+{"name":"Kobra Neo","size":[220,220,250],"from":"https://store.anycubic.com/products/kobra-neo"},
+{"name":"Kobra Plus","size":[300,300,350],"from":"https://store.anycubic.com/products/kobra-plus"},
+{"name":"Kobra Max","size":[400,400,450],"from":"https://store.anycubic.com/products/kobra-max"},
+{"name":"Vyper","size":[245,245,260],"from":"https://store.anycubic.com/products/anycubic-vyper"},
+{"name":"i3 Mega S","size":[210,210,205],"from":"https://store.anycubic.com/products/anycubic-i3-mega-s"},
+{"name":"Mega X","size":[300,300,305],"from":"https://store.anycubic.com/products/mega-x"},
+{"name":"Chiron","size":[400,400,450],"from":"https://store.anycubic.com/products/anycubic-c-3d-printer"}
+]},
+{"name":"QIDI","printers":[
+{"name":"Q1 Pro","size":[245,245,240],"from":"https://qidi3d.com/products/q1-pro-3d-printer"},
+{"name":"Q2","size":[270,270,256],"from":"https://qidi3d.com/products/qidi-q2"},
+{"name":"Q2C","size":[270,270,256],"from":"https://qidi3d.com/products/q2c"},
+{"name":"Q3D","size":[260,260,260],"from":"https://qidi3d.com/products/q3d"},
+{"name":"Plus4","size":[305,305,280],"from":"https://qidi3d.com/products/plus4-3d-printer"},
+{"name":"Plus5","size":[320,320,300],"from":"https://qidi3d.com/products/plus5"},
+{"name":"Max4","size":[390,390,340],"from":"https://qidi3d.com/products/max4"},
+{"name":"X-Plus 3","size":[280,280,270],"from":"https://qidi3d.com/pages/product-comparison","quoted":true},
+{"name":"X-Max 3","size":[325,325,315],"from":"https://qidi3d.com/products/qidi-x-max-3"},
+{"name":"X-Smart 3","size":[175,180,170],"from":"https://qidi3d.com/pages/product-comparison","quoted":true}
+]},
+{"name":"Sovol","printers":[
+{"name":"SV06","size":[220,220,250],"from":"https://www.sovol3d.com/blogs/featured-blog-posts/sovol-sv06-review","quoted":true},
+{"name":"SV06 ACE","size":[220,220,250],"from":"https://www.sovol3d.com/products/sovol-sv06-ace","quoted":true},
+{"name":"SV06 Plus ACE","size":[300,300,350],"from":"https://www.sovol3d.com/products/sovol-sv06-plus-ace-3d-printer","quoted":true},
+{"name":"SV07","size":[220,220,250],"from":"https://www.sovol3d.com/blogs/news/sovol-sv07-vs-sv07-plus-comparison","quoted":true},
+{"name":"SV07 Plus","size":[300,300,350],"from":"https://www.sovol3d.com/products/sovol-sv07-plus-large-klipper-3d-printer","quoted":true},
+{"name":"SV08","size":[350,350,345],"from":"https://www.sovol3d.com/products/sovol-sv08-3d-printer"},
+{"name":"SV08 Max","size":[500,500,500],"from":"https://www.sovol3d.com/products/sovol-sv08-max-3d-printer"},
+{"name":"Zero","size":[152,152,152],"from":"https://www.sovol3d.com/blogs/news/sovol-zero-review-fastest-compact-3d-printer-for-makers","quoted":true}
+]},
+{"name":"Flashforge","printers":[
+{"name":"Adventurer 5M","size":[220,220,220],"from":"https://www.flashforge.com/products/adventurer-5m-3d-printer"},
+{"name":"Adventurer 5M Pro","size":[220,220,220],"from":"https://www.flashforge.com/products/adventurer-5m-pro-3d-printer"},
+{"name":"AD5X","size":[220,220,220],"from":"https://www.flashforge.com/products/flashforge-ad5x-3d-printer"},
+{"name":"Creator 5","size":[256,256,256],"from":"https://www.flashforge.com/products/flashforge-creator-5"},
+{"name":"Creator 5 Pro","size":[256,256,256],"from":"https://www.flashforge.com/products/flashforge-creator-5-pro"},
+{"name":"Guider 3 Ultra","size":[330,330,600],"from":"https://uk.flashforge.com/products/guider-3-ultra-3d-printer","quoted":true},
+{"name":"Adventurer 4","size":[220,200,250],"from":"https://en.flashforge.com/product-detail/flashforge-adventurer-4-3d-printer","quoted":true},
+{"name":"Adventurer 3","size":[150,150,150],"from":"https://store.flashforge.com/product/adventurer-3-3d-printer/","quoted":true}
+]},
+{"name":"Snapmaker","printers":[
+{"name":"U1","size":[270,270,270],"from":"https://us.snapmaker.com/products/snapmaker-u1-3d-printer"},
+{"name":"J1","size":[300,200,200],"from":"https://support.snapmaker.com/hc/en-us/articles/9773156785175-What-are-the-specs-of-J1"},
+{"name":"Artisan","size":[400,400,400],"from":"https://us.snapmaker.com/products/snapmaker-artisan-3-in-1-3d-printer"},
+{"name":"2.0 A350T","size":[320,335,310],"from":"https://us.snapmaker.com/pages/snapmaker-3d-printer","quoted":true},
+{"name":"2.0 A250T","size":[230,235,215],"from":"https://us.snapmaker.com/pages/snapmaker-3d-printer","quoted":true}
+]},
+{"name":"Voron","printers":[
+{"name":"2.4 250","size":[250,250,220],"from":"https://docs.vorondesign.com/hardware.html"},
+{"name":"2.4 300","size":[300,300,280],"from":"https://docs.vorondesign.com/hardware.html"},
+{"name":"2.4 350","size":[350,350,330],"from":"https://docs.vorondesign.com/hardware.html"},
+{"name":"Trident 250","size":[250,250,250],"from":"https://docs.vorondesign.com/hardware.html"},
+{"name":"Trident 300","size":[300,300,250],"from":"https://docs.vorondesign.com/hardware.html"},
+{"name":"Trident 350","size":[350,350,250],"from":"https://docs.vorondesign.com/hardware.html"},
+{"name":"0.2","size":[120,120,120],"from":"https://docs.vorondesign.com/hardware.html"}
+]},
+{"name":"Artillery","printers":[
+{"name":"M1 Pro","size":[260,260,260],"from":"https://www.artillery3d.com/products/m1-carbon"},
+{"name":"Sidewinder X4 Pro","size":[240,240,260],"from":"https://www.artillery3d.com/blogs/user-stories/artillery-sidewinder-x4-pro-review-3d-printer-testing"},
+{"name":"Sidewinder X4 Plus","size":[300,300,400],"from":"https://www.artillery3d.com/blogs/projects/artillery-sidewinder-x4-plus-review-3d-printer-testing-settings-tips"}
+]},
+{"name":"Rat Rig","printers":[
+{"name":"V-Core 4 300","size":[300,300,300],"from":"https://ratrig.com/products/rat-rig-v-core-4-us","quoted":true},
+{"name":"V-Core 4 400","size":[400,400,400],"from":"https://ratrig.com/products/rat-rig-v-core-4-us","quoted":true},
+{"name":"V-Core 4 500","size":[500,500,500],"from":"https://ratrig.com/products/rat-rig-v-core-4-us","quoted":true}
+]},
+{"name":"AnkerMake","printers":[
+{"name":"M5","size":[235,235,250],"from":"https://www.ankermake.com/m5"},
+{"name":"M5C","size":[220,220,250],"from":"https://support.ankermake.com/s/article/AnkerMake-M5C-Printer-FAQ","quoted":true}
+]},
+{"name":"UltiMaker","printers":[
+{"name":"2+ Connect","size":[223,220,205],"from":"https://ultimaker.com/3d-printers/ultimaker-2-connect/"},
+{"name":"S3","size":[230,190,200],"from":"https://ultimaker.com/3d-printers/s-series/ultimaker-s3/"},
+{"name":"S5","size":[330,240,300],"from":"https://ultimaker.com/3d-printers/s-series/ultimaker-s5/"},
+{"name":"S7","size":[330,240,300],"from":"https://ultimaker.com/3d-printers/s-series/ultimaker-s7/"}
+]},
+{"name":"Kingroon","printers":[
+{"name":"KP3S 3.0","size":[180,180,180],"from":"https://kingroon.com/products/official-kingroon-kp3s-3d-printer"},
+{"name":"KP3S Pro V2","size":[200,200,200],"from":"https://kingroon.com/products/kingroon-kp3s-pro-v2-with-klipper-firmware"},
+{"name":"KP5L Pro","size":[300,300,340],"from":"https://kingroon.com/products/kingroon-kp5l-pro-3d-printer"}
+]},
+{"name":"Tronxy","printers":[
+{"name":"XY-2 Pro","size":[255,255,260],"from":"https://www.tronxy3d.com/products/tronxy-xy-2-pro-3-structure-3d-printer-255mm-255mm-260mm"},
+{"name":"XY-3 Pro V2","size":[300,300,400],"from":"https://www.tronxy3d.com/products/tronxy-xy-3-pro-v2"},
+{"name":"X5SA","size":[330,330,400],"from":"https://www.tronxy3d.com/products/x5sa-diy-3d-printer-kit"},
+{"name":"X5SA-500 Pro","size":[500,500,600],"from":"https://www.tronxy3d.com/products/x5sa-500-pro-large-3d-printer"}
+]},
+{"name":"Eryone","printers":[
+{"name":"Thinker X400","size":[400,400,400],"from":"https://www.eryone3d.com/products/thinker-x400"}
+]}
+]}

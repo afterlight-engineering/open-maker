@@ -30,6 +30,7 @@ from .filaments.shelf import Filaments
 from .parts import named
 from .parts import turn as parts
 from .plugins import Plugins
+from .printers import printer
 from .scene import says as scenes
 from .spot import Picture, Spot
 from .steps import tool as steps_tool
@@ -449,7 +450,7 @@ class Turn:
 
     def _check(self, _given: dict[str, Any]) -> Answer:
         version = self._shown()
-        rows = parts.rows(self.designs, self.design, version)
+        rows = parts.rows(self.designs, self.design, version, printer.room(printer.chosen(self.plugins.settings, self.design)))
         open_points = [row["label"] for row in rows if row["status"] != "good"]
         self.line(f"Checked version {version.number}: " + (f"look at “{'”, “'.join(open_points)}”" if open_points else "nothing found"), "done")
         self.tell("checked", number=version.number, rows=rows)
@@ -541,6 +542,8 @@ class Turn:
         if self.design.shown and version.parts:  # an AI whose conversation began before 0.1.2 is sure that a design has one colour
             own = [f"{part['name']} in {name_of(one)}{', which they chose themselves' if one.get('by_hand') else ''}" for part in version.parts if (one := self.design.dressed.get(part["name"]))]
             says.append(f"(Each part can have a colour of its own, with `part` in `filaments` and nothing drawn. {'So far: ' + '; '.join(own) if own else 'So far none has'}.)")
+        if its := printer.chosen(self.plugins.settings, self.design):
+            says.append(printer.for_the_ai(its))
         if self.along:
             says.append(self.along.in_words(whole=whole))
         return "\n".join(part for part in says if part)

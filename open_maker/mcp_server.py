@@ -35,6 +35,7 @@ from . import __version__, outside, system
 from .ai import INSTRUCTIONS, always
 from .designs import Design, as_json
 from .engine.errors import MakerError
+from .printers import printer
 from .server import Handler, Maker, Server
 from .settings import private, usual_folder
 from .turn import TOOLS as IN_THE_WINDOW
@@ -258,7 +259,7 @@ class Visitors:
             if name != "read_design" and work and work.by == by and (said := work.use(name, given)):
                 return said  # so it stands in the talk as well
             turn = Turn(self.maker.engine, self.maker.designs, design, self.maker.plugins, "", watched=False)
-            return Answer(turn.context(whole=True) or "Nothing has been drawn yet.") if name == "read_design" else turn.use(name, given)
+            return Answer(("" if design and design.shown else "Nothing has been drawn yet.\n") + turn.context(whole=True)) if name == "read_design" else turn.use(name, given)
         except MakerError as exc:
             return Answer(str(exc), failed=True)
 
@@ -267,7 +268,8 @@ class Visitors:
         if reason:
             return Answer(reason, failed=True)
         self.maker.engine.soon()  # the library loads while the agent reads and thinks
-        return Answer(how_to_draw() + self.maker.plugins.for_the_ai() + always(self.maker.designs.knows()))
+        theirs = printer.chosen(self.maker.settings)
+        return Answer(how_to_draw() + self.maker.plugins.for_the_ai() + always(self.maker.designs.knows()) + (f"\n{printer.for_the_ai(theirs)}\n" if theirs else ""))
 
     def _list(self) -> Answer:
         found = [{"design": one["id"], **{key: one[key] for key in ("title", "versions", "changed_at")}} for one in self.maker.designs.all() if not one["archived"]]
