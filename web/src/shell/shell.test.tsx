@@ -17,7 +17,7 @@ import { FOLDERS, NOTHING } from "../test/folders";
 
 const update: Update = { possible: true, on: true, version: null, what: [], passed: null, looked: null, looking: false, state: "", says: "" };
 const ai: AboutAI = { id: "claude-code", name: "Your Claude Code", chosen: true, state: "ready", says: "" };
-const health = { facings: {}, version: "0.1.0", source: "https://example.com/code/0.1.0", draws: true, why_not: null, designs_folder: "~/Open Maker", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [], examples_state: "here", examples_on: true } satisfies Health;
+const health = { facings: {}, version: "0.1.0", source: "https://example.com/code/0.1.0", draws: true, why_not: null, designs_folder: "~/Open Maker", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [], examples_state: "here", examples_on: true, looks_up: true } satisfies Health;
 const designs: Listed[] = Array.from({ length: 7 }, (_, at) => ({ id: `tray-${at}`, title: `Tray ${at}`, versions: at, shown: at, busy: false, changed_at: "2026-12-23T10:00:00Z", root: "first", path: "", archived: false, size_mm: null, news: false }));
 const onClose = vi.fn();
 const does = { open: vi.fn(), rename: vi.fn(), duplicate: vi.fn(), put: vi.fn(), putNew: vi.fn(), show: vi.fn(), save: vi.fn(), archive: vi.fn(), delete: vi.fn() } satisfies Actions;
@@ -270,6 +270,12 @@ describe("the settings", () => {
     rerender(<Settings {...settings} section="leaves" health={{ ...health, ais: [], update: { ...update, on: false } }} />);
     expect(screen.getByText(/There is none yet/)).toBeVisible();
     expect(screen.getByText(/you switched that off/)).toBeVisible();
+    rerender(<Settings {...settings} section="leaves" health={{ ...health, ais: [{ ...ai, looks_up: true }] }} />);
+    expect(screen.getByText(/searches for goes to Anthropic/)).toBeVisible();
+    rerender(<Settings {...settings} section="leaves" health={{ ...health, ais: [{ ...ai, looks_up: true }], looks_up: false }} />);
+    expect(screen.getByText(/Nothing. It’s switched off. The switch is here/)).toBeVisible();
+    rerender(<Settings {...settings} section="leaves" health={{ ...health, ais: [{ ...ai, id: "opencode", name: "OpenCode" }], looks_up: false }} />);
+    expect(screen.getByText(/OpenCode can have web tools of its own. It asks you/)).toBeVisible(); // the switch doesn't change that
     rerender(<Settings {...settings} section="leaves" health={{ ...health, knows: "I print in PETG." }} />);
     expect(screen.getByText(/Also what it should always know/)).toBeVisible();
   });

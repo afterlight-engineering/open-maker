@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { AboutAI } from "../api/types";
 import { ago } from "../lib/words";
 import { Sign, Soon } from "../shell/signs";
+import { besideTheSwitch, SWITCH } from "../shell/words";
 import { said, type Maker } from "../state";
 import { Kind, WORDS, usable } from "./PickAI";
 import { PickModel, modelOf } from "./PickModel";
@@ -11,7 +12,7 @@ const OWN = ["api-key", "local", "agent"];
 const OWN_NAMES: Record<string, string> = { "api-key": "Your API key" };
 
 /** Everything about the AIs, in the settings: the one in use, the others that are here, and how to get more. */
-export function YourAI({ ais, does }: { ais: AboutAI[]; does: Maker["ai"] }) {
+export function YourAI({ ais, does, looksUp, onLooksUp }: { ais: AboutAI[]; does: Maker["ai"] } & Looks) {
   const [wrong, setWrong] = useState("");
   const [adding, setAdding] = useState<string | null>(null);
   const attempt = (work: Promise<unknown>) => void work.then(() => setWrong(""), (error: unknown) => setWrong(said(error)));
@@ -48,6 +49,7 @@ export function YourAI({ ais, does }: { ais: AboutAI[]; does: Maker["ai"] }) {
       <p className="lead">Open Maker draws with an AI that you bring. What you say goes from this computer straight to it.</p>
       {wrong ? <p className="red" role="alert">{wrong}</p> : null}
       {chosen ? <InUse ai={chosen} name={name(chosen)} onTest={() => attempt(does.test(chosen.id))} onChange={(what) => attempt(does.change({ id: chosen.id, ...what }))} /> : null}
+      <OnTheWeb ais={ais} looksUp={looksUp} onLooksUp={(on) => attempt(onLooksUp(on))} />
       {here.length ? <><h3>{chosen ? "Also on this computer" : "On this computer"}</h3><div className="rows">{here.map(usual)}</div></> : null}
       <p>{here.length || chosen ? null : "There is no AI on this computer yet that it can use. "}{link("Look again who is here", look)}</p>
       {away.length ? (
@@ -69,6 +71,26 @@ export function YourAI({ ais, does }: { ais: AboutAI[]; does: Maker["ai"] }) {
       </div>
       <p className="hint">Open Maker isn’t made or endorsed by the companies behind these agents. Their names belong to them.</p>
     </div>
+  );
+}
+
+interface Looks {
+  /** Missing where no AI can look anything up. Then there is no switch. */
+  looksUp: boolean | undefined;
+  onLooksUp: (on: boolean) => Promise<unknown>;
+}
+
+/** Whether the AI may look things up on the web. It stands on until somebody switches it off. */
+export function OnTheWeb({ ais, looksUp, onLooksUp }: { ais: AboutAI[]; looksUp: boolean | undefined; onLooksUp: (on: boolean) => void }) {
+  if (looksUp === undefined) return null;
+  return (
+    <label className="switch">
+      <input type="checkbox" checked={looksUp} onChange={(event) => onLooksUp(event.target.checked)} />
+      <span>
+        {SWITCH}
+        <span className="hint">{besideTheSwitch(ais)}</span>
+      </span>
+    </label>
   );
 }
 

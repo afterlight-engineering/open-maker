@@ -5,10 +5,13 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import re
 import shutil
 import stat
 import sys
+import threading
+import time
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
@@ -26,6 +29,7 @@ from open_maker.engine.program import validate_source
 from open_maker.engine.stl import read_stl_bytes
 from open_maker.files import file_name
 from open_maker.folder import _copy
+from open_maker.roots import FIRST
 from open_maker.server import Maker
 from open_maker.spot import spot
 from open_maker.turn import Turn
@@ -236,6 +240,39 @@ def test_what_somebody_else_said_in_a_design_is_never_the_persons_word(maker: Ma
     words = mine.folder / "talk.json"
     words.write_text(words.read_text(encoding="utf-8").replace("all of it", "everything"), encoding="utf-8")
     assert not maker.designs.is_ours(mine)  # somebody had it meanwhile
+
+
+def test_a_design_that_is_just_being_moved_can_be_read(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Between its new place on the disk and the moment when Open Maker knows it, nothing lies where it was."""
+
+    design = maker.designs.new("Tray")
+    maker.designs.add(design, Drawing(TRAY, {}, {}, FACE, b"", ()), "First")
+    maker.designs.new_folder(FIRST, "", "Machines")
+    was, moves, read = design.folder, os.rename, []
+
+    def slowly(old: Path, to: Path) -> None:
+        moves(old, to)
+        if Path(old) == was:
+            reading.start()
+            time.sleep(0.3)  # it looks for the files now, where they were
+
+    reading = threading.Thread(target=lambda: read.append(maker.designs.version(design, 1).code))
+    monkeypatch.setattr("open_maker.designs.os.rename", slowly)
+    maker.designs.put(design, FIRST, "Machines")
+    reading.join(10)
+    assert read == [TRAY] and design.folder.parent.name == "Machines"
+    known = maker.designs.open(design.id)
+    maker.designs.delete(design)
+    with pytest.raises(MakerError, match="is deleted"):  # by whoever had opened it right before
+        maker.designs.version(known, 1)
+
+
+def test_a_version_that_is_really_gone_is_said_to_be_damaged(maker: Maker) -> None:
+    design = maker.designs.new("Tray")
+    maker.designs.add(design, Drawing(TRAY, {}, {}, FACE, b"", ()), "First")
+    shutil.rmtree(design.folder / "1")
+    with pytest.raises(MakerError, match="damaged"):
+        maker.designs.version(design, 1)
 
 
 def test_a_design_from_before_its_talk_had_a_mark_stays_ours(maker: Maker) -> None:

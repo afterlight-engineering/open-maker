@@ -69,6 +69,7 @@ describe("what it says", () => {
     expect(now(ai({}))).toMatchObject({ doing: "thinking", first: true });
     expect(now(ai({ text: "I’ll take 80 mm. Then I begin with the" }))).toMatchObject({ doing: "saying", says: "I’ll take 80 mm." });
     expect(now(ai({ lines: [{ says: "Read “threads” of the plugin text-to-cad", status: "done" }] }))).toMatchObject({ doing: "reading", says: "Read “threads” of the plugin text-to-cad" });
+    expect(now(ai({ text: "I look.", lines: [{ says: "Web search: “R70 bulb”", status: "done", links: [] }] }))).toMatchObject({ doing: "reading", says: "Web search: “R70 bulb”" });
     expect(now(ai({ text: "I begin.", lines: [{ says: "Drawing", status: "now" }] }))).toMatchObject({ doing: "drawing" });
     expect(now(ai({ lines: [{ says: "The shape is not a closed solid, so it cannot be printed.", status: "failed" }] }))).toMatchObject({ doing: "failed", says: "Trying another way" });
     expect(now(ai({ lines: [{ says: "That was too much for one drawing. Making it simpler", status: "failed" }] }))).toMatchObject({ doing: "failed", says: "Making it simpler" });

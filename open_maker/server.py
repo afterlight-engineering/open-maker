@@ -25,8 +25,8 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 from . import SOURCE, __version__, brought, files, hosted, spot
-from .ai import AIs
-from .ai.tools import ToolDoor
+from .ai import AIs, looking_up
+from .ai.tools import ASKED_AT, ToolDoor
 from .designs import Design, Designs, Version, is_link, now
 from .edits import Edit, wanted
 from .engine import Drawing, Engine
@@ -55,6 +55,7 @@ from .words import understood
 API = 1  # goes up only when an older page or app could not work with this server any more
 PRINT_PAGE = "https://afterlight.engineering/custom"  # where "Order a print" leads. Empty, and there is no button
 APP_HEADER = "X-Afterlight-App"
+FOR_AN_AI = ("/tools", ASKED_AT)  # its own program comes there, with the word of one message (ai/tools.py)
 WORD = "word="  # in an address, for a browser that isn't known yet
 KNOWN_SECONDS = 365 * 24 * 3600
 REST_SECONDS = 2.0  # so long the rest of something that was refused may still come in
@@ -120,7 +121,7 @@ class Maker:
         return {
             "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
-            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
+            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on, **({"looks_up": looking_up.is_on(self.settings)} if hosted.looks_up() else {}),
             **hosted.about(self.left.about() if self.ais.key.included else None),
         }  # fmt: skip
 
@@ -347,6 +348,7 @@ class Maker:
             code = given.get("code")
             before = self.designs.version(design, design.shown) if design.shown else None
             drawn = self.engine.draw(code, set_by_hand(before, code) if before else None, edits=before.edits if before else ())
+            self.designs.brings(design)  # somebody else may have written it, and an AI reads it
             return self._added(design, self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None))
         if path == "/api/show":
             design = self.designs.open(given.get("design"))
@@ -403,6 +405,11 @@ class Maker:
             if self.ais.key.included:
                 self.left.ask()  # somebody opened the page
             return {"ais": self.ais.describe()}
+        if path == "/api/ai/looks-up":
+            if not hosted.looks_up():
+                raise MakerError(404, "not_here", "The AI can't look anything up on the web here.")
+            self.ais.look_up(given.get("on"))
+            return {"on": looking_up.is_on(self.settings)}
         if path == "/api/ai/test":
             self.ais.test(given.get("id"))
             return {"ais": self.ais.describe()}
@@ -545,7 +552,7 @@ class Handler(BaseHTTPRequestHandler):
         """
 
         self.welcome = False
-        if self.server.secret and self.path != "/tools" and not hmac.compare_digest(self.headers.get(APP_HEADER) or "", self.server.secret):
+        if self.server.secret and self.path not in FOR_AN_AI and not hmac.compare_digest(self.headers.get(APP_HEADER) or "", self.server.secret):
             raise MakerError(403, "not_from_the_app", "This Open Maker belongs to an app and answers only to it.")
         names = {f"{name}:{self.server.server_port}" for name in (("127.0.0.1",) if self.server.secret else ("127.0.0.1", "localhost"))}
         if (self.headers.get("Host") or "").lower() not in names:
@@ -554,7 +561,7 @@ class Handler(BaseHTTPRequestHandler):
         if (origin is not None and origin.lower() not in {f"http://{name}" for name in names}) or self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             raise MakerError(403, "not_from_here", "Only Open Maker's own page may ask for this.")
         taken = bool(word) and self.server.takes(word)  # before anything else: a word for one time is used up, also by a browser that is known
-        if self.server.secret or self.path == "/tools" or self._is_known():
+        if self.server.secret or self.path in FOR_AN_AI or self._is_known():
             return
         self.welcome = taken or self.server.waits_for_its_page()
         if not self.welcome:
@@ -634,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, kind, content, **whose, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
         elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
-        elif path.startswith("/api/") or path == "/tools":
+        elif path.startswith("/api/") or path in FOR_AN_AI:
             raise MakerError(404, "not_found", "Open Maker has no such address.")
         else:
             self._page(path)
@@ -690,6 +697,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise MakerError(403, "wrong_word", "These tools belong to a message that is over.")
                 answer = maker.door.hear(str(word), given)
                 self._json(200, answer) if answer else self._send(202, "application/json", b"")
+            elif path == ASKED_AT:
+                self._json(200, maker.door.ask(word, given))
             elif path == "/api/update":
                 hosted.may_ask(path)
                 if given.get("relaunch") is True:

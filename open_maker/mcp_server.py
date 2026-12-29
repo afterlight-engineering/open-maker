@@ -302,6 +302,7 @@ class Visitors:
         with maker._lock:
             if design.id in maker.turns:
                 raise MakerError(409, "busy", "An AI is working on this design in Open Maker's window right now. Try again when it has finished.")
+            maker.designs.brings(design)  # it may have read files of theirs with tools of its own. First, because it can fail
             maker.turns[design.id] = turn
         work = self._works[design.id] = self._last[design.id] = _Work(maker, turn, by)
         return work
