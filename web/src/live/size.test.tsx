@@ -132,6 +132,10 @@ describe("the slider for all of it", () => {
       fireEvent.change(screen.getByRole("textbox", { name: "Size" }), { target: { value: text } });
       fireEvent.keyDown(screen.getByRole("textbox", { name: "Size" }), { key: "Enter" });
     });
+    await type("62.5");
+    expect([percentOf(toSave(at(1))!.edits), seen!.size_mm]).toEqual([62.5, [25, 12.5, 6.25]]);
+    await type("66,67");
+    expect(percentOf(toSave(at(1))!.edits)).toBe(66.67);
     await type("350");
     expect([percentOf(toSave(at(1))!.edits), seen!.size_mm]).toEqual([350, [140, 70, 35]]);
     await type("99999");

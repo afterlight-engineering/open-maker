@@ -45,6 +45,15 @@ describe("where a part is", () => {
     expect(at(hinge, 0, 1, new Vector3(5, -30, 40))).toEqual([5, 30, 100]); // the front of the lid stands above the hinge
   });
 
+  it("stops a sliding part at the saved travel limit in either direction without shortening the exploded view", () => {
+    const slide: Moves = { ...still, move: [0, 600, 0], opens: { move: [0, -600, 0] } };
+    const up: Moves = { ...still, opens: { move: [0, 0, 600] } };
+    const [drawer, lid] = grown([slide, up], 2) as [Moves, Moves];
+    expect(at(drawer, 0, 1)).toEqual([0, -1000, 0]);
+    expect(at(lid, 0, 1)).toEqual([0, 0, 1000]);
+    expect(at(drawer, 1, 0)).toEqual([0, 1200, 0]);
+  });
+
   it("goes further, and turns as far as before, when all of it is larger", () => {
     const hinge: Moves = { ...still, move: [0, 0, 20], opens: { turn: -90, point: [0, 30, 40], along: [1, 0, 0] } };
     const [lid, turning] = grown([about.parts[1]!, hinge], 1.5) as [Moves, Moves];

@@ -7,7 +7,7 @@ interface SizeSliderProps {
   unit: string;
   size: { value: number; min: number; max: number; step: number };
   /** How far one may go by typing, when that is further than the slider goes. */
-  ends?: { min: number; max: number };
+  ends?: { min: number; max: number; step: number };
   /** What it is now, also in the middle of a movement. */
   value: number;
   disabled?: boolean;
@@ -70,7 +70,7 @@ export function SizeSlider({ label, unit, size, ends = size, value, disabled = f
   /** Never refused: brought to the nearest that is possible, and said so. */
   const within = (asked: number) => {
     setLimit(asked > ends.max ? "Most" : asked < ends.min ? "Least" : "");
-    return onStep(asked, { ...ends, step: size.step });
+    return onStep(asked, ends);
   };
 
   const type = (text: string) => {
@@ -78,7 +78,7 @@ export function SizeSlider({ label, unit, size, ends = size, value, disabled = f
     setTyped(text);
     setLimit("");
     const asked = read(text);
-    if (asked >= size.min && asked <= size.max) go(onStep(asked, size));
+    if (asked >= size.min && asked <= size.max) go(onStep(asked, ends));
   };
   const back = () => {
     setTyped(null);

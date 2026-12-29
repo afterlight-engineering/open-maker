@@ -44,7 +44,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
         <IconButton icon="unfold" label="Fold Adjust away" onClick={onFold} />
       </div>
       <div className="body" onPointerLeave={goAway}>
-        <div className="sizes" style={{ "--digits": digits([{ ...SIZE, max: Math.max(SIZE.max, held.percent) }, ...sizes.map(([, size]) => size)]) } as CSSProperties}>
+        <div className="sizes" style={{ "--digits": digits([{ ...SIZE, value: held.percent, max: Math.max(SIZE.max, held.percent) }, ...sizes.map(([, size]) => size)]) } as CSSProperties}>
           <div key={`${version.design} all of it`} className="one-size">
             <SizeSlider label="Size" unit="%" size={SIZE} ends={ENDS} value={held.percent} disabled={fixed} onMove={held.grow} onDone={held.grown} />
             {held.percent === SIZE.value ? null : <p className="hint">Holes for screws or bulbs {held.percent > SIZE.value ? "grew" : "shrank"} too.</p>}

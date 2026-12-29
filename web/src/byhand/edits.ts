@@ -15,7 +15,7 @@ export interface Edit {
 /** The slider that comes first on every design. Open Maker makes it, and no program and no AI does. */
 export const SIZE = { value: 100, min: 50, max: 200, step: 1 };
 /** Whoever types may go further. A test on the server compares these with its own. */
-export const ENDS = { min: limits.scale.percent[0]!, max: limits.scale.percent[1]! };
+export const ENDS = { min: limits.scale.percent[0]!, max: limits.scale.percent[1]!, step: 0.01 };
 
 export const percentOf = (edits: readonly Edit[] | undefined) => edits?.find((one) => one.kind === "scale")?.numbers.percent ?? 100;
 
