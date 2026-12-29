@@ -43,6 +43,7 @@ from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
 from .printers import printer, slicers
+from .printing.jobs import Printing
 from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
@@ -98,6 +99,7 @@ class Maker:
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
+        self.printing = Printing(self.plugins.printing)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
@@ -422,6 +424,8 @@ class Maker:
             one, design = printer.wanted(given), None if given.get("design") is None else self.designs.open(given["design"])
             printer.choose(self.settings, one, design)
             return printer.about(self.settings)
+        if path.startswith("/api/printing/"):
+            return self.printing.post(path.removeprefix("/api/printing/"), given, lambda: self._print_model(given))
         if path == "/api/printer/slicers":  # only when somebody pressed the button for it
             return {"found": slicers.found(), "looked": list(slicers.NAMES)}
         if path == "/api/updates":
@@ -434,6 +438,14 @@ class Maker:
             self.updates.soon(0 if given.get("now") is True else SIX_HOURS)
             return self.updates.describe()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
+
+    def _print_model(self, given: dict[str, Any]) -> tuple[bytes, dict[str, Any]]:
+        design = self.designs.open(given.get("design"))
+        version = self.designs.version(design, given.get("number"))
+        chosen = printer.chosen(self.settings, design)
+        if chosen is None:
+            raise MakerError(422, "no_printer_chosen", "Choose a printer for this design before slicing.")
+        return parts.three_mf(self.designs, design, version, printer.room(chosen)), chosen
 
     def room(self, design: Design) -> printer.Room:
         return printer.room(printer.chosen(self.settings, design))
@@ -623,6 +635,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)
         elif path == "/api/filaments":
             self._json(200, envelope(data=maker.filaments.about()))
+        elif path == "/api/printing":
+            hosted.may_ask(path)
+            self._json(200, envelope(data=maker.printing.about()))
         elif path == "/api/printers":
             self._json(200, envelope(data={"printers": list(printer.listed().values())}))
         elif found := _ONE_DESIGN.match(path):
@@ -821,6 +836,7 @@ class Server(ThreadingHTTPServer):
         super().server_close()
         # Everything that it started ends with it: the AI's program, its helpers and the box.
         self.maker.ais.close()
+        self.maker.printing.close()
         for turn in list(self.maker.turns.values()):
             turn.stop()
         self.maker.engine.close()

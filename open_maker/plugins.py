@@ -44,6 +44,8 @@ from .engine.geometry import is_number
 from .github import MAX_BYTES, MAX_FILES, fetch  # noqa: F401 - others fetch with it, too
 from .jobs import REMOVING, Job, Jobs
 from .paths import stays, within
+from .printing.plugs import MANIFEST as PRINTING_MANIFEST
+from .printing.plugs import Installed, declaration
 from .settings import Settings
 from .themes import MAX_THEME_BYTES, read_theme
 from .words import understood, whole
@@ -164,11 +166,13 @@ class Plugins:
         pages = list(self._pages(root, kept)) if root and kept else more.get("pages") or []
         programs = self._programs(root) if root else _servers(_starts(listed), None)
         theme = _theme(root) if root else None
+        print_plugin = declaration(root) if root else None
         return {
             "name": name,
             "title": str(about.get("displayName") or name)[:60],
             "kind": str(about.get("category") or ("theme" if theme else ""))[:20],
             **({"theme": theme} if theme else {}),
+            **({"print_role": print_plugin.fills} if print_plugin else {}),
             "description": str(about.get("description") or "")[:4000],
             "says": str(more.get("says") or "")[:400],
             "wish": str(more.get("wish") or "")[:120],
@@ -421,9 +425,24 @@ class Plugins:
         allowed: dict[str, dict[str, Any]] = {}
         for name, kept in self._on().items():
             if kept.get("allowed"):
-                for server, what in self._programs(self._folder_of(name, kept)).items():
+                folder = self._folder_of(name, kept)
+                if (folder / PRINTING_MANIFEST).exists():
+                    continue  # Printer and slicer programs only answer the Print panel.
+                for server, what in self._programs(folder).items():
                     allowed[f"{name}-{server}"] = what
         return allowed
+
+    def printing(self) -> dict[str, Installed]:
+        """Enabled local print plugins and whether the person allowed their commands."""
+
+        found: dict[str, Installed] = {}
+        if not self.own_computer:
+            return found
+        for name, kept in self._on().items():
+            folder = self._folder_of(name, kept)
+            if (plug := declaration(folder)) is not None and (program := self._programs(folder).get(plug.server)):
+                found[name] = Installed(plug, folder, program, kept.get("allowed") is True)
+        return found
 
     # Reading a plugin's folder
 
