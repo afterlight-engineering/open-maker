@@ -1,0 +1,198 @@
+"""One optional recommendation, separate from the design conversation and any slice."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from test_printers import A1, a_block
+
+from open_maker import ai
+from open_maker.ai import api_key, claude_code, models, programs
+from open_maker.engine.errors import MakerError
+from open_maker.printing import advice
+from open_maker.printing.slicers.settings import Presets
+from open_maker.server import Maker
+from open_maker.turn import Turn
+
+ANSWER = '{"use":"looks","reason":"Fine layers for the visible face."}'
+
+
+@pytest.fixture
+def presets() -> Presets:
+    return Presets(
+        {"name": "Private machine", "nozzle_diameter": ["0.2"], "max_layer_height": "0.15"},
+        {"layer_height": "0.1", "enable_support": "0", "post_process": ["Private command"], "brim_width": "/Private/path"},
+        ({"name": "Private filament", "filament_type": ["PLA"]},),
+    )
+
+
+def ask(maker: Maker, presets: Presets, *, identity: ai.AdviceIdentity | None = None) -> dict[str, Any]:
+    design = a_block(maker, 10, 20, 30)
+    maker.designs.say(design, {"who": "you", "text": "Private conversation"})
+    design.sessions["claude-code"] = "Private session"
+    return advice.suggest(maker, design, maker.designs.version(design, 1), A1, presets, "A miniature", ["Private part"], identity=identity)
+
+
+def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    def work(turn: Turn, how: models.How) -> None:
+        assert not turn.watched and not turn.context(whole=True) and not turn.programs and not turn.tools
+        assert turn.use("draw", {}).failed and turn.may("Allow?", [{"id": "yes"}]) is None
+        turn.goes_on("claude-code", "unused")
+        assert not turn.session("claude-code")
+        assert "Private" not in turn.message and str(maker.settings.folder) not in turn.message
+        given = json.loads(turn.message)
+        assert given["goal"] == "A miniature" and given["size_mm"] == [10, 20, 30]
+        assert given["printer"] == A1 and given["nozzle_mm"] == [0.2] and given["filaments"] == ["PLA"]
+        assert set(given["choices"]) == {"looks"}
+        turn.text(ANSWER)
+
+    monkeypatch.setattr(maker.ais.key, "work", work)
+    maker.settings.set(ai="api-key", api_key="made-up")
+    assert ask(maker, presets) == {"use": "looks", "reason": "Fine layers for the visible face.", "settings": {"layer_height": "0.12", "wall_loops": "2"}}
+    assert presets.process["layer_height"] == "0.1" and not maker.turns
+
+
+@pytest.mark.parametrize("reply", [
+    '{"use":"profile","reason":"The default."}', '{"use":"strong","reason":"Tough."}', '{"use":"looks","reason":"OK","post_process":["other"]}',
+    '{"use":"looks","reason":" "}', '{"use":[],"reason":"OK"}', "x" * 2001, "not JSON",
+])
+def test_an_invalid_answer_changes_nothing(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch, reply: str) -> None:
+    maker.settings.set(ai="api-key", api_key="made-up")
+    monkeypatch.setattr(maker.ais.key, "work", lambda turn, how: turn.text(reply))
+    with pytest.raises(MakerError) as error:
+        ask(maker, presets)
+    assert error.value.code == "slicing_advice_invalid" and presets.process["layer_height"] == "0.1"
+
+
+def test_no_fitting_preset_stops_before_asking_the_ai(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    presets.machine["max_layer_height"] = "0.1"
+    monkeypatch.setattr(maker.ais, "for_a_turn", lambda: pytest.fail("no compatible settings"))
+    with pytest.raises(MakerError) as error:
+        ask(maker, presets)
+    assert error.value.code == "slicing_incompatible"
+
+
+def test_a_late_answer_is_ignored(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    def slow(turn: Turn, how: models.How) -> None:
+        turn.sleep(5)
+        turn.text(ANSWER)
+
+    maker.settings.set(ai="api-key", api_key="made-up")
+    monkeypatch.setattr(ai, "ADVICE_SECONDS", 0.01)
+    monkeypatch.setattr(maker.ais.key, "work", slow)
+    with pytest.raises(MakerError) as error:
+        ask(maker, presets)
+    assert error.value.code == "slicing_advice_stopped"
+
+
+def test_api_provider_has_no_web_or_conversation(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    maker.settings.set(ai="api-key", api_key="made-up", looks_up=True)
+    monkeypatch.setattr(maker.designs, "knows", lambda: "Private notes")
+
+    def heard(request: Any, turn: Turn, web: Any) -> Any:
+        assert web is None and request.keywords["tools"] == []
+        assert request.keywords["system"] == advice.SYSTEM
+        assert request.keywords["messages"] == [{"role": "user", "content": [{"type": "text", "text": turn.message}]}]
+        yield ANSWER
+        yield SimpleNamespace(stop_reason="end_turn", content=[])
+
+    monkeypatch.setattr(api_key, "_heard", heard)
+    assert ask(maker, presets)["use"] == "looks" and not maker.ais.key._talks
+
+
+@pytest.mark.parametrize("name", ["claude-code", "codex"])
+def test_native_agents_have_no_web_or_tools(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    maker.settings.set(looks_up=True)
+    agent = maker.ais.all[name]
+    monkeypatch.setattr(maker.ais, "for_a_turn", lambda: (agent, models.How()))
+    monkeypatch.setattr(ai.Known, "command", lambda self: [name])
+    monkeypatch.setattr(ai.Known, "says", lambda self, *args: "shell_tool")
+    monkeypatch.setattr(maker.designs, "knows", lambda: "Private notes")
+
+    class Replies:
+        def __init__(self, lines: list[dict[str, Any]]) -> None:
+            self.lines = lines
+
+        def __iter__(self):
+            return iter(self.lines)
+
+        def __enter__(self) -> Replies:
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            pass
+
+    def run(turn: Turn, command: list[str], folder: Path, says: bytes, more: Any = None) -> Any:
+        assert not more and b"Private" not in says and b"A miniature" in says
+        if name == "codex":
+            assert 'web_search="disabled"' in command and "mcp_servers" not in repr(command)
+            assert advice.SYSTEM.encode() in says
+            return Replies([{"type": "item.completed", "item": {"type": "agent_message", "text": ANSWER}}, {"type": "turn.completed"}])
+        assert command[command.index("--tools") + 1] == "" and "--resume" not in command
+        assert json.loads(Path(command[command.index("--mcp-config") + 1]).read_text()) == {"mcpServers": {}}
+        assert Path(command[command.index("--system-prompt-file") + 1]).read_text() == advice.SYSTEM
+        event = {"type": "content_block_delta", "delta": {"type": "text_delta", "text": ANSWER}}
+        return Replies([{"type": "stream_event", "event": event}, {"type": "result"}])
+
+    monkeypatch.setattr(programs, "Running", run)
+    assert ask(maker, presets)["use"] == "looks"
+
+
+def test_an_agent_whose_own_tools_cannot_be_disabled_is_not_started(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(maker.ais, "for_a_turn", lambda: (maker.ais.own, models.How()))
+    monkeypatch.setattr(maker.ais.own, "work", lambda *args: pytest.fail("agent started"))
+    with pytest.raises(MakerError, match="manually"):
+        ask(maker, presets)
+
+
+@pytest.mark.parametrize("changed", [
+    {"api_key": "second-same"}, {"ai_models": {"api-key": "other"}}, {"ai_thinking": {"api-key": "high"}},
+])
+def test_advice_cannot_be_sent_with_another_key_or_model(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch, changed: dict[str, Any]) -> None:
+    maker.settings.set(ai="api-key", api_key="first-same", models={"api-key": [models.model("", "Usual", thinking=("low", "high"))]}, ai_thinking={"api-key": "low"})
+    before = maker.ais.advice_identity()
+    assert "first-same" not in repr(before) and before == maker.ais.advice_identity()
+    maker.settings.set(**changed)
+    assert before != maker.ais.advice_identity()
+    monkeypatch.setattr(maker.ais.key, "work", lambda *args: pytest.fail("sent with changed settings"))
+    with pytest.raises(MakerError) as error:
+        ask(maker, presets, identity=before)
+    assert error.value.status == 409 and error.value.code == "slicing_advice_changed"
+
+
+def test_advice_never_retries_with_claude_user_settings(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    agent = maker.ais.all["claude-code"]
+    monkeypatch.setattr(maker.ais, "for_a_turn", lambda: (agent, models.How()))
+
+    def signed_out(turn: Turn, session: str | None, how: models.How, theirs: bool, asks: bool) -> None:
+        assert not theirs
+        raise claude_code.SignedOut("private account details")
+
+    monkeypatch.setattr(agent, "_run", signed_out)
+    before = maker.ais.advice_identity()
+    with pytest.raises(MakerError) as error:
+        ask(maker, presets, identity=before)
+    assert error.value.code == "not_signed_in" and "private" not in str(error.value)
+    assert before == maker.ais.advice_identity()
+    monkeypatch.setattr(agent, "with_settings", True)
+    assert before != maker.ais.advice_identity()
+
+
+def test_advice_rechecks_the_actual_key_before_use(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    maker.settings.set(ai="api-key", api_key="first")
+    before = maker.ais.advice_identity()
+    work = maker.ais.key.work
+
+    def change(turn: Turn, how: models.How) -> None:
+        maker.settings.set(api_key="second")
+        work(turn, how)
+
+    monkeypatch.setattr(maker.ais.key, "work", change)
+    monkeypatch.setattr(api_key, "_heard", lambda *args: pytest.fail("sent with another key"))
+    with pytest.raises(MakerError) as error:
+        ask(maker, presets, identity=before)
+    assert error.value.code == "slicing_advice_changed"

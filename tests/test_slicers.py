@@ -62,6 +62,7 @@ def installed(maker: Maker) -> Path:
 
 
 def test_only_explicit_local_calls_start_an_approved_slicer(maker: Maker, ask: Ask, installed: Path, tmp_path: Path) -> None:
+    maker.slicers = Registry(maker.plugins)
     assert ask("/api/printing")[1]["data"]["slicers"] == [{"id": NAME, "allowed": False}]
     assert ask("/api/printing/open", {"slicer": NAME})[0] == 403
     allow(maker.plugins, NAME)

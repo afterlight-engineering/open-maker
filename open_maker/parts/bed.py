@@ -105,13 +105,17 @@ class Laid(NamedTuple):
     too_large: list[str]  # these don't fit on any bed, not even alone
 
 
-def laid(parts: Sequence[Part], bed: Size) -> Laid:
+def laid(parts: Sequence[Part], bed: Size, *, margin: float = 0) -> Laid:
     """All parts as they go into one file for the printer."""
 
     turned = [np.asarray(lying(part), dtype=np.float64) for part in parts]
     corners = [(each.reshape(-1, 3).min(axis=0), each.reshape(-1, 3).max(axis=0)) for each in turned]
-    sizes = [tuple(float(side) for side in high - low) for low, high in corners]
-    places = side_by_side([size[:2] for size in sizes], bed[:2])
+    # A brim occupies room on every side of each part, including between neighbours.
+    sizes = [tuple(float(side) for side in high - low + (2 * margin, 2 * margin, 0)) for low, high in corners]
+    if len(parts) == 1 and goes(sizes[0], bed):
+        places = [Place(0, bed[0] / 2, bed[1] / 2, False)]
+    else:
+        places = side_by_side([(size[0], size[1]) for size in sizes], bed[:2])
     ready = []
     for part, each, (low, high), place in zip(parts, turned, corners, places, strict=True):
         middle = (low + high) / 2

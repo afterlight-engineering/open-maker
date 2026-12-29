@@ -21,7 +21,7 @@ A plugin runs on your computer with your permissions. Only allow one you trust. 
 
 `GET /api/printing` lists enabled slicers and whether they are allowed. It starts nothing. `POST /api/printing/open` with `{"slicer":"plugin-name"}` opens one, reads its name, version and settings, then closes it. Both addresses are unavailable on the hosted service.
 
-Model paths stay inside the backend. There is no public operation here to start a slice or send a file to a printer.
+The [local slicing API](local-slicing.md) accepts a saved design and plate number. Model paths stay inside the backend. No operation sends a file to a printer.
 
 ## The three calls
 

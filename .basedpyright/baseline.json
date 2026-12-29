@@ -974,14 +974,6 @@
                     "endColumn": 85,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 26,
-                    "endColumn": 54,
-                    "lineCount": 1
-                }
             }
         ],
         "./open_maker/parts/look.py": [

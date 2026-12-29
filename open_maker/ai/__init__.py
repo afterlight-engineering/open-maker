@@ -12,6 +12,8 @@ All of them get the same short instructions (``instructions.md``) and the same t
 
 from __future__ import annotations
 
+import hmac
+import secrets
 import sys
 import tempfile
 import threading
@@ -32,12 +34,15 @@ from .known import Known, agents
 from .models import How, model, usual_level
 from .tools import ToolDoor
 
+AdviceIdentity = tuple[str, How, bytes]
+_ADVICE_SALT = secrets.token_bytes(32)
 INSTRUCTIONS = Path(__file__).with_name("instructions.md")
 ONLY_OURS = "Use only the tools of the MCP server “maker” for this. Don't read or write files, and don't run commands."
 ON_A_SERVER = (("a program on their own computer", "a program that they use in their browser"), ("Then say in one sentence that other places are planned, and offer", "Then say in one sentence which place it is, and offer"))
 NEXT = "- Only if they ask what comes next:"
 TEST = "This only tests whether we understand each other. Use `draw` once: a cube with sides of 10 mm, with one size called “side”. Then say “ready” and nothing else. Don't ask, look or check."
 TEST_SECONDS = 150
+ADVICE_SECONDS = 60
 ASK_AGAIN = 600  # seconds after which an AI is asked for its models once more
 # What says that an AI itself does not work, and not only this one message.
 BROKEN = {"missing", "not_signed_in", "agent_failed", "agent_silent", "agent_ended", "claude_code_failed", "key_refused", "key_empty"}
@@ -47,6 +52,15 @@ LOCAL = {
     "says": "Works through OpenCode: set the model up there, then choose OpenCode here. Small models often can't do it.",
 }  # fmt: skip
 LATER = {"id": "afterlight", "name": "Afterlight Studio's AI", "state": "soon", "says": "Planned for January 2027. With credits, for people who have no AI of their own."}
+
+
+def advice_account(key: str | bool) -> bytes:
+    """The selected key or Claude Code sign-in mode, comparable only during this run."""
+    return hmac.digest(_ADVICE_SALT, str(key).encode(), "sha256")
+
+
+def advice_changed() -> MakerError:
+    return MakerError(409, "slicing_advice_changed", "Your AI settings changed. Ask again to use the new settings.")
 
 
 class AI(Protocol):
@@ -100,6 +114,8 @@ class AIs:
         self._asked: dict[str, float] = {}
         self._asking: set[str] = set()  # asked for its models for the first time, and not answered yet
         self._testing: dict[str, Turn] = {}
+        self._advising: dict[str, Turn] = {}
+        self._closed = False
         self._lock = threading.Lock()
 
     # What the page shows
@@ -321,6 +337,48 @@ class AIs:
         elif not turn.stopped and (self._tested(ai.id) or {}).get("failed"):
             self._keep(ai.id, None)  # it answered, so what went wrong before is over. Only a drawing says that it works
 
+    def _advice(self) -> tuple[AI, AdviceIdentity]:
+        from .codex import Codex
+
+        self.settings.again()
+        ai, how = self.for_a_turn()
+        if ai.id not in ("api-key", "claude-code", "codex"):
+            raise MakerError(409, "slicing_advice_unavailable", "Open Maker can't switch off this agent's own tools. Choose print settings manually.")
+        if isinstance(ai, Codex) and not how.model:
+            how = How(ai._first(), how.thinking)
+        account = advice_account(self.key.key() or "" if ai.id == "api-key" else getattr(ai, "with_settings", False))
+        return ai, (ai.id, how, account)
+
+    def advice_identity(self) -> AdviceIdentity:
+        """For comparing a queued request with the current settings. Never send or save it."""
+        return self._advice()[1]
+
+    def advise(self, turn: Turn, *, identity: AdviceIdentity | None = None) -> str:
+        """Ask the selected AI a one-off question outside the design conversation."""
+
+        if turn.tools or turn.watched:
+            raise ValueError("Advice must run without tools or interactive permissions.")
+        ai, current = self._advice()
+        if identity is not None and identity != current:
+            raise advice_changed()
+        _, how, turn.advice_account = current
+        with self._lock:
+            if self._closed:
+                raise MakerError(503, "closing", "Open Maker is closing.")
+            self._advising[turn.number] = turn
+        deadline = threading.Timer(ADVICE_SECONDS, turn.stop)
+        deadline.daemon = True
+        deadline.start()
+        try:
+            ai.work(turn, how)
+            if turn.stopped:
+                raise MakerError(504, "slicing_advice_stopped", "The AI recommendation was stopped. Try again or choose print settings manually.")
+            return "".join(turn.said).strip()
+        finally:
+            deadline.cancel()
+            with self._lock:
+                self._advising.pop(turn.number, None)
+
     def _keep(self, id_: str, test: dict[str, Any] | None) -> None:
         """``None`` forgets what was kept: then it is untested again."""
 
@@ -329,7 +387,10 @@ class AIs:
             self.settings.set(tests={key: value for key, value in tests.items() if value})
 
     def close(self) -> None:
-        for turn in list(self._testing.values()):
+        with self._lock:
+            self._closed = True
+            turns = [*self._testing.values(), *self._advising.values()]
+        for turn in turns:
             turn.stop()
 
     def end_all(self) -> None:

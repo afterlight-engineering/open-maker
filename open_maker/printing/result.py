@@ -45,7 +45,16 @@ def checked(row: dict[str, Any], model: Path) -> Slice:
     warnings, grams = row.get("warnings"), row.get("grams")
     if not isinstance(warnings, list) or len(warnings) > 64 or grams is None or not is_number(grams) or not 0 <= grams <= 1e9:
         raise bad_answer()
-    return {
+    result: Slice = {
         "file": file, "seconds": _integer(row.get("seconds")), "layers": _integer(row.get("layers")), "grams": float(grams),
         "supports_seconds": _integer(row.get("supports_seconds")), "warnings": [text(one, 512) for one in warnings],
     }
+
+    if "version" in row:
+        result["version"] = text(row["version"])
+    if "profile" in row:
+        profile = row["profile"]
+        if not isinstance(profile, dict):
+            raise bad_answer()
+        result["profile"] = {key: text(profile[key]) for key in ("printer", "filament", "plate", "nozzle") if key in profile}
+    return result

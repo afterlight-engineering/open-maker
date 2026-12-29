@@ -1,0 +1,333 @@
+"""Run an installed Bambu Studio or OrcaSlicer and read its sliced 3MF."""
+
+from __future__ import annotations
+
+import json
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import zipfile
+from dataclasses import dataclass
+from io import BytesIO
+from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any, TypedDict
+from xml.etree import ElementTree
+
+from ...ai import programs
+from ...designs import write
+from ...engine.errors import MakerError
+from ...paths import within
+from ...system import end
+from ...words import understood
+from . import catalog
+from .settings import USES, _missing, compatible, nozzle
+
+if TYPE_CHECKING:
+    from .settings import Presets
+
+SLICERS = {
+    "OrcaSlicer": ("OrcaSlicer", "orca-slicer"),
+    "Bambu Studio": ("BambuStudio", "bambu-studio"),
+}
+LIMIT = 300
+_GCODE_HEADER = 256 * 1024
+_GCODE_LINE = 64 * 1024
+_OBJECT = re.compile(rb"; start printing object, unique label id: ([0-9]{1,20})")
+_XML_LIMIT = 4 * 1024 * 1024
+_VERSION = re.compile(r"[0-9][0-9A-Za-z.+-]{1,31}\Z")
+_WARNING = re.compile(r"[a-zA-Z0-9_]{1,100}\Z")
+_LAYER = re.compile(r"^;\s*total layer(?:s)? (?:number|count)\s*[:=]\s*(\d+)\s*$", re.MULTILINE | re.IGNORECASE)
+_TIME = re.compile(r"(?:total estimated time|estimated printing time(?: \(normal mode\))?)\s*[:=]\s*([^;\r\n]+)", re.IGNORECASE)
+_GRAMS = re.compile(r"^;\s*(?:total filament weight|filament used)\s*\[g\]\s*[:=]\s*([0-9. ,]+)\s*$", re.MULTILINE | re.IGNORECASE)
+
+
+class Measures(TypedDict):
+    seconds: int
+    layers: int
+    grams: float
+    warnings: list[str]
+    version: str
+
+
+def missing() -> MakerError:
+    return MakerError(404, "slicer_missing", "Open Maker couldn't find that slicer. Download the 3MF or install Bambu Studio or OrcaSlicer.")
+
+
+@dataclass(frozen=True)
+class InstalledSlicer:
+    name: str
+    command: list[str]
+    profiles: Path
+
+    def version(self, running: Running) -> str:
+        program = Path(self.command[0])
+        if program.parent.name == "MacOS":
+            try:
+                data = plistlib.loads((program.parent.parent / "Info.plist").read_bytes())
+                version = data.get("CFBundleShortVersionString") if isinstance(data, dict) else None
+                if isinstance(version, str) and _VERSION.fullmatch(version):
+                    return version
+            except (OSError, ValueError, plistlib.InvalidFileException):
+                pass
+        with tempfile.TemporaryDirectory(prefix="maker-version-") as folder, tempfile.TemporaryFile(dir=folder) as output:
+            running.run([*self.command, "--datadir", folder, "--help"], Path(folder), output)
+            output.seek(0)
+            help_text = output.read(65536).decode("utf-8", "replace")
+        brand = r"OrcaSlicer" if self.name == "OrcaSlicer" else r"Bambu ?Studio"
+        found = re.search(brand + r"[ -]+(?:version +)?v?([0-9]+(?:\.[0-9]+){1,4}[-+a-z0-9.]*)", help_text, re.I)
+        if not found or not _VERSION.fullmatch(found[1]):
+            raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
+        return found[1]
+
+    def model(self, printer: str) -> catalog.Model:
+        model = catalog.index(self.name, self.profiles).get(printer)
+        if not model or model.row.get("unavailable"):
+            raise _missing()
+        return model
+
+    def presets(self, printer: str, use: str | None, supports: bool, brim: bool, material: str = "") -> Presets:
+        presets = self.model(printer).presets(material)
+        if use:
+            if not compatible(presets, USES[use]):
+                raise MakerError(422, "slicing_incompatible", "Choose a layer height that fits this nozzle.")
+            presets.process.update(USES[use])
+        presets.process.update(enable_support="1" if supports else "0", support_type="tree(auto)",
+                               brim_type="outer_only" if brim else "no_brim", print_sequence="by layer", post_process=[])
+        if brim:
+            presets.process["brim_width"] = "5"
+        return presets
+
+    def prepare(self, model: bytes, folder: Path, presets: Presets, running: Running) -> tuple[Path, Measures]:
+        """A job uses fresh output in a private folder."""
+        with tempfile.TemporaryDirectory(prefix="work-", dir=folder) as name:
+            output = _slice(self.command, Path(name), model, presets, running)
+            measured = measurements(output)
+            target = folder / "plate.gcode.3mf"
+            os.replace(output, target)
+        return target, measured
+
+
+def _candidates(name: str) -> list[str]:
+    app, executable = SLICERS[name]
+    if sys.platform == "darwin":
+        return [str(folder / f"{bundle}.app" / "Contents" / "MacOS" / app)
+                for folder in (Path("/Applications"), Path.home() / "Applications") for bundle in dict.fromkeys((app, name))]
+    if sys.platform == "win32":
+        roots = (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), str(Path.home() / "AppData" / "Local" / "Programs"))
+        return [str(Path(root) / name / (executable + ".exe")) for root in roots if root and Path(root).is_absolute()]
+    return [executable, "OrcaSlicer"] if name == "OrcaSlicer" else [executable, "BambuStudio"]
+
+
+def available(name: str) -> InstalledSlicer | None:
+    if name not in SLICERS:
+        return None
+    command = next((found for candidate in _candidates(name) if (found := programs.find(candidate))), None)
+    if command is None:
+        return None
+    folder = Path(command[0]).resolve().parent
+    roots = (folder / "resources", folder.parent / "Resources", folder.parent / "share" / SLICERS[name][1])
+    profiles = next((root / "profiles" for root in roots if (root / "profiles").is_dir()), folder / "resources" / "profiles")
+    return InstalledSlicer(name, command, profiles)
+
+
+def _environment(work: Path) -> dict[str, str]:
+    names = ("SystemRoot", "WINDIR", "ComSpec", "LANG", "LC_ALL", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "LD_LIBRARY_PATH")
+    environment = {key: os.environ[key] for key in names if key in os.environ}
+    environment["PATH"] = programs.path()
+    for variable, folder in {
+        "HOME": "home", "USERPROFILE": "home", "APPDATA": "roaming", "LOCALAPPDATA": "local",
+        "XDG_CONFIG_HOME": "config", "XDG_CACHE_HOME": "cache", "CFFIXED_USER_HOME": "home",
+        "TEMP": "temp", "TMP": "temp", "TMPDIR": "temp",
+    }.items():
+        location = work / folder
+        location.mkdir(exist_ok=True)
+        environment[variable] = str(location)
+    return environment
+
+
+class Running:
+    """Own the slicer process from launch until it finishes or Open Maker closes."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._process: subprocess.Popen | None = None
+        self._closed = False
+
+    def run(self, args: list[str], work: Path, output: IO[bytes] | None = None) -> int:
+        with self._lock:
+            if self._closed:
+                raise MakerError(409, "slicing_closed", "Open Maker is closing. Open it again to slice.")
+            try:
+                process = subprocess.Popen(args, cwd=work, env=_environment(work), start_new_session=True,
+                                           stdin=subprocess.DEVNULL, stdout=output or subprocess.DEVNULL, stderr=output or subprocess.DEVNULL,
+                                           creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
+            except (OSError, ValueError):
+                raise missing() from None
+            self._process = process
+        try:
+            return process.wait(timeout=10 if output else LIMIT)
+        except subprocess.TimeoutExpired:
+            raise MakerError(504, "slicer_timeout", "The slicer took too long and was stopped.") from None
+        finally:
+            with self._lock:
+                if self._process is process:
+                    end(process)
+                    self._process = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            if self._process is not None:
+                end(self._process)
+                self._process = None
+
+
+def _slice(command: list[str], work: Path, model: bytes, presets: Presets, running: Running) -> Path:
+    # On macOS the slicer may change its working directory during startup.
+    work = work.absolute()
+    write(work / "design.3mf", model)
+    profiles = Path()
+    data = work / "profiles"
+    data.mkdir()
+    if presets.bundles:
+        # Orca resolves presets by file identity within its data directory. Let its
+        # own loader read the binary caches and combine the presets in this copy.
+        system = data / "system"
+        system.mkdir(parents=True)
+        for source in presets.bundles:
+            shutil.copyfile(source, system / source.name)
+        write(data / "OrcaSlicer.conf", json.dumps({"models": presets.models}))
+        profiles = Path("profiles/user/default")
+
+    def keep(kind: str, label: str, values: dict) -> str:
+        file = profiles / kind / f"{label}.json" if presets.bundles else Path(f"{label}.json")
+        if presets.bundles:
+            values = {**values, "name": f"Open Maker {label}", "version": values.get("version") or "02.05.00.00"}
+        write(work / file, json.dumps(values))
+        return str(work / file)
+
+    machine = keep("machine", "machine", presets.machine)
+    process = keep("process", "process", presets.process)
+    filenames = [keep("filament", f"filament-{index}", filament) for index, filament in enumerate(presets.filaments)]
+    bed = presets.process.get("curr_bed_type") or presets.machine.get("curr_bed_type")
+    bed_option = ["--curr-bed-type", bed] if isinstance(bed, str) and 0 < len(bed) < 80 and bed.isprintable() else []
+    # Orca keeps the inherited colour unless it is specified on the command line.
+    colour_option = ["--filament-colour", presets.colour] if presets.colour else []
+    args = [*command, "--datadir", str(data), "--slice", "0", "--orient", "0", "--arrange", "0" if presets.arranged else "1",
+            "--load-settings", f"{machine};{process}", "--load-filaments", ";".join(filenames),
+            *bed_option, *colour_option, "--export-3mf", str(work / "sliced.3mf"), str(work / "design.3mf")]
+    status = running.run(args, work)
+    output = within(work, "sliced.3mf")
+    if status != 0 or not output.is_file() or output.is_symlink():
+        if presets.arranged:
+            raise MakerError(422, "slicer_failed", "The slicer couldn't slice this plate. Open the 3MF in your slicer and check the layout and settings.")
+        raise MakerError(422, "slicer_failed", "The slicer couldn't slice this design. Download the 3MF and open it in your slicer to see why.")
+    return output
+
+
+def _time(value: str) -> int:
+    units = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+    return int(value) if value.isdecimal() else sum(int(count) * units[unit] for count, unit in re.findall(r"(\d+)\s*([dhms])", value))
+
+
+def measurements(file: Path) -> Measures:
+    """Read bounded metadata and the G-code header without extracting an archive."""
+    try:
+        with zipfile.ZipFile(file) as sliced:
+            info = sliced.getinfo("Metadata/slice_info.config")
+            if info.file_size > _XML_LIMIT:
+                raise ValueError
+            data = sliced.read(info).decode("utf-8")
+            if "<!" in data:
+                raise ValueError
+            xml = ElementTree.fromstring(data)  # noqa: S314 - bounded UTF-8, with declarations and entities rejected above
+            with sliced.open("Metadata/plate_1.gcode") as gcode:
+                header = gcode.read(_GCODE_HEADER).decode("utf-8", errors="replace")
+        plates = xml.findall("plate")
+        if len(plates) != 1:
+            raise ValueError
+        plate = plates[0]
+        values = {one.get("key"): one.get("value", "") for one in plate.findall("metadata")}
+        timing, layers, weight = _TIME.search(header), _LAYER.search(header), _GRAMS.search(header)
+        seconds = _time(values.get("prediction") or (timing[1].strip() if timing else ""))
+        grams = sum(float(one) for one in (values.get("weight") or (weight[1] if weight else "")).split(","))
+        versions = {one.get("key"): one.get("value", "") for one in xml.findall("header/header_item")}
+        version = versions.get("OrcaSlicer-Version") or versions.get("X-BBL-Client-Version", "")
+        warnings = sorted({message.replace("_", " ") for one in plate.findall("warning") if _WARNING.fullmatch(message := one.get("msg", ""))})
+        if not layers or not 0 < int(layers[1]) < 1e6 or not 0 < seconds < 1e8 or not 0 < grams < 1e7:
+            raise ValueError
+        return {"seconds": seconds, "layers": int(layers[1]), "grams": grams, "warnings": warnings, "version": version if _VERSION.fullmatch(version) else ""}
+    except (OSError, KeyError, ValueError, RuntimeError, ElementTree.ParseError, zipfile.BadZipFile) as exc:
+        raise MakerError(502, "slice_unreadable", "Open Maker couldn't read the sliced file's time, layers and filament weight.") from exc
+
+
+def verify_profile(file: Path, presets: Presets, model: str, material: str) -> dict[str, Any]:
+    """Packed profiles are only fully resolved in the exported project."""
+    try:
+        with zipfile.ZipFile(file) as archive, archive.open("Metadata/project_settings.config") as source:
+            data = source.read(1_000_001)
+            if len(data) > 1_000_000:
+                raise ValueError
+            project = understood(data)
+        if (not isinstance(project, dict) or project.get("printer_model") != model or project.get("filament_type") != [material]
+                or project.get("nozzle_diameter") != [str(size) for size in nozzle(presets)]):
+            raise ValueError
+        plate = presets.process.get("curr_bed_type")
+        if plate and project.get("curr_bed_type") != plate:
+            raise ValueError
+        filament, = presets.filaments
+        if filament.get("inherits"):
+            # Orca names our temporary file in filament_settings_id and records its
+            # actual source between the process and printer in inherits_group.
+            if project.get("inherits_group") != [presets.process["inherits"], filament["inherits"], presets.machine["inherits"]]:
+                raise ValueError
+        elif (project.get("filament_settings_id") != [filament["name"]] or project.get("printer_settings_id") != presets.machine["name"]
+              or project.get("print_settings_id") != presets.process["name"]):
+            raise ValueError
+        return project
+    except (OSError, KeyError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+        raise MakerError(422, "slicing_profile", "The sliced file doesn’t match the printer, nozzle, plate, process or filament profile. Review the setup and slice again.") from exc
+
+
+def verify_objects(model: bytes, file: Path) -> None:
+    """A plate needs every build item and, for several objects, a separate G-code label for each."""
+    path = "3D/3dmodel.model"
+    try:
+        # Our writer always puts the build last, after the potentially large meshes.
+        with zipfile.ZipFile(BytesIO(model)) as source, source.open(path) as stream:
+            stream.seek(max(0, source.getinfo(path).file_size - _XML_LIMIT))
+            build = stream.read(_XML_LIMIT).partition(b"<build>")[2]
+            expected = build.count(b"<item ")
+            if not expected:
+                raise ValueError
+
+        with zipfile.ZipFile(file) as archive:
+            if archive.getinfo(path).file_size > _XML_LIMIT:
+                raise ValueError
+            data = archive.read(path).decode("utf-8")
+            if "<!" in data:
+                raise ValueError
+            root = ElementTree.fromstring(data)  # noqa: S314 - bounded UTF-8 without declarations or entities
+            items = root.findall("{*}build/{*}item")
+            if sum(item.get("printable", "1") in ("1", "true") for item in items) != expected:
+                raise ValueError
+            if expected == 1:  # Bambu Studio omits labels on a single-object plate.
+                return
+            labels = set()
+            with archive.open("Metadata/plate_1.gcode") as gcode:
+                while line := gcode.readline(_GCODE_LINE + 1):
+                    if len(line) > _GCODE_LINE:
+                        raise ValueError
+                    if match := _OBJECT.fullmatch(line.rstrip()):
+                        labels.add(int(match[1]))
+                        if len(labels) > expected:
+                            raise ValueError
+            if len(labels) != expected:
+                raise ValueError
+    except (OSError, KeyError, ValueError, RuntimeError, ElementTree.ParseError, zipfile.BadZipFile) as exc:
+        raise MakerError(422, "slicing_objects", "Open Maker couldn't verify every object on this plate. Open the model 3MF in your slicer and check the layout.") from exc

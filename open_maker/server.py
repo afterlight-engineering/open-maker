@@ -45,6 +45,7 @@ from .parts import turn as parts
 from .plugins import Plugins
 from .printers import printer, slicers
 from .printing.registry import Registry
+from .printing.slicing import Slicing, factories
 from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
@@ -101,10 +102,11 @@ class Maker:
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
-        self.slicers = Registry(self.plugins)
+        self.slicers = Registry(self.plugins, {} if hosted.on() else factories())
+        self.slicing = Slicing(self)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
-        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
+        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
         self.outside = Outside()
@@ -122,7 +124,7 @@ class Maker:
         if self.ours.state() == "missing":
             self.ours.soon()
         return {
-            "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
+            "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work or self.slicing.jobs.busy, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
             "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on, **printer.about(self.settings), **({"looks_up": looking_up.is_on(self.settings)} if hosted.looks_up() else {}),
             **hosted.about(self.left.about() if self.ais.key.included else None),
@@ -253,6 +255,8 @@ class Maker:
         """For a move: nobody is in the middle of something, and nobody begins anything before it is over."""
 
         with self._lock:
+            if self.slicing.jobs.busy:
+                raise MakerError(409, "slicer_busy", "Wait until slicing finishes before moving the folder.")
             if self.turns or self.engine.at_work:
                 raise MakerError(409, "busy", "Something is being drawn right now. Wait until it is done, and try again.")
             self.designs.moving = True
@@ -431,6 +435,10 @@ class Maker:
         if path == "/api/printing/open":
             with self.slicers.open(given.get("slicer", "")) as session:
                 return session.info
+        if path == "/api/printing/status":
+            return self.slicing.status(given.get("ticket"))
+        if path in ("/api/printing/slice", "/api/printing/plates", "/api/printing/filaments", "/api/printing/advice", "/api/check/supports"):
+            return self.slicing.request(path.rsplit("/", 1)[1], given)
         if path == "/api/printer":  # for all designs, or for one alone. With `none` that one has the same as the others again
             one, design = printer.wanted(given), None if given.get("design") is None else self.designs.open(given["design"])
             printer.choose(self.settings, one, design)
@@ -838,7 +846,7 @@ class Server(ThreadingHTTPServer):
     def server_close(self) -> None:
         super().server_close()
         # Everything that it started ends with it: the AI's program, its helpers and the box.
-        self.maker.slicers.close()
+        self.maker.slicing.close()
         self.maker.ais.close()
         for turn in list(self.maker.turns.values()):
             turn.stop()
