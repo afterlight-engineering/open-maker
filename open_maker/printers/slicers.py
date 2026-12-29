@@ -8,7 +8,6 @@ else leaves this file: no part of it is written down, shown or put into an error
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import re
@@ -16,6 +15,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ..paths import within
+from ..words import understood
 from .printer import Printer, listed, sound
 
 NAMES = {"Bambu Studio": "BambuStudio", "OrcaSlicer": "OrcaSlicer"}  # and their folders
@@ -62,6 +63,8 @@ def _said(home: Path, name: Any) -> dict[str, Any]:
 
     said: dict[str, Any] = {}
     for _ in range(8):
+        if not name:
+            break
         page = _page(home, name)
         said, name = {**{key: page[key] for key in KEYS if key in page}, **said}, page.get("inherits")
     return said
@@ -70,26 +73,35 @@ def _said(home: Path, name: Any) -> dict[str, Any]:
 def _size(said: dict[str, Any]) -> list[float] | None:
     """With two nozzles, neither may reach all of the bed. Then it is as wide as the one that reaches further."""
 
-    bed, high, each = _wide_and_deep(said.get("printable_area")), _number(said.get("printable_height")), said.get("extruder_printable_area")
+    bed, high, each = _bounds(said.get("printable_area")), _number(said.get("printable_height")), said.get("extruder_printable_area")
     if not bed or not high:
         return None
     if "extruder_printable_area" not in said:
-        return [*bed, high]
+        return [bed[1] - bed[0], bed[3] - bed[2], high]
     if not isinstance(each, list) or not each:
         return None
     reach = []
     for one in each:
-        if not isinstance(one, str) or not (area := _wide_and_deep(one.split(","))):
+        if not isinstance(one, str) or not (area := _bounds(one.split(","))):
             return None
-        reach.append((min(bed[0], area[0]), min(bed[1], area[1])))
-    return [*max(reach), high]
+        width = min(bed[1], area[1]) - max(bed[0], area[0])
+        depth = min(bed[3], area[3]) - max(bed[2], area[2])
+        if width > 0 and depth > 0:
+            reach.append((width, depth))
+    return [*max(reach), high] if reach else None
 
 
 def _page(home: Path, name: Any) -> dict[str, Any]:
     if not isinstance(name, str) or not name or name.startswith(".") or set(name) & set('/\\:"*?<>|\0'):
         return {}
     for folder in (*sorted(home.glob("user/*/machine")), *sorted(home.glob("system/*/machine"))):
-        if page := _read(folder / f"{name}.json"):
+        try:
+            profile = within(folder, f"{name}.json")
+            if not profile.resolve().is_relative_to(home.resolve()):
+                continue
+        except (ValueError, OSError, RuntimeError):
+            continue
+        if page := _read(profile):
             return page
     return {}
 
@@ -98,13 +110,14 @@ def _read(file: Path) -> dict[str, Any]:
     try:
         if not file.is_file() or file.stat().st_size > MAX_BYTES:
             return {}
-        kept, _ = json.JSONDecoder().raw_decode(file.read_text(encoding="utf-8").lstrip())  # a line with a checksum may follow
+        raw = file.read_text(encoding="utf-8")
+        kept = understood(re.sub(r"\n# MD5 checksum (?:[a-fA-F0-9]{16}){1,2}\s*\Z", "", raw))
     except (OSError, ValueError, RecursionError):
         return {}
     return kept if isinstance(kept, dict) else {}
 
 
-def _wide_and_deep(corners: Any) -> tuple[float, float] | None:
+def _bounds(corners: Any) -> tuple[float, float, float, float] | None:
     """From the corners of the bed: ``["0x0", "256x0", "256x256", "0x256"]``. One that is round or has a corner cut off is none of ours."""
 
     if not isinstance(corners, list):
@@ -116,7 +129,7 @@ def _wide_and_deep(corners: Any) -> tuple[float, float] | None:
     if any(not math.isfinite(side) for pair in points for side in pair):
         return None
     across, along = sorted({x for x, _ in points}), sorted({y for _, y in points})
-    return (across[1] - across[0], along[1] - along[0]) if len(points) == 4 and len(across) == len(along) == 2 else None
+    return (across[0], across[1], along[0], along[1]) if len(points) == 4 and len(across) == len(along) == 2 else None
 
 
 def _number(value: Any) -> float | None:

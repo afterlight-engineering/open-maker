@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import Ask
+from conftest import LEADS_OUT, Ask, needs_links
 from test_designs import box_of
 from test_parts import kept_in
 
@@ -353,3 +353,31 @@ def test_each_axis_is_limited_by_both_bed_and_nozzle() -> None:
 def test_incomplete_dimensions_never_expand_to_the_whole_catalogue_bed(ask: Ask) -> None:
     slicer("OrcaSlicer", A1, {A1: {"printable_height": 150}})
     assert ask("/api/printer/slicers", {})[1]["data"]["found"] == []
+
+
+def test_tool_reach_is_the_intersection_with_the_bed() -> None:
+    bed = {"printable_area": ["0x0", "220x0", "220x220", "0x220"], "printable_height": 250}
+    assert slicers._size({**bed, "extruder_printable_area": ["25x0,245x0,245x250,25x250"]}) == [195, 220, 250]
+
+
+def test_only_a_checksum_can_follow_a_slicer_configuration(tmp_path: Path) -> None:
+    path = tmp_path / "test.conf"
+    path.write_text('{"presets": {}} trailing data')
+    assert slicers._read(path) == {}
+
+
+def test_machine_profiles_stay_in_the_slicer_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "system/test/machine"
+    folder.mkdir(parents=True)
+    for name in LEADS_OUT:
+        assert slicers._page(tmp_path, name) == {}
+
+
+@needs_links
+def test_machine_profiles_cannot_link_outside_the_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "system/test/machine"
+    folder.mkdir(parents=True)
+    source = tmp_path / "other.json"
+    source.write_text('{"printable_height": 100}')
+    (folder / "Linked.json").symlink_to(source)
+    assert slicers._page(tmp_path, "Linked") == {}
