@@ -52,7 +52,7 @@ import { below } from "./lib/below";
 import { PrintPage } from "./printing/PrintPage";
 import type { SliceSource } from "./printing/SlicePreview";
 import type { PlateOverview } from "./printing/usePlates";
-import { SliceDownload, type SliceFile } from "./printing/PrintPanel";
+import { SliceDownload, type SliceFile } from "./printing/SliceDownload";
 import { PrintPath } from "./printing/PrintPath";
 import { PrintCard, PrintSidebar } from "./printing/PrintSidebar";
 

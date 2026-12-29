@@ -12,7 +12,7 @@ import { mainOf, useColour } from "../lib/colours";
 import { Device, Swatch, colourName } from "./PrintOptions";
 import { NATIVE_SLICERS, deviceTitle } from "./devices";
 import { below } from "../lib/below";
-import { Icon } from "../components/Icon";
+import { SliceDownload, type SliceFile } from "./SliceDownload";
 import { usePlates, type PlateOverview } from "./usePlates";
 import { usePrinting } from "./usePrinting";
 import "./printing.css";
@@ -44,24 +44,6 @@ interface Props {
   filament?: Filament | undefined;
   printerSetup: PrinterSetup;
   checks?: ReactNode;
-}
-
-export interface SliceFile {
-  job: string;
-  filename: string;
-}
-
-export function SliceDownload({ file: { job, filename }, close }: { file: SliceFile; close?: () => void }) {
-  const url = below("/api/printing/download?job=" + encodeURIComponent(job));
-  const archive = filename.endsWith(".gcode.3mf");
-  return <div className={close ? "slice-menu" : "slice-download"}>
-    <a className={close ? undefined : "strong"} href={url} download={filename} onClick={close}>
-      {close ? <><b>{archive ? "Sliced 3MF" : "G-code"}</b><span>{filename}</span></> : <><Icon name="save" /> Download {filename}</>}
-    </a>
-    {archive ? <a className={close ? undefined : "link"} href={url + "&format=gcode"} download={filename.slice(0, -4)} onClick={close}>
-      {close ? <><b>G-code</b><span>Only the instructions for this plate</span></> : "Download G-code"}
-    </a> : null}
-  </div>;
 }
 
 export function PrintPanel({ layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, supports, multipart, filaments, filament, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
@@ -129,15 +111,10 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
   const initial = usePlates(setup, sliceBlocked);
   const base = initial.selected;
   const visual = selected?.preview;
-  const preview = (job: string) => {
-    if (visual) {
-      onPreview?.({ job, plate: visual.size, colour });
-    }
-  };
   const materialBrand = profiles ? spool?.vendor ?? "" : catalogue?.maker || brand;
   const plan = useSlicePlan(active && step === "settings" && editable && !!target, {
     design, number: version, printer: target, material,
-    plate: base?.plate, supports: base?.supports ?? supports, brim: base?.brim ?? false,
+    supports: initial.plates?.some((one) => one.supports) ?? supports, brim: initial.plates?.some((one) => one.brim) ?? false,
     slicer, filament_profile: spool?.name, plate_type: plateType,
   });
   const { preset, process, supports: support, brim, reset: resetPlan } = plan;
@@ -218,9 +195,24 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
       return value === undefined ? [] : [[key, value]];
     })) : undefined,
   };
-  const inputs = JSON.stringify([reviewKey, settings, target, bed, slicer, materialBrand, colour, catalogue?.id]);
-  const [result, setResult] = useState<{ inputs: string; file?: Awaited<ReturnType<typeof measure>> }>();
-  const slice = result?.inputs === inputs ? result.file : undefined;
+  // Selecting another member of a batch changes the view, not the slice inputs.
+  type Files = NonNullable<Awaited<ReturnType<typeof measure>>>;
+  const [result, setResult] = useState<{ inputs: string; all: boolean; files?: Files }>();
+  const keyFor = (all: boolean) => JSON.stringify([reviewKey, all ? { ...settings, plate: undefined } : settings,
+    target, bed, slicer, materialBrand, colour, catalogue?.id, layoutPlates.plates]);
+  const inputs = keyFor(result?.all ?? false);
+  const files = result?.inputs === inputs ? result.files : undefined;
+  const slice = files?.length === 1 ? files[0] : files?.find((one) => one.plate === plate?.plate);
+  const preview = (review: Files, number = plate?.plate ?? 1) => {
+    const file = review.length === 1 ? review[0] : review.find((one) => one.plate === number);
+    if (!visual || !file) return;
+    const batch = file.bundle && {
+      id: file.bundle.id, selected: number,
+      plates: review.map((one) => ({ name: one.parts?.join(", ") ?? "", warning: !!one.warnings.length })),
+      choose: (next: number) => { choosePlate(next); preview(review, next); },
+    };
+    onPreview?.({ job: file.job, plate: visual.size, colour, batch });
+  };
   const needsLayout = multipart && currentCapabilities?.input === "stl";
   const canConfigure = !needsLayout && !!target && !!slicer && !choosing && !sliceBlocked && !profileBlocked
     && !layoutPlates.loading && !layoutPlates.problem && !(native && !plate) && selected?.kind !== "resin";
@@ -230,8 +222,8 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
     onDownload?.(download);
     return () => onDownload?.(null);
   }, [download, onDownload]);
-  const returnToLayers = slice && canConfigure && !plan.pending
-    ? () => { setStep("review"); preview(slice.job); } : undefined;
+  const returnToLayers = files && slice && canConfigure && !plan.pending
+    ? () => { setStep("review"); preview(files); } : undefined;
   const changeSetup = () => { onPreview?.(null); setStep("choose"); };
   const changeSettings = () => { onPreview?.(null); edit(); };
   // A saved colour can change while the local slicer is still working.
@@ -242,14 +234,17 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
       if (!target) setStep("choose");
     }
   });
-  const inspect = async () => {
-    if (!canConfigure) return;
+  const multiple = native && count > 1;
+  const inspect = async (all: boolean) => {
+    if (!canConfigure || (all && !multiple)) return;
     onPreview?.(null);
-    setResult({ inputs });
-    const file = await measure(settings, target, multipart && plate ? plate.parts : undefined);
-    if (file) {
-      setResult({ inputs, file });
-      preview(file.job);
+    const request = { inputs: keyFor(all), all };
+    setResult(request);
+    const expected = all ? layoutPlates.plates : multipart && plate ? [plate] : undefined;
+    const reviewed = await measure(settings, target, expected);
+    if (reviewed) {
+      setResult({ ...request, files: reviewed });
+      preview(reviewed);
     }
   };
   const missingSlicer = slicers && !slicers.length;
@@ -291,7 +286,13 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
         <button type="button" className="strong" disabled={!canConfigure} onClick={() => setStep("settings")}>Slice settings</button>
         {layoutPlates.nozzle ? <small>Selected profile · {layoutPlates.nozzle} mm nozzle</small> : null}
       </> : null}
-      {step === "settings" ? <form className="print-panel" onSubmit={(event) => { event.preventDefault(); if (plan.pending) return; if (returnToLayers) returnToLayers(); else void inspect(); }}
+      {step === "settings" ? <form className="print-panel" onSubmit={(event) => {
+        event.preventDefault();
+        if (plan.pending) return;
+        const all = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "all";
+        if (returnToLayers && !all) returnToLayers();
+        else void inspect(all);
+      }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.closest(".size")) event.preventDefault();
         }}>
@@ -306,12 +307,17 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
             <label className="switch"><input type="checkbox" checked={brim} onChange={(event) => plan.change({ brim: event.target.checked })} /> Brim</label>
           </div>
         </SliceSettings>
-        <button type="submit" className="strong" disabled={!canConfigure || plan.pending}>{returnToLayers ? "Return to layers" : "Slice"}</button>
+        {multiple && !slice?.bundle ? <div className="batch-actions">
+          <small>Slice one plate or use these settings for all {count} plates.</small>
+          <button type="submit" className="quiet-press" disabled={!canConfigure || plan.pending}>{returnToLayers ? "Return to layers" : `Slice plate ${plate?.plate}`}</button>
+          <button type="submit" value="all" className="strong" disabled={!canConfigure || plan.pending}>Slice all</button>
+        </div> : <button type="submit" className="strong" disabled={!canConfigure || plan.pending}>{returnToLayers ? "Return to layers" : "Slice"}</button>}
       </form> : null}
       {step === "slicing" ? <>
-        <p role="status">{progress === "waiting" ? "Waiting for the slicer…" : "Slicing…"} {printerName} · {material}</p>
-        <progress aria-label="Slicing" />
-        {plateSummary}
+        <p role="status">{progress.state === "waiting" ? "Waiting for the slicer…" : result?.all
+          ? `Slicing plate ${progress.plate ?? 1} of ${count}…` : "Slicing…"} {printerName} · {material}</p>
+        <progress aria-label="Slicing" max={count || 1} value={result?.all && progress.plate ? progress.plate - 1 : undefined} />
+        {result?.all ? <p className="hint">{layoutPlates.plates?.[(progress.plate ?? 1) - 1]?.parts.join(", ")}</p> : plateSummary}
         <button type="button" className="link" onClick={changeSettings}>Back to settings</button>
       </> : null}
       {slice && step === "review" ? <>
@@ -324,6 +330,9 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
           <p><b>{slice.grams} g</b>Filament</p>
           <p><b>{slice.layers}</b>Layers</p>
         </div>
+        {slice.bundle && files && <p className="hint">
+          All plates · {Math.ceil(files.reduce((sum, file) => sum + file.seconds, 0) / 60)} min · {Number(files.reduce((sum, file) => sum + file.grams, 0).toFixed(2))} g
+        </p>}
         {slice.warnings.map((warning, index) => {
           const raw = warning === "bed temperature too high than filament";
           if (!raw && !warning.startsWith("High bed temperature.")) return <p key={index} role="alert">{warning}</p>;
@@ -334,9 +343,9 @@ export function PrintPanel({ layout, onAdjust, previewing, active = true, design
           </div>;
         })}
         {download ? <SliceDownload file={download} /> : <p role="status">Review the print checks before downloading.</p>}
-        {onPreview && visual && previewing !== slice.job ? <button type="button" className="quiet-press" onClick={() => preview(slice.job)}>Preview layers</button> : null}
+        {onPreview && visual && files && previewing !== slice.job ? <button type="button" className="quiet-press" onClick={() => preview(files)}>Preview layers</button> : null}
         <button type="button" className="link" onClick={changeSettings}>Edit slice settings</button>
-        {layoutPlates.plates && layoutPlates.plates.length > 1 ? <button type="button" className="link" onClick={changeSetup}>Choose another plate</button> : null}
+        {multiple && !slice.bundle ? <button type="button" className="link" onClick={changeSetup}>Choose another plate</button> : null}
       </> : null}
       {issue || missingSlicer || profileError || selected?.kind === "resin" || (selected && !target) ? modelFile : null}
     </section>

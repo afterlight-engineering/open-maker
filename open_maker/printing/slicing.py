@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import tempfile
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, get_args
+from zipfile import ZipFile
 
 from ..ai import advice_changed
 from ..engine.errors import MakerError
@@ -27,7 +29,7 @@ if TYPE_CHECKING:
     from ..ai import AdviceIdentity
     from ..designs import Design, Version
     from ..server import Maker
-    from .jobs import Artifact
+    from .jobs import Artifact, Progress, Review
     from .registry import Session
     from .sockets import Slicer
 
@@ -45,6 +47,7 @@ class _Request:
     version: Version
     identity: AdviceIdentity | None
     expected: str | None
+    progress: Progress
 
 
 class Slicing:
@@ -90,10 +93,34 @@ class Slicing:
                 with item.file.open("rb") as source:
                     yield name, source, item.file.stat().st_size
 
+    def _batch(self, batch: str) -> Review:
+        review = self.outputs.batch(batch)
+        # Every plate was made in the same session from the same design snapshot.
+        self._check_review(review.items[0])
+        return review
+
+    @contextmanager
+    def download_batch(self, batch: str, *, gcode: bool = False) -> Iterator[tuple[str, IO[bytes], int]]:
+        review = self._batch(batch)
+        name = review.filename.removesuffix(".zip") + "-gcode.zip" if gcode else review.filename
+        # Finish the ZIP before sending headers. A damaged or expired plate cancels the download.
+        with tempfile.TemporaryFile() as output:
+            with ZipFile(output, "w") as archive:
+                for item in review.items:
+                    with self.download(item.result["job"], gcode=gcode) as (filename, source, _), archive.open(filename, "w", force_zip64=True) as target:
+                        shutil.copyfileobj(source, target)
+            self._batch(batch)
+            length = output.tell()
+            output.seek(0)
+            yield name, output, length
+
     def status(self, ticket: Any) -> dict[str, Any]:
         status = self.jobs.status(ticket)
-        if job := status.get("result", {}).get("job"):
+        result = status.get("result", {})
+        if job := result.get("job"):
             self._check_review(self.outputs.reviewed(job))
+        if batch := result.get("batch"):
+            self._batch(batch)
         return status
 
     def request(self, operation: str, given: dict[str, Any]) -> dict[str, Any]:
@@ -101,7 +128,7 @@ class Slicing:
         if operation == "supports" and "job" in given and given.keys() <= {"job", "background"}:
             linked = self.outputs.reviewed(given["job"])
             given = {**linked.setup, "background": given.get("background", False)}
-        _validate(given)
+        _validate(given, operation)
         design = self.maker.designs.open(given.get("design"))
         version = self.maker.designs.version(design, given.get("number"))
         chosen = printer.chosen(self.maker.settings, design)
@@ -123,7 +150,7 @@ class Slicing:
             if current.shown != version.number or _state(current, version) != snapshot:
                 raise MakerError(409, "design_changed", "The design changed. Save it and slice again.")
 
-        def work() -> dict[str, Any]:
+        def work(progress: Progress) -> dict[str, Any]:
             try:
                 check()
                 previous = linked
@@ -137,9 +164,11 @@ class Slicing:
                     setup = {**setup, "slicer": self.maker.slicers.default}
                 if setup.get("printer", chosen["name"]) != chosen["name"]:
                     return {"supports": None}
+                if setup.get("all_plates") and not self.maker.slicers.native(setup["slicer"]):
+                    raise MakerError(422, "slice_batch", "Choose an installed slicer to slice all plates.")
                 with self.maker.slicers.open(setup["slicer"], design) as session:
                     check()
-                    request = _Request(operation, setup, chosen, design, version, identity, expected)
+                    request = _Request(operation, setup, chosen, design, version, identity, expected, progress)
                     result = self._run(session, request, check)
                     session.check()
                     check()
@@ -188,13 +217,19 @@ class Slicing:
 
         plan = layout(given.get("brim", False))
         listing = plan.listing()
-        if "brim" not in given and any(row["brim"] for row in listing):
+        auto_brim = "brim" not in given and any(row["brim"] for row in listing)
+        if auto_brim:
             plan = layout(True)
             listing = plan.listing()
         current()
         if operation == "plates":
             return {"plates": listing, "nozzle": library.nozzle(model) if library else None,
                     "arrangement": {"size": room.size, "placements": plan.placements} if plan.placements else None}
+        if given.get("all_plates"):
+            setup = {key: value for key, value in given.items() if key != "all_plates"}
+            setup.setdefault("brim", auto_brim)
+            setup.setdefault("supports", any(row["supports"] for row in listing))
+            return self._slice_all(session, replace(request, given=setup), plan, listing, revision, edits, current)
         plate = given.get("plate")
         body, total = plan.model(plate)
         selected = listing[(plate or 1) - 1]
@@ -213,8 +248,31 @@ class Slicing:
             return result
         return self._measure(session, request, body, selected, total, revision, edits, current)
 
+    def _slice_all(self, session: Session, request: _Request, plan: plates.Layout, listing: list[dict[str, Any]],
+                   revision: str, edits: dict[str, Any], current: Callable[[], None]) -> dict[str, Any]:
+        pending: list[Artifact] = []
+        try:
+            for row in listing:
+                number = row["plate"]
+                request.progress(number, len(listing))
+                try:
+                    body, total = plan.model(number)
+                    result = self._measure(session, request, body, row, total, revision, edits, current, pending)
+                    if any(result.get(key) != pending[0].result.get(key) for key in ("version", "profile")):
+                        raise MakerError(409, "slicing_changed", "The exported slicer version or profile changed. Slice again.")
+                except MakerError as exc:
+                    raise MakerError(exc.status, exc.code, f"Plate {number} of {len(listing)} failed. {exc}") from exc
+                except Exception as exc:  # noqa: BLE001 - report which plate failed without exposing local diagnostics
+                    raise MakerError(422, "slice_failed", f"Plate {number} of {len(listing)} failed. Check the plate and try again.") from exc
+            current()
+            return self.outputs.complete(pending, file_name(request.design.title, request.version.number, "zip"))
+        except BaseException:
+            for item in pending:
+                item.expire()
+            raise
+
     def _measure(self, session: Session, job: _Request, body: bytes, selected: dict[str, Any], total: int,
-                 revision: str, edits: dict[str, Any], current: Callable[[], None]) -> dict[str, Any]:
+                 revision: str, edits: dict[str, Any], current: Callable[[], None], pending: list[Artifact] | None = None) -> dict[str, Any]:
         operation, given, chosen = job.operation, job.given, job.chosen
         model, material = chosen["name"], given.get("material", "PLA")
         details = {"slicer": given["slicer"], "design": job.design.id, "number": job.version.number,
@@ -235,7 +293,7 @@ class Slicing:
         def run(enabled: bool) -> dict[str, Any]:
             current()
             request = {**details, "supports": enabled}
-            if existing := self.outputs.lookup(key, enabled, reviewing=operation == "slice"):
+            if pending is None and (existing := self.outputs.lookup(key, enabled, reviewing=operation == "slice")):
                 return existing
             folder = tempfile.TemporaryDirectory(prefix="open-maker-slice-")
             try:
@@ -252,7 +310,7 @@ class Slicing:
                 plate = f"-plate-{selected['plate']}" if total > 1 else ""
                 name = file_name(job.design.title, job.version.number, suffix)
                 summary["filename"] = name.removesuffix("." + suffix) + plate + "." + suffix
-                return self.outputs.keep(key, folder, result["file"], summary, setup, state)
+                return self.outputs.keep(key, folder, result["file"], summary, setup, state, pending)
             except BaseException:
                 folder.cleanup()
                 raise
@@ -277,9 +335,11 @@ def _state(design: Design, version: Version) -> str:
     return json.dumps([design.filament, design.dressed, design.title, design.archived], sort_keys=True)
 
 
-def _validate(given: dict[str, Any]) -> None:
+def _validate(given: dict[str, Any], operation: str) -> None:
     allowed = {"slicer", "printer", "design", "number", "background", "material", "use", "process", "plate",
                "colour", "filament_profile", "plate_type", "supports", "brim", "intent"}
+    if operation == "slice" and "plate" not in given and given.get("all_plates") is True:
+        allowed.add("all_plates")
     error = MakerError(422, "slice_settings", "Check the printer, material and slice settings.")
     if given.keys() - allowed or given.get("use", "every_day") not in get_args(Use):
         raise error

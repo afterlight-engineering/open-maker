@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ask } from "../api/client";
+import { Choice } from "../components/Choice";
 import { Icon } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { Slider } from "../components/Slider";
@@ -11,6 +12,12 @@ export interface SliceSource {
   job: string;
   colour?: string;
   plate: readonly number[];
+  batch?: {
+    id: string;
+    plates: { name: string; warning: boolean }[];
+    selected: number;
+    choose: (plate: number) => void;
+  } | undefined;
 }
 
 interface SliceView {
@@ -45,17 +52,31 @@ function useDetail(job: string | undefined, layer: number | undefined) {
   return active;
 }
 
-export function useSliceInspection(job: string | undefined, colour: string | undefined) {
+export function useSliceInspection(job: string | undefined, colour: string | undefined, batch?: string) {
+  // Remember the controls for this batch. Keep only the active plate’s paths in memory.
+  const positions = useRef(new Map<string, Omit<SliceView, "layers" | "stride">>());
+  const rememberedBatch = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (batch && rememberedBatch.current !== batch) {
+      positions.current.clear();
+      rememberedBatch.current = batch;
+    }
+  }, [batch]);
   const [result, setResult] = useState<Result>();
   // Returning from the design should keep the inspected layer, filters and path position.
   const loaded = result && "view" in result ? result.job : undefined;
+  useEffect(() => {
+    if (!batch || result?.job !== job || !result || !("view" in result)) return;
+    const { layer, progress, only, byFeature, hidden } = result.view;
+    positions.current.set(result.job, { layer, progress, only, byFeature, hidden });
+  }, [batch, job, result]);
   useEffect(() => {
     if (!job || job === loaded) return;
     const controller = new AbortController();
     void ask<{ layers: SliceLayer[]; stride?: number }>(`/api/printing?preview=${encodeURIComponent(job)}`, undefined, controller.signal).then(
       ({ layers, stride = 1 }) => {
         if (!controller.signal.aborted) setResult({
-          job, view: { layers, stride, layer: layers.length, only: false, progress: 100, hidden: new Set(["Travel"]), byFeature: false },
+          job, view: { layers, stride, layer: layers.length, only: false, progress: 100, hidden: new Set(["Travel"]), byFeature: false, ...positions.current.get(job) },
         });
       },
       (error: unknown) => { if (!controller.signal.aborted) setResult({ job, error: said(error) }); },
@@ -98,17 +119,33 @@ function pathsThrough(moves: SliceLayer["moves"], progress: number) {
   return visible;
 }
 
+function PlateSwitch({ batch }: { batch: NonNullable<SliceSource["batch"]> }) {
+  const { plates, selected, choose } = batch;
+  const options = plates.map(({ name, warning }, i) => ({
+    value: String(i + 1), name: `Plate ${i + 1}`, note: warning ? name + " · Check warnings" : name, warning,
+  }));
+  if (plates.length > 3) return <Choice label="Review plate" options={options} value={String(selected)} choose={(value) => choose(Number(value))} />;
+  return <div className="slice-presets plate-switch" role="group" aria-label="Review plate">
+    {options.map(({ name, note, warning }, i) => <button type="button" key={name} aria-pressed={selected === i + 1}
+      aria-description={note} data-hint={note} onClick={() => choose(i + 1)}>
+      {name}{warning && <i aria-hidden="true" />}
+    </button>)}
+  </div>;
+}
+
 interface Props {
+  batch?: SliceSource["batch"];
   inspection: ReturnType<typeof useSliceInspection>;
   close: () => void;
   top: () => void;
   reset: () => void;
 }
 
-export function SlicePreview({ inspection, close, top, reset }: Props) {
+export function SlicePreview({ inspection, close, top, reset, batch }: Props) {
   const { view, error, roles, current, update } = inspection;
   return (
     <div className="card bar slice-tools" role="toolbar" aria-label="Sliced preview">
+      {batch && <PlateSwitch batch={batch} />}
       {view && current ? <>
         {view.stride > 1 && <small className="slice-detail" role="status">
           {inspection.status ?? (view.only ? "Showing this layer only" : `Layer ${view.layer} in detail · Overview every ${view.stride} layers`)}

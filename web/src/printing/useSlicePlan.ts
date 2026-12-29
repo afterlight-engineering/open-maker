@@ -6,7 +6,7 @@ import { standard, type Preset, type Process } from "./SliceSettings";
 type Setup = {
   design: string; number: number; printer: string; slicer: string;
   material: string; filament_profile: string | undefined; plate_type: string | undefined;
-  supports: boolean; brim: boolean; plate: number | undefined;
+  supports: boolean; brim: boolean;
 };
 type Plan = { preset: Preset; process: Process; supports: boolean; brim: boolean };
 

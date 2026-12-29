@@ -15,6 +15,8 @@ from typing import Any
 
 from ..engine.errors import MakerError, error_payload
 
+type Progress = Callable[[int, int], None]
+
 
 class SliceJobs:
     """One local slicer at a time. Keep a bounded history for callers that poll."""
@@ -23,6 +25,7 @@ class SliceJobs:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="maker-slice")
         self._lock = threading.Lock()
         self._jobs: dict[str, Future[dict[str, Any]]] = {}
+        self._progress: dict[str, tuple[int, int]] = {}
         self._closed = False
 
     def close(self) -> None:
@@ -35,7 +38,18 @@ class SliceJobs:
         with self._lock:
             return any(not future.done() for future in self._jobs.values())
 
-    def submit(self, work: Callable[[], dict[str, Any]], background: bool) -> dict[str, Any]:
+    def submit(self, work: Callable[[Progress], dict[str, Any]], background: bool) -> dict[str, Any]:
+        def progress(plate: int, total: int) -> None:
+            with self._lock:
+                self._progress[ticket] = plate, total
+
+        def run() -> dict[str, Any]:
+            try:
+                return work(progress)
+            finally:
+                with self._lock:
+                    self._progress.pop(ticket, None)
+
         with self._lock:
             if self._closed:
                 raise MakerError(409, "slicing_closed", "Open Maker is closing.")
@@ -44,7 +58,7 @@ class SliceJobs:
             if len(self._jobs) >= 32:
                 del self._jobs[next(key for key, future in self._jobs.items() if future.done())]
             ticket = secrets.token_urlsafe(18)
-            task = self._worker.submit(work)
+            task = self._worker.submit(run)
             self._jobs[ticket] = task
         if background:
             return {"ticket": ticket}
@@ -59,9 +73,12 @@ class SliceJobs:
     def status(self, ticket: Any) -> dict[str, Any]:
         with self._lock:
             future = self._jobs.get(ticket) if isinstance(ticket, str) else None
+            progress = self._progress.get(ticket) if future else None
         if future is None or future.cancelled():
             raise MakerError(404, "unknown_slice", "This slicing job is no longer available.")
         if not future.done():
+            if progress:
+                return {"state": "running", "plate": progress[0], "plates": progress[1]}
             return {"state": "running" if future.running() else "waiting"}
         try:
             return {"state": "done", "result": future.result()}
@@ -100,21 +117,32 @@ class Artifact:
             self.folder.cleanup()
 
 
+@dataclass(frozen=True)
+class Review:
+    items: list[Artifact]
+    filename: str = ""  # Only a batch has a ZIP name.
+
+    def expire(self) -> None:
+        for item in self.items:
+            item.expire()
+
+
 class Artifacts:
     """Keep the reviewed bytes and their inputs together. Only the backend sees paths."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._files: OrderedDict[str, Artifact] = OrderedDict()
+        self._reviews: OrderedDict[str, Review] = OrderedDict()
         self._closed = False
 
     def lookup(self, fingerprint: str, supports: bool, *, reviewing: bool) -> dict[str, Any] | None:
         with self._lock:
-            for item in self._files.values():
-                if fingerprint and item.fingerprint == fingerprint and item.result["supports"] == supports and item.present():
-                    if reviewing:
-                        self._files.move_to_end(item.result["job"])
-                    return item.result.copy()
+            for key, review in reversed(self._reviews.items()):
+                for item in review.items:
+                    if fingerprint and item.fingerprint == fingerprint and item.result["supports"] == supports and item.present():
+                        if reviewing:
+                            self._reviews.move_to_end(key)
+                        return item.result.copy()
         return None
 
     def reviewed(self, job: Any) -> Artifact:
@@ -122,7 +150,7 @@ class Artifacts:
             return self._reviewed(job)
 
     def _reviewed(self, job: Any) -> Artifact:
-        item = self._files.get(job) if isinstance(job, str) else None
+        item = next((item for review in self._reviews.values() for item in review.items if item.result["job"] == job), None)
         if not item or not item.present():
             raise MakerError(404, "unknown_slice", "This slice has expired. Slice again.")
         return item
@@ -143,25 +171,49 @@ class Artifacts:
 
     def previous(self, given: dict[str, Any]) -> Artifact | None:
         with self._lock:
-            for item in reversed(self._files.values()):
-                if all(given.get(k) == item.setup[k] for k in ("design", "number")) and item.setup["plate"] == given.get("plate", 1):
-                    return item
+            for review in reversed(self._reviews.values()):
+                for item in review.items:
+                    if all(given.get(k) == item.setup[k] for k in ("design", "number")) and item.setup["plate"] == given.get("plate", 1):
+                        return item
         return None
 
-    def keep(self, fingerprint: str, folder: tempfile.TemporaryDirectory[str], file: Path, result: dict[str, Any], setup: dict[str, Any], state: str) -> dict[str, Any]:
+    def keep(self, fingerprint: str, folder: tempfile.TemporaryDirectory[str], file: Path, result: dict[str, Any],
+             setup: dict[str, Any], state: str, pending: list[Artifact] | None = None) -> dict[str, Any]:
+        kept = {**result, "job": secrets.token_urlsafe(24)}
+        item = Artifact(fingerprint, folder, file, kept, setup, state, _stamp(file))
+        if pending is None:
+            self._publish(kept["job"], Review([item]))
+        else:
+            pending.append(item)
+        return kept.copy()
+
+    def complete(self, items: list[Artifact], filename: str) -> dict[str, Any]:
+        batch = secrets.token_urlsafe(24)
+        self._publish(batch, Review(items, filename))
+        return {"batch": batch, "filename": filename, "files": [item.result.copy() for item in items]}
+
+    def _publish(self, key: str, review: Review) -> None:
+        # All plates enter and leave the history together.
         with self._lock:
             if self._closed:
                 raise MakerError(409, "slicing_closed", "Open Maker is closing.")
-            job = secrets.token_urlsafe(24)
-            kept = {**result, "job": job}
-            self._files[job] = Artifact(fingerprint, folder, file, kept, setup, state, _stamp(file))
-            if len(self._files) > 4:
-                self._files.popitem(last=False)[1].expire()
-            return kept.copy()
+            for number, item in enumerate(review.items, 1):
+                if not item.present():
+                    raise MakerError(409, "slicing_changed", f"Plate {number} of {len(review.items)} changed. Slice again.")
+            self._reviews[key] = review
+            if len(self._reviews) > 4:
+                self._reviews.popitem(last=False)[1].expire()
+
+    def batch(self, key: str) -> Review:
+        with self._lock:
+            review = self._reviews.get(key)
+            if not review or not review.filename or not all(item.present() for item in review.items):
+                raise MakerError(404, "unknown_slice", "This set of plates has expired. Slice again.")
+            return review
 
     def close(self) -> None:
         with self._lock:
             self._closed = True
-            for item in self._files.values():
-                item.expire()
-            self._files.clear()
+            for review in self._reviews.values():
+                review.expire()
+            self._reviews.clear()

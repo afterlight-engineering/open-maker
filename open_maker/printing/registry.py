@@ -74,6 +74,9 @@ class Registry:
             raise MakerError(422, "choose_slicer", "Choose a slicer.")
         return next(iter(self._builtins))
 
+    def native(self, name: str) -> bool:
+        return name in self._builtins
+
     def available(self) -> list[dict[str, Any]]:
         listed = [{"id": name, "allowed": True, "native": True} for name in self._builtins]
         return listed + [{"id": name, "allowed": item.allowed} for name, item in self._plugins.printing().items() if name not in self._builtins]

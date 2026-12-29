@@ -6,8 +6,11 @@ import type { ProcessOption } from "./SliceSettings";
 import { NATIVE_SLICERS, preferredSlicer, type SlicerDevice } from "./devices";
 
 type SlicerInfo = { filaments?: FilamentProfile[]; input: "3mf" | "stl"; options: ProcessOption[] };
-type Slice = { plate?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
-type Progress = { state: "waiting" | "running" } | { state: "done"; result: Slice } | { state: "failed"; error: { message: string; code: string } };
+type Slice = { plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
+type Batch = { batch: string; filename: string; files: Slice[] };
+type Running = { state: "waiting" | "running"; plate?: number; plates?: number };
+type Expected = { plate: number; parts: string[] };
+type Progress = Running | { state: "done"; result: Slice | Batch } | { state: "failed"; error: { message: string; code: string } };
 
 interface Settings {
   design: string;
@@ -44,8 +47,8 @@ export function useSlicers(initial = "") {
   return { slicers, slicer, setSlicer, problem };
 }
 
-async function finished(ticket: string, signal: AbortSignal, update: (state: "waiting" | "running") => void) {
-  update("waiting");
+async function finished(ticket: string, signal: AbortSignal, update: (progress: Running) => void) {
+  update({ state: "waiting" });
   while (true) {
     await new Promise((done) => window.setTimeout(done, 500));
     signal.throwIfAborted();
@@ -53,7 +56,7 @@ async function finished(ticket: string, signal: AbortSignal, update: (state: "wa
     signal.throwIfAborted();
     if (status.state === "done") return status.result;
     if (status.state === "failed") throw new Trouble(status.error.message, false, status.error.code);
-    update(status.state);
+    update(status);
   }
 }
 
@@ -61,7 +64,7 @@ export function usePrinting(design: string, number: number, initialSlicer?: stri
   const { slicers, slicer, setSlicer, problem: unavailable } = useSlicers(initialSlicer);
   const [step, setStep] = useState<"choose" | "settings" | "slicing" | "review">("choose");
   const [problem, setProblem] = useState("");
-  const [progress, setProgress] = useState<"waiting" | "running">("running");
+  const [progress, setProgress] = useState<Running>({ state: "running" });
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => current.current?.abort(), []);
   const openedSlicer = useRef<{ id: string; result: Promise<SlicerInfo> } | undefined>(undefined);
@@ -80,27 +83,38 @@ export function usePrinting(design: string, number: number, initialSlicer?: stri
     return result;
   }, [native, slicer, design, number]);
 
-  async function measure(settings: Settings, printer: string, parts?: string[]) {
+  async function measure(settings: Settings, printer: string, expected?: Expected[]) {
     if (current.current || !printer || !slicer) return;
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
     setProblem("");
-    setProgress("running");
+    setProgress({ state: "running" });
     setStep("slicing");
     try {
       await inspectSlicer(printer);
       signal.throwIfAborted();
-      const result = await ask<Slice | { ticket: string }>("/api/printing/slice", { ...settings, printer, slicer, background: true }, signal);
+      const all = !!expected && expected.length > 1;
+      const request = all ? { ...settings, plate: undefined, all_plates: true } : settings;
+      const result = await ask<Slice | Batch | { ticket: string }>("/api/printing/slice", { ...request, printer, slicer, background: true }, signal);
       signal.throwIfAborted();
       const made = "ticket" in result ? await finished(result.ticket, signal, setProgress) : result;
       signal.throwIfAborted();
-      if (!made.job || !made.filename || !made.layers) throw new Trouble("The slicer didn’t return a usable file. Try another profile.");
-      if (parts && (made.plate !== settings.plate || JSON.stringify(made.parts) !== JSON.stringify(parts))) {
+      const files = "files" in made ? made.files : [made];
+      if (all !== ("files" in made) || ("files" in made && (!made.batch || !made.filename)) ||
+        files.some((file) => !file.job || !file.filename || !file.layers)) {
+        throw new Trouble("The slicer didn’t return a usable file. Try another profile.");
+      }
+      if (expected && (files.length !== expected.length || new Set(files.map((file) => file.job)).size !== files.length ||
+        expected.some(({ plate, parts }, index) => {
+          const file = files[index]!;
+          return file.plate !== plate || (all && file.plates !== files.length) || JSON.stringify(file.parts) !== JSON.stringify(parts);
+        }))) {
         throw new Trouble("The parts on this plate changed. Review the layout and slice again.");
       }
       setStep("review");
-      return made;
+      const bundle = "files" in made ? { id: made.batch, filename: made.filename } : undefined;
+      return files.map((file) => ({ ...file, bundle }));
     } catch (error) {
       if (!signal.aborted) {
         setProblem(!native && error instanceof Trouble && error.code === "plugin_refused"

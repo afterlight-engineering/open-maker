@@ -13,3 +13,4 @@
 .slice-tools .slice-check { display: flex; align-items: center; gap: var(--x8); min-height: var(--press-small); cursor: pointer; }
 .slice-check:not(.switch) input { accent-color: var(--olive); }
 .slice-swatch { display: inline-block; width: 0.58em; height: 0.58em; border-radius: 50%; flex: none; }
+.plate-switch button i { display: inline-block; width: 0.45em; height: 0.45em; border-radius: 50%; background: var(--red); margin-inline-start: var(--x6); vertical-align: middle; }

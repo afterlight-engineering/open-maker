@@ -157,3 +157,23 @@ it("keeps the cut slider on its original range when the layer preview closes", a
   rerender(<Stage {...stage} />);
   expect(screen.getByRole("slider", { name: "How far" }).closest(".cut-through .slide")).toHaveStyle({ "--at": "0.25" });
 });
+
+it("restores the inspected layer when returning to a plate in the same batch", async () => {
+  const layers = [0.2, 0.4, 0.6].map((height) => ({ height, paths: {}, moves: [] }));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, data: { layers } })));
+  const plate = [256, 256, 256];
+  const batch = { id: "batch", choose: vi.fn(), plates: [{ name: "Base", warning: false }, { name: "Lid", warning: true }] };
+  const show = (index: number) => <Stage {...stage} sliced={{ job: "id" + index, plate, batch: { ...batch, selected: index } }} />;
+  const { rerender } = render(show(1));
+  fireEvent.change(await screen.findByRole("slider", { name: "Layer" }), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Plate 2" }));
+  expect(batch.choose).toHaveBeenCalledWith(2);
+  rerender(show(2));
+  expect(await screen.findByRole("slider", { name: "Layer" })).toHaveValue("3");
+  expect(screen.getByRole("button", { name: "Plate 2", pressed: true })).toHaveAccessibleDescription(/Lid/);
+  // Visiting Adjust and reopening Layers should preserve the other plates too.
+  rerender(<Stage {...stage} />);
+  rerender(show(2));
+  rerender(show(1));
+  expect(await screen.findByRole("slider", { name: "Layer" })).toHaveValue("2");
+});

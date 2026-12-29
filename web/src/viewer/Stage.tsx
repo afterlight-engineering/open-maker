@@ -52,7 +52,7 @@ const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
 export function Stage({ built, version, colour, room: given, plate, overview = null, sliced, onCloseSlice, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
-  const inspection = useSliceInspection(sliced?.job, sliced?.colour ?? colour.hexes[0]);
+  const inspection = useSliceInspection(sliced?.job, sliced?.colour ?? colour.hexes[0], sliced?.batch?.id);
   const slice = inspection.view;
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -107,7 +107,7 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
       ) : sliced ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" ref={phone ? barRef : undefined}>
-            <SlicePreview inspection={inspection} close={onCloseSlice ?? reset} top={() => lookFrom("top")} reset={reset} />
+            <SlicePreview batch={sliced.batch} inspection={inspection} close={onCloseSlice ?? reset} top={() => lookFrom("top")} reset={reset} />
           </div>
         </div>
       ) : built ? (
