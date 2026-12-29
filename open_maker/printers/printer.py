@@ -1,10 +1,10 @@
-"""One printer is its name and how wide, deep and high it prints. Only names on our list are used, and any other one is “your printer”."""
+"""A printer has a name, a build volume and a kind: filament or resin."""
 
 from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from ..engine.errors import MakerError
 from ..words import understood
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 Printer = dict[str, Any]
 Size = tuple[float, float, float]
+Kind = Literal["filament", "resin"]
 LIST = Path(__file__).with_name("printers.json")
 SMALLEST, LARGEST = 20, 3000  # mm, for each side
 
@@ -24,6 +25,7 @@ class Room(NamedTuple):
 
     size: Size
     says: str
+    kind: Kind = "filament"
 
 
 def in_mm(size: Any) -> str:
@@ -33,12 +35,17 @@ def in_mm(size: Any) -> str:
 USUAL = Room((256.0, 256.0, 256.0), "a printer of 256 × 256 × 256 mm")  # as long as nobody has chosen one
 
 
+def _kind(value: object) -> Kind:
+    return "resin" if value == "resin" else "filament"
+
+
 def room(one: Printer | None) -> Room:
     if one is None:
         return USUAL
     name = one["name"]
     called = f"{'an' if name[0] in 'AEIOU' else 'a'} {name}" if name else "your printer"
-    return Room(tuple(map(float, one["size"])), f"{called} with room for {in_mm(one['size'])}")  # type: ignore[arg-type]
+    size = tuple(map(float, one["size"]))
+    return Room(size, f"{called} with room for {in_mm(size)}", _kind(one.get("kind")))  # type: ignore[arg-type]
 
 
 def for_the_ai(one: Printer) -> str:
@@ -50,7 +57,10 @@ def listed() -> dict[str, Printer]:
     """All that are on the list, by maker and name, each also with the page that its size is from. Read when somebody first asks."""
 
     makers = understood(LIST.read_text(encoding="utf-8"))["makers"]
-    return {name: {"name": name, "size": one["size"], "from": one["from"]} for maker in makers for one in maker["printers"] if (name := f"{maker['name']} {one['name']}")}
+    return {
+        name: {"name": name, "size": one["size"], "kind": _kind(one.get("kind")), "from": one["from"]}
+        for maker in makers for one in maker["printers"] if (name := f"{maker['name']} {one['name']}")
+    }
 
 
 def sound(value: Any) -> Printer | None:
@@ -64,8 +74,11 @@ def sound(value: Any) -> Printer | None:
         return None
     name = value.get("name")
     known = listed().get(name) if isinstance(name, str) else None
-    size = [round(side, 1) for side in size]
-    return {"name": known["name"], "size": [min(sides) for sides in zip(size, known["size"], strict=True)]} if known else {"name": "", "size": size}
+    if known is None:
+        return {"name": "", "size": [round(side, 1) for side in size], "kind": _kind(value.get("kind"))}
+    # The catalogue gives the kind and the largest size. Keep the Saturn's two decimal places.
+    size = [min(round(side, 2), most) for side, most in zip(size, known["size"], strict=True)]
+    return {"name": known["name"], "size": size, "kind": known["kind"]}
 
 
 # Which one somebody chose. It stands in the settings, also that of a single design: the folder of a design may come from a stranger.

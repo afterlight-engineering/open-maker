@@ -8,7 +8,7 @@ import "./printers.css";
 
 const NONE = "none";
 /** “Bambu Lab A1 mini, 180 × 180 × 180 mm” */
-const inWords = ({ name, size }: Printer) => `${name || "My own"}, ${size.join(" × ")} mm`;
+const inWords = ({ name, size, kind }: Printer) => `${name || "My own"}, ${size.join(" × ")} mm${kind === "resin" ? ", resin" : ""}`;
 
 interface PickPrinterProps {
   /** The one for all designs. */
@@ -90,10 +90,10 @@ function InSlicers({ onTake }: { onTake: (wanted: PrinterWanted) => void }) {
   if (!there) return <p className="hint" role="status">Looking</p>;
   return (
     <div role="status">
-      {there.found.map(({ slicer, name, size }) => (
+      {there.found.map(({ slicer, ...printer }) => (
         <p key={slicer} className="found">
-          <span>{slicer} is set to {inWords({ name: name || "your own printer", size })}.</span>
-          <button type="button" className="done" onClick={() => onTake({ name, size })}>Take it</button>
+          <span>{slicer} is set to {inWords({ ...printer, name: printer.name || "your own printer" })}.</span>
+          <button type="button" className="done" onClick={() => onTake(printer)}>Take it</button>
         </p>
       ))}
       <p className="hint">{there.found.length ? "Only its name and its size were read there. Your AI gets both when you take it." : `No printer was found in ${there.looked.join(" or ")} on this computer. Other slicers can’t be read yet.`}</p>

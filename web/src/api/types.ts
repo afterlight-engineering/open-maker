@@ -77,6 +77,7 @@ export interface Printer {
   name: string;
   /** How wide, deep and high it prints, in mm. */
   size: number[];
+  kind: "filament" | "resin";
 }
 
 /** One on our list, with its maker’s page that this is from. */

@@ -6,9 +6,15 @@ import { Checks } from "../components/Checks";
 import { useMaker } from "../state";
 import { MyPrinter, PickPrinter } from "./MyPrinter";
 
-const a1: Printer = { name: "Bambu Lab A1", size: [256, 256, 256] };
-const mini: Printer = { name: "Bambu Lab A1 mini", size: [180, 180, 180] };
-const printers: ListedPrinter[] = [{ ...a1, from: "https://bambulab.com/a1" }, { ...mini, from: "https://bambulab.com/a1-mini" }, { name: "Prusa MK4S", size: [250, 210, 220], from: "https://prusa3d.com/mk4s" }];
+const a1: Printer = { name: "Bambu Lab A1", size: [256, 256, 256], kind: "filament" };
+const mini: Printer = { name: "Bambu Lab A1 mini", size: [180, 180, 180], kind: "filament" };
+const saturn: Printer = { name: "Elegoo Saturn 4 Ultra 12K", size: [218.88, 122.88, 220], kind: "resin" };
+const printers: ListedPrinter[] = [
+  { ...a1, from: "https://bambulab.com/a1" },
+  { ...mini, from: "https://bambulab.com/a1-mini" },
+  { name: "Prusa MK4S", size: [250, 210, 220], kind: "filament", from: "https://prusa3d.com/mk4s" },
+  { ...saturn, from: "https://global.elegoo.com/products/saturn-4-ultra-12k-10inch-monochrome-lcd-resin-3d-printer" },
+];
 
 const onChoose = vi.fn();
 let asked: string[];
@@ -29,6 +35,16 @@ const says = () => field().selectedOptions[0]!.textContent;
 const listed = () => screen.findByRole("option", { name: "Prusa MK4S, 250 × 210 × 220 mm" });
 
 describe("the list of printers", () => {
+  it("shows which printer uses resin and lets you choose it for a design", async () => {
+    const label = "Elegoo Saturn 4 Ultra 12K, 218.88 × 122.88 × 220 mm, resin";
+    const { rerender } = render(<PickPrinter printer={a1} design="tray-1" own={mini} onChoose={onChoose} />);
+    await screen.findByRole("option", { name: label });
+    await userEvent.selectOptions(field(), label);
+    expect(onChoose).toHaveBeenLastCalledWith({ name: saturn.name }, "tray-1");
+    rerender(<PickPrinter printer={a1} design="tray-1" own={saturn} onChoose={onChoose} />);
+    expect(says()).toBe(label);
+  });
+
   it("says what counts until one is chosen, and chooses one for all designs", async () => {
     render(<PickPrinter printer={null} design="tray-1" onChoose={onChoose} />);
     await listed();
@@ -52,7 +68,7 @@ describe("the list of printers", () => {
   });
 
   it("shows one that isn’t on it, or that has another size there", async () => {
-    const { rerender } = render(<PickPrinter printer={{ name: "", size: [310, 300, 405] }} onChoose={onChoose} />);
+    const { rerender } = render(<PickPrinter printer={{ name: "", size: [310, 300, 405], kind: "filament" }} onChoose={onChoose} />);
     await listed();
     expect(says()).toBe("My own, 310 × 300 × 405 mm");
     rerender(<PickPrinter printer={{ ...a1, size: [256, 256, 250] }} onChoose={onChoose} />);
@@ -76,7 +92,7 @@ describe("the printer in the settings", () => {
   });
 
   it("comes from a slicer only after a press", async () => {
-    slicers = { found: [{ slicer: "Bambu Studio", ...mini }, { slicer: "OrcaSlicer", name: "", size: [310, 300, 405] }], looked: [] };
+    slicers = { found: [{ slicer: "Bambu Studio", ...mini }, { slicer: "OrcaSlicer", name: "", size: [310, 300, 405], kind: "filament" }], looked: [] };
     render(<MyPrinter printer={null} onChoose={onChoose} />);
     await listed();
     expect(asked).toEqual(["/api/printers"]);
@@ -84,7 +100,7 @@ describe("the printer in the settings", () => {
     expect(await screen.findByText("Bambu Studio is set to Bambu Lab A1 mini, 180 × 180 × 180 mm.")).toBeVisible();
     expect(screen.getByText(/Only its name and its size were read there. Your AI gets both/)).toBeVisible();
     await userEvent.click(screen.getAllByRole("button", { name: "Take it" })[1]!);
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith({ name: "", size: [310, 300, 405] });
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith({ name: "", size: [310, 300, 405], kind: "filament" });
     await waitFor(() => expect(screen.queryByText(/is set to/)).toBeNull());
   });
 
