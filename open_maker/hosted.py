@@ -53,7 +53,7 @@ GONE = {
     "/api/printing", "/api/printing/open", "/api/printing/close", "/api/printing/slice", "/api/printing/send", "/api/printing/confirm",
     "/api/printing/start", "/api/printing/pause", "/api/printing/go-on", "/api/printing/stop", "/api/printing/light",
     "/api/slicing/slicers", "/api/slicing/estimate", "/api/slicing/status",
-    "/api/check/supports",
+    "/api/check/supports", "/api/slicing/resin",
 }  # fmt: skip
 # What is said in the place of a sentence that speaks of a disk, a drive or the Terminal, by the code of the error.
 INSTEAD = {
