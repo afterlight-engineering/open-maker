@@ -6,8 +6,9 @@ import secrets
 import tempfile
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -70,13 +71,33 @@ class SliceJobs:
             return {"state": "failed", "error": {"code": "slice_failed", "message": "Slicing failed. Try again."}}
 
 
-@dataclass(frozen=True)
+def _stamp(path: Path) -> tuple[int, ...]:
+    info = path.stat(follow_symlinks=False)
+    return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size
+
+
+@dataclass
 class Artifact:
     fingerprint: str
     folder: tempfile.TemporaryDirectory[str]
     file: Path
     result: dict[str, Any]
     setup: dict[str, Any]
+    state: str
+    stamp: tuple[int, ...]
+    readers: int = 0
+    expired: bool = False
+
+    def present(self) -> bool:
+        try:
+            return self.stamp == _stamp(self.file)
+        except OSError:
+            return False
+
+    def expire(self) -> None:
+        self.expired = True
+        if not self.readers:
+            self.folder.cleanup()
 
 
 class Artifacts:
@@ -90,7 +111,7 @@ class Artifacts:
     def lookup(self, fingerprint: str, supports: bool, *, reviewing: bool) -> dict[str, Any] | None:
         with self._lock:
             for item in self._files.values():
-                if fingerprint and item.fingerprint == fingerprint and item.result["supports"] == supports and item.file.is_file():
+                if fingerprint and item.fingerprint == fingerprint and item.result["supports"] == supports and item.present():
                     if reviewing:
                         self._files.move_to_end(item.result["job"])
                     return item.result.copy()
@@ -98,10 +119,27 @@ class Artifacts:
 
     def reviewed(self, job: Any) -> Artifact:
         with self._lock:
-            item = self._files.get(job) if isinstance(job, str) else None
-            if not item or not item.file.is_file():
-                raise MakerError(404, "unknown_slice", "This slice has expired. Slice again.")
-            return item
+            return self._reviewed(job)
+
+    def _reviewed(self, job: Any) -> Artifact:
+        item = self._files.get(job) if isinstance(job, str) else None
+        if not item or not item.present():
+            raise MakerError(404, "unknown_slice", "This slice has expired. Slice again.")
+        return item
+
+    @contextmanager
+    def reading(self, job: str) -> Iterator[Artifact]:
+        # Let an active reader finish even if a newer slice takes this job's place.
+        with self._lock:
+            item = self._reviewed(job)
+            item.readers += 1
+        try:
+            yield item
+        finally:
+            with self._lock:
+                item.readers -= 1
+                if item.expired and not item.readers:
+                    item.folder.cleanup()
 
     def previous(self, given: dict[str, Any]) -> Artifact | None:
         with self._lock:
@@ -110,20 +148,20 @@ class Artifacts:
                     return item
         return None
 
-    def keep(self, fingerprint: str, folder: tempfile.TemporaryDirectory[str], file: Path, result: dict[str, Any], setup: dict[str, Any]) -> dict[str, Any]:
+    def keep(self, fingerprint: str, folder: tempfile.TemporaryDirectory[str], file: Path, result: dict[str, Any], setup: dict[str, Any], state: str) -> dict[str, Any]:
         with self._lock:
             if self._closed:
                 raise MakerError(409, "slicing_closed", "Open Maker is closing.")
             job = secrets.token_urlsafe(24)
             kept = {**result, "job": job}
-            self._files[job] = Artifact(fingerprint, folder, file, kept, setup)
+            self._files[job] = Artifact(fingerprint, folder, file, kept, setup, state, _stamp(file))
             if len(self._files) > 4:
-                self._files.popitem(last=False)[1].folder.cleanup()
+                self._files.popitem(last=False)[1].expire()
             return kept.copy()
 
     def close(self) -> None:
         with self._lock:
             self._closed = True
             for item in self._files.values():
-                item.folder.cleanup()
+                item.expire()
             self._files.clear()

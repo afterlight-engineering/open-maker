@@ -75,7 +75,7 @@ class Registry:
         return next(iter(self._builtins))
 
     def available(self) -> list[dict[str, Any]]:
-        listed = [{"id": name, "allowed": True} for name in self._builtins]
+        listed = [{"id": name, "allowed": True, "native": True} for name in self._builtins]
         return listed + [{"id": name, "allowed": item.allowed} for name, item in self._plugins.printing().items() if name not in self._builtins]
 
     @contextmanager

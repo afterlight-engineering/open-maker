@@ -222,7 +222,12 @@ def _models(file: Path, data: dict[str, list[Page]], engine: str, library: Pages
         maker = "Bambu Lab" if file.stem == "BBL" else file.stem
         row = {"name": name, "maker": maker, "kind": "filament", "nozzles": nozzles, "slicer": engine,
                **shape}
-        found[name] = Model(row, file, machine, processes, filaments, _names(model.get("default_materials")))
+        entry = Model(row, file, machine, processes, filaments, _names(model.get("default_materials")))
+        try:
+            entry.presets("")  # A build volume alone does not mean there is a usable process and material.
+        except MakerError:
+            row["unavailable"] = True
+        found[name] = entry
     return found
 
 

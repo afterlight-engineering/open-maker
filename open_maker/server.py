@@ -22,7 +22,7 @@ from collections.abc import Iterator, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qs, quote, unquote
 
 from . import SOURCE, __version__, brought, files, hosted, spot
 from .ai import AIs, looking_up
@@ -43,7 +43,7 @@ from .parts import named
 from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
-from .printers import printer, slicers
+from .printers import covers, printer, slicers
 from .printing.registry import Registry
 from .printing.slicing import Slicing, factories
 from .roots import FIRST, Roots
@@ -544,17 +544,20 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, _format: str, *_given: Any) -> None:
         return
 
-    def _send(self, status: int, kind: str, body: bytes, **more: str) -> None:
+    def _headers(self, status: int, kind: str, length: int, **more: str) -> None:
         self.send_response(status)
         if self.close_connection:
             self.send_header("Connection", "close")
         if self.welcome and self.server.key:
             self.send_header("Set-Cookie", f"{self.server.cookie}; Path=/; Max-Age={KNOWN_SECONDS}; HttpOnly; SameSite=Strict")
         self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(length))
         for name, value in {**SAFE, "Cache-Control": "no-store", **{name.replace("_", "-"): value for name, value in more.items()}}.items():
             self.send_header(name, value)
         self.end_headers()
+
+    def _send(self, status: int, kind: str, body: bytes, **more: str) -> None:
+        self._headers(status, kind, len(body), **more)
         self.wfile.write(body)
 
     def _refused(self, exc: MakerError) -> None:
@@ -644,11 +647,43 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)
         elif path == "/api/filaments":
             self._json(200, envelope(data=maker.filaments.about()))
-        elif path == "/api/printing":
+        elif path in ("/api/printing", "/api/printing/download"):
             hosted.may_ask(path)
-            self._json(200, envelope(data={"slicers": maker.slicers.available()}))
-        elif path == "/api/printers":
-            self._json(200, envelope(data={"printers": list(printer.listed().values())}))
+            try:
+                fields = parse_qs(self.path.partition("?")[2], keep_blank_values=True, max_num_fields=2)
+                query = {key: value for key, (value,) in fields.items()}
+            except ValueError as exc:
+                raise MakerError(422, "slice_query", "Choose one slice.") from exc
+            if not query and path == "/api/printing":
+                self._json(200, envelope(data={"slicers": maker.slicers.available()}))
+            elif path == "/api/printing" and "preview" in query and query.keys() <= {"preview", "layer"}:
+                self._json(200, envelope(data=maker.slicing.preview(query["preview"], query.get("layer"))))
+            elif path == "/api/printing/download" and "job" in query and query.keys() <= {"job", "format"} and query.get("format", "gcode") == "gcode":
+                started = False
+                try:
+                    with maker.slicing.download(query["job"], gcode="format" in query) as (name, stream, length):
+                        self._headers(200, "application/octet-stream", length, Content_Disposition=f'attachment; filename="{name}"')
+                        started = True
+                        shutil.copyfileobj(stream, self.wfile)
+                except (MakerError, OSError):
+                    if not started:
+                        raise
+                    self.close_connection = True  # Never append an error response to a partial download.
+            else:
+                raise MakerError(422, "slice_query", "Choose one slice.")
+        elif path in ("/api/printers", "/api/printers/cover"):
+            hosted.may_ask(path)
+            try:
+                query = parse_qs(self.path.partition("?")[2], keep_blank_values=True, max_num_fields=2)
+                source, = query.get("slicer", [None])
+                model, = query.get("model", [""])
+            except ValueError as exc:
+                raise MakerError(404, "unknown_printer", "Choose one printer or slicer.") from exc
+            engine, rows = printer.native(source) if source is not None else (None, list(printer.listed().values()))
+            if path == "/api/printers":
+                self._json(200, envelope(data={"printers": covers.offered(rows, engine)}))
+            else:
+                self._send(200, "image/png", covers.cover(rows, model, engine))
         elif found := _ONE_DESIGN.match(path):
             self._json(200, envelope(data=maker.whole(maker.designs.open(found[1]))))
         elif found := _ONE_VERSION.match(path):

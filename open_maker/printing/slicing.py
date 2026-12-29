@@ -6,25 +6,28 @@ import hashlib
 import json
 import re
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, get_args
+from typing import IO, TYPE_CHECKING, Any, get_args
 
 from ..ai import advice_changed
 from ..engine.errors import MakerError
+from ..files import file_name
 from ..printers import printer
 from ..system import put
-from . import plates, process, slicers, supports
+from . import plates, process, slicers, supports, toolpaths
 from .jobs import Artifacts, SliceJobs
 from .sockets import Profiled, Use
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from ..ai import AdviceIdentity
     from ..designs import Design, Version
     from ..server import Maker
+    from .jobs import Artifact
     from .registry import Session
     from .sockets import Slicer
 
@@ -49,6 +52,7 @@ class Slicing:
         self.maker = maker
         self.jobs = SliceJobs()
         self.outputs = Artifacts()
+        self._preview = toolpaths.Preview()
 
     def close(self) -> None:
         self.jobs.close()
@@ -58,10 +62,38 @@ class Slicing:
     def file(self, job: str) -> Path:
         return self.outputs.reviewed(job).file
 
+    def _check_review(self, item: Artifact) -> None:
+        design = self.maker.designs.open(item.setup["design"])
+        version = self.maker.designs.version(design, item.setup["number"])
+        chosen = printer.chosen(self.maker.settings, design)
+        if design.shown != version.number or item.state != _review_state(design, version, chosen):
+            raise MakerError(409, "slicing_changed", "The design or printer changed. Slice again.")
+
+    def preview(self, job: str, layer: str | None) -> dict[str, Any]:
+        with self.outputs.reading(job) as item:
+            self._check_review(item)
+            result = self._preview.read(item.file, layer)
+            if not item.present():
+                raise MakerError(409, "slicing_changed", "The file changed while reading the preview. Slice again.")
+            self._check_review(item)
+            return dict(result)
+
+    @contextmanager
+    def download(self, job: str, *, gcode: bool = False) -> Iterator[tuple[str, IO[bytes], int]]:
+        with self.outputs.reading(job) as item:
+            self._check_review(item)
+            name = item.result["filename"]
+            if gcode and name.endswith(".3mf"):
+                with toolpaths.plate(item.file) as (source, length):
+                    yield name.removesuffix(".3mf"), source, length
+            else:
+                with item.file.open("rb") as source:
+                    yield name, source, item.file.stat().st_size
+
     def status(self, ticket: Any) -> dict[str, Any]:
         status = self.jobs.status(ticket)
         if job := status.get("result", {}).get("job"):
-            self.outputs.reviewed(job)
+            self._check_review(self.outputs.reviewed(job))
         return status
 
     def request(self, operation: str, given: dict[str, Any]) -> dict[str, Any]:
@@ -174,7 +206,7 @@ class Slicing:
 
             if not isinstance(adapter, slicers.Native):
                 raise MakerError(422, "slicing_advice", "Choose a slicer with compatible process profiles.")
-            result = advice.suggest(self.maker, design, version, model, adapter.base(model, material),
+            result = advice.suggest(self.maker, design, version, model if model in printer.listed() else "", adapter.base(model, material),
                                     given.get("intent", ""), selected["parts"], identity=request.identity)
             current()
             return result
@@ -189,10 +221,11 @@ class Slicing:
                    "brim": given.get("brim", selected["brim"]), "process": edits, "use": given.get("use", "every_day")}
 
         setup = {**given, "plate": selected["plate"], "printer": model}
+        state = _review_state(job.design, job.version, chosen)
         key = ""
         if revision:
             fingerprint = hashlib.sha256(body)
-            fingerprint.update(json.dumps([session.info["version"], revision, chosen, details, given.get("filament_profile"),
+            fingerprint.update(json.dumps([session.info["version"], revision, state, details, given.get("filament_profile"),
                                            given.get("plate_type"), given.get("colour")], sort_keys=True).encode())
             key = fingerprint.hexdigest()
         if job.expected is not None and key != job.expected:
@@ -214,7 +247,11 @@ class Slicing:
                 if operation == "supports":
                     folder.cleanup()
                     return summary
-                return self.outputs.keep(key, folder, result["file"], summary, setup)
+                suffix = "gcode.3mf" if result["file"].suffix.lower() == ".3mf" else "gcode"
+                plate = f"-plate-{selected['plate']}" if total > 1 else ""
+                name = file_name(job.design.title, job.version.number, suffix)
+                summary["filename"] = name.removesuffix("." + suffix) + plate + "." + suffix
+                return self.outputs.keep(key, folder, result["file"], summary, setup, state)
             except BaseException:
                 folder.cleanup()
                 raise
@@ -227,6 +264,10 @@ class Slicing:
             return {"supports": supports.compare(run(False), run(True), title), "plate": selected["plate"],
                     "slicer": details["slicer"], "use": details["use"], "material": material}
         return run(given.get("supports", selected["supports"]))
+
+
+def _review_state(design: Design, version: Version, chosen: printer.Printer | None) -> str:
+    return json.dumps([_state(design, version), chosen], sort_keys=True)
 
 
 def _state(design: Design, version: Version) -> str:
