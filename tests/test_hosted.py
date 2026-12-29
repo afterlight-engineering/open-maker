@@ -368,6 +368,7 @@ def test_with_their_own_key_it_is_about_their_account(front: Front, ask: Ask, mo
 
 
 def test_what_needs_a_computer_of_ones_own_can_not_be_asked_for(ask: Ask) -> None:
+    assert ask("/api/printing")[0] == 404
     for path in hosted.GONE:
         status, answer = ask(path, {"folder": "/etc", "repo": "a/b", "name": "x", "yes": True, "on": True, "relaunch": True})
         assert (status, answer["error"]["code"]) == (404, "not_here"), path

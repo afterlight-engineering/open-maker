@@ -44,6 +44,7 @@ from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
 from .printers import printer, slicers
+from .printing.registry import Registry
 from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
@@ -100,6 +101,7 @@ class Maker:
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
+        self.slicers = Registry(self.plugins)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
@@ -426,6 +428,9 @@ class Maker:
             return {"plugins": self.plugins.switch(given.get("name"), given.get("yes"))}
         if path.startswith("/api/filaments"):
             return self.filaments.post(path.removeprefix("/api/filaments"), given)
+        if path == "/api/printing/open":
+            with self.slicers.open(given.get("slicer", "")) as session:
+                return session.info
         if path == "/api/printer":  # for all designs, or for one alone. With `none` that one has the same as the others again
             one, design = printer.wanted(given), None if given.get("design") is None else self.designs.open(given["design"])
             printer.choose(self.settings, one, design)
@@ -631,6 +636,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)
         elif path == "/api/filaments":
             self._json(200, envelope(data=maker.filaments.about()))
+        elif path == "/api/printing":
+            hosted.may_ask(path)
+            self._json(200, envelope(data={"slicers": maker.slicers.available()}))
         elif path == "/api/printers":
             self._json(200, envelope(data={"printers": list(printer.listed().values())}))
         elif found := _ONE_DESIGN.match(path):
@@ -830,6 +838,7 @@ class Server(ThreadingHTTPServer):
     def server_close(self) -> None:
         super().server_close()
         # Everything that it started ends with it: the AI's program, its helpers and the box.
+        self.maker.slicers.close()
         self.maker.ais.close()
         for turn in list(self.maker.turns.values()):
             turn.stop()
