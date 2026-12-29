@@ -82,13 +82,13 @@ def _pieces(triangles: list[Triangle]) -> dict[str, str]:
 def _fits(corners: Any, room: Room) -> dict[str, str]:
     found, own = fit(corners, room.size), in_mm(np.round(np.ptp(corners.reshape(-1, 3), axis=0), 1))
     if not found.over:
-        return _row("fits", "Fits the printer", True, f"{own}, in {room.says}{', turned by a quarter' if found.turn else ''}.")
+        return _row("fits", "Fits the build volume", True, f"{own}, in {room.says}{', turned by a quarter' if found.turn else ''}.")
     if found.goes:
         helps = f"Turned by {found.turn} degrees on the bed, it fits."
     else:
         helps = f"Turned by a quarter, it is still {found.still}. " if found.still else "" if found.on_its_side else "Turning it doesn't help. "
         helps += "Laid on another side it fits, but then other places may hang in the air." if found.on_its_side else "Make it smaller, or ask for several parts that go together."
-    return _row("fits", "Fits the printer", False, f"{own}, {found.over} for {room.says}. {helps}")
+    return _row("fits", "Fits the build volume", False, f"{own}, {found.over} for {room.says}. {helps}")
 
 
 def _stands(area: Any, on_the_bed: Any, down: Any) -> dict[str, str]:

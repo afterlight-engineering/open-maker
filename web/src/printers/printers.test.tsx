@@ -4,7 +4,7 @@ import { Trouble } from "../api/client";
 import type { ListedPrinter, Printer } from "../api/types";
 import { Checks } from "../components/Checks";
 import { useMaker } from "../state";
-import { MyPrinter, PickPrinter } from "./MyPrinter";
+import { DesignPrinter, MyPrinter } from "./MyPrinter";
 
 const a1: Printer = { name: "Bambu Lab A1", size: [256, 256, 256], kind: "filament" };
 const mini: Printer = { name: "Bambu Lab A1 mini", size: [180, 180, 180], kind: "filament" };
@@ -34,50 +34,62 @@ const field = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "My 
 const says = () => field().selectedOptions[0]!.textContent;
 const listed = () => screen.findByRole("option", { name: "Prusa MK4S, 250 × 210 × 220 mm" });
 
-describe("the list of printers", () => {
-  it("shows which printer uses resin and lets you choose it for a design", async () => {
+describe("the printer in the fit check", () => {
+  const designField = () => screen.getByRole("combobox", { name: "Printer for this design" });
+  const showPicker = () => userEvent.click(screen.getByRole("button", { name: "Change printer for this design" }));
+
+  it("shows the workshop printer and only sets or clears an override for the open design", async () => {
     const label = "Elegoo Saturn 4 Ultra 12K, 218.88 × 122.88 × 220 mm, resin";
-    const { rerender } = render(<PickPrinter printer={a1} design="tray-1" own={mini} onChoose={onChoose} />);
+    const { rerender } = render(<DesignPrinter printer={a1} design="tray-1" onChoose={onChoose} />);
+    expect(screen.getByText("Workshop printer: Bambu Lab A1, 256 × 256 × 256 mm")).toBeVisible();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(asked).toEqual([]);
+
+    await showPicker();
     await screen.findByRole("option", { name: label });
-    await userEvent.selectOptions(field(), label);
-    expect(onChoose).toHaveBeenLastCalledWith({ name: saturn.name }, "tray-1");
-    rerender(<PickPrinter printer={a1} design="tray-1" own={saturn} onChoose={onChoose} />);
-    expect(says()).toBe(label);
+    await userEvent.selectOptions(designField(), label);
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith({ name: saturn.name }, "tray-1");
+
+    rerender(<DesignPrinter printer={a1} design="tray-1" own={saturn} onChoose={onChoose} />);
+    expect(screen.getByText("Printer for this design: " + label)).toBeVisible();
+    await userEvent.selectOptions(designField(), "Use workshop default");
+    expect(onChoose).toHaveBeenLastCalledWith({ none: true }, "tray-1");
+
+    rerender(<DesignPrinter printer={a1} design="tray-1" onChoose={onChoose} />);
+    expect(screen.getByText("Workshop printer: Bambu Lab A1, 256 × 256 × 256 mm")).toBeVisible();
+    expect(designField()).toHaveValue("none");
   });
 
+  it("lets a design keep the exact workshop printer when its dimensions differ from the catalogue", async () => {
+    const workshop = { ...a1, size: [256, 256, 250] };
+    render(<DesignPrinter printer={workshop} design="tray-1" onChoose={onChoose} />);
+    await showPicker();
+    await listed();
+    await userEvent.selectOptions(designField(), "Bambu Lab A1, 256 × 256 × 250 mm");
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith(workshop, "tray-1");
+  });
+});
+
+describe("the workshop list of printers", () => {
   it("says what counts until one is chosen, and chooses one for all designs", async () => {
-    render(<PickPrinter printer={null} design="tray-1" onChoose={onChoose} />);
+    render(<MyPrinter printer={null} onChoose={onChoose} />);
     await listed();
     expect(says()).toBe("Choose my printer");
-    expect(screen.queryByRole("checkbox")).toBeNull(); // there is nothing yet that could differ from it
     await userEvent.selectOptions(field(), "Prusa MK4S, 250 × 210 × 220 mm");
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith({ name: "Prusa MK4S" }, undefined);
-  });
-
-  it("chooses for one design alone while that is ticked, and without the tick it has the usual one again", async () => {
-    const { rerender } = render(<PickPrinter printer={a1} design="tray-1" onChoose={onChoose} />);
-    await listed();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Only for this design" }));
-    expect(onChoose).toHaveBeenLastCalledWith(a1, "tray-1");
-    rerender(<PickPrinter printer={a1} design="tray-1" own={mini} onChoose={onChoose} />);
-    expect(says()).toBe("Bambu Lab A1 mini, 180 × 180 × 180 mm");
-    await userEvent.selectOptions(field(), "Prusa MK4S, 250 × 210 × 220 mm");
-    expect(onChoose).toHaveBeenLastCalledWith({ name: "Prusa MK4S" }, "tray-1");
-    await userEvent.click(screen.getByRole("checkbox", { name: "Only for this design" }));
-    expect(onChoose).toHaveBeenLastCalledWith({ none: true }, "tray-1");
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith({ name: "Prusa MK4S" });
   });
 
   it("shows one that isn’t on it, or that has another size there", async () => {
-    const { rerender } = render(<PickPrinter printer={{ name: "", size: [310, 300, 405], kind: "filament" }} onChoose={onChoose} />);
+    const { rerender } = render(<MyPrinter printer={{ name: "", size: [310, 300, 405], kind: "filament" }} onChoose={onChoose} />);
     await listed();
     expect(says()).toBe("My own, 310 × 300 × 405 mm");
-    rerender(<PickPrinter printer={{ ...a1, size: [256, 256, 250] }} onChoose={onChoose} />);
+    rerender(<MyPrinter printer={{ ...a1, size: [256, 256, 250] }} onChoose={onChoose} />);
     expect(says()).toBe("Bambu Lab A1, 256 × 256 × 250 mm");
   });
 
   it("says what went wrong", async () => {
     onChoose.mockRejectedValueOnce(new Trouble("Open Maker does not answer."));
-    render(<PickPrinter printer={null} onChoose={onChoose} />);
+    render(<MyPrinter printer={null} onChoose={onChoose} />);
     await listed();
     await userEvent.selectOptions(field(), "Bambu Lab A1, 256 × 256 × 256 mm");
     expect(await screen.findByRole("alert")).toHaveTextContent("Open Maker does not answer.");
@@ -153,7 +165,7 @@ it("never shows what was measured against the printer before", async () => {
 });
 
 it("shows that what stands there is about the printer before, until it is measured again", () => {
-  const checks = (old?: boolean) => <Checks asked={1} rows={[{ id: "fits", label: "Fits the printer", status: "good", says: "" }]} old={old} moving={false} busy={false} onCheck={vi.fn()} onAgain={vi.fn()} onFix={vi.fn()} />;
+  const checks = (old?: boolean) => <Checks asked={1} rows={[{ id: "fits", label: "Fits the build volume", status: "good", says: "" }]} old={old} moving={false} busy={false} onCheck={vi.fn()} onAgain={vi.fn()} onFix={vi.fn()} />;
   const { container, rerender } = render(checks(true));
   expect(container.firstChild).toHaveAttribute("data-old");
   rerender(checks());

@@ -1,6 +1,6 @@
 # Printers
 
-Open Maker knows 132 printers of 17 makers. You choose yours under *Settings*, *My workshop*, or right in *Will it print?*. If a design is for another printer than all the others, switch on *Only for this design* there. A copy of that design goes by the printer of all others again. Yours isn't on the list? Then give its three sizes: how wide, how deep and how high it prints.
+Open Maker knows 132 printers of 17 makers. Choose your usual printer under *Settings → My workshop*. If a design needs a different printer, open *Will it print?* and press *Change printer for this design*. Choose *Use workshop default* there to go back. A copy of that design goes by the printer of all others again. Yours isn't on the list? Then give its three sizes: how wide, how deep and how high it prints.
 
 The list says whether each printer uses filament or resin. The Elegoo Saturn 4 Ultra 12K is the first resin printer on the list. A printer given only by its size counts as filament.
 

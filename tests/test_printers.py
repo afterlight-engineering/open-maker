@@ -113,7 +113,7 @@ def test_how_a_design_has_to_lie() -> None:
 
 
 def test_the_row_names_the_printer_and_says_what_helps() -> None:
-    assert the_row(box_of((0, 0, 0), (100, 80, 12)), MINI) == {"id": "fits", "label": "Fits the printer", "status": "good", "says": "100 × 80 × 12 mm, in a Bambu Lab A1 mini with room for 180 × 180 × 180 mm."}
+    assert the_row(box_of((0, 0, 0), (100, 80, 12)), MINI) == {"id": "fits", "label": "Fits the build volume", "status": "good", "says": "100 × 80 × 12 mm, in a Bambu Lab A1 mini with room for 180 × 180 × 180 mm."}
     across = the_row(box_of((0, 0, 0), (200, 20, 10)), MINI)
     assert across["status"] == "look" and "20 mm too wide for a Bambu Lab A1 mini" in across["says"] and across["says"].endswith("degrees on the bed, it fits.")
     assert "Laid on another side it fits" in the_row(box_of((0, 0, 0), (20, 20, 181)), MINI)["says"]

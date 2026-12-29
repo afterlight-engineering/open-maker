@@ -1,5 +1,6 @@
 /* Choosing a printer: in the settings, and under "Will it print?" */
-.pick-printer { display: grid; gap: var(--x8); }
+.pick-printer, .design-printer { display: grid; gap: var(--x8); }
+.checks .design-printer > button { justify-self: start; height: auto; min-height: var(--press-small); margin-top: 0; white-space: normal; }
 .pick-printer .drop { position: relative; padding: 0; }
 .pick-printer select { width: 100%; height: 100%; padding: 0 calc(var(--icon-small) + var(--x16)) 0 var(--x12); border: 0; border-radius: var(--r); background: none; appearance: none; text-overflow: ellipsis; cursor: pointer; }
 .pick-printer .drop > .icon { position: absolute; right: var(--x8); pointer-events: none; }

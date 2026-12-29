@@ -2,7 +2,7 @@
 
 ## 0.2.1
 
-- **Choose your printer.** Under *Settings*, *My workshop*, or right in *Will it print?*, you pick yours out of 132 printers of 17 makers, including the Elegoo Saturn 4 Ultra 12K for resin, or type its three sizes. Then the check goes by it, your AI hears how large it prints, and the bed under your design is as large as yours. One design can have another printer than all the others. On your own computer Open Maker can also ask Bambu Studio or OrcaSlicer which printer is set there.
+- **Choose your printer.** Under *Settings → My workshop*, pick yours out of 132 printers of 17 makers, including the Elegoo Saturn 4 Ultra 12K for resin, or type its three sizes. Then the check goes by it, your AI hears how large it prints, and the bed under your design is as large as yours. Use *Change printer for this design* in *Will it print?* to choose a different printer for the open design. On your own computer Open Maker can also ask Bambu Studio or OrcaSlicer which printer is set there.
 
 ## 0.2.0, December 2026
 

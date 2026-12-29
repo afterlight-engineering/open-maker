@@ -10,19 +10,19 @@ const NONE = "none";
 /** “Bambu Lab A1 mini, 180 × 180 × 180 mm” */
 const inWords = ({ name, size, kind }: Printer) => `${name || "My own"}, ${size.join(" × ")} mm${kind === "resin" ? ", resin" : ""}`;
 
+const WORKSHOP = "workshop";
+const DEFAULT_VOLUME = "256 × 256 × 256 mm";
+
 interface PickPrinterProps {
-  /** The one for all designs. */
   printer: Printer | null;
-  /** The one that is open. It can have a printer of its `own`. */
-  design?: string;
-  own?: Printer | undefined;
-  /** Nothing can be chosen for a moment. */
+  forDesign?: boolean;
+  workshop?: Printer | null;
   rests?: boolean;
-  onChoose: (wanted: PrinterWanted, design?: string) => Promise<void>;
+  onChoose: (wanted: PrinterWanted) => Promise<void>;
 }
 
 /** All printers in one list. The browser’s own one: whoever types “prusa” there is at the first Prusa. */
-export function PickPrinter({ printer, design, own, rests = false, onChoose }: PickPrinterProps) {
+function PickPrinter({ printer, forDesign = false, workshop, rests = false, onChoose }: PickPrinterProps) {
   const [all, setAll] = useState<ListedPrinter[]>([]);
   const [trouble, setTrouble] = useState("");
   useEffect(() => {
@@ -30,25 +30,50 @@ export function PickPrinter({ printer, design, own, rests = false, onChoose }: P
     void api.printers().then(({ printers }) => here && setAll(printers), (error: unknown) => here && setTrouble(said(error)));
     return () => void (here = false);
   }, []);
-  const chosen = own ?? printer;
-  const its = all.find((one) => chosen && inWords(one) === inWords(chosen)); // a slicer may say that it prints less high
-  const choose = (wanted: PrinterWanted, alone = Boolean(own)) => {
+  const inList = (one: Printer) => all.find((entry) => inWords(entry) === inWords(one));
+  const its = printer && inList(printer);
+  // The workshop printer may have custom dimensions or a smaller size from a slicer.
+  const extra = workshop && !inList(workshop) ? workshop : null;
+  const extraChosen = extra && printer && inWords(extra) === inWords(printer);
+  const choose = (value: string) => {
     setTrouble("");
-    onChoose(wanted, alone ? design : undefined).catch((error: unknown) => setTrouble(said(error)));
+    const wanted: PrinterWanted = value === NONE ? { none: true } : value === WORKSHOP && extra ? extra : { name: value };
+    onChoose(wanted).catch((error: unknown) => setTrouble(said(error)));
   };
   return (
     <div className="pick-printer">
       <span className="drop">
-        <select aria-label="My printer" disabled={rests} value={its?.name ?? (chosen ? "" : NONE)} onChange={({ target: { value } }) => choose(value === NONE ? { none: true } : { name: value })}>
-          <option value={NONE}>{own ? "The one for all designs" : "Choose my printer"}</option>
-          {chosen && !its ? <option value="">{inWords(chosen)}</option> : null}
+        <select aria-label={forDesign ? "Printer for this design" : "My printer"} disabled={rests} value={its ? its.name : extraChosen ? WORKSHOP : printer ? "" : NONE} onChange={({ target: { value } }) => choose(value)}>
+          <option value={NONE}>{forDesign ? "Use workshop default" : "Choose my printer"}</option>
+          {printer && !its && !extraChosen ? <option value="">{inWords(printer)}</option> : null}
+          {extra ? <option value={WORKSHOP}>{inWords(extra)}</option> : null}
           {all.map((one) => <option key={one.name} value={one.name}>{inWords(one)}</option>)}
         </select>
         <Icon name="down" size="small" />
       </span>
-      {design && chosen ? <label className="switch"><input type="checkbox" checked={Boolean(own)} disabled={rests} onChange={(event) => choose(event.target.checked ? chosen : { none: true }, true)} /><span>Only for this design</span></label> : null}
-      {its && !design ? <a className="link" href={its.from} target="_blank" rel="noopener noreferrer">Its maker’s page</a> : null}
+      {its && !forDesign ? <a className="link" href={its.from} target="_blank" rel="noopener noreferrer">Its maker’s page</a> : null}
       {trouble ? <p className="red" role="alert">{trouble}</p> : null}
+    </div>
+  );
+}
+
+interface DesignPrinterProps {
+  printer: Printer | null;
+  design: string;
+  own?: Printer | undefined;
+  rests?: boolean;
+  onChoose: (wanted: PrinterWanted, design: string) => Promise<void>;
+}
+
+/** The fit check shows the active printer. The picker changes only the open design. */
+export function DesignPrinter({ printer, design, own, rests = false, onChoose }: DesignPrinterProps) {
+  const [changing, setChanging] = useState(false);
+  const active = own ?? printer;
+  return (
+    <div className="design-printer">
+      <p className="hint">{own ? "Printer for this design: " : "Workshop printer: "}{active ? inWords(active) : DEFAULT_VOLUME}</p>
+      <button type="button" className="quiet-press" disabled={rests} aria-expanded={changing} onClick={() => setChanging(!changing)}>Change printer for this design</button>
+      {changing ? <PickPrinter printer={own ?? null} forDesign workshop={printer} rests={rests} onChoose={(wanted) => onChoose(wanted, design)} /> : null}
     </div>
   );
 }
@@ -66,7 +91,7 @@ export function MyPrinter({ printer, onChoose }: Pick<PickPrinterProps, "printer
     <section className="my-printer">
       <h3>My printer</h3>
       <PickPrinter printer={printer} onChoose={onChoose} />
-      <p className="hint">{printer ? "“Will it print?” goes by it, and your AI hears which one it is and how large it prints." : "Until you choose one, “Will it print?” goes by 256 × 256 × 256 mm."}</p>
+      <p className="hint">{printer ? "“Will it print?” goes by it, and your AI hears which one it is and how large it prints." : "Until you choose one, “Will it print?” goes by " + DEFAULT_VOLUME + "."}</p>
       <div className="ways">
         {isHosted() ? null : <button type="button" className="quiet-press" aria-expanded={way === "slicer"} onClick={() => go("slicer")}>From my slicer</button>}
         <button type="button" className="quiet-press" aria-expanded={way === "sizes"} onClick={() => go("sizes")}>By its size</button>

@@ -36,7 +36,7 @@ import { ago, ideasIn } from "./lib/words";
 import { useChanges, useSeen } from "./live/live";
 import { Unsaved } from "./live/Unsaved";
 import { roomToPick, SaveParts } from "./parts";
-import { MyPrinter, PickPrinter } from "./printers/MyPrinter";
+import { DesignPrinter, MyPrinter } from "./printers/MyPrinter";
 import { Sign } from "./shell/signs";
 import { CommunityPage, DesignsPage, FolderGone, IncludedAI, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
 import { said, useMaker } from "./state";
@@ -288,7 +288,7 @@ export function App() {
       colour={<Colour {...painting} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} onPicking={setPicking} />}
       checks={checks}
       old={now.checks?.old}
-      printer={<PickPrinter printer={health?.printer ?? null} design={design.id} own={ownPrinter} rests={!resting} onChoose={maker.printer} />}
+      printer={<DesignPrinter key={design.id} printer={health?.printer ?? null} design={design.id} own={ownPrinter} rests={!resting} onChoose={maker.printer} />}
       checking={checking}
       onChecking={(open) => void check(open ? 1 : 0)}
       saving={now.settling}
