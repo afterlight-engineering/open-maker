@@ -384,6 +384,18 @@ def test_codex_searches_with_notes_about_the_person_only_after_a_yes(answer: str
     assert said and (("web_search=\"cached\"" in json.dumps(notes(codex)[-1], ensure_ascii=False).replace("\\", "")) == (answer == "yes"))
 
 
+def test_permission_to_search_is_for_the_notes_the_person_had_then(maker: Maker) -> None:
+    turn = Turn(maker.engine, maker.designs, maker.designs.new("Stand"), maker.plugins, "x")
+    answers = iter(["yes", "no"])
+    turn.may = lambda *_args, **_kwargs: next(answers)  # type: ignore[method-assign]
+    maker.designs.know("I use millimetres")
+    assert looking_up.ask_first(turn) == ""
+    maker.designs.know("I use millimetres")
+    assert looking_up.ask_first(turn) == ""
+    maker.designs.know("I use millimetres and live in Flat 12 B")
+    assert looking_up.ask_first(turn) == looking_up.SAID_NO
+
+
 def test_what_the_ai_always_knows_about_the_person_counts_like_a_file(maker: Maker) -> None:
     """It stands in no design, and every AI gets it. So a page could read some of it out of what is opened."""
 
@@ -833,6 +845,19 @@ def test_a_fault_that_has_nothing_to_do_with_the_web_leaves_it_on(ask: Ask, code
     assert [run["config"]["web_search"] for run in notes(codex)] == ['"cached"', '"disabled"']  # it was tried without, too
     heard(ask("/api/say", {"message": "fail"}))
     assert notes(codex)[2]["config"]["web_search"] == '"cached"'
+
+
+def test_switching_off_while_codex_waits_for_permission_keeps_the_message_back(ask: Ask, codex: Path, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    maker.designs.know("I use millimetres")
+
+    def answer(*_args: Any, **_kwargs: Any) -> str:
+        maker.ais.look_up(False)
+        return "yes"
+
+    monkeypatch.setattr(Turn, "may", answer)
+    _, listed = heard(ask("/api/say", {"message": "A tray"}))
+    assert "You switched the web off" in only("trouble", listed)[0]["message"]
+    assert not codex.exists()
 
 
 def test_switched_off_while_it_works_codex_is_stopped_at_once(ask: Ask, codex: Path, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:

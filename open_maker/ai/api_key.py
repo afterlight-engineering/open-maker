@@ -111,7 +111,7 @@ class ApiKey:
         knows = turn.designs.knows()
         told, own = instructions(self.plugins, knows), always(knows)  # one for the whole turn, even if a plugin is installed meanwhile
         model, thinking = how.model or MODEL, how.thinking or THINKING
-        cant = looking_up.why_not(turn, self.settings, able=(key, model) not in self._refused) or looking_up.ask_first(turn)
+        cant = looking_up.why_not(turn, self.settings, able=(key, model) not in self._refused) or looking_up.ask_first(turn, knows)
         if turn.stopped:
             return
         try:

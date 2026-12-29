@@ -248,6 +248,13 @@ describe("the chat", () => {
     expect(screen.getByText("Web page: https://lights.example/").tagName).toBe("P"); // words of people, and no command
   });
 
+  it("still shows the answer when a saved search has damaged links", () => {
+    const lines = JSON.parse('[{"says":"Web search: lamps","status":"done","links":"missing"},{"says":"Web page: lamp","status":"done","links":[null,{}, "https://lights.example/a"]}]');
+    render(<Chat {...nothing} talk={[{ who: "ai", text: "Here.", lines }]} />);
+    expect(screen.getByText("Here.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "lights.example" })).toHaveAttribute("href", "https://lights.example/a");
+  });
+
   it("shows each search and each page whole, and not among the steps", () => {
     const words = `R70 bulb ${"long ".repeat(40)}end`;
     const page = "https://www.lights.example/in/r70?size=mm&colour=warm#top";

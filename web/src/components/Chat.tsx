@@ -200,15 +200,18 @@ const FEW = 3;
 const count = (many: number, one: string, more: string) => (many ? [`${many} ${many === 1 ? one : more}`] : []);
 
 /** Each search and each page, whole. Open while it works, so that nobody has to look for what goes out. Many of them, or many links, fold up behind the answer, and the line says how many there were. */
-function OnTheWeb({ lines, now }: { lines: Line[]; now: boolean }) {
+function OnTheWeb({ lines: saved, now }: { lines: Line[]; now: boolean }) {
+  const lines = saved.filter(({ says }) => typeof says === "string").map(({ says, status, asks, links }) => ({
+    says, status, asks: typeof asks === "string" ? asks : "",
+    good: Array.isArray(links) ? links.filter((url) => typeof url === "string" && place(url)) : [],
+  }));
   const pages = lines.filter(({ says }) => says.startsWith("Web page")).length;
-  const many = lines.length > FEW || lines.flatMap(({ links = [] }) => links.filter(place)).length > FEW ? `: ${[...count(lines.length - pages, "search", "searches"), ...count(pages, "page", "pages")].join(" and ")}` : "";
+  const many = lines.length > FEW || lines.flatMap(({ good }) => good).length > FEW ? `: ${[...count(lines.length - pages, "search", "searches"), ...count(pages, "page", "pages")].join(" and ")}` : "";
   return (
     <details className="web" open={now || !many}>
       <summary>Looked up on the web{many}</summary>
       <ul>
-        {lines.map(({ says, status, asks, links = [] }) => {
-          const good = links.filter(place);
+        {lines.map(({ says, status, asks, good }) => {
           const itself = good.find((url) => says.endsWith(url));
           const name = (url: string) => (url === itself ? url : good.some((other) => other !== url && place(other) === place(url)) ? url.slice("https://".length) : place(url)); // two pages of one website have to be told apart
           return (

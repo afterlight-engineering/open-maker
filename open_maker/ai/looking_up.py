@@ -28,6 +28,7 @@ Claude Code asks for each step (:mod:`claude_code`). Codex can't, so it only sea
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import re
 import socket
@@ -117,23 +118,28 @@ def why_asked(*, search: bool, programs: bool) -> str:
     return f"{why} So you’re asked first. A yes counts for {'every search' if search else 'this website'}, until the answer is finished. Your AI wants to look this up on the web:"
 
 
-def ask_first(turn: Turn) -> str:
+def ask_first(turn: Turn, notes: str | None = None) -> str:
     """For an AI that can't ask before each search. The person is asked once for a design, before it begins, and again when something new
     has come into it. Why it can't search, in words for the AI, or nothing."""
 
-    if is_alone(turn):
+    if notes is None:
+        notes = turn.designs.knows()
+    key = hashlib.sha256(notes.encode()).digest()
+    if turn.design.may_search is not None and turn.design.may_search[0] != key:
+        turn.design.may_search = None
+    if is_alone(turn, notes):
         return ""
     if turn.design.may_search is None and (answer := turn.may("Search the web for this design", MAY, why=f"{MAY_KNOW} It can’t ask you before each search, and it chooses the words itself. So you’re asked now. A yes counts for this design, until you close Open Maker or add something to the design. Your AI would like to:")):
-        turn.design.may_search = answer == YES
-    return "" if turn.design.may_search else SAID_NO
+        turn.design.may_search = (key, answer == YES)
+    return "" if turn.design.may_search == (key, True) else SAID_NO
 
 
-def is_alone(turn: Turn) -> bool:
+def is_alone(turn: Turn, notes: str | None = None) -> bool:
     """Nothing is in this design but what was said and drawn here, and the AI has no notes about the person. Then the words of a search
     and the choice of a page can carry nothing out of it but that."""
 
     design, along = turn.design, turn.along
-    return not turn.designs.knows() and turn.designs.alone(design) and not (along and (along.new or along.brought.of(design))) and (not design.shown or turn.designs.version(design, design.shown).ours)
+    return not (turn.designs.knows() if notes is None else notes) and turn.designs.alone(design) and not (along and (along.new or along.brought.of(design))) and (not design.shown or turn.designs.version(design, design.shown).ours)
 
 
 def may_remember(turn: Turn) -> bool:

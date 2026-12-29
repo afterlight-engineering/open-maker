@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import tempfile
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -45,9 +46,12 @@ class Codex:
         self.folder = settings.folder / "work"
         self.looks_up = True  # until it shows that it works in another way than we know
         self._searching: set[programs.Running] = set()  # those that may use the web right now
+        self._starting = threading.Lock()
 
     def end_searches(self) -> None:
-        for running in list(self._searching):
+        with self._starting:
+            active = list(self._searching)
+        for running in active:
             end(running.process)
 
     def models(self) -> list[dict[str, Any]]:
@@ -66,11 +70,12 @@ class Codex:
         return next((one["id"] for one in told if one.get("id")), "")
 
     def work(self, turn: Turn, how: How) -> None:
-        cant = looking_up.why_not(turn, self.settings, able=self.looks_up, programs=bool(turn.programs)) or looking_up.ask_first(turn)
-        if not turn.stopped and not self._run(turn, how, cant):
-            self._run(turn, how, looking_up.CANT)
+        notes = turn.designs.knows()
+        cant = looking_up.why_not(turn, self.settings, able=self.looks_up, programs=bool(turn.programs)) or looking_up.ask_first(turn, notes)
+        if not turn.stopped and not self._run(turn, how, cant, notes):
+            self._run(turn, how, looking_up.CANT, notes)
 
-    def _run(self, turn: Turn, how: How, cant: str) -> bool:
+    def _run(self, turn: Turn, how: How, cant: str, notes: str) -> bool:
         """``cant``: why it has no web. ``False`` when it ended with the web before it had said or done anything: perhaps it works without."""
 
         web = not cant
@@ -83,7 +88,7 @@ class Codex:
         running: programs.Running | None = None
         try:
             with tempfile.TemporaryDirectory(prefix="open-maker-") as held:
-                says, pictures = [instructions(self.plugins, turn.designs.knows()), ONLY_OURS, turn.context(whole=True), "" if cant else looking_up.told("")], []
+                says, pictures = [instructions(self.plugins, notes), ONLY_OURS, turn.context(whole=True), "" if cant else looking_up.told("")], []
                 for number, (about, picture) in enumerate(turn.pictures(), 1):
                     file = Path(held) / f"{number}.{picture.media_type.rsplit('/', 1)[-1]}"
                     file.write_bytes(base64.b64decode(picture.data))
@@ -98,9 +103,14 @@ class Codex:
                 command += [*(["--strict-config"] if web else []), "--config", f"web_search={json.dumps('cached' if web else 'disabled')}"]
                 command += [part for name, what in servers.items() for part in _server(name, what)]
                 command += [*(["--model", its] if (its := how.model or self._first()) else []), *(["--config", f"model_reasoning_effort={json.dumps(how.thinking)}"] if how.thinking else []), *pictures, "-"]
-                with programs.Running(turn, command, self.folder, "\n\n".join(part for part in says if part).encode(), servers[NAME]["env"]) as running:
+                # Switching off either prevents the start or sees the process before it gets the message.
+                with self._starting:
+                    if web and not looking_up.is_on(self.settings):
+                        raise MakerError(409, "web_off", looking_up.SWITCHED_OFF)
+                    running = programs.Running(turn, command, self.folder, "\n\n".join(part for part in says if part).encode(), servers[NAME]["env"])
                     if web:
                         self._searching.add(running)
+                with running:
                     for said in running:
                         if web and not looking_up.is_on(self.settings):
                             break
@@ -126,7 +136,8 @@ class Codex:
                             failed = str(why.get("message") or "")
         finally:
             if running:
-                self._searching.discard(running)
+                with self._starting:
+                    self._searching.discard(running)
             self.door.shut(word)
         if web and not turn.stopped and not looking_up.is_on(self.settings):
             raise MakerError(409, "web_off", looking_up.SWITCHED_OFF)
