@@ -100,6 +100,7 @@ class Maker:
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
         self.printing = Printing(self.plugins.printing)
+        self.plugins.printing_changed = self.printing.changed
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)

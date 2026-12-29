@@ -81,6 +81,7 @@ class Plugins:
         self.settings, self.marketplace, self.own_computer = settings, marketplace, own_computer
         self.folder = settings.folder / "plugins"
         self.jobs = Jobs()
+        self.printing_changed: Callable[[str], None] = lambda name: None
         self._get = get
         self._lock = threading.Lock()
         self._built_in: dict[str, tuple[dict[str, Any], Callable[[], bool], Callable[[bool], None]]] = {}
@@ -330,6 +331,7 @@ class Plugins:
             shutil.rmtree(folder, ignore_errors=True)
             raise
         if before:
+            self.printing_changed(name)
             self._forget(name, before)
 
     def _forget(self, name: str, kept: dict[str, Any]) -> None:
@@ -352,6 +354,8 @@ class Plugins:
                 raise MakerError(404, "unknown_plugin", "This plugin is not installed.")
             now = {**{key: value for key, value in one.items() if key != "off"}, **({} if on is True else {"off": True})}
             self.settings.change("plugins", lambda kept: {**_named(kept), name: now})
+        if on is not True:
+            self.printing_changed(name)
         return self.all()
 
     def remove(self, name: Any) -> list[dict[str, Any]]:
@@ -365,6 +369,7 @@ class Plugins:
             job.state = REMOVING
             with self._lock:
                 self.settings.change("plugins", lambda kept: {other: one for other, one in _named(kept).items() if other != name})
+            self.printing_changed(name)
             self._forget(name, kept)
 
         self.jobs.start(name, Job("remove", {"name": name}), work)
@@ -381,6 +386,8 @@ class Plugins:
                 raise MakerError(409, "plugin_changed", "This plugin starts something else now. Read it again before you allow it.")
             now = {**kept[name], "allowed": yes is True}
             self.settings.change("plugins", lambda kept: {**_named(kept), name: now})
+        if yes is not True:
+            self.printing_changed(name)
         return self.all()
 
     # What the AI gets of them

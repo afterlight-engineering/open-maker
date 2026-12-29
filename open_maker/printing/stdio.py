@@ -34,11 +34,22 @@ def bad_answer() -> MakerError:
     return MakerError(502, "printing_plugin_answer", "The printer or slicer plugin didn't give the expected answer.")
 
 
+def _environment(declared: dict[str, str]) -> dict[str, str]:
+    """Give a print driver its runtime and approved variables, without the AI's credentials."""
+    keep = {
+        "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "APPDATA", "LOCALAPPDATA",
+        "PROGRAMFILES", "PROGRAMFILES(X86)", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL",
+        "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
+        "NO_OPEN_BROWSER", "DEBIAN_FRONTEND",
+    }
+    return {**{key: value for key, value in programs.environment().items() if key.upper() in keep}, **declared}
+
+
 class Client:
     def __init__(self, installed: Installed, timeout: float = ANSWER_SECONDS) -> None:
         if not installed.allowed:
             raise MakerError(403, "printing_plugin_not_allowed", "Allow this plugin's program before using it to print.")
-        settings = installed.program
+        settings = programs.for_a_plugin(installed.program, installed.folder)
         command = programs.find(settings["command"])
         if not command:
             raise MakerError(422, "printing_plugin_missing", "The printer or slicer plugin's program wasn't found.")
@@ -48,7 +59,7 @@ class Client:
         try:
             self.process = subprocess.Popen(
                 [*command, *settings["args"]],
-                cwd=installed.folder, env={**programs.environment(), **settings["env"]},
+                cwd=installed.folder, env=_environment(settings["env"]),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 start_new_session=True, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             )

@@ -131,6 +131,8 @@ def _open(ask: Ask) -> str:
     assert status == 200, body
     panel = body["data"]["panel"]
     assert panel["state"]["state"] == "ready"
+    assert panel["can"] == ["light", "pause", "stop"]
+    assert panel["loaded"] == [{"slot": 1, "material": "PLA", "colour": "#e8e4d8"}]
     return panel["id"]
 
 
@@ -217,6 +219,7 @@ def test_printing_needs_the_existing_plugin_permission(ask: Ask, maker: Maker, p
     driver = maker.printing._panel
     assert driver is not None and driver.printer is not None
     assert ask("/api/plugins/allow", {"name": "pretend-printer", "yes": False})[0] == 200
+    assert driver.printer.client.process.poll() is not None
     assert ask("/api/printing/light", {"panel": panel, "on": True})[0] == 409
     assert driver.printer.client.process.poll() is not None
     assert "light" not in calls.read_text(encoding="utf-8").splitlines()
@@ -261,3 +264,24 @@ def test_an_incomplete_manifest_cannot_open_a_print_program(ask: Ask, maker: Mak
     assert ask("/api/printing/open", {"printer": "pretend-printer"})[0] == 404
     assert maker.plugins.programs() == {}
     assert not calls.exists()
+
+
+def test_print_drivers_get_only_runtime_and_declared_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.printing.stdio import _environment
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "never-inherit")
+    monkeypatch.setenv("GITHUB_TOKEN", "never-inherit")
+    env = _environment({"FILAMENT_SLOT": "3"})
+    assert env["FILAMENT_SLOT"] == "3" and "PATH" in env
+    assert "never-inherit" not in env.values()
+
+
+def test_switching_off_an_open_printer_closes_its_process_immediately(
+    ask: Ask, maker: Maker, local_printing: tuple[Path, Path, Path],
+) -> None:
+    _open(ask)
+    panel = maker.printing._panel
+    assert panel and panel.printer
+    assert ask("/api/plugins/switch", {"name": "pretend-printer", "yes": False})[0] == 200
+    assert panel.printer.client.process.poll() is not None
+    assert maker.printing._panel is None

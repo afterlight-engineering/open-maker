@@ -516,7 +516,9 @@ class Turn:
         if allowed and not self.is_ours:
             self.line("This design came from somebody else, so the programs of your plugins stay off here", "done")
             return {}
-        return allowed
+        from .ai.programs import for_a_plugin  # it knows this file, too
+
+        return {name: for_a_plugin(what, self.plugins.settings.folder / "work") for name, what in allowed.items()}
 
     def context(self, *, whole: bool) -> str:
         """Where the design stands. ``whole``: also its program and the talk so far, for an AI that has not seen them."""

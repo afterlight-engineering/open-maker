@@ -24,12 +24,12 @@ Open Maker starts a plugin program locally with the person's rights after they a
 
 ## Desktop routes
 
-All routes require the local Open Maker session. Routes below are under `/api/printing`.
+All routes require the local Open Maker session. The hosted service refuses these routes. The table uses paths under `/api/printing`. Read results under `data` in the usual Open Maker response. An error has `ok: false` and an `error` with `code` and `message`.
 
 | Method and path | What it takes and returns |
 | --- | --- |
 | `GET /api/printing` | Lists enabled printer and slicer plugins, permission status, and any open panel. |
-| `POST /open` | Takes a `printer`, a `slicer`, or both by plugin name and returns a `panel` with an `id`. |
+| `POST /open` | Takes a `printer`, a `slicer`, or both by plugin name and returns a `panel` with `id`, `state`, `can`, `loaded` and the current `job`. Show only controls in `can`. An unseen printer has empty capability and filament lists. |
 | `POST /slice` | Takes the `panel` ID, `design`, version `number`, `material`, `use`, `supports` and `brim`. Returns a `job` with an `id` and slice measurements. |
 | `POST /send` | Takes the `panel` and `job` IDs and uploads the current sliced file. |
 | `POST /confirm` | Takes the `panel` and `job` IDs plus `plate_empty: true`. Returns a one-use `word` for that upload. |
@@ -37,7 +37,7 @@ All routes require the local Open Maker session. Routes below are under `/api/pr
 | `POST /pause`, `/go-on`, `/stop`, `/light` | Take the `panel` ID. The light also takes `on` as a boolean. |
 | `POST /close` | Takes the `panel` ID and closes its plugin programs. |
 
-If the start answer is lost, check the printer before confirming another start.
+If the start answer is lost, check the printer before confirming another start. Turning off a driver or revoking its permission closes the panel, ends the programs and discards the prepared job. Drivers inherit runtime variables such as PATH, home and temporary folders, plus the variables in their approved command. They still run with the person's rights.
 
 ## Try the simulated flow
 

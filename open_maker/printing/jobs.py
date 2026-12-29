@@ -14,6 +14,7 @@ from ..designs import write
 from ..engine.errors import MakerError
 from .sockets import Use
 from .start import Starts
+from .stdio import Unseen
 from .tools import PrinterTools, SlicerTools
 
 if TYPE_CHECKING:
@@ -116,7 +117,16 @@ class Panel:
 
     def about(self) -> dict[str, Any]:
         state = self.printer.state() if self.printer else None
-        return {"id": self.id, "state": state, "job": self.prepared.about() if self.prepared else None}
+        capabilities, loaded = [], []
+        if self.printer and state and state["state"] != "unseen":
+            try:
+                capabilities = sorted(self.printer.can())
+                loaded = self.printer.loaded()
+            except Unseen:
+                state = self.printer.state()
+                capabilities = []
+        return {"id": self.id, "state": state, "job": self.prepared.about() if self.prepared else None,
+                "can": capabilities, "loaded": loaded}
 
 
 class Printing:
@@ -141,6 +151,11 @@ class Printing:
         if any(found.get(name) != plug for name, plug in self._chosen.items()):
             self._close()
         return found
+
+    def changed(self, name: str) -> None:
+        with self._lock:
+            if name in self._chosen:
+                self._close()
 
     def about(self) -> dict[str, Any]:
         with self._lock:
