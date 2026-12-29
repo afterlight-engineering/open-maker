@@ -196,3 +196,9 @@ def test_advice_rechecks_the_actual_key_before_use(maker: Maker, presets: Preset
     with pytest.raises(MakerError) as error:
         ask(maker, presets, identity=before)
     assert error.value.code == "slicing_advice_changed"
+
+
+def test_advice_identity_distinguishes_sign_in_mode_from_key() -> None:
+    assert ai.advice_account(False) != ai.advice_account("False")
+    assert ai.advice_account("example") == ai.advice_account("example")
+    assert ai.advice_account("example") != ai.advice_account("another")

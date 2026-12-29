@@ -12,7 +12,7 @@ All of them get the same short instructions (``instructions.md``) and the same t
 
 from __future__ import annotations
 
-import hmac
+import hashlib
 import secrets
 import sys
 import tempfile
@@ -56,7 +56,9 @@ LATER = {"id": "afterlight", "name": "Afterlight Studio's AI", "state": "soon", 
 
 def advice_account(key: str | bool) -> bytes:
     """The selected key or Claude Code sign-in mode, comparable only during this run."""
-    return hmac.digest(_ADVICE_SALT, str(key).encode(), "sha256")
+    if isinstance(key, bool):
+        return b"settings" if key else b"signin"
+    return hashlib.pbkdf2_hmac("sha256", key.encode(), _ADVICE_SALT, 600_000)
 
 
 def advice_changed() -> MakerError:

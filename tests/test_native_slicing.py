@@ -117,7 +117,8 @@ def test_version_probe_is_private_and_reports_process_options(tmp_path: Path, mo
 from pathlib import Path
 assert 'MY_SECRET' not in os.environ
 for key in ('HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'TMP', 'TEMP', 'TMPDIR'):
-    assert Path(os.environ[key]).resolve().parent == Path.cwd()
+    folder = Path(os.environ[key])
+    assert folder.is_dir() and folder.resolve().parent.samefile(Path.cwd())
 print('OrcaSlicer-2.5.0:')
 """
     native = Native(bambu.InstalledSlicer("OrcaSlicer", [sys.executable, "-c", probe], tmp_path))
