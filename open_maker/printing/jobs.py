@@ -6,12 +6,13 @@ import contextlib
 import secrets
 import tempfile
 import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, get_args
 
 from ..designs import write
-from ..engine.errors import MakerError
+from ..engine.errors import MakerError, error_payload
 from .sockets import Use
 from .start import Starts
 from .stdio import Unseen
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
 @dataclass
 class Prepared:
     id: str
-    slice: Slice
+    slice: Slice | dict[str, Any]
     sent: str | None = None
 
     def about(self) -> dict[str, Any]:
@@ -51,12 +52,14 @@ class Panel:
         self.starts = Starts(self.printer) if self.printer else None
         self.prepared: Prepared | None = None
         self._files: tempfile.TemporaryDirectory[str] | None = None
+        self.pending: str | None = None
 
     def close(self) -> None:
         self._cleanup.close()
         self._forget_slice()
 
     def _forget_slice(self) -> None:
+        self.pending = None
         self.prepared = None
         self.starts = Starts(self.printer) if self.printer else None
         if self._files is not None:
@@ -146,16 +149,48 @@ class Printing:
         with self._lock:
             self._close()
 
+    def changed(self, name: str) -> None:
+        with self._lock:
+            if name in self._chosen:
+                self._close()
+
+    def forget_job(self) -> None:
+        with self._lock:
+            if self._panel:
+                self._panel._forget_slice()
+
+    def begin_native(self, panel: Any) -> str:
+        with self._lock:
+            self._known()
+            if not self._panel or self._panel.id != panel or not self._panel.printer:
+                raise MakerError(409, "old_print_panel", "Open Print and choose a printer first.")
+            self._panel._forget_slice()
+            self._panel.pending = secrets.token_urlsafe(18)
+            return self._panel.pending
+
+    def _pending(self, token: str) -> Panel:
+        self._known()
+        if not self._panel or self._panel.pending != token:
+            raise MakerError(409, "old_print_panel", "This print changed during slicing. Open Print again.")
+        return self._panel
+
+    def check_native(self, token: str) -> None:
+        with self._lock:
+            self._pending(token)
+
+    def prepared(self, token: str, files: tempfile.TemporaryDirectory[str], file: Path, result: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            panel = self._pending(token)
+            panel.pending = None
+            panel._files = files
+            panel.prepared = Prepared(token, {**result, "file": file})
+            return panel.prepared.about()
+
     def _known(self) -> dict[str, Installed]:
         found = self._plugins()
         if any(found.get(name) != plug for name, plug in self._chosen.items()):
             self._close()
         return found
-
-    def changed(self, name: str) -> None:
-        with self._lock:
-            if name in self._chosen:
-                self._close()
 
     def about(self) -> dict[str, Any]:
         with self._lock:
@@ -211,3 +246,56 @@ class Printing:
             raise MakerError(403, "printing_plugin_not_allowed", "Allow this plugin's program before using it to print.")
         chosen[name] = plugin
         return plugin
+
+
+class SliceJobs:
+    """One local slicer at a time. Keep a bounded history for callers that poll."""
+
+    def __init__(self) -> None:
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="maker-slice")
+        self._lock = threading.Lock()
+        self._jobs: dict[str, Future[dict[str, Any]]] = {}
+        self._closed = False
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            self._worker.shutdown(wait=False, cancel_futures=True)
+
+    @property
+    def busy(self) -> bool:
+        with self._lock:
+            return any(not future.done() for future in self._jobs.values())
+
+    def submit(self, work: Callable[[], dict[str, Any]], background: bool) -> dict[str, Any]:
+        with self._lock:
+            if self._closed:
+                raise MakerError(409, "slicing_closed", "Open Maker is closing.")
+            if sum(not future.done() for future in self._jobs.values()) >= 8:
+                raise MakerError(409, "slicer_busy", "The slicing queue is full. Try again when a job finishes.")
+            if len(self._jobs) >= 32:
+                del self._jobs[next(key for key, future in self._jobs.items() if future.done())]
+            ticket = secrets.token_urlsafe(18)
+            task = self._worker.submit(work)
+            self._jobs[ticket] = task
+        if background:
+            return {"ticket": ticket}
+        try:
+            return task.result()
+        finally:
+            with self._lock:
+                self._jobs.pop(ticket, None)
+
+    def status(self, ticket: Any) -> dict[str, Any]:
+        with self._lock:
+            future = self._jobs.get(ticket) if isinstance(ticket, str) else None
+        if future is None or future.cancelled():
+            raise MakerError(404, "unknown_slice", "This slicing job is no longer available.")
+        if not future.done():
+            return {"state": "running" if future.running() else "waiting"}
+        try:
+            return {"state": "done", "result": future.result()}
+        except MakerError as exc:
+            return {"state": "failed", "error": error_payload(exc)["error"]}
+        except Exception:  # noqa: BLE001 - keep the worker's exception and local paths off the page
+            return {"state": "failed", "error": {"code": "slice_failed", "message": "Slicing failed. Try again."}}

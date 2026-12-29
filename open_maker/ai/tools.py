@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import __version__
-from ..turn import TOOLS, Turn
+from ..turn import Turn
 
 NAME = "maker"
 PROTOCOL = "2025-06-18"
@@ -64,7 +64,7 @@ class ToolDoor:
         if method == "ping":
             return {**answer, "result": {}}
         if method == "tools/list":
-            return {**answer, "result": {"tools": [{"name": tool["name"], "description": tool["description"], "inputSchema": tool["input_schema"]} for tool in TOOLS]}}
+            return {**answer, "result": {"tools": [{"name": tool["name"], "description": tool["description"], "inputSchema": tool["input_schema"]} for tool in turn.tools]}}
         if method == "tools/call":
             said = turn.use(given.get("name"), given.get("arguments") or {})
             content: list[dict[str, Any]] = [{"type": "text", "text": said.text}]

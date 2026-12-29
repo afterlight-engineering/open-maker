@@ -12,7 +12,11 @@
 
 **Tell your AI once what it should always know,** for example which plastic you print with. Write it under *Settings*, *My workshop*. It's saved as `For my AI.txt` in the first folder of the list, and your AI gets it with every message.
 
-**Your printer** is kept in Open Maker's settings. If you press *From my slicer*, Open Maker reads which printer Bambu Studio or OrcaSlicer is set to, and how large it prints. It reads that only when you press. Your AI hears which printer you chose and how large it prints, also when it comes from there. Nothing else from these files leaves your computer. [More about that](printers.md)
+**Your printer** is kept in Open Maker's settings. If you press *From my slicer*, Open Maker reads which printer Bambu Studio or OrcaSlicer is set to, and how large it prints. It reads that only when you press. Your AI hears which printer you chose and how large it prints, also when it comes from there. [More about choosing your printer](printers.md)
+
+**Slicing** uses your installed slicer. It saves a sliced 3MF beside the design version to reuse the estimate. That file can include print settings and machine instructions. A printer plugin gets the prepared file when you send it.
+
+**Automatic print settings** ask your selected AI for a recommendation. It receives the design title, version, dimensions, notes, part names, shape checks, printer, nozzle, filament types and available settings. It also receives your goal or up to 600 characters from the request that made that version here. The AI provider may charge you. Choosing a preset yourself skips this AI request. [More about slicing](printer-plugins.md)
 
 **What you attach** goes to your AI and to nobody else. Files are copied into the design's folder. From a photo we only keep the picture, without the place, the time or the camera. A folder isn't copied. Your AI can read it for this one design, until you remove its card or close Open Maker. [Here's what it never reads.](../SECURITY.md)
 

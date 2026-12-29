@@ -80,7 +80,7 @@ class ClaudeCode:
 
         return ("--setting-sources", "user", "--settings", '{"disableAllHooks": true}') if theirs else ("--setting-sources", "")
 
-    def _command(self, session: str | None, servers: Path, told: Path, how: How, theirs: bool, started: Iterable[str] = ()) -> list[str]:
+    def _command(self, session: str | None, servers: Path, told: Path, how: How, theirs: bool, started: Iterable[str] = (), *, tools: Iterable[dict[str, Any]] = TOOLS) -> list[str]:
         program = self.known.command()
         if program is None:
             raise MakerError(409, "missing", "Claude Code is not on this computer.")
@@ -92,7 +92,7 @@ class ClaudeCode:
             "--disable-slash-commands",
             "--tools", "",  # none of its own tools for files, programs and the web
             "--mcp-config", str(servers), "--strict-mcp-config",
-            "--allowedTools", ",".join([*(f"mcp__{NAME}__{tool['name']}" for tool in TOOLS), *others]),
+            "--allowedTools", ",".join([*(f"mcp__{NAME}__{tool['name']}" for tool in tools), *others]),
             "--permission-mode", "dontAsk", "--permission-prompts", "none",
         ]  # fmt: skip
         return [*command, *(["--model", how.model] if how.model else []), *(["--effort", how.thinking] if how.thinking else []), *([f"--resume={session}"] if session else [])]  # as one word
@@ -102,12 +102,13 @@ class ClaudeCode:
 
         word = self.door.open(turn)
         servers, told = self.settings.folder / f"tools-{word[:8]}.json", self.settings.folder / f"told-{word[:8]}.md"
-        private(servers, json.dumps({"mcpServers": {NAME: self.door.program(word), **turn.programs}}))
-        private(told, instructions(self.plugins, turn.designs.knows()))
+        private(servers, json.dumps({"mcpServers": {NAME: self.door.program(word), **turn.programs} if turn.tools else {}}))
+        private(told, turn.system_prompt or instructions(self.plugins, turn.designs.knows()))
         says = json.dumps({"type": "user", "message": {"role": "user", "content": _content(turn, whole=session is None)}}).encode() + b"\n"
         finished = False
         try:
-            with programs.Running(turn, self._command(session, servers, told, how, theirs, turn.programs), self.folder, says) as running:
+            command = self._command(session, servers, told, how, theirs, turn.programs, tools=turn.tools)
+            with programs.Running(turn, command, self.folder, says) as running:
                 for said in running:
                     if said.get("type") == "stream_event":
                         turn.text(_text(said.get("event")))

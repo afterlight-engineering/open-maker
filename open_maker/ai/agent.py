@@ -195,13 +195,15 @@ class AcpAgent:
                 await agent.set_config_option(config_id=option.id, session_id=session.session_id, value=wanted)
 
     def _servers(self, turn: Turn, word: str) -> list[McpServerStdio]:
+        if not turn.tools:
+            return []
         return [
             McpServerStdio(name=name, command=what["command"], args=what["args"], env=[EnvVariable(name=key, value=value) for key, value in what["env"].items()])
             for name, what in {NAME: self.door.program(word), **turn.programs}.items()
         ]
 
     def _message(self, turn: Turn, *, sees: bool) -> list[Any]:
-        says = [instructions(self.plugins, turn.designs.knows()), ONLY_OURS, turn.context(whole=True)]
+        says = [turn.system_prompt] if turn.system_prompt else [instructions(self.plugins, turn.designs.knows()), ONLY_OURS, turn.context(whole=True)]
         blocks: list[Any] = [TextContentBlock(type="text", text="\n\n".join(part for part in says if part))]
         for about, picture in turn.pictures():
             blocks.append(TextContentBlock(type="text", text=about if sees else about + " (You can't see pictures, so ask if you need to know more.)"))
@@ -308,6 +310,8 @@ class _Page(Client):
 
     async def request_permission(self, session_id: str, tool_call: Any, options: list[Any], **_more: Any) -> RequestPermissionResponse:
         del session_id
+        if not self.turn.tools:
+            return RequestPermissionResponse(outcome=DeniedOutcome(outcome="cancelled"))
         if _ours(tool_call) or (tool_call.tool_call_id in self._calls_of_ours and tool_call.kind == "other"):
             once = next((option for option in options if option.kind == "allow_once"), None)
             if once:

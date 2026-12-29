@@ -38,6 +38,7 @@ ON_A_SERVER = (("a program on their own computer", "a program that they use in t
 NEXT = "- Only if they ask what comes next:"
 TEST = "This only tests whether we understand each other. Use `draw` once: a cube with sides of 10 mm, with one size called “side”. Then say “ready” and nothing else. Don't ask, look or check."
 TEST_SECONDS = 150
+ADVICE_SECONDS = 60
 ASK_AGAIN = 600  # seconds after which an AI is asked for its models once more
 # What says that an AI itself does not work, and not only this one message.
 BROKEN = {"missing", "not_signed_in", "agent_failed", "agent_silent", "agent_ended", "claude_code_failed", "key_refused", "key_empty"}
@@ -98,6 +99,8 @@ class AIs:
         self._asked: dict[str, float] = {}
         self._asking: set[str] = set()  # asked for its models for the first time, and not answered yet
         self._testing: dict[str, Turn] = {}
+        self._advising: dict[str, Turn] = {}
+        self._closed = False
         self._lock = threading.Lock()
 
     # What the page shows
@@ -309,6 +312,29 @@ class AIs:
         elif not turn.stopped and (self._tested(ai.id) or {}).get("failed"):
             self._keep(ai.id, None)  # it answered, so what went wrong before is over. Only a drawing says that it works
 
+    def advise(self, turn: Turn, selected: tuple[AI, How] | None = None) -> str:
+        """Ask the selected AI a one-off question outside the design conversation."""
+
+        if turn.tools or turn.watched:
+            raise ValueError("Advice must run without tools or interactive permissions.")
+        ai, how = selected or self.for_a_turn()
+        with self._lock:
+            if self._closed:
+                raise MakerError(503, "closing", "Open Maker is closing.")
+            self._advising[turn.number] = turn
+        deadline = threading.Timer(ADVICE_SECONDS, turn.stop)
+        deadline.daemon = True
+        deadline.start()
+        try:
+            ai.work(turn, how)
+            if turn.stopped:
+                raise MakerError(504, "slicing_advice_stopped", "The AI recommendation was stopped. Try again or choose print settings manually.")
+            return "".join(turn.said).strip()
+        finally:
+            deadline.cancel()
+            with self._lock:
+                self._advising.pop(turn.number, None)
+
     def _keep(self, id_: str, test: dict[str, Any] | None) -> None:
         """``None`` forgets what was kept: then it is untested again."""
 
@@ -317,7 +343,10 @@ class AIs:
             self.settings.set(tests={key: value for key, value in tests.items() if value})
 
     def close(self) -> None:
-        for turn in list(self._testing.values()):
+        with self._lock:
+            self._closed = True
+            turns = [*self._testing.values(), *self._advising.values()]
+        for turn in turns:
             turn.stop()
 
     def end_all(self) -> None:

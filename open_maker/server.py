@@ -44,6 +44,8 @@ from .parts import turn as parts
 from .plugins import Plugins
 from .printers import printer, slicers
 from .printing.jobs import Printing
+from .printing.slicers import bambu
+from .printing.slicing import Slicing
 from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
@@ -101,9 +103,10 @@ class Maker:
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
         self.printing = Printing(self.plugins.printing)
         self.plugins.printing_changed = self.printing.changed
+        self.slicing = Slicing(self)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
-        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
+        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
         self.outside = Outside()
@@ -252,6 +255,8 @@ class Maker:
         """For a move: nobody is in the middle of something, and nobody begins anything before it is over."""
 
         with self._lock:
+            if self.slicing.jobs.busy:
+                raise MakerError(409, "slicer_busy", "Wait until slicing finishes before moving the folder.")
             if self.turns or self.engine.at_work:
                 raise MakerError(409, "busy", "Something is being drawn right now. Wait until it is done, and try again.")
             self.designs.moving = True
@@ -423,10 +428,21 @@ class Maker:
             return self.filaments.post(path.removeprefix("/api/filaments"), given)
         if path == "/api/printer":  # for all designs, or for one alone. With `none` that one has the same as the others again
             one, design = printer.wanted(given), None if given.get("design") is None else self.designs.open(given["design"])
+            previous = printer.chosen(self.settings, design)
             printer.choose(self.settings, one, design)
+            if previous != printer.chosen(self.settings, design):
+                self.printing.forget_job()
             return printer.about(self.settings)
+        if path == "/api/printing/slice" and "slicer" in given:
+            return self.slicing.request(given, prepare=True)
         if path.startswith("/api/printing/"):
             return self.printing.post(path.removeprefix("/api/printing/"), given, lambda: self._print_model(given))
+        if path == "/api/slicing/slicers":
+            return {"slicers": [{"name": name, "link": source[2], "installed": bambu.available(name) is not None} for name, source in bambu.SLICERS.items()], "appimage": sys.platform == "linux"}
+        if path == "/api/slicing/estimate":
+            return self.slicing.request(given)
+        if path == "/api/slicing/status":
+            return self.slicing.jobs.status(given.get("ticket"))
         if path == "/api/printer/slicers":  # only when somebody pressed the button for it
             return {"found": slicers.found(), "looked": list(slicers.NAMES)}
         if path == "/api/updates":
@@ -838,6 +854,7 @@ class Server(ThreadingHTTPServer):
         # Everything that it started ends with it: the AI's program, its helpers and the box.
         self.maker.ais.close()
         self.maker.printing.close()
+        self.maker.slicing.close()
         for turn in list(self.maker.turns.values()):
             turn.stop()
         self.maker.engine.close()

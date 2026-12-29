@@ -16,7 +16,7 @@ from .. import hosted
 from ..engine.errors import MakerError
 from ..plugins import Plugins
 from ..settings import Settings
-from ..turn import TOOLS, Turn
+from ..turn import Turn
 from . import always, instructions
 from .claude_code import _content
 from .models import How, from_anthropic
@@ -81,8 +81,8 @@ class ApiKey:
         if not key.isascii() or not key.isprintable() or " " in key:
             raise MakerError(409, "key_refused", "There is something in this key that no key has, such as a space or “…”. Copy it once more, and only the key.")
         client = anthropic.Anthropic(api_key=key, max_retries=0)  # see _heard
-        knows = turn.designs.knows()
-        told, own = instructions(self.plugins, knows), always(knows)  # one for the whole turn, even if a plugin is installed meanwhile
+        knows = "" if turn.system_prompt else turn.designs.knows()
+        told, own = turn.system_prompt or instructions(self.plugins, knows), always(knows)
         try:
             self._loop(client, told, own, turn, how.model or MODEL, how.thinking or THINKING)
         except (anthropic.APIError, httpx2.TransportError) as exc:
@@ -97,17 +97,17 @@ class ApiKey:
 
     def _loop(self, client: Any, told: str, own: str, turn: Turn, model: str, thinking: str) -> None:
         with self._lock:
-            before, messages = self._talks.pop(turn.design.id, ("", []))
+            before, messages = self._talks.pop(turn.design.id, ("", [])) if turn.tools else ("", [])
         told_to = f"{model}\n{told}"  # another model can't go on with this one's thinking
         if before != told_to or len(messages) > MAX_MESSAGES:
             messages = []
         messages.append({"role": "user", "content": _content(turn, whole=not messages)})
-        tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS]
+        tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in turn.tools]
         for _step in range(MAX_STEPS):
             ask = partial(
                 client.messages.stream,
                 model=model,
-                max_tokens=MAX_TOKENS,
+                max_tokens=MAX_TOKENS if tools else 2048,
                 thinking={"type": "adaptive"},
                 output_config={"effort": thinking},
                 system=beginning(told, own, shared=self.included),
@@ -136,6 +136,8 @@ class ApiKey:
             if calls:
                 messages.append({"role": "user", "content": [_result(block.id, turn.use(block.name, block.input)) for block in calls]})
             if not calls or turn.questions:
+                if not tools:
+                    return
                 with self._lock:
                     self._talks[turn.design.id] = (told_to, messages)
                     while len(self._talks) > 8:

@@ -55,11 +55,12 @@ class Codex:
         if program is None:
             raise MakerError(409, "missing", "Codex is not on this computer.")
         word = self.door.open(turn)
-        servers = {NAME: self.door.program(word), **turn.programs}
+        servers = {NAME: self.door.program(word), **turn.programs} if turn.tools else {}
         failed = ""
         try:
             with tempfile.TemporaryDirectory(prefix="open-maker-") as held:
-                says, pictures = [instructions(self.plugins, turn.designs.knows()), ONLY_OURS, turn.context(whole=True)], []
+                says = [turn.system_prompt] if turn.system_prompt else [instructions(self.plugins, turn.designs.knows()), ONLY_OURS, turn.context(whole=True)]
+                pictures = []
                 for number, (about, picture) in enumerate(turn.pictures(), 1):
                     file = Path(held) / f"{number}.{picture.media_type.rsplit('/', 1)[-1]}"
                     file.write_bytes(base64.b64decode(picture.data))
@@ -71,7 +72,7 @@ class Codex:
                 command += ["--config", 'web_search="disabled"']  # it is on by itself
                 command += [part for name, what in servers.items() for part in _server(name, what)]
                 command += [*(["--model", its] if (its := how.model or self._first()) else []), *(["--config", f"model_reasoning_effort={json.dumps(how.thinking)}"] if how.thinking else []), *pictures, "-"]
-                with programs.Running(turn, command, self.folder, "\n\n".join(part for part in says if part).encode(), servers[NAME]["env"]) as running:
+                with programs.Running(turn, command, self.folder, "\n\n".join(part for part in says if part).encode(), servers.get(NAME, {}).get("env")) as running:
                     for said in running:
                         item = said.get("item") if isinstance(said.get("item"), dict) else {}
                         if said.get("type") == "item.completed" and item.get("type") == "agent_message":

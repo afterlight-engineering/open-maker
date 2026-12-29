@@ -30,7 +30,7 @@ All routes require the local Open Maker session. The hosted service refuses thes
 | --- | --- |
 | `GET /api/printing` | Lists enabled printer and slicer plugins, permission status, and any open panel. |
 | `POST /open` | Takes a `printer`, a `slicer`, or both by plugin name and returns a `panel` with `id`, `state`, `can`, `loaded` and the current `job`. Show only controls in `can`. An unseen printer has empty capability and filament lists. |
-| `POST /slice` | Takes the `panel` ID, `design`, version `number`, `material`, `use`, `supports` and `brim`. Returns a `job` with an `id` and slice measurements. |
+| `POST /slice` | For a plugin slicer, pass the `panel` ID, `design`, version `number`, `material`, `use`, `supports` and `brim`. For an installed slicer, pass the panel ID and the estimate request below, including `slicer`. Both return a `job` with an `id` and slice measurements. |
 | `POST /send` | Takes the `panel` and `job` IDs and uploads the current sliced file. |
 | `POST /confirm` | Takes the `panel` and `job` IDs plus `plate_empty: true`. Returns a one-use `word` for that upload. |
 | `POST /start` | Takes the `panel` and `job` IDs and the `word`. The word expires after two minutes and is consumed before the command is sent. |
@@ -39,6 +39,40 @@ All routes require the local Open Maker session. The hosted service refuses thes
 
 If the start answer is lost, check the printer before confirming another start. Turning off a driver or revoking its permission closes the panel, ends the programs and discards the prepared job. Drivers inherit runtime variables such as PATH, home and temporary folders, plus the variables in their approved command. They still run with the person's rights.
 
+## What the installed slicer needs
+
+Call `POST /api/slicing/slicers` with `{}`. Each entry in `slicers` has a `name`, `installed` flag and installation `link`. The `appimage` flag says whether a Linux AppImage may be selected. Only pass the absolute path of a slicer the person chose and trusts. Enabling an AI plugin does not install its desktop application. If no slicer is available, offer the 3MF download and the installation links.
+
+The person must choose a matching filament printer in Open Maker and a printer, process and filament in their slicer. A custom build volume alone cannot identify a machine profile. A mismatch returns `slicing_wrong_printer`. An incompatible layer height returns `slicing_incompatible`.
+
+## Background requests
+
+Pass `"background": true` to an estimate or native print preparation. The response gives a `ticket` when queued. Send it to `POST /api/slicing/status` as `{"ticket":"…"}`. While the state is `waiting` or `running`, keep the other checks visible. On `done`, use `result`. On `failed`, read `error.code` and `error.message`. Discard results when the design, version, plate or printer changes. A ticket never sends a file or starts a printer.
+
+Open Maker runs one native job at a time and accepts up to eight unfinished requests. It keeps up to 32 tickets in memory. `slicer_busy` means the queue is full. Without the background option the caller waits for the same result. Each individual slicer process has five minutes.
+
+## Local slice estimates
+
+`POST /api/slicing/estimate` takes `design`, saved version `number`, and the installed `slicer` name. On Linux it also accepts the existing optional `appimage` path. Set `use` to `auto` or omit it to ask the selected AI. An optional `intent` gives a goal in up to 600 characters. Otherwise Open Maker uses the local request that made this version, when available.
+
+The AI sees the shape checks, selected printer, nozzle and filament types, and the settings it can choose. It can select the slicer's process preset or a compatible `looks`, `every_day`, or `strong` preset. Open Maker applies the choice and determines supports and brim from the geometry. Send one of the three preset names or `profile` as `use` to slice without an AI request. The AI choice is cached in memory per model, request and shape. Each plate gets one plan.
+
+The response includes `seconds`, `layers`, `grams`, `warnings`, the slicer `version`, `supports`, `brim`, and a `plan` with `source`, `use`, `reason`, and `settings`. The settings are the process values Open Maker passes to the slicer. Some values come from an inherited profile and may be absent from the response. If the AI is unavailable or returns an invalid answer, the request fails before slicing and the caller can offer a manual preset.
+
+The following request estimates the saved version with the selected AI. Show the person when an action will involve their AI. A manual preset is suitable for a local estimate without a model call.
+
+```json
+{"design":"lid-123456","number":1,"slicer":"Bambu Studio","use":"auto","intent":"A snap-on lid","background":true}
+```
+
+For one plate the result includes `plate` (counting from 1) and its `parts`. A design spread over multiple plates returns `plates`, total `seconds`, total `grams`, summed `layers` and combined `warnings`. Each plate has its own measurements. Pass `plate` to request one plate.
+
+## Prepare a native print
+
+Open a printer plugin with `POST /api/printing/open`. Send the estimate request to `POST /api/printing/slice` with that `panel` ID. For multiple plates, choose one with `plate` first. Open Maker prepares a fresh private 3MF for the printer. A file supplied by the page or left beside a shared design is never the source of the native print job.
+
+Check the returned job's `printer`, `design`, `number`, `plate`, measurements and `plan`. Use its `id` as `job` for send, confirm and start. Replacing the job, changing printers or closing the panel invalidates the previous confirmation. The caller must obtain the person's confirmation before starting.
+
 ## Try the simulated flow
 
-Run `uv run pytest -q tests/test_printing.py tests/test_printing_routes.py`. The tests run through slicing and sending a fixture file, the start confirmation, and a ten-second simulated print. They also exercise all ten faults, a crashed or silent plugin, and the hosted and AI boundaries. The in-app Print panel is in [issue #69](https://github.com/afterlight-engineering/open-maker/issues/69).
+Run `uv run pytest -q tests/test_printing.py tests/test_printing_routes.py tests/test_slicing.py`. The tests run through slicing and sending a fixture file, the start confirmation, and a ten-second simulated print. They also exercise all ten faults, a crashed or silent plugin, and the hosted and AI boundaries. The in-app Print panel is in [issue #69](https://github.com/afterlight-engineering/open-maker/issues/69).

@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Any
+from typing import Any, ClassVar
 
 from . import brought
 from .designs import Design, Designs, Version
@@ -150,6 +150,9 @@ class Answer:
 
 @dataclass
 class Turn:
+    tools: ClassVar[Sequence[dict[str, Any]]] = TOOLS
+    system_prompt: ClassVar[str] = ""
+
     engine: Engine
     designs: Designs
     design: Design
