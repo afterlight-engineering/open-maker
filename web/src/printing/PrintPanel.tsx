@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Trouble } from "../api/client";
 import { Choice } from "../components/Choice";
 import type { Filament } from "../api/types";
 import { matchedShade, otherBrands, profileFor, shortName, type FilamentProfile } from "../filaments/FilamentProfiles";
@@ -22,7 +23,7 @@ import { SliceReview } from "./SliceReview";
 import type { SliceFile } from "./SliceDownload";
 import { useChatSetup, type ChatSetup } from "./useChatSetup";
 import { usePlateEditor, usePlates, type PlateOverview } from "./usePlates";
-import { completeSlice, forgetSlice, lastView, pendingSlice, rememberSlice, rememberView, type SliceSession } from "./sliceSession";
+import { completeSlice, forgetSavedSlice, forgetSlice, lastView, pendingSlice, rememberSlice, rememberView, type SliceSession } from "./sliceSession";
 import { rejoin, usePrinting, whenAvailable, type Slice } from "./usePrinting";
 import "./printing.css";
 
@@ -381,7 +382,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     ? () => { resume(); preview(files); } : undefined;
   const changeSetup = () => { onPreview?.(null); setStep("choose"); };
   const stopRecovery = () => {
-    if (recovery) forgetSlice(recovery.ticket);
+    if (recovery) forgetSlice(recovery.design, recovery.version, recovery.ticket);
     setRecovery(undefined);
   };
   const changeSettings = () => { plan.cancel(); onPreview?.(null); edit(); };
@@ -403,7 +404,8 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
       if (!controller.signal.aborted) setRecovered(files);
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
-      forgetSlice(recovery.ticket);
+      if (error instanceof Trouble && error.code === "saved_slice_changed") forgetSavedSlice(recovery);
+      forgetSlice(recovery.design, recovery.version, recovery.ticket);
       setRecovery(undefined);
       setSetupError(said(error));
       setStep("choose");

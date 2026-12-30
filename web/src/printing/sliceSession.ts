@@ -48,31 +48,52 @@ export function rememberView(design: string, version: number, view: View, setup?
   try { sessionStorage.setItem(versionKey(design, version) + "/view", JSON.stringify([view, setup])); } catch { /* Storage is optional. */ }
 }
 
-export function pendingSlice(design?: string, version?: number): SliceSession | undefined {
+// Preserve a running job when reloading a tab from before tickets were kept per version.
+try {
+  const previous = sessionStorage.getItem(key);
+  if (previous) {
+    const job: SliceSession = JSON.parse(previous);
+    const name = versionKey(job.design, job.version);
+    if (job.ticket && !sessionStorage.getItem(name)) sessionStorage.setItem(name, previous);
+    sessionStorage.removeItem(key);
+  }
+} catch { /* Session storage is optional. */ }
+
+function liveSlice(design: string, version: number): SliceSession | null {
   try {
-    const live: SliceSession | null = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    const saved = design && version && (live?.design !== design || live.version !== version)
-      ? JSON.parse(localStorage.getItem(versionKey(design, version)) ?? "null") as SliceSession | null : live;
-    if (saved?.ticket && saved.design && saved.printer && saved.slicer && saved.plan?.preset && saved.plan.process && saved.inputs) return saved;
-  } catch { /* Session storage may be disabled. */ }
+    return JSON.parse(sessionStorage.getItem(versionKey(design, version)) ?? "null");
+  } catch { return null; }
+}
+
+export function pendingSlice(design: string, version: number): SliceSession | undefined {
+  try {
+    const saved: SliceSession | null = liveSlice(design, version) ?? JSON.parse(localStorage.getItem(versionKey(design, version)) ?? "null");
+    if (saved?.ticket && saved.design === design && saved.version === version && saved.printer && saved.slicer && saved.plan?.preset && saved.plan.process && saved.inputs) return saved;
+  } catch { /* Storage is optional. */ }
 }
 
 export function rememberSlice(session: SliceSession) {
-  try { sessionStorage.setItem(key, JSON.stringify(session)); } catch { /* Slicing still works without storage. */ }
+  try { sessionStorage.setItem(versionKey(session.design, session.version), JSON.stringify(session)); } catch { /* Slicing still works without storage. */ }
 }
 
-export function forgetSlice(ticket: string) {
-  if (pendingSlice()?.ticket !== ticket) return;
-  try { sessionStorage.removeItem(key); } catch { /* Storage may have been disabled mid-slice. */ }
+export function forgetSlice(design: string, version: number, ticket: string) {
+  if (liveSlice(design, version)?.ticket !== ticket) return;
+  try { sessionStorage.removeItem(versionKey(design, version)); } catch { /* Storage may have been disabled mid-slice. */ }
+}
+
+export function forgetSavedSlice({ design, version, saved }: SliceSession) {
+  try {
+    const name = versionKey(design, version);
+    // Another tab may already have saved a replacement.
+    if (saved && JSON.parse(localStorage.getItem(name) ?? "null")?.saved === saved) localStorage.removeItem(name);
+  } catch { /* Storage is optional. */ }
 }
 
 export function clearDesignSlices(design: string) {
-  const live = pendingSlice();
-  if (live?.design === design) forgetSlice(live.ticket);
   const prefix = key + "/" + design + "/";
   try {
     for (const name of Object.keys(sessionStorage)) {
-      if (name.startsWith(prefix) && /^\d+\/view$/.test(name.slice(prefix.length))) sessionStorage.removeItem(name);
+      if (name.startsWith(prefix) && /^\d+(\/view)?$/.test(name.slice(prefix.length))) sessionStorage.removeItem(name);
     }
   } catch { /* The browser may disable session storage. */ }
   try {
@@ -83,9 +104,9 @@ export function clearDesignSlices(design: string) {
 }
 
 export function completeSlice(active: SliceSession, saved: string | false | undefined) {
-  if (pendingSlice()?.ticket !== active.ticket) return;
+  if (liveSlice(active.design, active.version)?.ticket !== active.ticket) return;
   try {
     if (saved) localStorage.setItem(versionKey(active.design, active.version), JSON.stringify({ ...active, saved }));
   } catch { /* The project file remains available on disk. */ }
-  forgetSlice(active.ticket);
+  forgetSlice(active.design, active.version, active.ticket);
 }
