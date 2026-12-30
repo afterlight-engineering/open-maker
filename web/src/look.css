@@ -16,6 +16,8 @@
   --field: transparent;
   --card: var(--tile);
   --pale: var(--on);
+  --account-action: var(--forest);
+  --account-text: var(--on-forest);
   --forest: #153a29; /* the one large line and send */
   --olive: #2448e6; /* the accent: sliders, ticks, what is chosen */
   --groove: #dbd8cd; /* a slider's way */
@@ -106,3 +108,9 @@
 :root[data-look="dark"] .choice > button[aria-pressed="true"] { background: color-mix(in srgb, var(--tile) 82%, var(--ink)); }
 :root[data-look="dark"] .choice > button[aria-pressed="true"]:not(:focus-visible) { box-shadow: none; }
 :root[data-look="dark"] .pieces .shade { filter: brightness(0); opacity: 0.9; }
+
+/* Afterlight Engineering's olive on paper. Other themes supply their own pair. */
+:root:not([data-theme], [data-look="dark"]) {
+  --account-action: #6b6a3c;
+  --account-text: #fffefa;
+}
