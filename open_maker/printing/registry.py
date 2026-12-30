@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from ..plugins import Plugins
     from .sockets import Slice, Slicer
 
+    Factories = dict[str, Callable[[], Slicer]]
+
 
 class Session:
     def __init__(self, adapter: Slicer, choice: Callable[[], printer.Printer | None], current: Callable[[], bool]) -> None:
@@ -67,8 +69,9 @@ class Session:
 
 
 class Registry:
-    def __init__(self, plugins: Plugins, builtins: dict[str, Callable[[], Slicer]] | None = None) -> None:
-        self._plugins, self._builtins = plugins, builtins or {}
+    def __init__(self, plugins: Plugins, builtins: Factories | None = None, *, discover: Callable[[], Factories] | None = None) -> None:
+        self._plugins, self._discover = plugins, discover
+        self._builtins = discover() if discover else builtins or {}
         self._active: dict[str, Session | None] = {}
         self._lock = threading.Lock()
         self._closed = False
@@ -77,13 +80,22 @@ class Registry:
     @property
     def default(self) -> str:
         # Only an explicit selection may start a community slicer.
-        if not self._builtins:
+        first = next(iter(self._builtins), None)
+        if not first:
             raise MakerError(422, "choose_slicer", "Choose a slicer.")
-        return next(iter(self._builtins))
+        return first
+
+    def native(self, name: str) -> bool:
+        return name in self._builtins
 
     def available(self) -> list[dict[str, Any]]:
-        listed = [{"id": name, "allowed": True} for name in self._builtins]
-        return listed + [{"id": name, "allowed": item.allowed} for name, item in self._plugins.printing().items() if name not in self._builtins]
+        # Replace only the factory snapshot. Active jobs keep their adapter and reservation.
+        with self._lock:
+            if self._discover:
+                self._builtins = self._discover()
+            builtins = self._builtins
+        listed = [{"id": name, "allowed": True, "native": True} for name in builtins]
+        return listed + [{"id": name, "allowed": item.allowed} for name, item in self._plugins.printing().items() if name not in builtins]
 
     @contextmanager
     def open(self, name: str, design: Design | None = None) -> Iterator[Session]:
@@ -95,9 +107,9 @@ class Registry:
             if name in self._active:
                 raise MakerError(409, "slicer_busy", "This slicer is busy. Try again when it finishes.")
             self._active[name] = None  # reserve through startup and shutdown, without blocking other slicers
+            factory = self._builtins.get(name)
         session = None
         try:
-            factory = self._builtins.get(name)
             plugin = None if factory else self._plugins.printing().get(name)
 
             def current() -> bool:

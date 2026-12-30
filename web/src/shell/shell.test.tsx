@@ -270,6 +270,13 @@ describe("the settings", () => {
     rerender(<Settings {...settings} section="leaves" health={{ ...health, ais: [], update: { ...update, on: false } }} />);
     expect(screen.getByText(/There is none yet/)).toBeVisible();
     expect(screen.getByText(/you switched that off/)).toBeVisible();
+    const own = { name: "", size: [200, 200, 200], kind: "filament" as const };
+    expect(screen.queryByText(/which printer you chose/)).toBeNull();
+    for (const printers of [{ printer: own }, { printer: null, own_printers: { "tray-1": own } }]) {
+      rerender(<Settings {...settings} section="leaves" health={{ ...health, ...printers }} />);
+      expect(screen.getByText(/which printer you chose, and how large it prints/)).toBeVisible();
+      rerender(<Settings {...settings} section="leaves" health={health} />);
+    }
     rerender(<Settings {...settings} section="leaves" health={{ ...health, ais: [{ ...ai, looks_up: true }] }} />);
     expect(screen.getByText(/searches for goes to Anthropic/)).toBeVisible();
     rerender(<Settings {...settings} section="leaves" health={{ ...health, ais: [{ ...ai, looks_up: true }], looks_up: false }} />);

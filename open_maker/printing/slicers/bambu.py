@@ -113,15 +113,17 @@ class InstalledSlicer:
     command: list[str]
     profiles: Path
     mac_bundle: bool = False
+    diameter: float | None = None
 
     def verify(self) -> None:
         if self.mac_bundle:
             mac.verify(self.name, Path(self.command[0]))
 
     def version(self, running: Running) -> str:
-        self.verify()
         program = Path(self.command[0])
         if program.parent.name == "MacOS":
+            if self.mac_bundle:
+                mac.verify_metadata(self.name, program)
             try:
                 data = plistlib.loads((program.parent.parent / "Info.plist").read_bytes())
                 version = data.get("CFBundleShortVersionString") if isinstance(data, dict) else None
@@ -129,6 +131,7 @@ class InstalledSlicer:
                     return version
             except (OSError, ValueError, plistlib.InvalidFileException):
                 pass
+        self.verify()
         windows_exe = sys.platform == "win32" and program.is_absolute() and program.suffix.lower() == ".exe"
         with tempfile.TemporaryDirectory(prefix="maker-version-") as folder, tempfile.TemporaryFile(dir=folder) as output:
             prefix = mac.sandbox(program, Path(folder)) if self.mac_bundle else []
@@ -150,9 +153,14 @@ class InstalledSlicer:
         raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
 
     def model(self, printer: str) -> catalog.Model:
-        model = catalog.index(self.name, self.profiles).get(printer)
+        model = catalog.installed(self).get(printer)
         if not model or model.row.get("unavailable"):
             raise _missing()
+        if self.diameter is not None and self.diameter != model.row["nozzles"][0]:
+            alternative = model.alternatives.get(self.diameter)
+            if alternative is None:
+                raise MakerError(422, "slicing_nozzle", "Choose a nozzle available for this printer in the selected slicer.")
+            return alternative
         return model
 
     def presets(self, printer: str, use: str | None, supports: bool, brim: bool, material: str = "") -> Presets:
@@ -201,6 +209,9 @@ def available(name: str) -> InstalledSlicer | None:
         return InstalledSlicer(name, command, Path(command[0]).parents[1] / "Resources" / "profiles", mac_bundle=True)
     folder = Path(command[0]).resolve().parent
     roots = (folder / "resources", folder.parent / "Resources", folder.parent / "share" / SLICERS[name][1])
+    # An extracted OrcaSlicer AppImage puts bin and lowercase resources side by side.
+    if sys.platform == "linux" and name == "OrcaSlicer" and folder.name == "bin" and (folder.parent / "AppRun").is_file():
+        roots += (folder.parent / "resources",)
     profiles = next((root / "profiles" for root in roots if (root / "profiles").is_dir()), folder / "resources" / "profiles")
     return InstalledSlicer(name, command, profiles)
 

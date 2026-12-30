@@ -73,3 +73,28 @@ def _valid(value: Any, field: dict[str, Any]) -> bool:
         return type(value) is int
     steps = (value - field["min"]) / field["step"]
     return math.isclose(steps, round(steps), abs_tol=1e-9, rel_tol=0)
+
+
+def defaults(profile: dict[str, Any]) -> dict[str, Any]:
+    """Only report controls with a single inherited value we can represent."""
+    result: dict[str, Any] = {}
+    for key, field in FIELDS.items():
+        if key in ("layer_height", "wall_loops", "sparse_infill_density"):
+            continue  # supplied by the selected preset
+        value = profile.get(key)
+        if isinstance(value, list) and value and all(one == value[0] for one in value):
+            value = value[0]
+        if not isinstance(value, str):
+            continue
+        if "choices" not in field:
+            try:
+                value = float(value)
+            except ValueError:
+                continue
+            if value.is_integer():
+                value = int(value)
+        if _valid(value, field):
+            result[key] = value
+    # Both adapters apply this width when turning on the brim.
+    result["brim_width"] = 5
+    return result

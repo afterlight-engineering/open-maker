@@ -13,6 +13,7 @@ const comesFrom = (plugin: Plugin) => (plugin.built_in ? "A part of Open Maker" 
 /** What it may do here, in a sentence. */
 function mayDo(plugin: Plugin, hosted: boolean): string {
   if (plugin.built_in) return "It belongs to Open Maker and has nothing to install.";
+  if (plugin.fills && !hosted) return `It connects Open Maker to a ${plugin.fills}.`;
   const reads = `Your AI may read ${plugin.pages.length ? count(plugin.pages.length, "page") : "its pages"} of text, when it needs ${plugin.pages.length === 1 ? "it" : "them"}.`;
   if (hosted && plugin.programs.length) return `${reads} It also has programs of its own, and those don’t run here.`;
   return plugin.programs.length ? `${reads} It also wants to start ${plugin.programs.length === 1 ? "a program" : "programs"}, see below.` : `${reads} It starts no programs.`;
@@ -42,10 +43,11 @@ export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does;
         {plugin.programs.length && !hosted ? (
           <div className="programs">
             {plugin.needs.length ? <ol>{plugin.needs.map((step) => <li key={step}>{step.split("`").map((part, at) => (at % 2 ? <code key={part}>{part}</code> : part))}</li>)}</ol> : null}
-            <p>{plugin.needs.length ? "Then this starts with your AI, with" : "With"} your rights, and outside Open Maker’s locked box:</p>
+            {plugin.fills ? <p>Open Maker starts this from Print with your rights, outside its locked box.</p>
+              : <p>{plugin.needs.length ? "Then this starts with your AI, with" : "With"} your rights, and outside Open Maker’s locked box:</p>}
             {plugin.programs.map((program) => <code key={program.name}>{program.starts}</code>)}
             {plugin.installed ? <button type="button" className={plugin.programs_allowed ? "strong" : "done"} onClick={() => void does.allow(plugin, !plugin.programs_allowed)}>{plugin.programs_allowed ? "Allowed. Take it back" : "Allow it"}</button> : null}
-            <p className="hint">{plugin.installed ? "" : "You allow it here after you added it. "}It needs Claude Code or another agent, not an API key. Codex may refuse it.</p>
+            {!plugin.fills ? <p className="hint">{plugin.installed ? "" : "You allow it here after you added it. "}It needs Claude Code or another agent, not an API key. Codex may refuse it.</p> : null}
           </div>
         ) : null}
         <dl>

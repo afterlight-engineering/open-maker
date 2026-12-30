@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import plistlib
 import socket
 import sys
 import time
@@ -62,6 +64,28 @@ def test_closing_open_maker_stops_a_slicer_that_is_working(tmp_path: Path) -> No
         finally:
             running.close()
         assert result.result(timeout=5) != 0
+
+
+def test_linux_orca_appimage_profiles_are_a_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    executable = tmp_path / "bin" / "orca-slicer"
+    executable.parent.mkdir()
+    executable.touch()
+    monkeypatch.setattr(bambu.sys, "platform", "linux")
+    monkeypatch.setattr(bambu.programs, "find", lambda name: [str(executable)])
+    profiles = tmp_path / "resources" / "profiles"
+    profiles.mkdir(parents=True)
+    # An unrelated resources folder next to bin is not an extracted AppImage.
+    if not (tmp_path / "Resources").exists():  # Only distinguish the spellings on a case-sensitive filesystem.
+        engine = bambu.available("OrcaSlicer")
+        assert engine and engine.profiles != profiles
+    (tmp_path / "AppRun").touch()
+    engine = bambu.available("OrcaSlicer")
+    # A case-insensitive volume can return the same directory as Resources.
+    assert engine and engine.profiles.samefile(profiles)
+    local = executable.parent / "resources" / "profiles"
+    local.mkdir(parents=True)
+    engine = bambu.available("OrcaSlicer")
+    assert engine and engine.profiles == local
 
 
 def test_both_mac_bundle_names_and_linux_commands(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -406,6 +430,71 @@ time.sleep({0 if how == "exit" else 10})
     running.close()
     time.sleep(1.1)
     assert not (tmp_path / "finished").exists()
+
+
+@pytest.mark.parametrize("name", ["OrcaSlicer", "Bambu Studio"])
+def test_unchanged_mac_profiles_share_one_probe_but_launch_still_verifies(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Even consecutive edits of the same size need distinct timestamps on every test filesystem.
+    modified = 1_700_000_000
+
+    def write(path: Path, data: bytes) -> None:
+        nonlocal modified
+        modified += 2
+        path.write_bytes(data)
+        os.utime(path, (modified, modified))
+
+    contents = tmp_path.resolve() / "Studio.app/Contents"
+    executable = contents / "MacOS/Studio"
+    executable.parent.mkdir(parents=True)
+    write(executable, b"app")
+    plist = contents / "Info.plist"
+    write(plist, plistlib.dumps({"CFBundleShortVersionString": "2.5.0"}))
+    profiles = contents / "Resources/profiles"
+    profiles.mkdir(parents=True)
+    profile = profiles / "vendor.json"
+    write(profile, b"one")
+    calls = []
+
+    def verify(command, **kwargs):
+        calls.append(command)
+        if profile.read_bytes() == b"bad":
+            raise OSError
+        if profile.read_bytes() == b"updating":
+            write(profile, b"new")
+
+    monkeypatch.setattr(mac.subprocess, "run", verify)
+
+    def probe():
+        return bambu.InstalledSlicer(name, [str(executable)], profiles, mac_bundle=True).version(bambu.Running())
+
+    assert probe() == probe() == "2.5.0"
+    assert len(calls) == 1
+    write(profile, b"bad")
+    for _ in range(2):
+        with pytest.raises(MakerError, match="verify"):
+            probe()
+    assert len(calls) == 3
+    write(profile, b"two")
+    assert probe() == "2.5.0"
+    write(executable, b"updated")
+    assert probe() == "2.5.0"
+    write(plist, plistlib.dumps({"CFBundleShortVersionString": "2.6.0"}))
+    assert probe() == "2.6.0"
+    assert len(calls) == 6
+    write(profile, b"updating")
+    with pytest.raises(MakerError, match="changed"):
+        probe()
+    assert probe() == "2.6.0"
+    assert len(calls) == 8
+
+    # An execution must never rely on a cached metadata check.
+    def reject(*args, **kwargs):
+        raise OSError
+
+    monkeypatch.setattr(mac.subprocess, "run", reject)
+    engine = bambu.InstalledSlicer(name, [str(executable)], profiles, mac_bundle=True)
+    with pytest.raises(MakerError, match="verify"):
+        engine.prepare(b"test", tmp_path, Presets({}, {}, ()), bambu.Running())
 
 
 def test_mac_signature_checked_before_probe_and_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

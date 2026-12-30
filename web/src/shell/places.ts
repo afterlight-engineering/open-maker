@@ -1,5 +1,5 @@
 /** What stands beside the list. "make" is the start page, or a design with its chat. */
-export type Place = "make" | "designs" | "plugins" | "community";
+export type Place = "make" | "designs" | "print" | "plugins" | "community";
 
 /** The parts of the settings, as they stand in their own list: what one does every day, what belongs to this window, and what there is to know. */
 export const PARTS = [

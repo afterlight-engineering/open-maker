@@ -6,14 +6,17 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
+from .. import hosted
 from ..engine.errors import MakerError
 from ..words import understood
 
 if TYPE_CHECKING:
     from ..designs import Design
+    from ..printing.slicers.bambu import InstalledSlicer
     from ..settings import Settings
 
 Printer = dict[str, Any]
+Profiles = dict[str, dict[str, Printer]]
 Size = tuple[float, float, float]
 Kind = Literal["filament", "resin"]
 LIST = Path(__file__).with_name("printers.json")
@@ -42,7 +45,7 @@ def _kind(value: object) -> Kind:
 def room(one: Printer | None) -> Room:
     if one is None:
         return USUAL
-    name = one["name"]
+    name = one["name"] if one["name"] in listed() else ""  # Only shipped names can reach the AI.
     called = f"{'an' if name[0] in 'AEIOU' else 'a'} {name}" if name else "your printer"
     size = tuple(map(float, one["size"]))
     return Room(size, f"{called} with room for {in_mm(size)}", _kind(one.get("kind")))  # type: ignore[arg-type]
@@ -63,16 +66,53 @@ def listed() -> dict[str, Printer]:
     }
 
 
-def sound(value: Any) -> Printer | None:
+def native(source: str) -> tuple[InstalledSlicer | None, list[Printer]]:
+    """The page supplies only an engine name. Its installation supplies both profiles and pictures."""
+
+    if hosted.on() or source not in ("OrcaSlicer", "Bambu Studio"):
+        return None, []
+    # Slicer discovery itself imports the printer settings reader.
+    from ..printing import slicers
+    from ..printing.slicers import catalog
+
+    try:
+        engine = slicers.installed().get(source)
+        if engine:
+            return engine, catalog.rows(engine)
+    except MakerError as exc:
+        # Treat an unverified installation like an unavailable one. Other
+        # printers and the person's saved choices must remain usable.
+        if exc.code != "slicer_signature":
+            raise
+    except OSError:
+        pass
+    return None, []
+
+
+def sound(value: Any, profiles: Profiles | None = None) -> Printer | None:
     """What stands in a file may have been written by anybody. This is what can be used of it, or nothing.
 
-    A name counts only when it is on our list, because the AI reads it, too. And then no side is larger than the maker says.
+    The shipped list gives a maximum size. A native choice must match its slicer exactly.
     """
 
     size = value.get("size") if isinstance(value, dict) else None
     if not isinstance(size, list) or len(size) != 3 or not all(type(side) in (int, float) and SMALLEST <= side <= LARGEST for side in size):
         return None
     name = value.get("name")
+    if "slicer" in value:
+        # Settings can be edited elsewhere. Trust only an exact installed profile, never a saved label or size alone.
+        source = value["slicer"]
+        if not isinstance(source, str) or not isinstance(name, str) or value.get("kind") != "filament":
+            return None
+        if profiles is None:
+            profiles = {}
+        if source not in profiles:
+            _, rows = native(source)
+            profiles[source] = {row["name"]: row for row in rows if not row.get("unavailable")}
+        row = profiles[source].get(name)
+        if row and row["size"] == value["size"]:
+            return {"size": list(row["size"]), "name": row["name"], "kind": "filament", "slicer": source}
+        return None
     known = listed().get(name) if isinstance(name, str) else None
     if known is None:
         return {"name": "", "size": [round(side, 1) for side in size], "kind": _kind(value.get("kind"))}
@@ -88,22 +128,35 @@ def about(settings: Settings) -> dict[str, Any]:
     """For the page: the one for all designs, and those of designs that have another one, by their ids."""
 
     settings.again()
-    return {"printer": sound(settings.get("printer")), "own_printers": _own(settings.get("own_printers"))}
+    profiles: Profiles = {}  # One lookup per slicer, however many designs use it.
+    return {"printer": sound(settings.get("printer"), profiles), "own_printers": _own(settings.get("own_printers"), profiles)}
 
 
-def _own(kept: Any) -> dict[str, Printer]:
-    return {design: one for design, given in kept.items() if (one := sound(given))} if isinstance(kept, dict) else {}
+def _own(kept: Any, profiles: Profiles) -> dict[str, Printer]:
+    return {design: one for design, given in kept.items() if (one := sound(given, profiles))} if isinstance(kept, dict) else {}
 
 
 def chosen(settings: Settings, design: Design | None = None) -> Printer | None:
-    known = about(settings)
-    return (known["own_printers"].get(design.id) if design else None) or known["printer"]
+    settings.again()
+    overrides = settings.get("own_printers")
+    own = sound(overrides.get(design.id)) if design and isinstance(overrides, dict) else None
+    return own or sound(settings.get("printer"))
 
 
 def choose(settings: Settings, one: Printer | None, design: Design | None = None) -> None:
     if design is None:
         return settings.set(printer=one)
-    return settings.change("own_printers", lambda kept: {id_: its for id_, its in {**_own(kept), design.id: one}.items() if its} or None)
+
+    def update(kept: Any) -> dict[str, Any] | None:
+        # A missing slicer hides its profiles until it returns. Keep other designs' choices intact.
+        overrides = dict(kept) if isinstance(kept, dict) else {}
+        if one is None:
+            overrides.pop(design.id, None)
+        else:
+            overrides[design.id] = one
+        return overrides or None
+
+    settings.change("own_printers", update)
 
 
 def wanted(given: dict[str, Any]) -> Printer | None:
@@ -111,6 +164,10 @@ def wanted(given: dict[str, Any]) -> Printer | None:
 
     if given.get("none") is True:
         return None
+    if "slicer" in given:
+        if (one := sound(given)) is None:
+            raise MakerError(404, "unknown_printer", "Choose a printer from this slicer’s list.")
+        return one
     if given.get("size") is None:
         one = sound(listed().get(given["name"])) if isinstance(given.get("name"), str) else None
         if one is None:

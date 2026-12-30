@@ -25,7 +25,7 @@ export function Press({ plugin, does }: { plugin: Plugin; does: Does }) {
       <div className="press going" role="status">
         <span>{inWords(job)}</span>
         {job.kind === "remove" ? null : <IconButton icon="close" label={`Stop ${title}`} onClick={() => void does.stop(name)} />}
-        <i style={{ "--far": far(job) } as React.CSSProperties} />
+        <progress aria-label={title} aria-valuetext={inWords(job)} value={far(job)} />
       </div>
     );
   if (job)

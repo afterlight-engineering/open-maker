@@ -1,0 +1,120 @@
+.slice-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  width: min(58rem, 100cqi);
+  gap: var(--x8);
+}
+.foot-row > .slice-tools { pointer-events: none; }
+.slice-tools > * { pointer-events: auto; }
+.slice-actions.bar { position: relative; max-width: 100%; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); flex-wrap: wrap; justify-content: center; }
+.slice-actions p { white-space: normal; }
+.sampled-preview { padding: var(--x6) var(--x12); text-align: center; }
+.slice-timeline {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 5.5rem;
+  align-items: center;
+  gap: var(--x8);
+  width: 100%;
+  padding: var(--x4) var(--x16);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.slice-timeline .slide { grid-column: auto; min-width: 0; }
+.timeline-ticks {
+  position: absolute;
+  inset-inline: calc(var(--knob-size) / 2);
+  bottom: calc(50% + var(--x4));
+  height: var(--x8);
+  background: linear-gradient(to right, var(--soft) 1px, transparent 1px) left bottom / 10% 100% repeat-x,
+              linear-gradient(to right, var(--faint) 1px, transparent 1px) left bottom / 2% 45% repeat-x;
+  border-right: 1px solid var(--soft);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.slice-readout, .slice-progress > span:first-child { display: flex; align-items: center; gap: var(--x8); }
+.slice-height, .slice-progress output { color: var(--soft); text-align: right; }
+.review-plates {
+  display: flex;
+  gap: var(--x4);
+  padding: var(--x6);
+  max-width: 100cqi;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin-bottom: var(--x8);
+}
+.review-plate {
+  flex: none;
+  align-self: start;
+  width: 6rem;
+  border-radius: var(--r-tile);
+  font-size: var(--text-tiny);
+  color: var(--soft);
+}
+.review-plate > button { display: flex; align-items: center; justify-content: center; gap: var(--x4); border-radius: inherit; width: 100%; padding: var(--x6); }
+.review-plate > button[aria-pressed] { flex-direction: column; }
+.review-plate:has([aria-pressed=true]) { background: var(--tile); }
+.review-plate > button[aria-pressed=true] { color: var(--ink); font-weight: 600; }
+.review-plate > button:hover { background: var(--tile-over); }
+.review-plate img, .plate-placeholder { width: 100%; height: 3.25rem; object-fit: contain; }
+.review-plate [aria-pressed=false] img { filter: grayscale(1); opacity: .65; }
+.plate-placeholder { display: grid; place-items: center; border: 1px dashed var(--groove); border-radius: var(--r); font-weight: 400; }
+.review-plate > .plate-warnings { font-size: var(--text-tiny); color: var(--body); text-decoration: underline; text-underline-offset: .18em; }
+.plate-notices.pop { padding: var(--x12); width: min(20rem, calc(100vw - 2rem)); font-size: var(--text-small); white-space: normal; overflow-wrap: anywhere; }
+.plate-notices p { margin-top: var(--x8); line-height: 1.45; }
+@container (min-width: 620px) {
+  .review-plates {
+    position: absolute;
+    right: var(--x12);
+    bottom: 100%;
+    max-height: max(7rem, calc(100dvh - 100% - 3 * var(--bar)));
+    flex-direction: column;
+  }
+}
+@container (max-width: 619px) {
+  .review-plate { width: 5.75rem; }
+  .review-plate img, .plate-placeholder { height: 2rem; }
+}
+.slice-tools > [role="alert"] { grid-column: 1 / -1; white-space: normal; }
+.slice-tools .slice-actions [aria-pressed="true"] { background: var(--tile); }
+.slice-tools .slice-options { width: min(20rem, calc(100vw - 3rem)); padding: var(--x12); }
+.plate-views.pop { width: calc(var(--menu) / 2); }
+.slice-progress { display: block; padding: var(--x8) var(--x16); border-top: 1px solid var(--rule); }
+.slice-progress > span:first-child { justify-content: space-between; }
+.slice-tools .slice-check { display: flex; align-items: center; gap: var(--x8); min-height: var(--press-small); cursor: pointer; }
+.slice-options .slice-features { justify-content: space-between; background: var(--tile); margin-top: var(--x6); }
+.slice-check > span { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--x8); padding-block: var(--x6); overflow-wrap: anywhere; }
+.slice-check .hint { grid-column: 2; line-height: 1.35; }
+.slice-swatch { display: inline-block; width: 0.58em; height: 0.58em; border-radius: 50%; flex: none; }
+.slice-timeline:has(.slice-more) { grid-template-columns: 8rem minmax(0, 1fr) auto; padding-inline: var(--x8) var(--x4); }
+.slice-more { gap: var(--x4); }
+.slice-timeline:has(.slice-more) .slice-height { display: none; }
+@container (max-width: 480px) {
+  .slice-actions .text-button, .slice-more.text-button { padding-inline: var(--x6); }
+  .slice-timeline, .slice-timeline:has(.slice-more) { grid-template-columns: 6ch minmax(0, 1fr) auto; gap: var(--x6); }
+  .slice-readout { display: grid; gap: 0; font-size: var(--text-small); }
+  .slice-readout output { font-size: var(--text-tiny); }
+  .timeline-ticks { background-size: 20% 100%, 5% 45%; }
+}
+
+/* Use the existing resizable column when available. Keep the conversation mounted. */
+.code-slot:empty, .side.right:has(> .code-slot:not(:empty)) > .chat { display: none; }
+.code-slot { height: 100%; }
+.gcode-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.foot-row > .gcode-panel { width: min(34rem, 100cqi); height: min(36dvh, 22rem); margin-bottom: var(--x8); }
+@media (max-height: 530px) {
+  .foot-row > .gcode-panel { height: 9rem; }
+}
+.gcode-panel header { display: flex; align-items: center; gap: var(--x4); padding: var(--x8) var(--x12); border-bottom: 1px solid var(--rule); }
+.gcode-panel header span { color: var(--soft); margin-inline: var(--x4) auto; font-variant-numeric: tabular-nums; }
+.gcode-panel > .hint { padding: var(--x16); }
+.slice-commands { display: flex; flex-direction: column; overflow-anchor: none; position: relative; overflow: auto; overscroll-behavior: contain; margin: 0; padding: var(--x8); list-style: none; user-select: text; }
+.slice-commands li:first-child { margin-top: auto; }
+.slice-commands li { flex: none; display: flex; align-items: baseline; gap: var(--x12); min-width: max-content; padding: var(--x4) var(--x8); border-radius: var(--r); color: var(--soft); }
+.slice-commands li[aria-current] { background: var(--on); color: var(--ink); }
+.slice-commands span { min-width: 5ch; text-align: right; font-size: var(--text-tiny); font-variant-numeric: tabular-nums; user-select: none; }
+.slice-commands code { padding: 0; background: none; color: inherit; white-space: pre; font-size: var(--text-small); }
+@media (prefers-reduced-motion: no-preference) {
+  .gcode-panel { animation: comes 0.12s ease-out; }
+}

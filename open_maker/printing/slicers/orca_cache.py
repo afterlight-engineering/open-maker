@@ -13,6 +13,7 @@ import zlib
 from io import BytesIO
 from typing import TYPE_CHECKING, Any
 
+from ..process import FIELDS
 from .settings import PLATE_FIELDS
 
 if TYPE_CHECKING:
@@ -25,6 +26,7 @@ _WIDTH = {1: 8, 2: 4, 4: 8, 5: 9, 6: 16, 7: 24, 8: 1}
 _FIELDS = {
     **dict.fromkeys(PLATE_FIELDS, _VECTOR + 2),
     "bed_exclude_area": _VECTOR + 6, "printable_area": _VECTOR + 6, "printable_height": 1, "nozzle_diameter": _VECTOR + 1,
+    "extruder_printable_area": _VECTOR + 10, "extruder_printable_height": _VECTOR + 1,
     "default_print_profile": 3, "default_filament_profile": _VECTOR + 3, "printer_model": 3,
     "filament_type": _VECTOR + 3, "filament_vendor": _VECTOR + 3, "compatible_printers": _VECTOR + 3,
     "min_layer_height": _VECTOR + 1, "max_layer_height": _VECTOR + 1, "layer_height": 1,
@@ -86,10 +88,12 @@ class _Reader:
             count = self.count(4)
             if not vector and count != 1:
                 raise ValueError("Invalid Orca enum")
+            name = ""
             for _ in range(count):
-                if not self.count(2, self.enum_count - 1):
+                name = self.enums[self.count(2, len(self.enums) - 1)]
+                if not name:
                     self.take(4)
-            return None
+            return name if keep and name and not vector else None
         count = self.count(limit=4096 if keep else 65535) if vector else 1
         if keep:
             if scalar == 2:
@@ -98,6 +102,8 @@ class _Reader:
                 values = [self.text() for _ in range(count)]
             elif scalar == 6:
                 values = [f"{self.number()}x{self.number()}" for _ in range(count)]
+            elif scalar == 10:
+                values = [",".join(f"{self.number()}x{self.number()}" for _ in range(self.count(limit=4096))) for _ in range(count)]
             else:
                 values = [self.number() for _ in range(count)]
             return values if vector else values[0]
@@ -123,7 +129,10 @@ class _Reader:
                 raise ValueError("Repeated Orca setting")
             seen.add(index)
             key = self.keys[index]
-            value = self.option(self.types[index], key in _FIELDS)
+            kind = self.types[index]
+            # Only read numeric and named process choices with a known encoding.
+            control = key in FIELDS and kind in (1, 2, 4, 9, _VECTOR + 1, _VECTOR + 2)
+            value = self.option(kind, key in _FIELDS or control)
             if value is not None:
                 row[key] = value
         parent, includes = self.text(), self.strings()
@@ -149,7 +158,7 @@ class _Reader:
         enums = self.strings()
         if not enums or enums[0] or len(self.keys) != len(self.types) or len(set(self.keys)) != len(self.keys):
             raise ValueError("Invalid Orca dictionary")
-        self.enum_count = len(enums)
+        self.enums = enums
         for key, kind in zip(self.keys, self.types, strict=True):
             if not (1 <= kind <= 9 or _VECTOR < kind <= _VECTOR + 11 and kind != _VECTOR + 7):
                 raise ValueError("Unknown Orca option type")

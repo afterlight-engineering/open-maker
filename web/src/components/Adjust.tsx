@@ -1,8 +1,10 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { useHosted } from "../lib/hosted";
 import type { CheckRow, Version } from "../api/types";
 import { ENDS, SIZE } from "../byhand/edits";
 import { measures, unitOf } from "../lib/words";
 import { goAway, madeByHand, useSizes } from "../live/live";
+import { HostedSlicing } from "../printing/SlicerGuide";
 import { Checks } from "./Checks";
 import { Icon, IconButton } from "./Icon";
 import { digits, SizeSlider } from "./SizeSlider";
@@ -17,7 +19,12 @@ interface AdjustProps {
   unsaved: ReactNode;
   /** What one sets for its colour (filaments/Colour.tsx). */
   colour: ReactNode;
+  sliceReview?: ReactNode;
   checks: CheckRow[] | null;
+  /** These are about another printer. The new ones are on their way. */
+  old?: boolean | undefined;
+  /** The printer that it is measured against. */
+  printer?: ReactNode;
   /** Whether "Will it print?" is open: 0 is no, and a number that goes up brings it into view. */
   checking: number;
   onChecking: (open: boolean) => void;
@@ -28,7 +35,8 @@ interface AdjustProps {
 }
 
 /** What one sets by hand. */
-export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
+export function Adjust({ version, rests, saving, unsaved, colour, sliceReview, checks, old, printer, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
+  const hosted = useHosted();
   const held = useSizes(version);
   const changed = useChanged(version);
   const sizes = Object.entries(version.schema);
@@ -59,11 +67,13 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
         {version.ours ? null : <p className="hint">This design’s program was not written in this Open Maker, so it isn’t run here. You can look at the design and save its files.</p>}
         {colour}
         <p className="whole blue">{measures(held.size_mm)}</p>
+        {!hosted && !moving && !saving && !busy && !unsaved && sliceReview}
         <div className="at-foot">
-          <button type="button" className="quiet-press" disabled={busy} aria-expanded={checking > 0} aria-controls="will-it-print" onClick={() => onChecking(!checking)}>Will it print?</button>
+          <button type="button" className="quiet-press" disabled={busy} aria-expanded={hosted ? checking > 0 : undefined} aria-controls={hosted ? "will-it-print" : "print-sidebar"} onClick={() => onChecking(!hosted || !checking)}>{hosted ? "Will it print?" : "Print"}</button>
           <button type="button" className="quiet-press" onClick={onProgram}><Icon name="code" /> View code</button>
         </div>
-        {checking ? <Checks asked={checking} rows={checks} moving={moving} busy={busy || saving} onCheck={onCheck} onAgain={() => onChecking(true)} onFix={onFix} /> : null}
+        {hosted && <HostedSlicing />}
+        {hosted && checking ? <Checks asked={checking} rows={checks} old={old} moving={moving} busy={busy || saving} printer={printer} onCheck={onCheck} onAgain={() => onChecking(true)} onFix={onFix} /> : null}
       </div>
     </section>
   );

@@ -5,7 +5,6 @@ import type { Room } from "../viewer/View";
 const ENOUGH = 620;
 
 /** The card with more colours stands on the picture. From this width on the design moves aside for it. */
-export const roomToPick = (picking: boolean, width: number) => (picking && width >= 1280 ? 360 : 0);
 
 /** Where the card stands, and what is left of the room for the design beside it. As wide as the card is in parts.css. */
 export function roomBeside(room: Room, width: number, shown: boolean): { room: Room; left: number; narrow: boolean; none: boolean } {

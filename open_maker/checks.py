@@ -11,26 +11,19 @@ from typing import Any
 
 import numpy as np
 
-from . import pieces
+from . import overhangs, pieces
 from .engine.closed import open_edges
 from .engine.stl import Triangle
 from .printers.fit import fit
 from .printers.printer import USUAL, Room, in_mm
 
-ON_THE_BED_MM = 0.05
-STEEPEST = float(np.cos(np.radians(44)))  # what leans out further than 46 degrees hangs: at 45 a drawn edge may be a little over
-A_LITTLE_MM2 = 15.0  # hanging, which any printer bridges
 STEADY = 0.06  # of its shadow on the bed, less than this and a part easily comes loose
 
 
 def look(triangles: list[Triangle], room: Room = USUAL) -> list[dict[str, str]]:
     corners = np.asarray(triangles, dtype=np.float64)
-    low = corners.reshape(-1, 3).min(axis=0)
-    across = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    twice = np.linalg.norm(across, axis=1)
-    area, down = twice / 2, -across[:, 2] / np.maximum(twice, 1e-12)
-    on_the_bed = (corners[:, :, 2] < low[2] + ON_THE_BED_MM).all(axis=1)
-    return [_solid(triangles), _pieces(triangles), _fits(corners, room), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down)]
+    area, down, on_the_bed = overhangs.surfaces(corners)
+    return [_solid(triangles), _pieces(triangles), _fits(corners, room), _stands(area, on_the_bed, down), _hangs(*overhangs.measure(triangles, corners, area, down, on_the_bed))]
 
 
 def _row(name: str, label: str, good: bool, says: str) -> dict[str, str]:
@@ -99,10 +92,8 @@ def _stands(area: Any, on_the_bed: Any, down: Any) -> dict[str, str]:
     return _row("stands", "Lies flat", False, f"Only {touching / 100:.1f} cm² lie on the bed as it is drawn. Turn it onto a flat side, or give it a flat foot.")
 
 
-def _hangs(triangles: list[Triangle], area: Any, on_the_bed: Any, down: Any) -> dict[str, str]:
-    hanging = float(area[(down > STEEPEST) & ~on_the_bed].sum())
-    if hanging > A_LITTLE_MM2:
-        hanging = max(hanging - pieces.carried_mm2(triangles, STEEPEST), 0.0)
-    if hanging <= A_LITTLE_MM2:
-        return _row("hangs", "Prints without supports", True, f"{'0' if hanging < 5 else f'{hanging / 100:.1f}'} cm² hang in the air{', which a printer bridges' if hanging >= 5 else ''}.")
-    return _row("hangs", "Prints without supports", False, f"{hanging / 100:.1f} cm² hang in the air as it is drawn. Turn it over, switch supports on in your slicer, or ask for a shape that needs none.")
+def _hangs(area: float, needed: bool) -> dict[str, str]:
+    size = f"{area / 100:.1f} cm² of steep overhangs"
+    if needed:
+        return _row("hangs", "Supports recommended", False, f"{size} as it is drawn. Use removable supports and check that you can reach them.")
+    return _row("hangs", "Overhangs", True, f"{size}. Supports are unlikely to be needed.")

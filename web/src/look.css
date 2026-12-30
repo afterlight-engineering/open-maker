@@ -16,7 +16,7 @@
   --field: transparent;
   --card: var(--tile);
   --pale: var(--on);
-  --forest: #153a29; /* the one large line, send, and the ring of the keyboard */
+  --forest: #153a29; /* the one large line and send */
   --olive: #2448e6; /* the accent: sliders, ticks, what is chosen */
   --groove: #dbd8cd; /* a slider's way */
   --over: rgb(27 27 25 / 0.05); /* the pointer is on it */
@@ -90,7 +90,6 @@
 :root[data-look="dark"] .light { mix-blend-mode: screen; opacity: 0.5; } /* the lamp is the light of the night */
 :root[data-look="dark"] .lamp[data-typing] .light { opacity: 0.75; }
 :root[data-look="dark"] .lamp[data-looks="up"] .light { opacity: 0.24; }
-:root[data-look="dark"] :focus-visible { outline-color: var(--forest); }
 :root[data-look="dark"] .nozzle { fill: #7585b0; }
 :root[data-look="dark"] .window[data-design] { --paper: #0f1930; }
 :root[data-look="dark"] :is(textarea, input) { caret-color: #8fa8ff; }
@@ -104,5 +103,6 @@
 :root[data-look="dark"] :is(.side, .over) > .chat .box form:focus-within { background: #1f2e55; }
 :root[data-look="dark"] :is(.side, .over) > .chat .next button:hover { background: #24345f; }
 :root[data-look="dark"] :is(.last, .branch) .thumb { background: #34477c; } /* light enough for black plastic, dark enough for white */
-:root[data-look="dark"] .choice > button[aria-pressed="true"] { background: color-mix(in srgb, var(--tile) 82%, var(--ink)); box-shadow: none; }
+:root[data-look="dark"] .choice > button[aria-pressed="true"] { background: color-mix(in srgb, var(--tile) 82%, var(--ink)); }
+:root[data-look="dark"] .choice > button[aria-pressed="true"]:not(:focus-visible) { box-shadow: none; }
 :root[data-look="dark"] .pieces .shade { filter: brightness(0); opacity: 0.9; }
