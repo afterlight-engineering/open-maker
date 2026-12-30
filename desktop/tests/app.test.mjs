@@ -154,15 +154,27 @@ test("it can be quit while Open Maker is still starting", { skip: PACKED !== und
 });
 
 /** A design from the last time, as an AI would have left it. */
-function drawnBefore(trial, title) {
+function drawnBefore(trial, title, program = "") {
   const root = join(import.meta.dirname, "..", "..");
-  const code = "import sys; from pathlib import Path; from open_maker.__main__ import TRIAL; from open_maker.server import Maker; maker = Maker(Path(sys.argv[1]), Path(sys.argv[2])); one = maker.designs.new(sys.argv[3]); maker.designs.add(one, maker.engine.draw(TRIAL), 'First'); maker.engine.close(); print(one.id)";
-  return execFileSync(python(process.env.OPEN_MAKER_VENV ?? join(root, ".venv")), ["-c", code, join(trial, "designs"), join(trial, "settings"), title], { cwd: root, encoding: "utf8" }).trim();
+  const code = "import sys; from pathlib import Path; from open_maker.__main__ import TRIAL; from open_maker.server import Maker; maker = Maker(Path(sys.argv[1]), Path(sys.argv[2])); one = maker.designs.new(sys.argv[3]); maker.designs.add(one, maker.engine.draw(sys.argv[4] or TRIAL), 'First'); maker.engine.close(); print(one.id)";
+  return execFileSync(python(process.env.OPEN_MAKER_VENV ?? join(root, ".venv")), ["-c", code, join(trial, "designs"), join(trial, "settings"), title, program], { cwd: root, encoding: "utf8" }).trim();
 }
 
 test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== undefined }, async () => {
   const trial = folder();
-  const design = drawnBefore(trial, "Name tag for a bag");
+  // A warm drawing process can finish a plain box between the busy check and the quit request.
+  // Cut a pattern of holes so both checks happen while the design is still being drawn.
+  const design = drawnBefore(trial, "Name tag for a bag", `from build123d import *
+
+PARAMS = {"side": {"value": 20, "min": 20, "max": 40, "step": 1, "label": "Side"}}
+
+def build(p):
+    tag = Box(p["side"], 20, 3)
+    for x in range(-8, 9, 2):
+        for y in range(-6, 7, 3):
+            tag -= Pos(x, y) * Cylinder(0.6, 5)
+    return tag
+`);
   const { app, page } = await start(trial);
   const draw = (side) => post(page, "/api/resize", { design, number: 1, sizes: { side } }).catch(() => undefined);
   const drawing = draw(30);
