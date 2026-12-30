@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -19,7 +19,7 @@ from ..parts import bed, save
 from ..parts import turn as parts
 from ..printers import printer
 from ..printers.fit import fit
-from . import advice
+from . import advice, supports
 from .jobs import SliceJobs, Source
 from .slicers import bambu, placement
 from .slicers.settings import USES, Presets
@@ -28,6 +28,14 @@ from .sockets import Use
 if TYPE_CHECKING:
     from ..parts.named import Part
     from ..server import Maker
+
+
+@dataclass(frozen=True)
+class Selection:
+    name: str
+    image: str
+    use: str
+    fingerprint: str = ""
 
 
 @dataclass(frozen=True)
@@ -56,29 +64,33 @@ class Slicing:
         self.jobs = SliceJobs()
         self.running = bambu.Running(maker.settings.mark_key())
         self._answers: dict[bytes, str] = {}
+        self._last: dict[tuple[str, int, printer.Room, int], Selection] = {}
 
     def close(self) -> None:
         self.jobs.close()
         self.running.close()
 
-    def request(self, given: dict[str, Any], *, prepare: bool = False) -> dict[str, Any]:
+    def request(self, given: dict[str, Any], *, cost: bool = False, prepare: bool = False) -> dict[str, Any]:
         if type(given.get("background", False)) is not bool:
             raise MakerError(422, "slicing_settings", "Choose whether to wait for the slice.")
         design = self.maker.designs.open(given.get("design"))
         version = self.maker.designs.version(design, given.get("number"))
         chosen = printer.chosen(self.maker.settings, design)
         if chosen is None or not chosen.get("name") or chosen.get("kind") == "resin":
+            if cost:
+                return {"supports": None}
             if chosen and chosen.get("kind") == "resin":
                 raise MakerError(422, "slicing_needs_filament", "Choose a filament printer to slice with Bambu Studio or OrcaSlicer.")
             raise MakerError(422, "no_printer_chosen", "Choose your printer by name in My workshop before slicing.")
-        name, use, image = given.get("slicer"), given.get("use", "auto"), given.get("appimage", "")
+        name, use, image = given.get("slicer", "" if cost else None), given.get("use", "" if cost else "auto"), given.get("appimage", "")
         intent = given.get("intent", "")
         plate = given.get("plate")
-        if (not isinstance(name, str) or not name or not isinstance(use, str)
-                or use not in (*USES, "auto", "profile")
-                or not isinstance(image, str) or len(image) > 2048
+        if (not isinstance(name, str) or (not name and not cost) or not isinstance(use, str)
+                or (use not in (*USES, "auto", "profile") and not (cost and use == ""))
+                or not isinstance(image, str) or len(image) > 2048 or (image and not name)
                 or not isinstance(intent, str) or len(intent) > 600 or (plate is not None and (type(plate) is not int or plate < 1))):
             raise MakerError(422, "slicing_settings", "Choose a slicer, plate and how you want the part to print.")
+        selection = Selection(name, image, use)
         source = Source(self.maker, design, version, chosen)
         token = self.maker.printing.begin_native(given.get("panel"), source) if prepare else None
 
@@ -92,15 +104,19 @@ class Slicing:
             if version.parts and not pieces:
                 raise MakerError(422, "bad_parts", "This design's parts could not be read. Save a new version before slicing.")
             if not pieces and not fit(np.asarray(self.maker.designs.triangles(design, version)), room.size).goes:
+                if cost:
+                    return {"supports": None}
                 raise MakerError(422, "too_large", "This design does not fit on the chosen printer.")
             beds = plates(pieces, room)
             if plate and plate > len(beds) or token and len(beds) > 1 and not plate:
                 raise MakerError(422, "choose_plate", f"Choose one of the {len(beds)} plates to print.")
             selected = [beds[plate - 1]] if plate else beds
+            if cost:
+                return self._costs(design, version, chosen["name"], room, selected, selection, intent)
             slicer = bambu.available(name, image)
             if slicer is None:
                 raise bambu.missing()
-            results = [self._one(design, version, chosen["name"], room, one, use, slicer, intent, token) for one in selected]
+            results = [self._one(design, version, chosen["name"], room, one, selection, slicer, intent, token) for one in selected]
             if len(results) == 1:
                 return results[0]
             return {"plates": results, "seconds": sum(row["seconds"] for row in results),
@@ -146,16 +162,17 @@ class Slicing:
         self._answers[key] = answer
         return plan
 
-    def _one(self, design: Design, version: Version, name: str, room: printer.Room, plate: Plate, requested: str,
+    def _one(self, design: Design, version: Version, name: str, room: printer.Room, plate: Plate, selection: Selection,
              slicer: bambu.InstalledSlicer, intent: str, token: str | None) -> dict[str, Any]:
         model, support, brim = self._model(design, version, room, plate)
-        use, reason = requested, ""
+        use, reason = selection.use, ""
         presets = _preset(slicer, name, use, support, brim)
         if use == "auto":
             use, reason, presets = self._plan(design, version, name, room, plate, intent, presets, model)
         details = {"plate": plate.number, "parts": [part.name for part in plate.pieces], "slicer": slicer.name,
-                   "supports": support, "brim": brim, "plan": {"source": "ai" if requested == "auto" else "manual",
+                   "supports": support, "brim": brim, "plan": {"source": "ai" if selection.use == "auto" else "manual",
                                                              "use": use, "reason": reason, "settings": advice.settings(presets)}}
+        fingerprint = slicer.fingerprint(model, presets)
         if token:
             self.maker.printing.check_native(token)
             folder = tempfile.TemporaryDirectory(prefix="maker-print-")
@@ -171,4 +188,68 @@ class Slicing:
             result = {"job": job}
         else:
             result = {**slicer.measure(model, version.folder, presets, self.running), **details}
+        if len(self._last) >= 32:
+            del self._last[next(iter(self._last))]
+        self._last[design.id, version.number, room, plate.number] = Selection(slicer.name, selection.image, use, fingerprint)
+        return result
+
+    def _costs(self, design: Design, version: Version, name: str, room: printer.Room, beds: list[Plate],
+               selection: Selection, intent: str) -> dict[str, Any]:
+        rows = parts.rows(self.maker.designs, design, version, room)
+        warnings = {row["id"] for row in rows if row["status"] == "look"}
+        costs: list[dict[str, Any]] = []
+        for plate in beds:
+            pending = [(part["name"], f"hangs-{at}") for at, part in enumerate(version.parts, 1)
+                       if f"hangs-{at}" in warnings and any(one.name == part["name"] for one in plate.pieces)]
+            if not plate.pieces and "hangs" in warnings:
+                pending = [(design.title, "hangs")]
+            if not pending:
+                continue
+            last = self._last.get((design.id, version.number, room, plate.number))
+            chosen = selection.name or (last.name if last else "")
+            image = selection.image or (last.image if last and not selection.name else "")
+            use = selection.use or (last.use if last and chosen == last.name else "every_day")
+            model, support, brim = self._model(design, version, room, plate)
+            same_plan = last if last and (chosen, image, use) == (last.name, last.image, last.use) else None
+            for candidate in ([chosen] if chosen else bambu.SLICERS):
+                try:
+                    slicer = bambu.available(candidate, image)
+                    if slicer is None:
+                        continue
+                    try:
+                        presets = _preset(slicer, name, use, support if same_plan or use == "auto" else False, brim)
+                    except MakerError as exc:
+                        if exc.code != "slicing_incompatible" or selection.use or same_plan or use != "every_day":
+                            raise
+                        presets = _preset(slicer, name, "looks", False, brim)
+                        use = "looks"
+                    if same_plan and slicer.fingerprint(model, presets) != same_plan.fingerprint:
+                        continue  # The profile or model changed. Don't show another setup's cost next to this estimate.
+                except (MakerError, OSError):
+                    continue
+                break
+            else:
+                continue
+            if use == "auto":
+                use, _, presets = self._plan(design, version, name, room, plate, intent, presets, model)
+            if presets.process.get("enable_support") != "0":
+                presets = replace(presets, process={**presets.process, "enable_support": "0"})
+            for part_name, row_id in pending:
+                if len(plate.pieces) > 1:
+                    piece = next(part for part in plate.pieces if part.name == part_name)
+                    model, _, _ = self._model(design, version, room, Plate(plate.number, (piece,)))
+                try:
+                    cost = supports.compare(presets, lambda settings, data=model, engine=slicer: engine.measure(data, version.folder, settings, self.running), part_name)
+                except (MakerError, OSError):
+                    continue
+                if cost is not None:
+                    costs.append({**cost, "row": row_id, "plate": plate.number, "use": use, "slicer": slicer.name})
+        if version.parts:
+            return {"supports": None, "parts": costs}
+        if not costs:
+            return {"supports": None}
+        first = costs[0]
+        result: dict[str, Any] = {"supports": {key: first[key] for key in ("seconds", "grams", "part")}}
+        if selection.use or selection.name or (design.id, version.number, room, 1) in self._last:
+            result.update(use=first["use"], slicer=first["slicer"])
         return result

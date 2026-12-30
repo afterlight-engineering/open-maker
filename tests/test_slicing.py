@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -301,7 +302,7 @@ def test_both_mac_bundle_names_and_linux_commands(monkeypatch: pytest.MonkeyPatc
     assert "bambu-studio" in bambu._candidates("Bambu Studio")
 
 
-def test_placement_follows_each_printed_part(ask: Ask, maker: Maker, used_settings: list[Presets]) -> None:
+def test_placement_and_support_cost_follow_each_printed_part(ask: Ask, maker: Maker, used_settings: list[Presets]) -> None:
     assert ask("/api/printer", {"name": A1})[0] == 200
     block = Part("Block", box_of((60, 0, 0), (80, 20, 20)))
     for side in ("top", "bottom"):
@@ -309,6 +310,14 @@ def test_placement_follows_each_printed_part(ask: Ask, maker: Maker, used_settin
         given = {"design": design.id, "number": 1}
         estimate = ask("/api/slicing/estimate", {**given, "slicer": "Bambu Studio", "use": "strong"})[1]["data"]
         assert estimate["supports"] is (side == "bottom")
+        answer = ask("/api/check/supports", given)[1]["data"]
+        if side == "top":
+            assert not answer["parts"]
+        else:
+            assert answer["parts"] == [{"seconds": 0, "grams": 0.0, "part": "Arch", "row": "hangs-1",
+                                        "plate": 1, "use": "strong", "slicer": "Bambu Studio"}]
+            assert [preset.process["enable_support"] for preset in used_settings[-2:]] == ["0", "1"]
+            assert all(preset.process["wall_loops"] == "4" for preset in used_settings[-2:])
 
 
 def test_each_bed_gets_its_own_slice_and_totals(ask: Ask, maker: Maker, used_settings: list[Presets]) -> None:
@@ -376,6 +385,41 @@ def test_a_native_job_uses_a_private_slice_and_can_finish_on_a_plugin(
     assert ask("/api/printing/confirm", {**action, "plate_empty": True})[0] == 409
 
 
+def test_supports_wait_for_the_active_estimate_without_blocking_checks(
+    ask: Ask, maker: Maker, profiles: Profiles, used_settings: list[Presets], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from test_support_cost import overhang
+
+    started, release = threading.Event(), threading.Event()
+    design = overhang(maker, 7)
+    assert ask("/api/printer", {"name": A1})[0] == 200
+    given = {"design": design.id, "number": 1}
+    status = "/api/slicing/status"
+
+    def work(turn: Turn, how: models.How) -> None:
+        started.set()
+        assert release.wait(10)
+        turn.text('{"use":"strong","reason":"Four walls."}')
+
+    monkeypatch.setattr(maker.ais, "for_a_turn", lambda: (SimpleNamespace(id="test", work=work), models.How()))
+    try:
+        first = ask("/api/slicing/estimate", {**given, "slicer": "Bambu Studio", "background": True})[1]["data"]
+        assert started.wait(5)
+        assert not maker.updates._idle() and maker.print_busy
+        assert ask(status, first)[1]["data"]["state"] == "running"
+        second = ask("/api/check/supports", {**given, "background": True})[1]["data"]
+        assert ask(status, second)[1]["data"]["state"] == "waiting"
+        assert ask("/api/check", given)[0] == 200
+    finally:
+        release.set()
+    until(lambda: ask(status, second)[1]["data"]["state"] == "done")
+    result = ask(status, second)[1]["data"]["result"]
+    assert result["use"] == "strong" and result["supports"]["part"] == design.title
+    assert len(used_settings) == 2
+    assert all(preset.process["wall_loops"] == "4" for preset in used_settings)
+    assert ask(status, {"ticket": "unknown"})[0] == 404
+
+
 def test_advice_uses_the_selected_provider_with_only_print_information(
     ask: Ask, maker: Maker, used_settings: list[Presets], local_api: test_api_key.Stand, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -406,6 +450,20 @@ def test_advice_uses_the_selected_provider_with_only_print_information(
     assert local_api.asked == [KEY]
     assert requests[0]["tools"] == [] and "A miniature" in repr(requests[0]["messages"])
     assert "Chosen PLA" not in repr(requests[0]["messages"]) and not maker.ais.key._talks
+
+
+def test_a_changed_profile_does_not_mix_two_estimates(
+    ask: Ask, maker: Maker, profiles: Profiles, used_settings: list[Presets],
+) -> None:
+    from test_support_cost import overhang
+
+    design = overhang(maker, 7)
+    assert ask("/api/printer", {"name": A1})[0] == 200
+    given = {"design": design.id, "number": 1}
+    assert ask("/api/slicing/estimate", {**given, "slicer": "Bambu Studio", "use": "strong"})[0] == 200
+    saved(profiles.roots[-1] / "process" / "Standard.json", {"inherits": "Base", "bottom_shell_layers": "5"})
+    assert ask("/api/check/supports", given)[1]["data"]["supports"] is None
+    assert len(used_settings) == 1
 
 
 def test_oversized_design_and_missing_slicer_report_background_errors(
@@ -445,6 +503,17 @@ def test_replacing_a_cached_slice_triggers_a_fresh_measurement(ask: Ask, maker: 
     (design.folder / "1" / "part.stl").write_bytes(maker.designs.version(large, 1).stl)
     assert ask("/api/slicing/estimate", request)[1]["error"]["code"] == "too_large"
     assert len(used_settings) == 2
+
+
+def test_default_supports_choose_a_compatible_height(ask: Ask, maker: Maker, profiles: Profiles, used_settings: list[Presets]) -> None:
+    saved(profiles.roots[-1] / "machine" / "Test 0.4 nozzle.json", {"printer_model": A1, "nozzle_diameter": ["0.2"], "max_layer_height": ["0.15"]})
+    design = kept_in(maker, (Part("Arch", bridge(7)), Part("Block", box_of((0, 25, 0), (20, 45, 20)))))
+    assert ask("/api/printer", {"name": A1})[0] == 200
+    request = {"design": design.id, "number": 1}
+    assert ask("/api/check/supports", {**request, "use": "strong"})[1]["data"]["parts"] == []
+    result = ask("/api/check/supports", request)[1]["data"]
+    assert result["parts"][0]["use"] == "looks"
+    assert [preset.process["layer_height"] for preset in used_settings] == ["0.12", "0.12"]
 
 
 def test_the_linux_picker_is_only_looked_up_in_system_folders(monkeypatch: pytest.MonkeyPatch) -> None:

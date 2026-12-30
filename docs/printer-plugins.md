@@ -47,7 +47,7 @@ The person must choose a matching filament printer in Open Maker and a printer, 
 
 ## Background requests
 
-Pass `"background": true` to an estimate or native print preparation. The response gives a `ticket` when queued. Send it to `POST /api/slicing/status` as `{"ticket":"…"}`. While the state is `waiting` or `running`, keep the other checks visible. On `done`, use `result`. On `failed`, read `error.code` and `error.message`. Discard results when the design, version, plate or printer changes. A ticket never sends a file or starts a printer.
+Pass `"background": true` to an estimate, support comparison or native print preparation. The response gives a `ticket` when queued. Send it to `POST /api/slicing/status` as `{"ticket":"…"}`. While the state is `waiting` or `running`, keep the other checks visible. On `done`, use `result`. On `failed`, read `error.code` and `error.message`. Discard results when the design, version, plate or printer changes. A ticket never sends a file or starts a printer.
 
 Open Maker runs one native job at a time and accepts up to eight unfinished requests. It keeps up to 32 tickets in memory. `slicer_busy` means the queue is full. Without the background option the caller waits for the same result. Each individual slicer process has five minutes.
 
@@ -67,6 +67,14 @@ The following request estimates the saved version with the selected AI. Show the
 
 For one plate the result includes `plate` (counting from 1) and its `parts`. A design spread over multiple plates returns `plates`, total `seconds`, total `grams`, summed `layers` and combined `warnings`. Each plate has its own measurements. Pass `plate` to request one plate.
 
+## Support differences
+
+First call `POST /api/check` as usual. When `hangs` or `hangs-N` says `look`, call `POST /api/check/supports` with the same `design`, `number` and `background: true`. A comparison reuses the last successful preset for this printer, design version and plate. Without an earlier estimate it tries Every day. Optional `slicer`, `use`, `intent`, `appimage` and `plate` select a specific setup. Only explicit `use: "auto"` can ask an AI on this endpoint.
+
+A single part gives `supports` with the measured difference in `seconds`, `grams` and the `part` name. A selected setup also gives `use` and `slicer`. For several parts, read the `parts` array. Each measured part includes its check `row`, `plate`, name in `part`, `seconds`, `grams`, `slicer` and `use`. Each is measured alone, lying as it will print. Shared supports make those costs unsuitable for adding together.
+
+Keep the original warning for a null or missing measurement. Below 120 seconds show a good row. Above 300 seconds offer to ask for a design that needs less, including the part and both measurements. No support check changes a design by itself.
+
 ## Prepare a native print
 
 Open a printer plugin with `POST /api/printing/open`. Send the estimate request to `POST /api/printing/slice` with that `panel` ID. For multiple plates, choose one with `plate` first. Open Maker prepares a fresh private 3MF for the printer. A file supplied by the page or left beside a shared design is never the source of the native print job.
@@ -75,4 +83,4 @@ Check the returned job's `printer`, `design`, `number`, `plate`, measurements an
 
 ## Try the simulated flow
 
-Run `uv run pytest -q tests/test_printing.py tests/test_printing_routes.py tests/test_slicing.py`. The tests run through slicing and sending a fixture file, the start confirmation, and a ten-second simulated print. They also exercise all ten faults, a crashed or silent plugin, and the hosted and AI boundaries. The in-app Print panel is in [issue #69](https://github.com/afterlight-engineering/open-maker/issues/69).
+Run `uv run pytest -q tests/test_printing.py tests/test_printing_routes.py tests/test_slicing.py tests/test_support_cost.py`. The tests run through slicing and sending a fixture file, the start confirmation, and a ten-second simulated print. They also exercise all ten faults, a crashed or silent plugin, and the hosted and AI boundaries. The in-app Print panel is in [issue #69](https://github.com/afterlight-engineering/open-maker/issues/69).
