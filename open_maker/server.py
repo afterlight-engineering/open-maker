@@ -43,6 +43,8 @@ from .parts import named
 from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
+from .printers import printer, slicers
+from .printing.registry import Registry
 from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
@@ -99,6 +101,7 @@ class Maker:
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
+        self.slicers = Registry(self.plugins)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
@@ -121,7 +124,7 @@ class Maker:
         return {
             "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
-            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on, **({"looks_up": looking_up.is_on(self.settings)} if hosted.looks_up() else {}),
+            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on, **printer.about(self.settings), **({"looks_up": looking_up.is_on(self.settings)} if hosted.looks_up() else {}),
             **hosted.about(self.left.about() if self.ais.key.included else None),
         }  # fmt: skip
 
@@ -355,7 +358,7 @@ class Maker:
             return self._added(design, self.designs.show(design, given.get("number")))
         if path == "/api/check":
             design = self.designs.open(given.get("design"))
-            return {"rows": parts.rows(self.designs, design, self.designs.version(design, given.get("number")))}
+            return {"rows": parts.rows(self.designs, design, self.designs.version(design, given.get("number")), self.room(design))}
         if path == "/api/rename":
             design = self.designs.open(given.get("design"))
             self.designs.rename(design, given.get("title"), by_hand=True)
@@ -425,6 +428,15 @@ class Maker:
             return {"plugins": self.plugins.switch(given.get("name"), given.get("yes"))}
         if path.startswith("/api/filaments"):
             return self.filaments.post(path.removeprefix("/api/filaments"), given)
+        if path == "/api/printing/open":
+            with self.slicers.open(given.get("slicer", "")) as session:
+                return session.info
+        if path == "/api/printer":  # for all designs, or for one alone. With `none` that one has the same as the others again
+            one, design = printer.wanted(given), None if given.get("design") is None else self.designs.open(given["design"])
+            printer.choose(self.settings, one, design)
+            return printer.about(self.settings)
+        if path == "/api/printer/slicers":  # only when somebody pressed the button for it
+            return {"found": slicers.found(), "looked": list(slicers.NAMES)}
         if path == "/api/updates":
             self.updates.switch(given.get("on"))
             return self.updates.describe()
@@ -435,6 +447,9 @@ class Maker:
             self.updates.soon(0 if given.get("now") is True else SIX_HOURS)
             return self.updates.describe()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
+
+    def room(self, design: Design) -> printer.Room:
+        return printer.room(printer.chosen(self.settings, design))
 
     def _explore(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
         """The folders on the page "My projects"."""
@@ -621,6 +636,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)
         elif path == "/api/filaments":
             self._json(200, envelope(data=maker.filaments.about()))
+        elif path == "/api/printing":
+            hosted.may_ask(path)
+            self._json(200, envelope(data={"slicers": maker.slicers.available()}))
+        elif path == "/api/printers":
+            self._json(200, envelope(data={"printers": list(printer.listed().values())}))
         elif found := _ONE_DESIGN.match(path):
             self._json(200, envelope(data=maker.whole(maker.designs.open(found[1]))))
         elif found := _ONE_VERSION.match(path):
@@ -632,14 +652,14 @@ class Handler(BaseHTTPRequestHandler):
             kind, content = {
                 "stl": lambda: ("model/stl", version.stl),
                 "stands": lambda: ("model/stl", parts.stands(maker.designs, design, version)),
-                "3mf": lambda: ("model/3mf", parts.three_mf(maker.designs, design, version)),
+                "3mf": lambda: ("model/3mf", parts.three_mf(maker.designs, design, version, maker.room(design))),
                 "step": lambda: ("model/step", maker.step(design, version)),
                 "py": lambda: ("text/x-python; charset=utf-8", version.code.encode("utf-8")),
             }[found[3]]()
             name = files.file_name(design.title, version.number, found[3])
             whose = {"Open_Maker_Parts": quote(json.dumps([[part["name"], part["triangles"]] for part in version.parts]))} if found[3] == "stands" and version.parts else {}  # so that the small picture knows which colour goes where
             self._send(200, kind, content, **whose, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
-        elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path):
+        elif found := several.answer(maker.designs, path, maker.room) or steps.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
         elif path.startswith("/api/") or path in FOR_AN_AI:
             raise MakerError(404, "not_found", "Open Maker has no such address.")
@@ -818,6 +838,7 @@ class Server(ThreadingHTTPServer):
     def server_close(self) -> None:
         super().server_close()
         # Everything that it started ends with it: the AI's program, its helpers and the box.
+        self.maker.slicers.close()
         self.maker.ais.close()
         for turn in list(self.maker.turns.values()):
             turn.stop()

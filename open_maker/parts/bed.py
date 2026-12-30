@@ -8,6 +8,8 @@ from typing import NamedTuple
 import numpy as np
 
 from ..engine.stl import Triangle
+from ..printers.fit import goes
+from ..printers.printer import Room, Size
 from .named import Part
 
 APART_MM = 5.0  # between two parts on the bed: a brim fits in, and one can take them off one by one
@@ -58,11 +60,7 @@ def _quarter(size: tuple[float, float], along: bool, bed: tuple[float, float]) -
     """Whether to turn it, so that its long side lies as it should, or at least so that it fits."""
 
     wanted = abs(size[0] - size[1]) > 0.01 and (size[0] > size[1]) != along
-    return not wanted if _goes(size if wanted else size[::-1], bed) and not _goes(size[::-1] if wanted else size, bed) else wanted
-
-
-def _goes(size: Sequence[float], bed: tuple[float, float]) -> bool:
-    return size[0] <= bed[0] and size[1] <= bed[1]
+    return not wanted if goes(size if wanted else size[::-1], bed) and not goes(size[::-1] if wanted else size, bed) else wanted
 
 
 def _beds(places: list[Place]) -> int:
@@ -107,7 +105,7 @@ class Laid(NamedTuple):
     too_large: list[str]  # these don't fit on any bed, not even alone
 
 
-def laid(parts: Sequence[Part], bed: tuple[float, float, float]) -> Laid:
+def laid(parts: Sequence[Part], bed: Size) -> Laid:
     """All parts as they go into one file for the printer."""
 
     turned = [np.asarray(lying(part), dtype=np.float64) for part in parts]
@@ -121,7 +119,7 @@ def laid(parts: Sequence[Part], bed: tuple[float, float, float]) -> Laid:
         if place.quarter:
             each = np.stack([-each[..., 1], each[..., 0], each[..., 2]], axis=-1)
         ready.append((part.name, [tuple(map(tuple, face)) for face in (np.round(each, 5) + 0.0).tolist()], place))
-    too_large = [part.name for part, size in zip(parts, sizes, strict=True) if size[2] > bed[2] or not (_goes(size[:2], bed[:2]) or _goes(size[1::-1], bed[:2]))]
+    too_large = [part.name for part, size in zip(parts, sizes, strict=True) if not (goes(size, bed) or goes((size[1], size[0], size[2]), bed))]
     return Laid(ready, _beds(places), too_large)
 
 
@@ -131,12 +129,11 @@ def in_words(names: Sequence[str]) -> str:
     return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
 
 
-def says(on_it: Laid, bed: tuple[float, float, float]) -> str:
+def says(on_it: Laid, room: Room) -> str:
     """Whether they go onto the bed, in a sentence."""
 
-    room = " × ".join(f"{side:g}" for side in bed)
     if on_it.too_large:
-        return f"{in_words([f'“{name}”' for name in on_it.too_large])} {'are' if len(on_it.too_large) > 1 else 'is'} larger than a printer of {room} mm."
+        return f"{in_words([f'“{name}”' for name in on_it.too_large])} {'are' if len(on_it.too_large) > 1 else 'is'} larger than {room.says}. “Will it print?” says by how much."
     if on_it.beds > 1:
-        return f"They don't all fit on one bed of {bed[0]:g} × {bed[1]:g} mm, so print them in {on_it.beds} goes. In the 3MF, what comes later lies beside the bed."
-    return f"All of them fit side by side on a printer of {room} mm."
+        return f"They don't all fit on one bed of {room.size[0]:g} × {room.size[1]:g} mm, so print them in {on_it.beds} goes. In the 3MF, what comes later lies beside the bed."
+    return f"All of them fit side by side on {room.says}."

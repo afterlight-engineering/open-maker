@@ -50,6 +50,7 @@ SECONDS = 3.0  # so long may it take to hear what is left
 GONE = {
     "/api/folder", "/api/folder/ask", "/api/folder/plan", "/api/folder/use", "/api/folders/show", "/api/roots/ask", "/api/roots/add", "/api/files/folder",
     "/api/update", "/api/updates", "/api/updates/look", "/api/ours", "/api/plugins/install", "/api/plugins/remove", "/api/plugins/allow", "/api/outside",
+    "/api/printer/slicers", "/api/printing", "/api/printing/open",
 }  # fmt: skip
 # What is said in the place of a sentence that speaks of a disk, a drive or the Terminal, by the code of the error.
 INSTEAD = {
