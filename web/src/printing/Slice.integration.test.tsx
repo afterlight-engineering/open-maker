@@ -1,12 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../App";
 import { api } from "../api/client";
+import { paint } from "../lib/colours";
 import { BEFORE } from "../lib/first";
 import type { StageProps } from "../viewer/Stage";
 
-vi.mock("../viewer/Stage", () => ({ Stage: ({ colour, plate, sliced, onCloseSlice }: StageProps) => <>
+vi.mock("../viewer/Stage", () => ({ Stage: ({ colour, plate, sliced }: StageProps) => <>
   <p data-plate={plate?.join(",")} data-colour={colour.hexes.join(",")} data-lid={colour.parts?.Lid?.hexes[0]}>Design preview</p>
-  {sliced ? <button onClick={onCloseSlice}>Close layers</button> : null}
+  {sliced ? <p>Showing layers</p> : null}
 </> })); // jsdom has no WebGL
 
 const printer = { name: "Bambu Lab A1", size: [256, 256, 256], kind: "filament" };
@@ -23,7 +24,8 @@ const press = async (name: string) => {
   if (name === "Slice" && !screen.queryByRole("button", { name })) await press("Slice settings");
   fireEvent.click(await button(name));
 };
-function openDesign(phone = false, chat = false, preflight = false) {
+function openDesign(phone = false, chat = false, preflight = false, native = false) {
+  paint("tray", "#7fb8ad");
   const calls: { path: string; body: unknown }[] = [];
   const measured: number[] = [];
   localStorage.setItem("open-maker.design", "tray");
@@ -33,13 +35,22 @@ function openDesign(phone = false, chat = false, preflight = false) {
   const tray = { id: "tray", title: "Tray", made_at: "", shown: 4, versions: [{ number: 4, why: "", made_at: "" }] };
   const version = { design: "tray", number: 4, size_mm: [200, 80, 15], sizes: {}, schema: {}, notes: [], code: "", ours: true, why: "", made_at: "", mesh: { vertices: [], indices: [] } };
   const ai = { id: "claude-code", name: "Claude Code", state: "ready", says: "", chosen: true, models: [], tried: true, version: "", model: "", worked_at: null };
+  const x2d = { ...printer, name: "Bambu Lab X2D", slicer: "Bambu Studio" };
+  let switched = false;
   vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
     const data = (answer: unknown) => Response.json({ ok: true, data: answer });
     if (path.startsWith("/api/printing")) calls.push({ path, body: options?.body ? JSON.parse(String(options.body)) : null });
+    if (native) {
+      if (path === "/api/printing") return data({ slicers: ["OrcaSlicer", "Bambu Studio"].map(id => ({ id, native: true })) });
+      if (path.startsWith("/api/printers?")) return data({ printers: [printer, x2d] });
+      if (path === "/api/printing/filaments") return data({ filaments: [{ name: "Basic PLA", material: "PLA" }] });
+      if (path === "/api/printing/plates") return data({ plates: [{ plate: 1, parts: [] }] });
+      if (path === "/api/printer") calls.push({ path, body: options?.body });
+    }
     if (path === "/api/printing") return data({ printers: [], slicers: [{ id: "fixture-slicer", allowed: true }] });
     if (path === "/api/printing/open") return data({ name: "Fixture slicer", version: "1", options: [], input: "3mf" });
     if (path === "/api/printing/slice") return data({ job: "fixture-job", filename: "Tray.gcode", seconds: 75, layers: 20, grams: 4, warnings: [] });
-    if (path === "/api/health") return data({ ...BEFORE, hosted: false, printer, ...(chat ? { ais: [ai] } : {}) });
+    if (path === "/api/health") return data({ ...BEFORE, hosted: false, printer, ...(chat ? { ais: [ai] } : {}), own_printers: switched ? { tray: x2d } : {} });
     if (path === "/api/ai/look" && chat) return data({ ais: [ai] });
     if (path === "/api/printers") return data({ printers: [printer] });
     if (path === "/api/designs/tray") return data({
@@ -48,6 +59,11 @@ function openDesign(phone = false, chat = false, preflight = false) {
     if (path === "/api/say" && chat) {
       const sse = (name: string, body: object) => `event: ${name}\ndata: ${JSON.stringify(body)}\n\n`;
       const message = JSON.parse(String(options?.body)).message;
+      if (message === "Do it for X2D") {
+        switched = true;
+        return new Response(sse("begun", { design: tray }) + sse("printer", { design: tray.id, printer: x2d })
+          + sse("over", { design: tray, seconds: 1, next: [] }));
+      }
       const changed = message === "Make the tray taller" || (preflight && message.includes("Fits the printer"));
       const next = changed ? { ...tray, shown: 5, versions: [...tray.versions, { number: 5, why: "", made_at: "" }] } : tray;
       return new Response(sse("begun", { design: tray })
@@ -85,24 +101,24 @@ it.each([false, true])("keeps the print steps and edited slice when the panel cl
   fireEvent.click(setup);
   await press("Reinforced");
   await press("Slice");
-  await button("Close layers");
+  await screen.findByText("Showing layers");
   expect(step("Layers")).toHaveAttribute("aria-current", "step");
   expect(screen.queryByRole("button", { name: "Preview layers" })).toBeNull();
   expect(within(steps()).getAllByRole("button").map((one) => one.textContent)).toEqual(["Adjust", "Prepare", "Layers"]);
   if (phone) {
     await press("Print");
-    expect(screen.queryByRole("button", { name: "Close layers" })).toBeNull();
+    expect(screen.queryByText("Showing layers")).toBeNull();
   } else {
     await press("Fold Print away");
     expect(screen.queryByRole("region", { name: "Print" })).toBeNull();
     await press("Print");
-    await press("Close layers");
+    expect(screen.getByText("Showing layers")).toBeVisible();
   }
   expect(await screen.findByText("4 g")).toBeVisible();
-  expect(await button("Preview layers")).toBeVisible();
+  if (phone) expect(await button("Preview layers")).toBeVisible();
   expect(screen.getByRole("link", { name: "Download Tray.gcode" })).toHaveAttribute("href", "/api/printing/download?job=fixture-job");
-  await press("Preview layers");
-  expect(await button("Close layers")).toBeVisible();
+  if (phone) await press("Preview layers");
+  expect(await screen.findByText("Showing layers")).toBeVisible();
   expect(fake.calls.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(1);
   fireEvent.click(step("Prepare"));
   expect(await button("Reinforced")).toHaveAttribute("aria-pressed", "true");
@@ -113,44 +129,86 @@ it.each([false, true])("keeps the print steps and edited slice when the panel cl
   await press("Slice settings");
   expect(await button("Reinforced")).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(step("Layers"));
-  await button("Close layers");
+  await screen.findByText("Showing layers");
   fireEvent.click(step("Adjust"));
   fireEvent.click(step("Layers"));
-  expect(await button("Close layers")).toBeVisible();
+  expect(await screen.findByText("Showing layers")).toBeVisible();
   expect(fake.calls.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(1);
   fireEvent.click(step("Prepare"));
   fireEvent.click(screen.getByRole("checkbox", { name: "Brim" }));
   expect(step("Layers")).toBeDisabled();
   await press("Slice");
-  await press("Close layers");
+  await screen.findByText("Showing layers");
+  if (phone) await press("Print");
   expect(await screen.findByRole("link", { name: "Download Tray.gcode" })).toBeVisible();
   expect(fake.calls.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(2);
   expect(fake.calls.filter(({ path }) => path.endsWith("/send"))).toHaveLength(0);
 });
 
-it("saves a print colour and keeps it selected in Adjust without invalidating unchanged layers", async () => {
+it("keeps Adjust independent of printers and saves only a design colour", async () => {
+  const { calls } = openDesign();
+  const viewer = await screen.findByText("Design preview");
+  await press("More colours");
+  const picker = screen.getByRole("dialog", { name: "Design colour" });
+  expect(screen.queryByText(/SpoolmanDB|Filament brand|Material/)).toBeNull();
+  const field = within(picker).getByRole("textbox", { name: "Number of the colour" });
+  fireEvent.change(field, { target: { value: "#042f56" } });
+  expect(viewer).toHaveAttribute("data-colour", "#042f56");
+  expect(picker).toBeVisible();
+  fireEvent.click(within(picker).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(calls).toEqual([]);
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/paint"))).toBe(true));
+  const request = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/paint"));
+  expect(JSON.parse(String(request![1]!.body))).toEqual({ design: "tray", name: "#042F56", hex: "#042f56" });
+});
+
+it("keeps RGB fields, hex and the design in sync without saving invalid channels", async () => {
   openDesign();
   const viewer = await screen.findByText("Design preview");
+  await press("More colours");
+  const picker = within(screen.getByRole("dialog", { name: "Design colour" }));
+  const hex = picker.getByRole("textbox", { name: "Number of the colour" });
+  fireEvent.change(hex, { target: { value: "#042f56" } });
+  const red = picker.getByRole("spinbutton", { name: "Red channel" });
+  expect(red).toHaveValue(4);
+  expect(picker.getByRole("spinbutton", { name: "Green channel" })).toHaveValue(47);
+  expect(picker.getByRole("spinbutton", { name: "Blue channel" })).toHaveValue(86);
+  for (const value of ["", "-1", "256", "1.5"]) {
+    fireEvent.change(red, { target: { value } });
+    fireEvent.blur(red);
+    expect(red).toHaveValue(4);
+    expect(viewer).toHaveAttribute("data-colour", "#042f56");
+  }
+  red.focus();
+  fireEvent.change(red, { target: { value: "255" } });
+  fireEvent.keyDown(red, { key: "Enter" });
+  expect(hex).toHaveValue("#ff2f56");
+  expect(viewer).toHaveAttribute("data-colour", "#ff2f56");
+});
+
+it("previews filament only in Print and keeps the design and unchanged layers when navigating back", async () => {
+  openDesign();
+  const viewer = await screen.findByText("Design preview");
+  const original = viewer.getAttribute("data-colour");
 
   await press("Prepare");
   fireEvent.click(await within(await screen.findByRole("region", { name: "Print" })).findByRole("radio", { name: "Red" }));
   expect(viewer).toHaveAttribute("data-colour", "#c0392b");
   await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
   await press("Slice");
-  await button("Close layers");
-  expect(viewer).toHaveAttribute("data-colour", "#c0392b");
-  await press("Close layers");
+  await screen.findByText("Showing layers");
   expect(viewer).toHaveAttribute("data-colour", "#c0392b");
   fireEvent.click(step("Adjust"));
-  expect(viewer).toHaveAttribute("data-colour", "#c0392b");
-  expect(screen.getByRole("radio", { name: "Red" })).toBeChecked();
+  expect(viewer.getAttribute("data-colour")).toBe(original);
+  expect(screen.getByRole("radio", { name: "Teal" })).toBeChecked();
   await press("Prepare");
   await button("Slice settings");
   expect(viewer).toHaveAttribute("data-colour", "#c0392b");
   expect(step("Layers")).toBeEnabled();
   fireEvent.click(screen.getByRole("radio", { name: "Orange" }));
   expect(step("Layers")).toBeDisabled();
-  await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/paint"))).toHaveLength(2));
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/paint"))).toHaveLength(0);
 });
 
 it("updates the print colour and drops stale layers if the design is repainted in Adjust", async () => {
@@ -161,7 +219,7 @@ it("updates the print colour and drops stale layers if the design is repainted i
   expect(viewer).toHaveAttribute("data-colour", "#c0392b");
   await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
   await press("Slice");
-  await button("Close layers");
+  await screen.findByText("Showing layers");
   fireEvent.click(step("Adjust"));
   expect(step("Layers")).toBeEnabled();
   fireEvent.click(screen.getByRole("radio", { name: "Orange" }));
@@ -216,6 +274,7 @@ it.each([["desktop", false], ["phone", true]])("replaces Adjust with Print on %s
   expect(within(print).getByRole("heading", { name: "Print" })).toBeVisible();
   expect(await within(print).findByText("1 passed")).toBeVisible();
   const preflight = within(print).getByText("1 passed").closest("summary")!;
+  expect(within(preflight).getByText("Print checks")).toBeVisible();
   expect(within(print).getByText("Fits the printer")).not.toBeVisible();
   fireEvent.click(preflight);
   expect(within(print).getByText("Fits the printer")).toBeVisible();
@@ -229,6 +288,28 @@ it.each([["desktop", false], ["phone", true]])("replaces Adjust with Print on %s
   expect(screen.queryByRole("region", { name: "Print" })).toBeNull();
   expect(within(screen.getByRole("region", { name: "Adjust" })).getByRole("button", { name: "View code" })).toBeVisible();
   expect(screen.getByText("Design preview")).toBe(preview);
+});
+
+it.each([false, true])("shows the printer selected in chat and rechecks the same design (from settings %s)", async (fromSettings) => {
+  const { calls, measured } = openDesign(false, true, false, true);
+  await screen.findByRole("region", { name: "Adjust" });
+  if (fromSettings) {
+    await press("Print");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
+    expect(await button("Slicer")).toHaveTextContent("OrcaSlicer");
+    await press("Slice settings");
+  }
+  const box = screen.getByRole("textbox", { name: "Your message" });
+  fireEvent.change(box, { target: { value: "Do it for X2D" } });
+  await act(async () => { fireEvent.keyDown(box, { key: "Enter" }); });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Printer" })).toHaveTextContent("Bambu Lab X2D"));
+  expect(await button("Slicer")).toHaveTextContent("Bambu Studio");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
+  expect(measured).toEqual(fromSettings ? [4, 4] : [4]);
+  expect(calls.filter(r => r.path.endsWith("/plates")).at(-1)?.body).toMatchObject({
+    design: "tray", number: 4, printer: "Bambu Lab X2D", slicer: "Bambu Studio",
+  });
+  expect(calls.some(r => r.path === "/api/printer" || r.path.endsWith("/slice"))).toBe(false);
 });
 
 it("keeps Print open for chat advice and returns to Adjust when chat edits the design", async () => {
@@ -292,7 +373,7 @@ it.each([false, true])("puts the active sliced file before model downloads in La
     ? Promise.resolve(Response.json({ ok: true, data: { job: "plate/2", filename: "Tray-plate-2.gcode.3mf", seconds: 75, layers: 20, grams: 4, warnings: [] } }))
     : original(path, options));
   await press("Slice");
-  await button("Close layers");
+  await screen.findByText("Showing layers");
   const downloads = () => within(screen.getByRole("group", { name: "Download" }));
   await press("Download");
   const links = downloads().getAllByRole("link");
@@ -310,4 +391,119 @@ it.each([false, true])("puts the active sliced file before model downloads in La
   await press("Download");
   expect(downloads().getAllByRole("link")[0]).toHaveAttribute("href", "/api/designs/tray/4.3mf");
   expect(downloads().queryByText(/gcode/)).toBeNull();
+});
+
+it.each([0.6, 0.8])("checks the %s mm nozzle before applying queued chat edits to the current version", async (nozzle) => {
+  const { calls } = openDesign(false, true, false, true);
+  await screen.findByRole("region", { name: "Adjust" });
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, options) => {
+    const data = (answer: unknown) => Response.json({ ok: true, data: answer });
+    const path = String(input);
+    if (path.startsWith("/api/printers?")) return data({ printers: [{ ...printer, nozzles: [0.4, 0.6] }] });
+    if (path === "/api/printing/open") return data({ input: "3mf", options: [
+      { key: "wall_loops", label: "Walls", group: "Walls", min: 1, max: 8, step: 1, unit: "" },
+    ] });
+    if (path === "/api/printing/plates") {
+      const body = JSON.parse(String(options?.body));
+      calls.push({ path, body });
+      const layout = body.layout ?? [{ name: "Tray", x: 128, y: 128, plate: 1 }];
+      const plates = Array.from({ length: layout.length }, (_, i) => ({ plate: i + 1, parts: ["Tray"], supports: false, brim: false }));
+      const placements = layout.map(({ name, plate, x, y }: { name: string; plate: number; x: number; y: number }) =>
+        ({ name, plate, center: [x, y, 7.5], size: [200, 80, 15], axes: [1, 2, 3] }));
+      return data({ plates, arrangement: { size: printer.size, placements } });
+    }
+    if (path === "/api/say") {
+      const event = (edit: object, number = 4) => `event: prepare\ndata: ${JSON.stringify({ design: "tray", number, edit })}\n\n`;
+      const design = { id: "tray", title: "Tray", made_at: "", shown: 4, versions: [{ number: 4, why: "", made_at: "" }] };
+      return new Response(`event: begun\ndata: ${JSON.stringify({ design })}\n\n`
+        + event({ nozzle }) + event({ layout: { action: "add" } }) + event({ layout: { action: "duplicate" } })
+        + event({ layout: { action: "move", object: "Tray", copy: 2, x: 110, y: 120 } })
+        + event({ process: { wall_loops: 5 } }) + event({ process: { wall_loops: 6 } }, 3)
+        + `event: over\ndata: ${JSON.stringify({ design, next: [], seconds: 1 })}\n\n`);
+    }
+    return original(input, options);
+  });
+  const box = screen.getByRole("textbox", { name: "Your message" });
+  fireEvent.change(box, { target: { value: `Use a ${nozzle} mm nozzle, put a copy at 110,120 on another plate, use five walls` } });
+  await act(async () => { fireEvent.keyDown(box, { key: "Enter" }); });
+  if (nozzle === 0.8) {
+    expect(await screen.findByText(/nozzle isn’t available/)).toBeVisible();
+    expect(await button("Nozzle")).toHaveTextContent("0.4 mm");
+    await press("Nozzle");
+    await press("0.6 mm");
+    expect(screen.queryByText(/nozzle isn’t available/)).toBeNull();
+    expect(calls.some(({ path, body }) => path.endsWith("/plates") && Object.hasOwn(body as object, "layout"))).toBe(false);
+    return;
+  }
+  expect(await screen.findByRole("slider", { name: "Walls, slider" })).toHaveValue("5");
+  expect(calls.filter(({ path }) => path.endsWith("/plates")).at(-1)?.body).toMatchObject({
+    nozzle: 0.6,
+    layout: [{ name: "Tray", plate: 1, x: 128, y: 128 }, { name: "Tray", plate: 2, x: 110, y: 120 }],
+  });
+  expect(calls.some(({ path }) => path.endsWith("/slice"))).toBe(false);
+});
+
+it.each([false, true])("shows actual checks and the slice result in Chat without cancelling on a sheet switch (phone %s)", async (phone) => {
+  const { calls } = openDesign(phone, true, false, true);
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  let answer!: () => void;
+  vi.mocked(fetch).mockImplementation(async (path, init) => {
+    const data = (value: unknown) => Response.json({ ok: true, data: value });
+    if (path === "/api/printing/open") return data({ input: "3mf", options: [
+      { key: "layer_height", min: 0.08, max: 0.28 }, { key: "wall_loops" }, { key: "sparse_infill_density" },
+    ] });
+    if (path === "/api/printing/advice") {
+      await new Promise<void>((resolve) => { answer = resolve; });
+      return data({ use: "strong", reason: "Extra walls for the rim.",
+        settings: { layer_height: "0.2", wall_loops: "4", sparse_infill_density: "40%" },
+        checks: { plates: [{ contact_mm2: 122, steep_overhang_mm2: 12 }] } });
+    }
+    return fallback(path, init);
+  });
+  await screen.findByRole("navigation", { name: "Print steps" });
+  fireEvent.click(step("Prepare"));
+  const start = await button("Slice");
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  if (phone) await press("Chat");
+  const chat = within(await screen.findByRole("region", { name: "Chat" }));
+  expect(await chat.findByText(/Checking.*bed contact.*overhangs/)).toBeVisible();
+  expect(document.querySelector(".print-plate-caption")).not.toHaveTextContent(/AI/);
+  await act(async () => answer());
+  expect(await chat.findByText("Extra walls for the rim.")).toBeVisible();
+  expect(chat.getByText(/4 walls.*40% infill/)).toBeVisible();
+  expect(chat.getByText(/20 layers/)).toBeVisible();
+  fireEvent.click(chat.getByText("Design checks"));
+  expect(chat.getByText(/122 mm².*12 mm²/)).toBeVisible();
+  expect(calls.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(1);
+  fireEvent.click(step("Adjust"));
+  expect(screen.queryByText("Extra walls for the rim.")).toBeNull();
+});
+
+it("reviews slice settings inside Adjust and reuses the checked setup in Prepare", async () => {
+  const { calls } = openDesign(false, true, false, true);
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  const advice = vi.fn(() => Response.json({ ok: true, data: { use: "looks", reason: "Small details.",
+    settings: { layer_height: "0.12", wall_loops: "2" } } }));
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    if (url === "/api/printing/open") return Response.json({ ok: true, data: { input: "3mf", options: [
+      { key: "layer_height", min: 0.08, max: 0.28 }, { key: "wall_loops" }, { key: "sparse_infill_density" },
+    ] } });
+    return url === "/api/printing/advice" ? advice() : fallback(url, options);
+  });
+  const adjust = within(await screen.findByRole("region", { name: "Adjust" }));
+  expect(advice).not.toHaveBeenCalled();
+  fireEvent.click(adjust.getByText("Check slice settings with AI"));
+  expect(await adjust.findByText(/0.12 mm layers/)).toBeVisible();
+  expect(step("Adjust")).toHaveAttribute("aria-current", "step");
+  expect(screen.getByText("Design preview")).not.toHaveAttribute("data-plate");
+  expect(calls.some(({ path }) => path.endsWith("/slice") || path === "/api/printer")).toBe(false);
+  fireEvent.click(step("Prepare"));
+  const start = await button("Slice");
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  await screen.findByText("Showing layers");
+  expect(advice).toHaveBeenCalledOnce();
+  expect(calls.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ use: "looks" });
 });

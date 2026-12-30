@@ -155,6 +155,28 @@ def test_printer_plate_and_material_discovery_are_local(maker: Maker, engine: Lo
     assert not engine.runs
 
 
+def test_prepare_only_fills_missing_charts_for_the_exact_product(maker: Maker, engine: Local, monkeypatch: pytest.MonkeyPatch) -> None:
+    request = {"design": a_block(maker, 25, 15, 10).id, "number": 1, "colour": "#33965c"}
+    product = {"name": "Numakers PLA+ @BBL A1", "vendor": "Numakers", "material": "PLA"}
+    installed = [{"id": "own", "name": "Own green", "hexes": ["#33965C"]}, {"id": "mix", "hexes": ["#33965c", "#000000"]}]
+    profiles = [product, dict(product, colours=installed), dict(product, name="Numakers PLA+ Custom"),
+                dict(product, vendor="Other"), dict(product, material="PETG"), dict(product, name="Generic PLA")]
+    monkeypatch.setattr(engine, "filaments", lambda model: profiles)
+    maker.filaments.switch(True)
+    found, native, *unknown = maker.post("/api/printing/filaments", request)["filaments"]
+    assert found["colour_source"] == "SpoolmanDB" and found["material"] == "PLA"
+    forest = next(one for one in found["colours"] if one["name"] == "Forest Green")
+    assert forest["hexes"] == ["#008351"] and forest["material"] == "PLA" and "bed" not in forest
+    assert found["match"]["id"] == forest["id"] and not found["match"]["close"]
+    assert native["colours"] == installed and "colour_source" not in native
+    assert native["match"] == {"id": "own", "distance": 0, "close": True}
+    assert unknown == profiles[2:]
+    maker.filaments.switch(False)
+    disabled = maker.post("/api/printing/filaments", request)["filaments"]
+    assert "colours" not in disabled[0] and disabled[1]["colours"] == installed
+    assert not engine.runs
+
+
 def test_support_comparison_reuses_the_exact_reviewed_setup(maker: Maker, engine: Local) -> None:
     maker.slicers = Registry(maker.plugins, {"Bambu Studio": lambda: engine})
     design = maker.designs.new("Bridge")

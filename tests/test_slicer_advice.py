@@ -34,7 +34,8 @@ def ask(maker: Maker, presets: Presets, *, identity: ai.AdviceIdentity | None = 
     design = a_block(maker, 10, 20, 30)
     maker.designs.say(design, {"who": "you", "text": "Private conversation"})
     design.sessions["claude-code"] = "Private session"
-    return advice.suggest(maker, design, maker.designs.version(design, 1), A1, presets, "A miniature", ["Private part"], identity=identity)
+    return advice.suggest(maker, design, maker.designs.version(design, 1), A1, presets, "A miniature", ["Private part"], identity=identity,
+                          checks={"supports": True, "brim": False, "plate_count": 1, "sizes": [[10, 20, 30]]})
 
 
 def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -47,6 +48,7 @@ def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, pre
         given = json.loads(turn.message)
         assert given["goal"] == "A miniature" and given["size_mm"] == [10, 20, 30]
         assert given["printer"] == A1 and given["nozzle_mm"] == [0.2] and given["filaments"] == ["PLA"]
+        assert given["checks"] == {"supports": True, "brim": False, "plate_count": 1, "sizes": [[10, 20, 30]]}
         assert set(given["choices"]) == {"looks"}
         turn.text(ANSWER)
 
@@ -202,3 +204,23 @@ def test_advice_identity_distinguishes_sign_in_mode_from_key() -> None:
     assert ai.advice_account(False) != ai.advice_account("False")
     assert ai.advice_account("example") == ai.advice_account("example")
     assert ai.advice_account("example") != ai.advice_account("another")
+
+
+def test_ai_can_tune_the_three_basic_values_for_the_selected_nozzle(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    maker.settings.set(ai="api-key", api_key="made-up")
+    basic = {"layer_height": 0.11, "wall_loops": 3, "sparse_infill_density": 18}
+
+    def work(turn: Turn, how: models.How) -> None:
+        limits = json.loads(turn.message)["limits"]
+        assert set(limits) == set(basic)
+        assert limits["layer_height"]["max"] == 0.15
+        turn.text(json.dumps({"use": "looks", "reason": "More detail.", "settings": basic}))
+
+    monkeypatch.setattr(maker.ais.key, "work", work)
+    assert ask(maker, presets)["settings"] == {"layer_height": "0.11", "wall_loops": "3", "sparse_infill_density": "18%"}
+    for invalid in ({"layer_height": 0.2}, {"wall_loops": 2.5}, {"sparse_infill_density": -1}, {"post_process": "bad"}):
+        reply = json.dumps({"use": "looks", "reason": "Detail.", "settings": {**basic, **invalid}})
+        monkeypatch.setattr(maker.ais.key, "work", lambda turn, how, answer=reply: turn.text(answer))
+        with pytest.raises(MakerError) as error:
+            ask(maker, presets)
+        assert error.value.code == "slicing_advice_invalid"

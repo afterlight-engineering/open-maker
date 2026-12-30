@@ -17,6 +17,7 @@ from zipfile import ZipFile
 from ..ai import advice_changed
 from ..engine.errors import MakerError
 from ..files import file_name
+from ..parts import bed
 from ..printers import printer
 from ..system import put
 from . import plates, process, slicers, supports, toolpaths
@@ -166,6 +167,8 @@ class Slicing:
                     return {"supports": None}
                 if setup.get("all_plates") and not self.maker.slicers.native(setup["slicer"]):
                     raise MakerError(422, "slice_batch", "Choose an installed slicer to slice all plates.")
+                if "layout" in setup and not self.maker.slicers.native(setup["slicer"]):
+                    raise MakerError(422, "slice_layout", "Choose an installed slicer to arrange objects.")
                 with self.maker.slicers.open(setup["slicer"], design) as session:
                     check()
                     request = _Request(operation, setup, chosen, design, version, identity, expected, progress)
@@ -187,9 +190,20 @@ class Slicing:
         design, version = request.design, request.version
         model, material = chosen["name"], given.get("material", "PLA")
         adapter = session.adapter
+        if "nozzle" in given:
+            if not isinstance(adapter, slicers.Native):
+                raise MakerError(422, "slicing_nozzle", "This slicer manages its own nozzle.")
+            # The session owns the adapter. Leave the shared engine and catalogue unchanged.
+            adapter.engine = replace(adapter.engine, diameter=given["nozzle"])
         library = adapter if isinstance(adapter, Profiled) else None
         if operation == "filaments":
-            return {"filaments": library.filaments(model) if library else []}
+            profiles = library.filaments(model) if library else []
+            catalogued = self.maker.filaments.on
+            result: dict[str, Any] = {"filaments": [slicers.colours.for_design(row, given.get("colour"), catalogued) for row in profiles]}
+            if isinstance(adapter, slicers.Native):
+                result["layer_height"] = adapter.layer_height(model)
+                result["defaults"] = process.defaults(adapter.engine.model(model).process())
+            return result
         if not library and any(key in given for key in ("filament_profile", "plate_type", "colour")):
             raise MakerError(422, "slicing_profile", "This slicer manages its own filament and build plate.")
         edits = process.validate(given.get("process", {}), session.info["options"])
@@ -212,7 +226,7 @@ class Slicing:
                 raise MakerError(409, "slicing_changed", "The slicer profile changed. Slice again.")
 
         def layout(brim: bool) -> plates.Layout:
-            return plates.plan(self.maker.designs, design, version, room, brim=brim,
+            return plates.plan(self.maker.designs, design, version, room, brim=brim, moves=given.get("layout"),
                                exclusions=exclusions, brim_width=edits.get("brim_width", 5.0))
 
         plan = layout(given.get("brim", False))
@@ -224,7 +238,8 @@ class Slicing:
         current()
         if operation == "plates":
             return {"plates": listing, "nozzle": library.nozzle(model) if library else None,
-                    "arrangement": {"size": room.size, "placements": plan.placements} if plan.placements else None}
+                    "arrangement": {"size": room.size, "spacing": bed.APART_MM, "exclusions": exclusions,
+                                    "placements": plan.placements} if plan.placements else None}
         if given.get("all_plates"):
             setup = {key: value for key, value in given.items() if key != "all_plates"}
             setup.setdefault("brim", auto_brim)
@@ -242,10 +257,12 @@ class Slicing:
 
             if not isinstance(adapter, slicers.Native):
                 raise MakerError(422, "slicing_advice", "Choose a slicer with compatible process profiles.")
+            checks = {"plates": plan.checks(listing), "selected_plate": selected["plate"],
+                      "sizes": [pose["size"] for pose in plan.placements if pose["plate"] == selected["plate"]]}
             result = advice.suggest(self.maker, design, version, model if model in printer.listed() else "", adapter.base(model, material),
-                                    given.get("intent", ""), selected["parts"], identity=request.identity)
+                                    given.get("intent", ""), selected["parts"], identity=request.identity, checks=checks)
             current()
-            return result
+            return {**result, "checks": checks}
         return self._measure(session, request, body, selected, total, revision, edits, current)
 
     def _slice_all(self, session: Session, request: _Request, plan: plates.Layout, listing: list[dict[str, Any]],
@@ -337,13 +354,17 @@ def _state(design: Design, version: Version) -> str:
 
 def _validate(given: dict[str, Any], operation: str) -> None:
     allowed = {"slicer", "printer", "design", "number", "background", "material", "use", "process", "plate",
-               "colour", "filament_profile", "plate_type", "supports", "brim", "intent"}
+               "colour", "filament_profile", "plate_type", "supports", "brim", "intent", "nozzle"}
     if operation == "slice" and "plate" not in given and given.get("all_plates") is True:
         allowed.add("all_plates")
+    if operation in ("plates", "slice", "advice", "supports") and isinstance(given.get("layout"), list):
+        allowed.add("layout")
     error = MakerError(422, "slice_settings", "Check the printer, material and slice settings.")
     if given.keys() - allowed or given.get("use", "every_day") not in get_args(Use):
         raise error
     if "plate" in given and (type(given["plate"]) is not int or given["plate"] < 1):
+        raise error
+    if "nozzle" in given and (type(given["nozzle"]) not in (int, float) or not 0 < given["nozzle"] <= 10):
         raise error
     for key in ("background", "supports", "brim"):
         if key in given and type(given[key]) is not bool:

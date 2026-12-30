@@ -1,6 +1,6 @@
 """One message to the AI and everything that comes of it: what it may do here, and what the page is told meanwhile.
 
-Whichever AI answers, it gets the same eleven tools and no others from Open Maker. They reach this one design, and what the
+Whichever AI answers, it gets the same tools and no others from Open Maker. They reach this one design, and what the
 person brought into it, and nothing else on the computer. Open Maker itself keeps the limits, whatever the AI was told: after
 a question it has to stop, and after three failed attempts in a row it gets one last one, for the plainest shape that does the job.
 """
@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any, ClassVar
 
-from . import brought
+from . import brought, hosted
 from .designs import Design, Designs, Version
 from .edits import Edit, data, for_the_ai, why
 from .edits import percent as size_of
@@ -33,6 +33,8 @@ from .parts import named
 from .parts import turn as parts
 from .plugins import Plugins
 from .printers import printer
+from .printers import tool as printer_tool
+from .printing import prepare
 from .scene import says as scenes
 from .spot import Picture, Spot
 from .steps import tool as steps_tool
@@ -136,6 +138,8 @@ TOOLS: list[dict[str, Any]] = [
     },
     *brought.TOOLS,
     filament_tool.TOOL,
+    printer_tool.TOOL,
+    prepare.TOOL,
     scenes.TOOL,
     steps_tool.TOOL,
 ]
@@ -152,8 +156,8 @@ class Answer:
 
 @dataclass
 class Turn:
-    tools: ClassVar[Sequence[dict[str, Any]]] = TOOLS
     system_prompt: ClassVar[str] = ""
+    tools: Sequence[dict[str, Any]] = field(default=tuple(TOOLS), init=False, repr=False)
 
     engine: Engine
     designs: Designs
@@ -187,6 +191,8 @@ class Turn:
     before: dict[str, Any] | None = None  # the answer in the talk that this one goes on with, because the agent had only thought for long
 
     def __post_init__(self) -> None:
+        if not self.watched or hosted.on():
+            self.tools = tuple(tool for tool in self.tools if tool not in (printer_tool.TOOL, prepare.TOOL))
         self._stopped = threading.Event()
         self._half = ""
         self._begun = time.monotonic()
@@ -335,6 +341,17 @@ class Turn:
             if self.over:
                 return Answer(self.over, failed=True)
             tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use, "steps": self._steps}.get(name)
+            if name == "prepare" and prepare.TOOL in self.tools and isinstance(given, dict):
+                try:
+                    version = self._shown()
+                    request = prepare.validate(given)
+                except MakerError as exc:
+                    return Answer(str(exc), failed=True)
+                self.line(f"Requested: {request}", "done")
+                self.tell("prepare", design=self.design.id, number=version.number, edit=given)
+                return Answer("Sent to Prepare for review. The page checks whether it fits. Don't claim it was applied. Nothing sliced or printed.")
+            if name == "printer" and printer_tool.TOOL in self.tools and isinstance(given, dict):
+                return self._printer(given)
             if name in ("list_files", "read_file") and isinstance(given, dict):
                 return self._files(name, given)
             if tool is None or not isinstance(given, dict):
@@ -498,6 +515,24 @@ class Turn:
             self.line(f"Filament: {name_of(chosen)}", "done")
             self.tell("filament", design=self.design.describe())
         return Answer(says)
+
+    def _printer(self, given: dict[str, Any]) -> Answer:
+        settings = self.plugins.settings
+        try:
+            profile = printer_tool.find(given, printer.chosen(settings, self.design))
+            # As in checks, only shipped model names can reach the AI.
+            name = profile["name"] if profile["name"] in printer.listed() else "the requested model"
+            details = f"{name} in {profile['slicer']} with room for {printer.in_mm(profile['size'])}"
+            if not given.get("choose"):
+                return Answer(f"Found {details}. Nothing changed.")
+            if self.stopped:
+                return Answer("The person pressed Stop. Nothing changed.", failed=True)
+            printer.choose(settings, profile, self.design)
+        except MakerError as exc:
+            return Answer(str(exc), failed=True)
+        self.line(f"Printer: {profile['name']} in {profile['slicer']}", "done")
+        self.tell("printer", design=self.design.id, printer=profile)
+        return Answer(f"Selected {details} for this design only. Dimensions unchanged. Nothing sliced or sent.")
 
     def _in_use(self, given: dict[str, Any]) -> Answer:
         try:

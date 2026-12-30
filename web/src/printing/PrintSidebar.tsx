@@ -12,6 +12,10 @@ import type { PrinterSetup } from "./usePrinterChoices";
 interface Props {
   placement?: { card: HTMLElement | null; path: HTMLElement | null; resume?: () => void; reveal: () => void };
   active?: boolean;
+  reviewing?: boolean;
+  aiReady?: boolean | undefined;
+  onActivity?: ComponentProps<typeof PrintPanel>["onActivity"];
+  chatSetup?: ComponentProps<typeof PrintPanel>["chatSetup"];
   fixing?: boolean;
   version: Version;
   reviewKey?: string;
@@ -23,7 +27,7 @@ interface Props {
   onBack: (slicer: string) => void;
   slicer?: string | undefined;
   previewing?: string;
-  onColour?: (one: Filament) => void;
+  onColour?: ComponentProps<typeof PrintPanel>["onColour"];
   onArrangement?: ComponentProps<typeof PrintPanel>["onArrangement"];
   onDownload?: ComponentProps<typeof PrintPanel>["onDownload"];
   onPreview?: ((source: SliceSource | null) => void) | undefined;
@@ -34,7 +38,7 @@ export function PrintCard({ ref, children }: { ref?: Ref<HTMLElement>; children?
   return <section ref={ref} className="card adjust print-sidebar" id="print-sidebar" aria-labelledby="print-heading" tabIndex={-1}>{children}</section>;
 }
 
-export function PrintSidebar({ placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
+export function PrintSidebar({ reviewing = false, onActivity, aiReady, chatSetup, placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
   const held = useSizes(version);
   const moving = held.sizes !== version.sizes;
   const versionKey = `${version.design}/${version.number}`;
@@ -53,6 +57,8 @@ export function PrintSidebar({ placement, active = true, fixing = false, reviewK
   const rows = ready ? checks.rows ?? [] : [];
   const issues = rows.filter((row) => row.status === "look");
   const passed = rows.filter((row) => row.status === "good");
+  const allPassed = passed.length > 0 && passed.length === rows.length;
+  const heading = <h3 id="print-checks-heading">Print checks</h3>;
   const blocked = issues.some(({ id }) => /^(solid|fits)(-\d+)?$/.test(id));
   const needsSupports = issues.some(({ id }) => /^hangs(-\d+)?$/.test(id));
   const status = fixing ? "Fixing the design…" : moving || unsaved ? "Save these changes to check the new shape."
@@ -82,23 +88,27 @@ export function PrintSidebar({ placement, active = true, fixing = false, reviewK
   };
 
   return (
-    <PrintPanel reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onArrangement={onArrangement} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
-      material={filament?.material || "PLA"} colour={filament?.hexes[0]} filament={filament} filaments={filaments}
+    <PrintPanel reviewing={reviewing} onActivity={onActivity} chatSetup={chatSetup} aiReady={aiReady} reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onArrangement={onArrangement} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
+      material={filament?.material || "PLA"} colour={filament?.hexes[0]} designFilament={filament} filaments={filaments}
       multipart={!!version.mesh.parts?.length} supports={needsSupports} sliceBlocked={!ready || !rows.length || blocked} initialPrinter={preferred?.printer} initialSlicer={preferred?.slicer || slicer}
       onChooseDevice={(kind, id) => setSelection((before) => ({
         ...(before.design === version.design ? before : { design: version.design, printer: "", slicer: "" }), [kind]: id,
       }))}
       checks={<section className="print-checks" aria-labelledby="print-checks-heading">
-        <div className="print-check-heading">
-          <h3 id="print-checks-heading">Print checks</h3>
+        {!allPassed && <div className="print-check-heading">
+          {heading}
           <span aria-live="polite">{issues.length ? `${issues.length} to review` : null}</span>
-        </div>
+        </div>}
         {rows.length ? <>
           {issues.length ? <div className="checks print-issues" aria-label="Checks to review">
             <CheckList rows={issues} onFix={checks.onFix} />
           </div> : null}
           {passed.length ? <details className="print-preflight">
-            <summary><Icon name="good" size="small" /><span>{passed.length} passed</span><Icon name="down" size="small" /></summary>
+            <summary>
+              {allPassed && heading}
+              <Icon name="good" size="small" /><span>{passed.length} passed</span>
+              <Icon name="down" size="small" />
+            </summary>
             <div className="checks"><CheckList rows={passed} /></div>
           </details> : null}
         </> : <div className="print-check-progress">

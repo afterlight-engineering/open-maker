@@ -72,3 +72,24 @@ def test_an_invalid_archive_member_has_no_preview(tmp_path: Path) -> None:
     file.write_bytes(file.read_bytes().replace(data, data.replace(b"X1", b"X2")))
     with pytest.raises(MakerError):
         toolpaths.Preview().read(file)
+
+def test_path_widths_follow_extrusions_and_survive_individual_layer_requests(tmp_path: Path) -> None:
+    file = tmp_path / "plate.gcode"
+    file.write_bytes(b"M83\n;Z_HEIGHT:0.2\n;FEATURE:Wall\n;LINE_WIDTH:0.48\nG1 X1 E1\nG1 X2\n"
+                     b";LINE_WIDTH:0.42\nG1 X3 E1\n;Z:0.4\n;TYPE:Wall\nG1 X4 E1\n;WIDTH:0.55\nG1 X5 E1\n")
+    reader = toolpaths.Preview()
+    first, second = reader.read(file)["layers"]
+    assert first.get("widths") == {"Wall": [0.48, 0.42]}
+    assert second.get("widths") == {"Wall": [0.42, 0.55]}
+    assert reader.read(file, "2")["layers"] == [second]
+
+
+def test_motion_commands_are_indexed_only_for_the_requested_layer(tmp_path: Path) -> None:
+    path = tmp_path / "two.gcode"
+    path.write_text("M83\n;Z:0.2\nG1 X1 E1\n;Z:0.4\nG1 Z0.4\nG1 X2 E1 ; private note\nG3 X4 Y0 I1 J0 E2\nG1 X5\n")
+    reader = toolpaths.Preview()
+    assert "commands" not in reader.read(path)
+    result = reader.read(path, "2")
+    assert result["commands"] == [(1, 6, "G1 X2 E1"), (37, 7, "G3 X4 Y0 I1 J0 E2"), (38, 8, "G1 X5")]
+    assert sum(n for _, n in result["layers"][0]["moves"]) == 38
+    assert reader.read(path, "1")["commands"] == [(1, 3, "G1 X1 E1")]

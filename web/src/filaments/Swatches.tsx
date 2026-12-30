@@ -12,19 +12,26 @@ export const plain = (hex: string, name: string, material: string): Filament => 
 
 const channels = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
 
-/** Use the closest available spool to each of the familiar design colours. */
+/** Compare only shades offered by this profile. A gradient has no single matching colour. */
+export function closestShade(hex: string, rows: Filament[]) {
+  const rgb = channels(hex);
+  let nearest: Filament | undefined;
+  let distance = Infinity;
+  for (const one of rows) {
+    if (one.hexes.length !== 1) continue;
+    const next = channels(one.hexes[0]!).reduce((sum, value, channel) => sum + (value - rgb[channel]!) ** 2, 0);
+    if (next < distance) { distance = next; nearest = one; }
+  }
+  return nearest;
+}
+
 function quickColours(rows: Filament[]) {
   if (rows.length <= COLOURS.length) return rows;
-  const remaining = rows.map((one) => ({ one, rgb: channels(one.hexes[0] ?? "") }));
+  const remaining = rows.slice();
   return COLOURS.map(([hex]) => {
-    const rgb = channels(hex);
-    let nearest = 0;
-    let distance = Infinity;
-    for (const [at, sample] of remaining.entries()) {
-      const next = sample.rgb.reduce((sum, value, channel) => sum + (value - rgb[channel]!) ** 2, 0);
-      if (next < distance) { distance = next; nearest = at; }
-    }
-    return remaining.splice(nearest, 1)[0]!.one;
+    const nearest = closestShade(hex, remaining) ?? remaining[0]!;
+    remaining.splice(remaining.indexOf(nearest), 1);
+    return nearest;
   });
 }
 
@@ -37,10 +44,9 @@ interface Props {
   more?: ReactNode;
   onChoose: (one: Filament) => void;
   disabled?: boolean;
-  paintsAll?: boolean;
 }
 
-export function Swatches({ profile, chosen, hex, material, available, more, onChoose, disabled, paintsAll }: Props) {
+export function Swatches({ profile, chosen, hex, material, available, more, onChoose, disabled }: Props) {
   const [expanded, expand] = useState(false);
   const palette = useId();
   const field = useRef<HTMLFieldSetElement>(null);
@@ -53,33 +59,19 @@ export function Swatches({ profile, chosen, hex, material, available, more, onCh
   const source = profile ? profile.colours : available;
   const product = profile?.colours?.[0];
   const rows = source?.length ? source : COLOURS.map(([value, name]) => plain(value, name, material));
-  const current = paintsAll ? undefined : chosen?.id ? rows.find((one) => one.id === chosen.id && one.hexes.join() === chosen.hexes.join()) : rows.find((one) => one.hexes[0] === hex);
+  const current = profile && !chosen ? undefined : chosen?.id ? rows.find((one) => one.id === chosen.id && one.hexes.join() === chosen.hexes.join()) : rows.find((one) => one.hexes[0]?.toLowerCase() === hex.toLowerCase());
   const quick = quickColours(rows);
-  if (current && !quick.includes(current)) quick[quick.length - 1] = current;
-  const value = current?.name ?? (profile && chosen?.id ? chosen.name + " · Design colour" : chosen?.name) ?? hex.toUpperCase();
+  // Keep the grid still while comparing shades. Pin the selection only when collapsed.
+  if (!expanded && current && !quick.includes(current)) quick[quick.length - 1] = current;
+  const value = current?.name ?? chosen?.name ?? (profile ? "Choose a shade" : hex.toUpperCase());
   const choose = (one: Filament) => onChoose(profile ? { ...one, profile: profile.name } : one);
-  const display = (one: Filament) => {
-    const selected = current === one;
-    return <label key={one.id || one.name} data-hint={one.name}>
-      <input type="radio" name={palette} aria-label={one.name} checked={selected} onChange={() => {
-        choose(one);
-        if (expanded) close();
-      }} />
-      <i style={{ background: sample(one) }} data-pale={pale(one.hexes[0] ?? "") || undefined}>{selected ? <Sign name="tick" /> : null}</i>
-    </label>;
-  };
-
   return (
-    <fieldset ref={field} className="colours material-colours" aria-label={paintsAll ? "Colour for all parts" : "Colour"} disabled={disabled}>
-      <legend>Colour <span aria-live="polite">{paintsAll ? "for all parts" : value}</span></legend>
-      <div>{quick.map(display)}</div>
-      {profile && !source?.length ? <label className="custom-colour">
-        <input type="color" aria-label="Custom colour" value={hex} onChange={({ target }) => choose(plain(target.value, target.value.toUpperCase(), material))} />
-        <i style={{ background: hex }} /> Custom colour
-      </label> : null}
+    <fieldset ref={field} className="colours material-colours" aria-label="Colour" disabled={disabled}>
+      <legend>Colour <span aria-live="polite">{value}</span></legend>
+      <div><SwatchGrid rows={quick} name={palette} current={current} choose={choose} /></div>
       {rows.length > quick.length || more ? <>
         {expanded ? <fieldset className="material-more" id={`${palette}-more`} aria-label="More colours">
-          <div className="material-samples">{rows.filter((one) => !quick.includes(one)).map(display)}</div>
+          <div className="material-samples"><SwatchGrid rows={rows.filter((one) => !quick.includes(one))} name={palette} current={current} choose={choose} /></div>
           {more}
         </fieldset> : null}
         <span className="material-footer">
@@ -90,4 +82,16 @@ export function Swatches({ profile, chosen, hex, material, available, more, onCh
       </> : null}
     </fieldset>
   );
+}
+
+export function SwatchGrid({ rows, name, current, choose }: {
+  rows: Filament[];
+  name: string;
+  current: Filament | undefined;
+  choose: (one: Filament) => void;
+}) {
+  return rows.map((one) => <label key={one.id || one.name} data-hint={one.name}>
+    <input type="radio" name={name} aria-label={one.name} checked={current === one} onChange={() => choose(one)} />
+    <i style={{ background: sample(one) }} data-pale={pale(one.hexes[0] ?? "") || undefined}>{current === one ? <Sign name="tick" /> : null}</i>
+  </label>);
 }

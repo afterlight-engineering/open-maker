@@ -18,6 +18,7 @@ interface AdjustProps {
   unsaved: ReactNode;
   /** What one sets for its colour (filaments/Colour.tsx). */
   colour: ReactNode;
+  sliceReview?: ReactNode;
   checks: CheckRow[] | null;
   /** These are about another printer. The new ones are on their way. */
   old?: boolean | undefined;
@@ -33,7 +34,7 @@ interface AdjustProps {
 }
 
 /** What one sets by hand. */
-export function Adjust({ version, rests, saving, unsaved, colour, checks, old, printer, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
+export function Adjust({ version, rests, saving, unsaved, colour, sliceReview, checks, old, printer, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
   const hosted = useHosted();
   const held = useSizes(version);
   const changed = useChanged(version);
@@ -65,6 +66,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, old, p
         {version.ours ? null : <p className="hint">This design’s program was not written in this Open Maker, so it isn’t run here. You can look at the design and save its files.</p>}
         {colour}
         <p className="whole blue">{measures(held.size_mm)}</p>
+        {!hosted && !moving && !saving && !busy && !unsaved && sliceReview}
         <div className="at-foot">
           <button type="button" className="quiet-press" disabled={busy} aria-expanded={hosted ? checking > 0 : undefined} aria-controls={hosted ? "will-it-print" : "print-sidebar"} onClick={() => onChecking(!hosted || !checking)}>{hosted ? "Will it print?" : "Print"}</button>
           <button type="button" className="quiet-press" onClick={onProgram}><Icon name="code" /> View code</button>

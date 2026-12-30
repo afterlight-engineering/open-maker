@@ -1,6 +1,7 @@
-import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BuiltRevision } from "../api/types";
+import { useSliceInspection } from "../printing/SlicePreview";
 import { SlicePaths } from "../printing/SlicePaths";
 import { Stage } from "./Stage";
 import type { ViewProps } from "./View";
@@ -26,8 +27,7 @@ it("opens sliced layers in the design viewer with just the build plate", async (
     { height: 0.2, paths: { "Outer wall": [10, 20, 0.2, 20, 20, 0.2] }, moves: [["Outer wall", 1]] },
     { height: 0.4, paths: { "Sparse infill": [20, 20, 0.4, 25, 25, 0.4] }, moves: [["Sparse infill", 1]] },
   ] } })));
-  const close = vi.fn();
-  render(<Stage {...stage} sliced={{ job: "tray-sliced", plate: [320, 300, 340] }} onCloseSlice={close} />);
+  render(<Stage {...stage} sliced={{ job: "tray-sliced", plate: [320, 300, 340] }} />);
   const toolbar = await screen.findByRole("toolbar", { name: "Sliced preview" });
   const slider = await within(toolbar).findByRole("slider", { name: "Layer" });
   expect(slider).toHaveValue("2");
@@ -38,6 +38,10 @@ it("opens sliced layers in the design viewer with just the build plate", async (
   const byFeature = screen.getByRole("checkbox", { name: "Colour by feature" });
   expect(byFeature.closest("label")).toHaveClass("switch");
   expect(screen.getByRole("checkbox", { name: "Show only this layer" }).closest("label")).toHaveClass("switch");
+  const filter = screen.getByRole("checkbox", { name: "Outer wall" });
+  expect(filter.closest("label")).toHaveClass("switch");
+  await userEvent.click(filter);
+  expect(filter).not.toBeChecked();
   await userEvent.click(byFeature);
   expect(wall).toHaveStyle({ backgroundColor: "#f29a45" });
   await userEvent.click(byFeature);
@@ -45,8 +49,9 @@ it("opens sliced layers in the design viewer with just the build plate", async (
   await userEvent.click(paths);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("status", { name: "Build plate preview" })).toHaveTextContent("320 × 300 × 340");
-  await userEvent.click(within(toolbar).getByRole("button", { name: "Back to design" }));
-  expect(close).toHaveBeenCalledOnce();
+  expect(within(toolbar).queryByRole("button", { name: "Back to design" })).toBeNull();
+  await userEvent.click(within(toolbar).getByRole("button", { name: "View" }));
+  expect(screen.getByRole("button", { name: "Top view" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Show printer" })).toBeNull();
 });
 
@@ -97,10 +102,11 @@ it("keeps a large build in view and reads the full paths for a layer between sam
   vi.stubGlobal("fetch", fetch);
   render(<Stage {...stage} sliced={{ job: "large", plate: [256, 256, 256] }} />);
   const layer = await screen.findByRole("slider", { name: "Layer" });
-  expect(screen.getByText(/every 2 layers/i)).toBeVisible();
+  expect(screen.queryByText(/every 2 layers/i)).toBeNull();
   fireEvent.change(layer, { target: { value: "1" } });
   await userEvent.click(screen.getByRole("button", { name: "Toolpaths" }));
   expect(await screen.findByText("Perimeter")).toBeVisible();
+  expect(screen.getByText(/every 2 layers/i)).toBeVisible();
   expect(fetch.mock.calls.at(-1)?.[0]).toBe("/api/printing?preview=large&layer=1");
   fireEvent.change(layer, { target: { value: "2" } });
   expect(screen.queryByText("Perimeter")).toBeNull();
@@ -124,23 +130,32 @@ it("ignores a late reply for an earlier job", async () => {
   expect(read).toHaveBeenCalledTimes(2);
 });
 
-it("centres toolpaths on a rectangular plate and clips the selected layer by segment count", () => {
-  const layers = [1, 2].map((height) => ({
-    height, paths: { Wall: [0, 0, height, 20, 40, height, 20, 40, height, 300, 210, height] }, moves: [],
+it("draws solid extrusion instances at plate coordinates and clips the selected layer by segment count", () => {
+  const layers = [0.2, 0.45].map((height) => ({
+    height, paths: { Wall: [0, 0, height, 20, 0, height, 20, 0, height, 300, 210, height], Travel: [0, 0, height, 2, 0, height] },
+    widths: { Wall: [0.54, 0.4] }, moves: [],
   }));
   const { result, rerender } = renderHook((hidden: Set<string>) => SlicePaths({
-    filament: undefined, layers, roles: ["Wall"], hidden, first: 2, last: 2,
-    current: new Map([["Wall", 1]]), plate: [300, 210, 320],
+    filament: "#017344", layers, roles: ["Wall", "Travel"], hidden, first: 2, last: 2,
+    current: new Map([["Wall", 1], ["Travel", 1]]), plate: [300, 210, 320],
   }), { initialProps: new Set<string>() });
-  const line = () => result.current.props.children[0];
-  const geometry = line().props.children[0];
-  expect(line().props.visible).toBe(true);
-  expect(geometry.props.drawRange).toEqual({ start: 4, count: 2 });
-  expect(Array.from(geometry.props.children.props.args[0]).slice(12)).toEqual([
-    -150, 2, 105, -130, 2, 65, -130, 2, 65, 150, 2, -105,
-  ]);
+  const wall = () => result.current.props.children[0];
+  const travel = result.current.props.children[1];
+  expect(wall().type).toBe("instancedMesh");
+  expect(wall().props.visible).toBe(true);
+  expect(wall().props.count).toBe(1);
+  const matrix = wall().props.children[0].props.args[0];
+  expect(matrix[12]).toBe(-140);
+  expect(matrix[13]).toBeCloseTo(0.325);
+  expect(matrix[14]).toBe(105);
+  expect(matrix[5]).toBeCloseTo(0.25);
+  expect(matrix[10]).toBeCloseTo(0.54);
+  expect(wall().props.children[1].props.color).toBe("#017344");
+  expect(travel.type).toBe("lineSegments");
+  expect(travel.props.children[0].props.drawRange).toEqual({ start: 2, count: 2 });
+  expect(travel.props.children[1].props.transparent).toBe(true);
   rerender(new Set(["Wall"]));
-  expect(line().props.visible).toBe(false);
+  expect(wall().props.visible).toBe(false);
 });
 
 it("keeps the cut slider on its original range when the layer preview closes", async () => {
@@ -176,4 +191,55 @@ it("restores the inspected layer when returning to a plate in the same batch", a
   rerender(show(2));
   rerender(show(1));
   expect(await screen.findByRole("slider", { name: "Layer" })).toHaveValue("2");
+});
+
+it("scrubs source commands with the visible segments, including arcs, and clears the old layer immediately", async () => {
+  const layers = [0.2, 0.4].map(height => ({ height, paths: {}, moves: [["Wall", 10]] }));
+  const fetch = vi.fn(async (url: string) => Response.json({ ok: true, data: url.endsWith("layer=2")
+    ? { layers: [layers[1]], commands: [[1, 21, "G1 X2"], [9, 23, "G2 X5 I1"], [10, 24, "G1 X8"]] }
+    : url.endsWith("layer=1") ? { layers: [layers[0]], commands: [[10, 8, "G1 X1"]] } : { layers } }));
+  vi.stubGlobal("fetch", fetch);
+  render(<Stage {...stage} sliced={{ job: "tray", plate: [256, 256, 256] }} />);
+  await userEvent.click(await screen.findByRole("button", { name: "G-code" }));
+  const panel = await screen.findByRole("region", { name: "G-code" });
+  expect(screen.getByRole("toolbar", { name: "Sliced preview" })).not.toContainElement(panel);
+  const line = await within(panel).findByText("G1 X8");
+  expect(line.closest("li")).toHaveAttribute("aria-current", "step");
+  const path = screen.getByRole("slider", { name: "Path through this layer" });
+  fireEvent.pointerDown(path, { pointerId: 1 });
+  fireEvent.change(path, { target: { value: "50" } });
+  expect(line.closest("li")).toHaveAttribute("aria-current", "step");
+  fireEvent.pointerUp(path, { pointerId: 1 });
+  expect(screen.getByText("G2 X5 I1").closest("li")).toHaveAttribute("aria-current", "step");
+  fireEvent.click(within(panel).getByRole("button", { name: "Previous command" }));
+  expect(screen.getByText("G1 X2").closest("li")).toHaveAttribute("aria-current", "step");
+  expect(path).toHaveValue("10");
+  fireEvent.click(within(panel).getByRole("button", { name: "Next command" }));
+  expect(path).toHaveValue("90");
+  expect(screen.getByText("G2 X5 I1").closest("li")).toHaveAttribute("aria-current", "step");
+  fireEvent.change(path, { target: { value: "0" } });
+  expect(screen.getByText("G1 X2").closest("li")).not.toHaveAttribute("aria-current");
+  fireEvent.change(screen.getByRole("slider", { name: "Layer" }), { target: { value: "1" } });
+  expect(screen.queryByText("G1 X2")).toBeNull();
+  expect(await screen.findByText("G1 X1")).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  fireEvent.click(within(panel).getByRole("button", { name: "Close G-code" }));
+  expect(screen.queryByRole("region", { name: "G-code" })).toBeNull();
+});
+
+it("keeps the overview buffers stable while filling in a skipped layer", async () => {
+  const layers = [0.2, 0.4, 0.6].map(height => ({ height, paths: {}, moves: [] }));
+  const full = { height: 0.2, paths: { Wall: [0, 0, 0.2, 1, 1, 0.2] }, moves: [["Wall", 1]] };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({ ok: true, data: url.endsWith("layer=1")
+    ? { layers: [full] } : { layers, stride: 2 } })));
+  const { result } = renderHook(() => useSliceInspection("large", "#00aa00"));
+  await waitFor(() => expect(result.current.view).toBeDefined());
+  const overview = result.current.view!.layers;
+  act(() => result.current.update({ layer: 1 }));
+  await waitFor(() => expect(result.current.current).toEqual(full));
+  expect(result.current.view!.layers).toBe(overview);
+  expect(result.current.visible.get("Wall")).toBe(1);
+  act(() => result.current.update({ layer: 2 }));
+  expect(result.current.current).toEqual(layers[1]);
+  expect(result.current.view!.layers).toBe(overview);
 });

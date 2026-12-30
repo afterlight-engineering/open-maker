@@ -81,6 +81,17 @@ def instructions(plugins: Plugins, knows: str = "") -> str:
             ours = ours.replace(here, there)
         # What comes next stands on our website, and the AI there promises nothing.
         ours = "".join(line for line in ours.splitlines(keepends=True) if not line.startswith(NEXT))
+    else:
+        ours += (
+            "\n\n# Printer for this design\n\n"
+            "Use `printer` to look up installed profiles before looking elsewhere. When asked to use a model "
+            "(for example, “do it for X2D”) or switch slicers, pass `choose=true`. Give only the slicer to keep the same printer. "
+            "Only say the selection changed if the tool confirms it. Keep the drawing and sizes. If a version is shown, "
+            "run `check` and report any fit problem without resizing. The person can review the result in Prepare, "
+            "choose Slice and download the file. For a request to change plate layout, copy a print, choose a nozzle, "
+            "or adjust slice settings, use `prepare` for the shown version. Keep its shape and sizes. Use `printer` first if asked to change printer. "
+            "Request changes only when asked. The page checks them, so ask the person to review them in Prepare before slicing. You cannot start a print.\n"
+        )
     return ours + plugins.for_the_ai() + always(knows)
 
 

@@ -13,7 +13,7 @@ export interface PrinterSetup {
 const details = (model: ListedPrinter) => ({ preview: model, kind: model.kind, bed: model.bed,
   ...(model.slicer ? { slicer: model.slicer } : {}), ...(model.maker ? { maker: model.maker } : {}), ...(model.cover ? { cover: true } : {}) });
 const catalogEntry = (model: ListedPrinter): PrintDevice => ({ id: `model:${model.name}`, name: model.name || "Custom printer",
-  model: model.name, ...details(model), unavailable: model.unavailable });
+  model: model.name, ...details(model), nozzles: model.nozzles, unavailable: model.unavailable, reason: model.reason });
 
 export interface Catalogues {
   names: string[];

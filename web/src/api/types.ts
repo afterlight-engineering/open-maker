@@ -108,6 +108,7 @@ export type ListedPrinter = Printer & {
   /** For these beds size is the printable square inside the bed. */
   bed?: "round" | "polygon";
   unavailable?: boolean;
+  reason?: string;
 };
 
 /** One from the list, one by its size, or none: for a design that means the one for all designs again. */

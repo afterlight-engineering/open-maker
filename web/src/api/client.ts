@@ -1,3 +1,4 @@
+import type { SetupEdit } from "../printing/useChatSetup";
 import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
 import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, Outside, Permission, Plugin, PrinterWanted, Question, Update, Version, WholeDesign } from "./types";
@@ -154,6 +155,8 @@ export type Heard =
   | { kind: "version"; design: Design; version: Version }
   | { kind: "checked"; number: number; rows: CheckRow[] }
   | { kind: "filament"; design: Design }
+  | { kind: "prepare"; design: string; number: number; edit: SetupEdit }
+  | { kind: "printer"; design: string; printer: NonNullable<Health["printer"]> }
   | { kind: "scene"; design: Design }
   | { kind: "questions"; questions: Question[] }
   | ({ kind: "permission" } & Permission)

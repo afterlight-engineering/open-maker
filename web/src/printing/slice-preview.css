@@ -1,16 +1,62 @@
-.slice-tools.card.bar { display: grid; height: auto; gap: var(--x4); padding: var(--x6) var(--x8); max-width: 100%; min-width: 0; }
-.slice-layer, .slice-actions, .slice-progress > span:first-child { display: flex; align-items: center; gap: var(--x8); }
-.slice-detail { text-align: center; color: var(--soft); }
-.slice-layer { padding-inline: var(--x6); }
-.slice-layer > output { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.slice-layer > output > span, .slice-progress output { color: var(--soft); }
-.slice-layer .slide { flex: 1 1 min(10rem, 20vw); min-width: var(--slider); }
-.slice-actions { justify-content: center; flex-wrap: wrap; gap: var(--x2); position: relative; }
+.slice-tools.card.bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "readout beds actions" "track track track";
+  width: min(58rem, 100cqi);
+  min-width: 0;
+  height: auto;
+  gap: var(--x4) var(--x8);
+  padding: var(--x8) var(--x12);
+}
+.slice-layer { display: contents; }
+.slice-readout, .slice-actions, .slice-progress > span:first-child { display: flex; align-items: center; gap: var(--x8); }
+.slice-readout { grid-area: readout; font-variant-numeric: tabular-nums; }
+.slice-readout output span, .slice-progress output { color: var(--soft); }
+.slice-layer .slide { grid-area: track; }
+.slice-beds { grid-area: beds; width: min(18rem, 100%); justify-self: center; }
+.slice-actions { grid-area: actions; justify-content: space-between; gap: var(--x2); position: relative; }
+.slice-tools > [role="alert"] { grid-column: 1 / -1; white-space: normal; }
+.slice-tools .slice-actions [aria-pressed="true"] { background: var(--tile); }
 .slice-tools .slice-options { width: min(17rem, calc(100vw - 3rem)); padding: var(--x12); }
-.slice-tools .slice-views { width: calc(var(--menu) / 2); }
+.plate-views.pop { width: calc(var(--menu) / 2); }
 .slice-progress { display: block; padding: var(--x8) 0; margin-bottom: var(--x4); border-bottom: 1px solid var(--rule); }
 .slice-progress > span:first-child { justify-content: space-between; }
 .slice-tools .slice-check { display: flex; align-items: center; gap: var(--x8); min-height: var(--press-small); cursor: pointer; }
-.slice-check:not(.switch) input { accent-color: var(--olive); }
+.slice-check > span { display: flex; align-items: center; gap: var(--x8); overflow-wrap: anywhere; }
 .slice-swatch { display: inline-block; width: 0.58em; height: 0.58em; border-radius: 50%; flex: none; }
 .plate-switch button i { display: inline-block; width: 0.45em; height: 0.45em; border-radius: 50%; background: var(--red); margin-inline-start: var(--x6); vertical-align: middle; }
+
+@container (max-width: 735px) {
+  .slice-tools.card.bar { grid-template-columns: 1fr auto; grid-template-areas: "readout actions" "track track"; }
+  .slice-tools.card.bar:has(.slice-beds) { grid-template-areas: "beds beds" "readout actions" "track track"; }
+}
+@container (max-width: 480px) {
+  .slice-tools.card.bar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "readout" "track" "actions"; }
+  .slice-tools.card.bar:has(.slice-beds) { grid-template-areas: "beds" "readout" "track" "actions"; }
+  .slice-readout { justify-content: space-between; }
+  .slice-beds { width: 100%; }
+  .slice-actions .text-button { padding-inline: var(--x6); }
+}
+.slice-legend { padding-block: var(--x6); }
+
+/* Use the existing resizable column when available. Keep the conversation mounted. */
+.code-slot:empty, .side.right:has(> .code-slot:not(:empty)) > .chat { display: none; }
+.code-slot { height: 100%; }
+.gcode-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.foot-row > .gcode-panel { width: min(34rem, 100cqi); height: min(36dvh, 22rem); margin-bottom: var(--x8); }
+@media (max-height: 530px) {
+  .foot-row > .gcode-panel { height: 9rem; }
+  .foot-row:has(> .gcode-panel) .slice-beds { display: none; }
+}
+.gcode-panel header { display: flex; align-items: center; gap: var(--x4); padding: var(--x8) var(--x12); border-bottom: 1px solid var(--rule); }
+.gcode-panel header span { color: var(--soft); margin-inline: var(--x4) auto; font-variant-numeric: tabular-nums; }
+.gcode-panel .slice-progress { padding: var(--x8) var(--x16); border-top: 1px solid var(--rule); border-bottom: 0; margin: 0; }
+.gcode-panel > .hint { padding: var(--x16); }
+.slice-commands { position: relative; overflow: auto; overscroll-behavior: contain; margin: 0; padding: var(--x8); list-style: none; user-select: text; }
+.slice-commands li { display: flex; align-items: baseline; gap: var(--x12); min-width: max-content; padding: var(--x4) var(--x8); border-radius: var(--r); color: var(--soft); }
+.slice-commands li[aria-current] { background: var(--on); color: var(--ink); }
+.slice-commands span { min-width: 5ch; text-align: right; font-size: var(--text-tiny); font-variant-numeric: tabular-nums; user-select: none; }
+.slice-commands code { padding: 0; background: none; color: inherit; white-space: pre; font-size: var(--text-small); }
+@media (prefers-reduced-motion: no-preference) {
+  .gcode-panel { animation: comes 0.12s ease-out; }
+}

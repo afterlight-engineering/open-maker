@@ -88,6 +88,10 @@ export function Pop({ button, label, hint, more, className = "", listClass = "",
       const left = toolbar ? button.left + (button.width - width) / 2 : button.left;
       const spot = aboveOrBelow({ left, right: left + width, top: bounds.top, bottom: bounds.bottom },
         { width, height: menu.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, toolbar ? "above" : "below");
+      // When a list opens upwards, shrinking it on each keystroke would move the search field.
+      if (anchor === "field" && spot.top < button.top && !menu.style.height && menu.querySelector("input")) {
+        menu.style.height = `${menu.offsetHeight}px`;
+      }
       menu.style.left = `${spot.left}px`;
       menu.style.setProperty("--room", `${spot.maxHeight}px`);
       menu.style.top = `${spot.top}px`;

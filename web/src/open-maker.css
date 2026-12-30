@@ -203,7 +203,7 @@ progress::-moz-progress-bar { background: var(--olive); border-radius: var(--x2)
 :is(.colours input:checked + i, [aria-checked="true"] > .sample) { transform: scale(1.24); }
 :root[data-look="dark"] :is(.sample, .colours i) { box-shadow: 0 0 6px rgb(255 255 255 / 0.16); }
 @media (prefers-reduced-motion: no-preference) { :is(.sample, .colours i) { transition: transform 0.12s ease-out; } }
-.colours input:focus-visible + i, .filaments [role="radio"]:focus-visible .sample { border-radius: var(--x4); }
+.colours input:focus-visible + i { border-radius: var(--x4); }
 
 /* right: what one says in words. Our home page has the same places and sizes, see AGENTS.md */
 .chat { display: flex; flex-direction: column; height: 100%; }
@@ -437,6 +437,10 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
   .chat .pop, .foot .pop { transform-origin: 24px 100%; }
   .strip .pop { transform-origin: calc(100% - 24px) 0; }
   .place, .start { animation: comes 0.12s ease-out; }
+  :is(.toggle, .flip, .switch input), .search { transition: background-color 0.14s; }
+  :is(.toggle, .flip, .switch input)::after { transition: translate 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
+  .drop > .icon:last-child { transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
+  .slide > i { transition: scale 0.12s; }
   button, a { transition: background-color 0.12s, color 0.12s, translate 0.08s; }
   :is(button, a):hover { transition-duration: 0s, 0s, 0.08s; }
   button:active:enabled { translate: 0 1px; }

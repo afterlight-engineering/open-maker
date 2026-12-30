@@ -63,6 +63,7 @@ class InstalledSlicer:
     name: str
     command: list[str]
     profiles: Path
+    diameter: float | None = None
 
     def version(self, running: Running) -> str:
         program = Path(self.command[0])
@@ -88,6 +89,11 @@ class InstalledSlicer:
         model = catalog.index(self.name, self.profiles).get(printer)
         if not model or model.row.get("unavailable"):
             raise _missing()
+        if self.diameter is not None and self.diameter != model.row["nozzles"][0]:
+            alternative = model.alternatives.get(self.diameter)
+            if alternative is None:
+                raise MakerError(422, "slicing_nozzle", "Choose a nozzle available for this printer in the selected slicer.")
+            return alternative
         return model
 
     def presets(self, printer: str, use: str | None, supports: bool, brim: bool, material: str = "") -> Presets:

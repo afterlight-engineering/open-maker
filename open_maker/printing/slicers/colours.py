@@ -1,12 +1,16 @@
-"""The Bambu colour chart shipped with the selected slicer, keyed by product, not material."""
+"""Product colour charts and design matches for the selected slicer's profiles."""
 
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any, TypeGuard
 
 from ...engine.errors import MakerError
+from ...filaments.eye import apart
 from ...filaments.filament import MAX_COLOURS, Filament
+from ...filaments.match import LIMIT
+from ...filaments.shelf import everything
 from ...paths import within
 from ...words import understood
 from .settings import plain
@@ -15,6 +19,44 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from .catalog import Model
+
+
+@lru_cache(maxsize=1)
+def _products() -> dict[tuple[str, str], list[Filament]]:
+    products: dict[tuple[str, str], list[Filament]] = {}
+    for one in everything()[1].values():
+        maker, line = one["maker"].casefold(), one["line"].casefold()
+        products.setdefault((maker, line), []).append(one)
+    return products
+
+
+def _fallback(profile: dict[str, Any]) -> list[Filament]:
+    vendor = profile.get("vendor", "").casefold()
+    if not vendor or vendor == "generic":
+        return []
+    product = profile["name"].partition(" @")[0].strip().casefold()
+    prefix = "bambu" if vendor == "bambu lab" and product.startswith("bambu ") and not product.startswith("bambu lab ") else vendor
+    line = product.removeprefix(prefix + " ")
+    material = profile["material"]
+    # Orca groups Numakers PLA+ under PLA. Keep the exact line and the slicer's material.
+    return [
+        {**{key: one[key] for key in ("id", "maker", "line", "name", "hexes", "finish")}, "material": material}
+        for one in _products().get((vendor, line), [])
+        if one["material"].casefold() in (material.casefold(), material.casefold() + "+")
+    ]
+
+
+def for_design(profile: dict[str, Any], colour: str | None, catalogued: bool) -> dict[str, Any]:
+    """Add display data only. Never change the adapter's presets or saved design."""
+    if catalogued and not profile.get("colours") and (rows := _fallback(profile)):
+        profile = dict(profile, colours=rows, colour_source="SpoolmanDB")
+    if colour:
+        shades = (one for one in profile.get("colours", []) if len(one["hexes"]) == 1)
+        best = min(shades, key=lambda one: apart(colour, one["hexes"][0]), default=None)
+        if best:
+            distance = apart(colour, best["hexes"][0])
+            return dict(profile, match={"id": best["id"], "distance": distance, "close": distance <= LIMIT})
+    return profile
 
 
 def swatches(page: dict[str, Any], factory: Model | None, chart: dict[str, list[Filament]]) -> list[Filament]:

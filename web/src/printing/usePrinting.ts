@@ -6,13 +6,16 @@ import type { ProcessOption } from "./SliceSettings";
 import { NATIVE_SLICERS, preferredSlicer, type SlicerDevice } from "./devices";
 
 type SlicerInfo = { filaments?: FilamentProfile[]; input: "3mf" | "stl"; options: ProcessOption[] };
-type Slice = { plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
+type Profiles = { defaults?: Record<string, number | string>; filaments: FilamentProfile[]; layer_height?: { min: number; max: number } };
+export type Slice = { plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
 type Batch = { batch: string; filename: string; files: Slice[] };
 type Running = { state: "waiting" | "running"; plate?: number; plates?: number };
 type Expected = { plate: number; parts: string[] };
 type Progress = Running | { state: "done"; result: Slice | Batch } | { state: "failed"; error: { message: string; code: string } };
 
 interface Settings {
+  layout?: import("./usePlates").PlateLayout | undefined;
+  nozzle?: number | undefined;
   design: string;
   number: number;
   material: string;
@@ -60,7 +63,7 @@ async function finished(ticket: string, signal: AbortSignal, update: (progress: 
   }
 }
 
-export function usePrinting(design: string, number: number, initialSlicer?: string) {
+export function usePrinting(design: string, number: number, colour: string, catalogued: boolean, initialSlicer?: string) {
   const { slicers, slicer, setSlicer, problem: unavailable } = useSlicers(initialSlicer);
   const [step, setStep] = useState<"choose" | "settings" | "slicing" | "review">("choose");
   const [problem, setProblem] = useState("");
@@ -69,19 +72,25 @@ export function usePrinting(design: string, number: number, initialSlicer?: stri
   useEffect(() => () => current.current?.abort(), []);
   const openedSlicer = useRef<{ id: string; result: Promise<SlicerInfo> } | undefined>(undefined);
   const native = slicers?.find((one) => one.id === slicer)?.native === true;
-  const inspectSlicer = useCallback((printer: string) => {
-    const id = JSON.stringify([slicer, printer, design, number]);
+  const inspectSlicer = useCallback((printer: string, nozzle?: number) => {
+    const id = JSON.stringify([slicer, printer, nozzle, design, number, colour, catalogued]);
     if (openedSlicer.current?.id === id) return openedSlicer.current.result;
     const result = ask<SlicerInfo>("/api/printing/open", { slicer }).then(async (info) => {
       if (!info) throw new Trouble("The slicer isn’t available. Check it in Plugins.");
       if (!native) return info;
-      const profiles = await ask<{ filaments: FilamentProfile[] }>("/api/printing/filaments", { printer, design, number, slicer });
-      return { ...info, filaments: profiles.filaments };
+      const profiles = await ask<Profiles>("/api/printing/filaments", { printer, nozzle, design, number, slicer, colour });
+      const limits = profiles.layer_height;
+      if (limits && limits.min > limits.max) throw new Trouble("Choose a nozzle that supports the available layer heights.");
+      const options = info.options.map((field) => ({
+        ...field, inherited: profiles.defaults?.[field.key],
+        ...(field.key === "layer_height" && limits ? limits : {}),
+      }));
+      return { ...info, options, filaments: profiles.filaments };
     });
     openedSlicer.current = { id, result };
     void result.catch(() => { if (openedSlicer.current?.result === result) openedSlicer.current = undefined; });
     return result;
-  }, [native, slicer, design, number]);
+  }, [native, slicer, design, number, colour, catalogued]);
 
   async function measure(settings: Settings, printer: string, expected?: Expected[]) {
     if (current.current || !printer || !slicer) return;
@@ -92,7 +101,7 @@ export function usePrinting(design: string, number: number, initialSlicer?: stri
     setProgress({ state: "running" });
     setStep("slicing");
     try {
-      await inspectSlicer(printer);
+      await inspectSlicer(printer, settings.nozzle);
       signal.throwIfAborted();
       const all = !!expected && expected.length > 1;
       const request = all ? { ...settings, plate: undefined, all_plates: true } : settings;

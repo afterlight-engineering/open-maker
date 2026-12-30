@@ -12,7 +12,7 @@ from ...engine.errors import MakerError
 from .. import process as controls
 from ..sockets import Use
 from . import bambu, catalog, colours
-from .settings import PLATE_FIELDS, PLATES, USES, Presets, _name, compatible
+from .settings import PLATE_FIELDS, PLATES, USES, Presets, _name, compatible, layer_limits
 
 
 def installed() -> dict[str, bambu.InstalledSlicer]:
@@ -93,6 +93,11 @@ class Native:
 
     def nozzle(self, model: str) -> float:
         return self.engine.model(model).row["nozzles"][0]
+
+    def layer_height(self, model: str) -> dict[str, float]:
+        low, high = layer_limits(self.engine.model(model).presets(""))
+        field = controls.FIELDS["layer_height"]
+        return {"min": max(low, field["min"]), "max": min(high, field["max"])}
 
     def volume(self, model: str) -> list[float]:
         return list(self.engine.model(model).row["size"])

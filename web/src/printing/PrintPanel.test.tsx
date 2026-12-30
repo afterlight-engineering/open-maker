@@ -277,8 +277,8 @@ test("the main action reuses an unchanged slice after reviewing setup, until a s
   await click("Slice");
   await click("Edit slice settings");
   await click("Change setup");
-  await click("Slice settings");
-  await click("Return to layers");
+  await click("Download sliced file");
+  expect(await screen.findByRole("link", { name: "Download Tray.gcode" })).toBeVisible();
   expect(calls.filter((call) => call === "/slice")).toHaveLength(1);
   await click("Edit slice settings");
   fireEvent.click(screen.getByRole("checkbox", { name: "Brim" }));
@@ -381,4 +381,25 @@ test("offers the arranged model when a plugin can only slice one STL", async () 
   expect(await screen.findByText(/separate parts/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Slice" })).toBeDisabled();
   expect(screen.getByRole("link", { name: "Download 3MF" })).toHaveAttribute("href", "/api/designs/tray/4.3mf");
+});
+
+test("keeps the slicer’s bed note expandable next to the plate and other warnings visible", async () => {
+  const { fetch } = fixture();
+  const original = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (path, options) => {
+    const response = await original(path, options);
+    if (!path.endsWith("/slice")) return response;
+    const body = await response.json();
+    body.data.warnings = ["High bed temperature. OrcaSlicer set the Textured PEI Plate to 65 °C for PLA.", "Check the supports"];
+    return Response.json(body);
+  });
+  render(<PrintPanel {...props} />);
+  await click("Slice");
+  const note = await screen.findByText(/Bed temperature · 65 °C/);
+  expect(note.closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByRole("alert")).toHaveTextContent("Check the supports");
+  fireEvent.click(note);
+  expect(screen.getByText(/OrcaSlicer set the Textured/)).toBeVisible();
+  await click("Review plate and filament");
+  expect(await take("Download sliced file")).toBeEnabled();
 });

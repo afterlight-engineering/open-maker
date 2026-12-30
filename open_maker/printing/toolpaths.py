@@ -29,6 +29,7 @@ BOUNDS = 10_000
 class Layer(TypedDict):
     height: float
     paths: dict[str, list[float]]
+    widths: NotRequired[dict[str, list[float]]]
     moves: list[tuple[str, int]]
 
 
@@ -46,14 +47,17 @@ def _size() -> MakerError:
 class Stack(TypedDict):
     layers: list[Layer]
     stride: NotRequired[int]
+    commands: NotRequired[list[tuple[int, int, str]]]
 
 
 class Start(NamedTuple):
     offset: int
+    line: int
     xyz: Point
     e: float
     relative: bool
     relative_e: bool
+    width: float
 
 
 @contextmanager
@@ -110,9 +114,9 @@ class Preview:
                 raise _unsupported()
             start = self.starts[number - 1]
             handle.seek(start.offset)
-            detail = Plot(start.xyz, start.e, start.relative, start.relative_e)
-            _draw(handle, detail, single=True)
-            return {"layers": detail.layers}
+            detail = Plot(start.xyz, start.e, start.relative, start.relative_e, start.width)
+            commands = _draw(handle, detail, first_line=start.line)
+            return {"layers": detail.layers, "commands": commands}
 
 
 def _arc(a: Point, b: Point, words: dict[str, float], clockwise: bool) -> Iterable[Point]:
@@ -140,6 +144,7 @@ class Plot:
     e: float = 0
     relative: bool = False
     relative_e: bool = False
+    width: float = 0
     role: str = "Extrusion"
     layer: Layer | None = None
     layers: list[Layer] = field(default_factory=list)
@@ -152,6 +157,7 @@ class Plot:
     def omit(self, layer: Layer) -> None:
         self.segments -= sum(len(path) // 6 for path in layer["paths"].values())
         layer["paths"].clear()
+        layer.pop("widths", None)
         layer["moves"].clear()
 
     def make_room(self) -> None:
@@ -163,7 +169,7 @@ class Plot:
                 self.omit(self.layers[index])
             self.stride *= 2
 
-    def height(self, text: str, offset: int) -> None:
+    def height(self, text: str, offset: int, line: int) -> None:
         height = float(text)
         if not 0 < height <= BOUNDS:
             raise _unsupported()
@@ -171,7 +177,7 @@ class Plot:
             raise _size()
         if self.layer and len(self.layers) % self.stride:
             self.omit(self.layer)
-        self.starts.append(Start(offset, self.xyz, self.e, self.relative, self.relative_e))
+        self.starts.append(Start(offset, line, self.xyz, self.e, self.relative, self.relative_e, self.width))
         self.role = "Extrusion"
         self.layer = {"height": height, "paths": {}, "moves": []}
         self.layers.append(self.layer)
@@ -212,6 +218,11 @@ class Plot:
             count += 1
             self.segments += 1
             start = point
+        if extrusion > 0 and (self.width or "widths" in self.layer):
+            widths = self.layer.setdefault("widths", {})
+            if role not in widths:
+                widths[role] = [0.0] * (len(path) // 6 - count)
+            widths[role].extend([self.width] * count)
         moves = self.layer["moves"]
         if moves and moves[-1][0] == role:
             moves[-1] = (role, moves[-1][1] + count)
@@ -219,9 +230,14 @@ class Plot:
             moves.append((role, count))
 
 
-def _draw(handle: IO[bytes], plot: Plot, *, single: bool = False) -> None:
+def _draw(handle: IO[bytes], plot: Plot, *, first_line: int | None = None) -> list[tuple[int, int, str]]:
+    # Only one requested layer carries source text. The last segment of a command
+    # maps every step of a tessellated arc back to the same G2 or G3 instruction.
+    commands: list[tuple[int, int, str]] = []
+    line = (first_line or 1) - 1
     offset = 0
     while raw := handle.readline(MAX_LINE + 1):
+        line += 1
         start = offset
         offset += len(raw)
         if len(raw) > MAX_LINE or offset > MAX_BYTES:
@@ -232,9 +248,12 @@ def _draw(handle: IO[bytes], plot: Plot, *, single: bool = False) -> None:
             break
         key, separator, value = comment.partition(":")
         if separator and key in ("Z_HEIGHT", "Z"):
-            if single and plot.layer:
+            if first_line and plot.layer:
                 break
-            plot.height(value, start)
+            plot.height(value, start, line)
+        elif separator and key in ("LINE_WIDTH", "WIDTH"):
+            width = float(value) if re.fullmatch(r" *[0-9]{0,2}\.[0-9]+| *[0-9]{1,2}", value) else 0
+            plot.width = width if 0 < width <= 10 else 0
         elif separator and key in ("FEATURE", "TYPE"):
             role = value.strip()
             if 0 < len(role) <= 48 and role.isprintable():
@@ -249,4 +268,9 @@ def _draw(handle: IO[bytes], plot: Plot, *, single: bool = False) -> None:
             words = {key: float(value) for key, value in WORD.findall(move[found.end():])}
             if any(abs(value) > 1_000_000 for value in words.values()):
                 raise _unsupported()
+            before = plot.segments
             plot.move(found[1], words)
+            if first_line and before < plot.segments:
+                command = move if len(move) <= 128 and move.isascii() and move.isprintable() else "Command unavailable"
+                commands.append((plot.segments, line, command))
+    return commands

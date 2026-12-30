@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { Pop } from "./Pop";
 import "./choice.css";
@@ -8,6 +8,7 @@ interface Option {
   name: string;
   note?: string | undefined;
   summary?: string;
+  keywords?: string;
 }
 
 interface ChoiceProps {
@@ -18,15 +19,20 @@ interface ChoiceProps {
   icon?: ReactNode;
   disabled?: boolean;
   search?: string;
+  noMatches?: string;
   compact?: boolean;
   placeholder?: string;
 }
 
 /** Labelled fields and compact selectors share the same searchable menu. */
-export function Choice({ label, options, value, choose, icon, disabled = false, search, compact, placeholder = "Choose one" }: ChoiceProps) {
+export function Choice({ label, options, value, choose, icon, disabled = false, search, noMatches = "No matches.", compact, placeholder = "Choose one" }: ChoiceProps) {
   const [query, setQuery] = useState("");
-  const match = query.trim().toLowerCase();
-  const visible = match ? options.filter((one) => `${one.name} ${one.note ?? ""}`.toLowerCase().includes(match)) : options;
+  const rows = useRef<HTMLDivElement>(null);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const visible = words.length ? options.filter((one) => {
+    const text = [one.name, one.note, one.keywords].join(" ").toLowerCase();
+    return words.every((word) => text.includes(word));
+  }) : options;
   const selected = options.find((one) => one.value === value);
   const title = selected?.name ?? placeholder;
 
@@ -42,17 +48,22 @@ export function Choice({ label, options, value, choose, icon, disabled = false, 
           <Icon name="down" size="small" />
         </>}>
         {(close) => <>
-          {search ? <input type="search" aria-label={search} placeholder={search} value={query}
+          {search ? <input type="search" aria-label={search} placeholder={search} value={query} autoComplete="off" spellCheck={false}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
-            onChange={(event) => setQuery(event.target.value)} /> : null}
-          {visible.map((one) => (
-            <button key={one.value} type="button" aria-label={one.name} aria-description={one.note} aria-pressed={value === one.value}
-              onClick={() => { if (value !== one.value) choose(one.value); close(); }}>
-              <span className="two-lines"><b>{one.name}</b>{one.note ? <small className="soft">{one.note}</small> : null}</span>
-              {value === one.value ? <Icon name="good" size="small" /> : null}
-            </button>
-          ))}
-          {visible.length ? null : <p role="status">No matches.</p>}
+            onChange={(event) => {
+              if (rows.current) rows.current.scrollTop = 0;
+              setQuery(event.target.value);
+            }} /> : null}
+          <div ref={rows} className="rows-that-scroll">
+            {visible.map((one) => (
+              <button key={one.value} type="button" aria-label={one.name} aria-description={one.note} aria-pressed={value === one.value}
+                onClick={() => { if (value !== one.value) choose(one.value); close(); }}>
+                <span className="two-lines"><b>{one.name}</b>{one.note ? <small className="soft">{one.note}</small> : null}</span>
+                {value === one.value ? <Icon name="good" size="small" /> : null}
+              </button>
+            ))}
+            {visible.length ? null : <p role="status">{noMatches}</p>}
+          </div>
         </>}
       </Pop>
     </div>

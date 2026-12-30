@@ -12,6 +12,7 @@ import { PartsCard, roomBeside, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
 import type { PlateOverview } from "../printing/usePlates";
+import { PlateEditor } from "../printing/PlateEditor";
 import { SlicePaths } from "../printing/SlicePaths";
 import { SlicePreview, useSliceInspection, type SliceSource } from "../printing/SlicePreview";
 import { useAreaSelection } from "./useAreaSelection";
@@ -26,7 +27,7 @@ export interface StageProps {
   plate?: readonly number[];
   overview?: PlateOverview | null;
   sliced?: SliceSource;
-  onCloseSlice?: () => void;
+  codeHost?: HTMLElement | null;
   dimmed: boolean;
   area: AreaSelection | null;
   /** Present when an AI is ready: then a spot can be chosen to talk about. */
@@ -51,9 +52,9 @@ const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["sid
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: given, plate, overview = null, sliced, onCloseSlice, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
+export function Stage({ built, version, colour, room: given, plate, overview = null, sliced, codeHost = null, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
   const inspection = useSliceInspection(sliced?.job, sliced?.colour ?? colour.hexes[0], sliced?.batch?.id);
-  const slice = inspection.view;
+  const { view: slice, overlay } = inspection;
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -70,12 +71,18 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
     setCut(null);
     lookFrom("corner");
   };
+  const plateViews = <Pop button={<Icon name="view" />} className="icon-button" label="View" listClass="plate-views" anchor="toolbar">
+    {(dismiss) => <>
+      <button type="button" onClick={() => { lookFrom("top"); dismiss(); }}>Top view</button>
+      <button type="button" onClick={() => { reset(); dismiss(); }}>Reset view</button>
+    </>}
+  </Pop>;
   const spot = useAreaSelection({ built: seen, version, area, onSelectArea: sliced || overview ? undefined : onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
   // On a phone the words of the bar may stand in a second row. The design stands above that as well.
   const phone = given.held === "below";
   const [bar, barRef] = useTall();
-  const second = phone ? Math.max(0, bar - size("--tool") - 2 * size("--x4")) : 0;
+  const second = phone || sliced ? Math.max(0, bar - size("--tool") - 2 * size("--x4")) : 0;
   const free = second ? { ...given, bottom: given.bottom + second, sheet: (given.sheet ?? 0) + second } : given;
   const beside = roomBeside(free, window.innerWidth, true);
   const parts = useParts(built, beside.narrow);
@@ -92,22 +99,25 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
     <div className="stage">
       <View built={built} colour={colour} room={room} overview={overview} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
         sliceHeight={slice?.layers.at(-1)?.height ?? 0} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
-        {sliced && slice ? <SlicePaths filament={inspection.filament} layers={slice.layers} plate={sliced.plate} roles={inspection.roles} hidden={slice.hidden}
-          first={slice.only ? slice.layer : 1} last={slice.layer} current={inspection.visible} /> : !sliced && !overview ? <>{spot.probe}{trying.scene}</> : null}
+        {sliced && slice ? <>
+          <SlicePaths nozzle={sliced.nozzle} filament={inspection.filament} layers={slice.layers} plate={sliced.plate} roles={inspection.overviewRoles}
+            hidden={slice.hidden} first={slice.only ? slice.layer : 1} last={slice.layer} current={overlay ? new Map() : inspection.visible} />
+          {overlay && <SlicePaths {...overlay} nozzle={sliced.nozzle} filament={inspection.filament} plate={sliced.plate} hidden={slice.hidden}
+            first={1} last={1} below={slice.layers[slice.layer - 2]?.height ?? 0} current={inspection.visible} />}
+        </> : !sliced && !overview ? <>{spot.probe}{trying.scene}</> : null}
       </View>
       {!sliced && !overview && spot.layer}
       {!sliced && !overview && (steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} of={built?.of} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} /> : null)}
       {overview ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
-          <div className="foot-row"><div className="card bar">
-            <button type="button" className="text-button" onClick={() => lookFrom("top")}>Top view</button>
-            <button type="button" className="text-button" onClick={reset}>Reset view</button>
-          </div></div>
+          <div className="foot-row" ref={phone ? barRef : undefined}>
+            <PlateEditor overview={overview} views={plateViews} />
+          </div>
         </div>
       ) : sliced ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
-          <div className="foot-row" ref={phone ? barRef : undefined}>
-            <SlicePreview batch={sliced.batch} inspection={inspection} close={onCloseSlice ?? reset} top={() => lookFrom("top")} reset={reset} />
+          <div className="foot-row" ref={barRef}>
+            <SlicePreview codeHost={codeHost} batch={sliced.batch} inspection={inspection} views={plateViews} />
           </div>
         </div>
       ) : built ? (

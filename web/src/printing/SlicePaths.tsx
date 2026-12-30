@@ -1,8 +1,10 @@
 import { useMemo } from "react";
+import { CylinderGeometry, Float32BufferAttribute } from "three";
 
 export interface SliceLayer {
   height: number;
   paths: Record<string, number[]>;
+  widths?: Record<string, number[]>;
   moves: [role: string, segments: number][];
 }
 
@@ -18,20 +20,49 @@ export function pathColour(role: string, filament: string | undefined) {
   return "#e0e6ea";
 }
 
-function coordinates(layers: SliceLayer[], roles: string[], wide: number, deep: number) {
+// One unit bead shared by all extrusions. Local X follows the move, Y is up.
+const bead = new CylinderGeometry(0.5, 0.5, 1, 8).rotateZ(-Math.PI / 2);
+
+// Shade the grooves where adjacent strands meet, even under diffuse light.
+const normals = bead.getAttribute("normal");
+const tones = new Float32Array(normals.count * 3);
+for (let i = 0; i < normals.count; i++) {
+  const tone = Math.abs(normals.getY(i) * normals.getZ(i)) > 0.4 ? 0.46 : 1;
+  tones.fill(tone, i * 3, i * 3 + 3);
+}
+bead.setAttribute("color", new Float32BufferAttribute(tones, 3));
+
+function coordinates(layers: SliceLayer[], roles: string[], wide: number, deep: number, nozzle: number, below: number) {
   return roles.map((role) => {
     const offsets = [0];
-    for (const layer of layers) offsets.push(offsets.at(-1)! + (layer.paths[role]?.length ?? 0) / 3);
-    const points = new Float32Array(offsets.at(-1)! * 3);
+    for (const layer of layers) offsets.push(offsets.at(-1)! + (layer.paths[role]?.length ?? 0) / 6);
+    const travel = role === "Travel";
+    const data = new Float32Array(offsets.at(-1)! * (travel ? 6 : 16));
     for (const [index, layer] of layers.entries()) {
       const path = layer.paths[role] ?? [];
-      for (let i = 0, at = offsets[index]! * 3; i < path.length; i += 3, at += 3) {
-        points[at] = path[i]! - wide / 2;
-        points[at + 1] = path[i + 2]!;
-        points[at + 2] = deep / 2 - path[i + 1]!;
+      const height = layer.height - (layers[index - 1]?.height ?? below);
+      const thickness = height > 0 && height <= nozzle * 2 ? height : nozzle / 2;
+      for (let i = 0, segment = offsets[index]!; i < path.length; i += 6, segment++) {
+        const x = path[i]! - wide / 2, y = path[i + 2]!, z = deep / 2 - path[i + 1]!;
+        const dx = path[i + 3]! - path[i]!, dy = path[i + 5]! - y, dz = path[i + 1]! - path[i + 4]!;
+        if (travel) {
+          data.set([x, y, z, x + dx, y + dy, z + dz], segment * 6);
+          continue;
+        }
+        const width = layer.widths?.[role]?.[i / 6] || nozzle;
+        const length = Math.hypot(dx, dz);
+        if (!length) continue;
+        // Overlap the tips at corners. G-code Z is the top of the deposited layer.
+        const scale = 1 + width * 0.75 / length;
+        data.set([
+          dx * scale, dy, dz * scale, 0,
+          0, thickness, 0, 0,
+          -dz * width / length, 0, dx * width / length, 0,
+          x + dx / 2, y + dy / 2 - thickness / 2, z + dz / 2, 1,
+        ], segment * 16);
       }
     }
-    return { role, offsets, points };
+    return { role, offsets, data };
   });
 }
 
@@ -44,24 +75,36 @@ interface Props {
   last: number;
   current: ReadonlyMap<string, number>;
   plate: readonly number[];
+  below?: number;
+  nozzle?: number | undefined;
 }
 
-export function SlicePaths({ filament, layers, roles, hidden, first, last, current, plate }: Props) {
+export function SlicePaths({ filament, layers, roles, hidden, first, last, current, plate, below = 0, nozzle = 0.4 }: Props) {
   const [wide, deep] = [plate[0]!, plate[1]!];
-  const groups = useMemo(() => coordinates(layers, roles, wide, deep), [layers, roles, wide, deep]);
+  const groups = useMemo(() => coordinates(layers, roles, wide, deep, nozzle, below), [layers, roles, wide, deep, nozzle, below]);
+  // Reuse the GPU buffers while scrubbing. Isolating one layer needs just its own range.
+  const paths = useMemo(() => groups.map(({ role, offsets, data }) => {
+    const start = offsets[first - 1]!;
+    const buffer = first === 1 || role === "Travel" ? data : data.subarray(start * 16, offsets[first]! * 16);
+    return { role, offsets, start, buffer };
+  }), [groups, first]);
   return (
-      <group>
-        {groups.map(({ role, offsets, points }) => {
-          const start = offsets[first - 1]!;
-          const end = offsets[last - 1]! + (current.get(role) ?? 0) * 2;
-          const count = end - start;
-          return <lineSegments key={role} visible={count > 0 && !hidden.has(role)} frustumCulled={false}>
-            <bufferGeometry drawRange={{ start, count }}>
-              <bufferAttribute attach="attributes-position" args={[points, 3]} />
-            </bufferGeometry>
-            <lineBasicMaterial color={pathColour(role, filament)} transparent={role === "Travel"} opacity={role === "Travel" ? 0.48 : 1} toneMapped={false} />
-          </lineSegments>;
-        })}
-      </group>
+    <group>
+      {paths.map(({ role, offsets, start, buffer }) => {
+        const count = offsets[last - 1]! + (current.get(role) ?? 0) - start;
+        const visible = count > 0 && !hidden.has(role);
+        const color = pathColour(role, filament);
+        if (role === "Travel") return <lineSegments key={role} visible={visible} frustumCulled={false}>
+          <bufferGeometry drawRange={{ start: start * 2, count: count * 2 }}>
+            <bufferAttribute attach="attributes-position" args={[buffer, 3]} />
+          </bufferGeometry>
+          <lineBasicMaterial color={color} transparent opacity={0.48} depthWrite={false} toneMapped={false} />
+        </lineSegments>;
+        return <instancedMesh key={role} args={[bead, undefined, 0]} count={count} visible={visible} frustumCulled={false}>
+          <instancedBufferAttribute attach="instanceMatrix" args={[buffer, 16]} />
+          <meshPhongMaterial color={color} vertexColors shininess={24} toneMapped={false} />
+        </instancedMesh>;
+      })}
+    </group>
   );
 }

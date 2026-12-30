@@ -23,6 +23,12 @@ def options(triangles: list[Triangle]) -> tuple[bool, bool]:
     return support, False
 
 
+def areas(triangles: list[Triangle]) -> tuple[float, float]:
+    """Contact and steep downward faces, before accounting for bridges."""
+    area, down, bed = _surfaces(np.asarray(triangles, dtype=np.float64))
+    return float(area[bed].sum()), float(area[(down > STEEPEST) & ~bed].sum())
+
+
 def _surfaces(corners: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     twice = np.linalg.norm(cross, axis=1)

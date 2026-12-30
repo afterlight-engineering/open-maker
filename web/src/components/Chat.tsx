@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type UIEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type UIEvent } from "react";
 import type { AreaSelection, Design, Health, Line, Permission, Question, Said } from "../api/types";
 import { Sent } from "../bring";
 import { inWords, useWaiting } from "../lib/awake";
@@ -22,6 +22,7 @@ interface ChatProps {
   does: Maker["ai"];
   design: Design | null;
   talk: Said[];
+  activity?: ReactNode;
   /** What fits this very design, while nobody has said anything yet. */
   ideas: string[];
   working: boolean;
@@ -46,7 +47,7 @@ interface ChatProps {
 }
 
 /** What one says in words. It is a conversation and nothing else: no slider, no colour, no tool. */
-export function Chat({ health, does, design, talk, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold, opening = false, asks = false, reads = false }: ChatProps) {
+export function Chat({ health, does, design, talk, activity, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold, opening = false, asks = false, reads = false }: ChatProps) {
   const list = useRef<HTMLDivElement>(null);
   const follows = useRef(true); // it stays at the end, but nobody who reads further up is pulled away
   const last = talk.at(-1);
@@ -72,7 +73,7 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
     const answer = alone || (reads && !working) ? [...box.querySelectorAll(":scope > .ai")].at(-1) : null; // it is read from its beginning
     box.scrollTo?.({ top: answer ? box.scrollTop + answer.getBoundingClientRect().top - box.getBoundingClientRect().top - AIR : box.scrollHeight });
   };
-  useLayoutEffect(toTheEnd, [last, permission, long, working, design, alone, reads]);
+  useLayoutEffect(toTheEnd, [last, permission, long, working, design, alone, reads, activity]);
   // A phone's keyboard takes half of the room. The field that somebody types in stays in sight, with its question.
   useEffect(() => {
     const [box, seen] = [list.current, window.visualViewport];
@@ -87,14 +88,14 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
   }, [alone]);
 
   return (
-    <section className="card chat" aria-label="Chat" data-quiet={talk.length === 0 || undefined} data-asks={alone || undefined}>
+    <section className="card chat" aria-label="Chat" data-quiet={(!activity && talk.length === 0) || undefined} data-asks={alone || undefined}>
       <div className="head">
         <b>Chat</b>
         <IconButton icon="fold" label="Fold the chat away" onClick={onFold} />
       </div>
       <GoodFor health={health} />
       <div className="talk" ref={list} aria-live="polite" onLoadCapture={() => window.requestAnimationFrame(toTheEnd)} onScroll={scrolled}>
-        {talk.length === 0 && opening ? <Opening /> : talk.length === 0 ? (
+        {talk.length === 0 && opening ? <Opening /> : !activity && talk.length === 0 ? (
           <div className="empty">
             <p>Move a slider, or say what should change.</p>
             <div className="next">{(ideas.length ? ideas : CHANGES).map((idea) => <button key={idea} type="button" onClick={() => void onSend(idea)}>{idea}</button>)}</div>
@@ -107,6 +108,7 @@ export function Chat({ health, does, design, talk, ideas, working, shown, permis
             <Answer key={at} one={one} design={design} now={working && at === talk.length - 1} last={at === talk.length - 1 && !working} onNext={alone} shown={shown} onShow={onShow} onSend={(text) => void onSend(text)} onStop={onStop} onSwitch={at === offers ? onSettings : undefined} asked={permission !== null} />
           ),
         )}
+        {activity}
         {permission ? (
           <div className="permission" role="alertdialog" aria-label="Your agent asks for a permission">
             <p>{permission.why ?? "Your agent wants to do something of its own on this computer:"}</p>

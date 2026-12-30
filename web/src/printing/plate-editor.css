@@ -1,0 +1,13 @@
+.plate-editor { display: grid; justify-items: center; gap: var(--x8); min-width: 0; max-width: 100cqi; }
+.plate-editor .plate-controls { flex-wrap: wrap; justify-content: center; height: auto; padding-block: var(--x4); }
+.plate-position, .plate-error { width: min(21rem, 100cqi); min-width: 0; padding: var(--x16); }
+.plate-error { color: var(--red); }
+.plate-position { display: grid; gap: var(--x12); max-height: min(60dvh, 24rem); overflow: auto; }
+.plate-position .sizes { --digits: 6; }
+.plate-controls .text-button[aria-expanded=true] { background: var(--on); }
+@container (max-width: 345px) {
+  .plate-controls .text-button { padding-inline: var(--x4); font-size: var(--text-small); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plate-position { animation: comes 0.12s ease-out; }
+}
