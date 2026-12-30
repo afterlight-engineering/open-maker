@@ -66,6 +66,21 @@ export function forgetSlice(ticket: string) {
   try { sessionStorage.removeItem(key); } catch { /* Storage may have been disabled mid-slice. */ }
 }
 
+export function clearDesignSlices(design: string) {
+  const live = pendingSlice();
+  if (live?.design === design) forgetSlice(live.ticket);
+  const prefix = key + "/" + design + "/";
+  try {
+    for (const name of Object.keys(sessionStorage)) {
+      if (name.startsWith(prefix) && /^\d+\/view$/.test(name.slice(prefix.length))) sessionStorage.removeItem(name);
+    }
+  } catch { /* The browser may disable session storage. */ }
+  try {
+    for (const name of Object.keys(localStorage)) {
+      if (name.startsWith(prefix) && /^\d+$/.test(name.slice(prefix.length))) localStorage.removeItem(name);
+    }
+  } catch { /* The browser may disable local storage. */ }
+}
 
 export function completeSlice(active: SliceSession, saved: string | false | undefined) {
   if (pendingSlice()?.ticket !== active.ticket) return;

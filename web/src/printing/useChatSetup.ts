@@ -5,6 +5,7 @@ import type { LayoutAction, usePlateEditor } from "./usePlates";
 type SettingsEdit = { supports?: boolean; brim?: boolean; process?: Record<string, number | string> };
 export type SetupEdit = { slice: "selected" | "all" } | { nozzle: number } | { layout: LayoutAction } | SettingsEdit;
 export interface ChatSetup {
+  working: boolean;
   request: { design: string; number: number; edit: SetupEdit };
   done: (failed: boolean) => void;
 }
@@ -60,6 +61,8 @@ export function useChatSetup(chat: ChatSetup | undefined, panel: Panel) {
     if (!chat || handled.current === chat.request || !panel.active || !panel.slicers || panel.choosing) return;
     const { request, done } = chat;
     const { edit } = request;
+    // Stop can still arrive while the reply is streaming, even with a ready plate.
+    if ("slice" in edit && chat.working) return;
     if (request.design !== panel.design || request.number !== panel.version) return;
     const finish = (error: string) => {
       handled.current = request;
@@ -79,11 +82,11 @@ export function useChatSetup(chat: ChatSetup | undefined, panel: Panel) {
     if ("layout" in edit) {
       if (!panel.layoutPlates.arrangement?.placements[0]?.size) return finish("Check the selected profile and plate before editing.");
       panel.changeSetup();
-      panel.layoutPlates.applyAction(edit.layout);
-      return finish("");
+      return finish(panel.layoutPlates.applyAction(edit.layout) ?? "");
     }
     if (!panel.layoutPlates.selected) return finish("Check the selected profile and plate before editing.");
     if ("slice" in edit) {
+      if (panel.layoutPlates.problem) return finish(panel.layoutPlates.problem);
       const started = panel.slice(edit.slice === "all");
       return finish(started ? "" : "Check the printer, filament and layout before slicing.");
     }

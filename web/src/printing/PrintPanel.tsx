@@ -41,10 +41,11 @@ type Files = (Slice & SliceFile)[];
 
 // The viewer holds its callback while the sidebar can change settings or close.
 function usePlateSwitch() {
-  type Switch = (review: Files, plate: number) => void;
+  type Switch = (review: Files, plate: number, expired?: boolean) => void;
   const current = useRef<Switch>(undefined);
   return {
     choose: (review: Files, plate: number) => current.current?.(review, plate),
+    expire: (review: Files, plate: number) => current.current?.(review, plate, true),
     listen(select: Switch) {
       current.current = select;
       return () => { current.current = undefined; };
@@ -368,7 +369,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     const arranged = arrangement && placements && placements.length ? {
       size: arrangement.size, placements, selected: 1, count: 1, locked: true, slicing: 1, choose: () => {},
     } : undefined;
-    onPreview?.({ job: file.job, plate: visual.size, colour, nozzle, batch, arranged });
+    onPreview?.({ job: file.job, plate: visual.size, colour, nozzle, batch, arranged, onExpired: () => switchPlate.expire(review, number) });
   }
   const download = step === "review" && canConfigure && slice ? slice : null;
   // The menu stays accessible while the phone sheet is folded away.
@@ -523,16 +524,28 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     });
     if (running && reviewed) completeSlice(running, reviewed[0]?.saved);
     if (reviewed) {
-      const ready = all || !multiple ? reviewed : [...previous, ...reviewed];
+      const latest = reviewed[0]!;
+      // Each version has one saved file. Older plates may still be available for download.
+      const kept = all || !multiple ? [] : previous
+        .filter((one) => one.plate !== latest.plate && (!latest.retained || (one.plate && latest.retained.includes(one.plate))))
+        .map((one) => latest.saved && one.saved ? { ...one, saved: undefined } : one);
+      const ready = [...kept, ...reviewed];
       setResult({ ...request, files: ready });
       preview(ready, selectedPlate?.plate, true);
       if (recommend && reviewed[0]) void check.review(reviewed[0]);
     }
   }
   // Use the current settings when the viewer asks to switch. Ignore requests from old reviews.
-  useLayoutEffect(() => switchPlate.listen((review, next) => {
+  useLayoutEffect(() => switchPlate.listen((review, next, expired) => {
+    if (step !== "review" || review !== files) return;
+    if (expired) {
+      if (next !== (plate?.plate ?? 1)) return;
+      setResult({ inputs, all: false, files: slice?.bundle || !multiple ? [] : review.filter(one => one.plate !== next) });
+      onPreview?.(null);
+      return edit("This slice has expired. Slice again.");
+    }
     const selected = layoutPlates.plates?.find((one) => one.plate === next);
-    if (step !== "review" || !canConfigure || review !== files || !selected || next === plate?.plate) return;
+    if (!canConfigure || !selected || next === plate?.plate) return;
     choosePlate(next);
     if (review.some((one) => one.plate === next)) preview(review, next);
     else void inspect(false, false, selected);

@@ -34,6 +34,36 @@ def profiles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return engines["OrcaSlicer"].profiles / "Example"
 
 
+def test_mac_profiles_need_a_verified_bundle_before_use(ask: Ask, profiles: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.engine.errors import MakerError
+    from open_maker.printers import tool
+    from open_maker.printing.slicers import mac
+
+    engines = slicers.installed()
+    executable = profiles.parent / "OrcaSlicer"
+    engines["OrcaSlicer"] = InstalledSlicer("OrcaSlicer", [str(executable)], profiles.parent, mac_bundle=True)
+    checked = []
+
+    def verify(name: str, program: Path) -> None:
+        checked.append((name, program))
+        if len(checked) > 1:
+            raise MakerError(422, "slicer_signature", "Cannot verify the slicer.")
+
+    monkeypatch.setattr(mac, "verify", verify)
+    assert printer.sound(CHOICE) == CHOICE
+    assert printer.sound(CHOICE) == CHOICE
+    assert checked == [("OrcaSlicer", executable)]
+    # A changed profile must pass verification again before it can be used.
+    saved(profiles / "filament/0.json", {"name": "Changed"})
+    assert printer.sound(CHOICE) is None
+    assert ask(ORCA)[1]["data"]["printers"] == []
+    assert ask("/api/printer", CHOICE)[0] == 404
+    assert ask(FILAMENTS, SETUP)[0] == 404
+    with pytest.raises(MakerError, match="No matching"):
+        tool.find({"model": MODEL, "slicer": "OrcaSlicer", "choose": True}, None)
+    assert printer.native("Bambu Studio")[1]
+
+
 def test_catalogue_and_picture_are_from_the_same_installation(ask: Ask, profiles: Path) -> None:
     for name, width, picture in (("OrcaSlicer", 190, 32), ("Bambu Studio", 195, 64)):
         query = "slicer=" + quote(name)

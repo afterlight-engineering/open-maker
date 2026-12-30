@@ -107,6 +107,23 @@ def test_automatic_brims_match_each_reviewed_plate(maker: Maker, engine: Plates)
     assert [run[3] for run in engine.runs] == [False, True]
 
 
+@pytest.mark.parametrize("limited", [False, True])
+def test_individual_plate_list_tracks_retained_downloads(maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch, limited: bool) -> None:
+    from open_maker.printing import jobs
+
+    request = request_for(maker)
+    del request["all_plates"]
+    first = maker.post(f"{PRINT}/slice", dict(request, plate=1))
+    if limited:
+        monkeypatch.setattr(jobs, "MAX_RETAINED", len(engine.produced[0]) * 3 // 2)
+    for number in range(2, 3 if limited else 6):
+        last = maker.post(f"{PRINT}/slice", dict(request, plate=number))
+        assert last["retained"] == ([number] if limited else list(range(max(1, number - 3), number + 1)))
+        assert maker.slicing.read(last["job"]) == engine.produced[-1]
+    with pytest.raises(MakerError, match="expired"):
+        maker.slicing.read(first["job"])
+
+
 def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Maker, engine: Plates) -> None:
     request = request_for(maker)
     engine.release.clear()
@@ -272,3 +289,83 @@ def test_combined_slice_survives_restart_and_failed_replacement(maker: Maker, en
         maker.post(f"{PRINT}/slice", {**request, "brim": False})
     assert saved.read_bytes() == data
     assert len(maker.post(f"{PRINT}/status", restore)["result"]["files"]) == 2
+
+
+@pytest.mark.parametrize("failed", ["latest.json", "sliced.gcode.3mf"])
+def test_failed_save_keeps_the_previous_batch_and_allows_retry(maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch, failed: str) -> None:
+    from open_maker.printing import saved
+
+    request = request_for(maker, 2)
+    first = maker.post(f"{PRINT}/slice", request)
+    target = maker.designs.open(request["design"]).folder / "1/sliced.gcode.3mf"
+    before = target.read_bytes()
+    cache = maker.settings.folder / "slices"
+    originals = set(cache.rglob("*.3mf"))
+    put = saved.put
+
+    def interrupted(path: Path, content: bytes, mode: int = 0o666) -> None:
+        if path.name == failed:
+            raise OSError("Cannot save")
+        put(path, content, mode)
+
+    updated = {**request, "process": {"wall_loops": 2}}
+    with monkeypatch.context() as patch:
+        patch.setattr(saved, "put", interrupted)
+        assert maker.post(f"{PRINT}/slice", updated)["saved"] is False
+    assert target.read_bytes() == before
+    assert set(cache.rglob("*.3mf")) == originals
+    restore = {"design": request["design"], "number": 1, "saved": first["saved"]}
+    assert len(maker.post(f"{PRINT}/status", restore)["result"]["files"]) == 2
+    assert maker.post(f"{PRINT}/slice", updated)["saved"]
+    assert target.read_bytes() != before
+
+
+def test_batch_recovers_if_the_last_receipt_write_fails(maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.printing import saved
+
+    request = request_for(maker, 2)
+    put = saved.put
+
+    def interrupted(path: Path, content: bytes, mode: int = 0o666) -> None:
+        if path.name == "latest.json" and "pending" not in json.loads(content):
+            raise OSError("Cannot compact")
+        put(path, content, mode)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(saved, "put", interrupted)
+        result = maker.post(f"{PRINT}/slice", request)
+    assert result["saved"]
+    restored = maker.post(f"{PRINT}/status", {"design": request["design"], "number": 1, "saved": result["saved"]})
+    assert [maker.slicing.read(row["job"]) for row in restored["result"]["files"]] == engine.produced
+    assert maker.post(f"{PRINT}/slice", dict(request, brim=False))["saved"]
+
+
+def test_copy_has_its_own_slice_and_removing_it_keeps_the_original(maker: Maker, engine: Plates) -> None:
+    request = request_for(maker, 2)
+    first = maker.post(f"{PRINT}/slice", request)
+    original = maker.designs.open(request["design"])
+    cache = maker.settings.folder / "slices"
+    originals = set(cache.rglob("*"))
+    assert len(list(cache.rglob("*.3mf"))) == 2
+    copy = maker.designs.duplicate(original)
+    target = copy.folder / "1/sliced.gcode.3mf"
+    assert not target.exists()
+    second = maker.post(f"{PRINT}/slice", dict(request, design=copy.id, brim=False))
+    assert second["saved"] and target.exists()
+    key = maker.designs.delete(copy)
+    assert maker.designs.bring_back(key) == copy.id
+    for design, batch in [(copy, second), (original, first)]:
+        assert maker.post(f"{PRINT}/status", {"design": design.id, "number": 1, "saved": batch["saved"]})["state"] == "done"
+    key = maker.designs.delete(maker.designs.open(copy.id))
+    maker.designs.remove(key)
+    assert set(cache.rglob("*")) == originals
+    assert (original.folder / "1/sliced.gcode.3mf").exists()
+
+
+def test_copy_keeps_an_externally_edited_file(maker: Maker, engine: Plates) -> None:
+    request = request_for(maker, 2)
+    maker.post(f"{PRINT}/slice", request)
+    original = maker.designs.open(request["design"])
+    (original.folder / "1/sliced.gcode.3mf").write_bytes(b"mine")
+    copy = maker.designs.duplicate(original)
+    assert (copy.folder / "1/sliced.gcode.3mf").read_bytes() == b"mine"

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GcodePanel, type Command, type Ending } from "./GcodePanel";
-import { ask } from "../api/client";
+import { ask, Trouble } from "../api/client";
 import { Icon } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { Slider } from "../components/Slider";
@@ -13,6 +13,7 @@ import "./slice-preview.css";
 
 export interface SliceSource {
   job?: string | undefined;
+  onExpired?: () => void;
   arranged?: PlateOverview | undefined;
   nozzle?: number | undefined;
   colour?: string;
@@ -37,12 +38,16 @@ interface SliceView {
   byFeature: boolean;
 }
 
-type Result = { job: string; view: SliceView } | { job: string; error: string };
+type Result = { job: string; view: SliceView } | { job: string; error: string; expired: boolean };
+
+function failure(error: unknown) {
+  return { error: said(error), expired: error instanceof Trouble && error.code === "unknown_slice" };
+}
 
 // Keep one full-resolution layer alongside the sampled overview. While scrubbing,
 // show indexed moves immediately and fetch full geometry only when it settles.
 function useDetail(job: string | undefined, layer: number | undefined) {
-  const [detail, setDetail] = useState<{ job: string; layer: number; data?: SliceLayer; commands?: Command[] | undefined; error?: string }>();
+  const [detail, setDetail] = useState<{ job: string; layer: number; data?: SliceLayer; commands?: Command[] | undefined; error?: string; expired?: boolean }>();
   const active = detail && detail.job === job && detail.layer === layer ? detail : undefined;
   const loaded = active?.data;
   useEffect(() => {
@@ -51,7 +56,7 @@ function useDetail(job: string | undefined, layer: number | undefined) {
     const timer = window.setTimeout(() => {
       void ask<{ layers: [SliceLayer]; commands?: Command[] }>(`/api/printing?preview=${encodeURIComponent(job)}&layer=${layer}`, undefined, controller.signal).then(
         ({ layers, commands }) => { if (!controller.signal.aborted) setDetail({ job, layer, commands, data: layers[0] }); },
-        (error: unknown) => { if (!controller.signal.aborted) setDetail({ job, layer, error: said(error) }); },
+        (error: unknown) => { if (!controller.signal.aborted) setDetail({ job, layer, ...failure(error) }); },
       );
     }, 160);
     return () => { window.clearTimeout(timer); controller.abort(); };
@@ -87,7 +92,7 @@ export function useSliceInspection(job: string | undefined, colour: string | und
           job, view: { layers, endings, stride, code: false, layer: layers.length, only: false, progress: 100, hidden: new Set(["Travel"]), byFeature: false, ...positions.current.get(job) },
         });
       },
-      (error: unknown) => { if (!controller.signal.aborted) setResult({ job, error: said(error) }); },
+      (error: unknown) => { if (!controller.signal.aborted) setResult({ job, ...failure(error) }); },
     );
     return () => controller.abort();
   }, [job, loaded]);
@@ -109,7 +114,8 @@ export function useSliceInspection(job: string | undefined, colour: string | und
     setResult((previous) => previous?.job === job && previous && "view" in previous
       ? { ...previous, view: { ...previous.view, ...change } } : previous);
   };
-  return { view, roles, overviewRoles, overlay, current, visible, commands: displayed?.commands, commandLayer: displayed?.layer, codeError: detail?.error, filament: view?.byFeature ? undefined : colour, error: found && "error" in found ? found.error : undefined, update };
+  const expired = detail?.expired || (found && "expired" in found && found.expired);
+  return { view, expired, roles, overviewRoles, overlay, current, visible, commands: displayed?.commands, commandLayer: displayed?.layer, codeError: detail?.error, filament: view?.byFeature ? undefined : colour, error: found && "error" in found ? found.error : undefined, update };
 }
 
 function pathsThrough(moves: SliceLayer["moves"], progress: number) {
@@ -210,7 +216,10 @@ interface Props {
 export function SlicePreview({ inspection, views, source, codeHost, compact }: Props) {
   const { view, error, roles, current, update } = inspection;
   const [expanded, setExpanded] = useState(false);
-  const { batch } = source;
+  const { batch, onExpired } = source;
+  useEffect(() => {
+    if (inspection.expired) onExpired?.();
+  }, [inspection.expired, onExpired]);
   const tools = !compact || expanded;
   const move = (progress: number) => update({ progress });
   const pending = view && inspection.commandLayer !== view.layer;

@@ -43,6 +43,7 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
   const ai = { id: provider, name: provider === "codex" ? "Codex" : "Claude Code", state: "ready", says: "", chosen: true, models: [], tried: true, version: "", model: "", worked_at: null };
   const x2d = { ...printer, name: "Bambu Lab X2D", slicer: "Bambu Studio" };
   let switched = false;
+  let finishStoppedReply: (() => void) | undefined;
   vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
     const data = (answer: unknown) => Response.json({ ok: true, data: answer });
     if (path.startsWith("/api/printing")) calls.push({ path, body: options?.body ? JSON.parse(String(options.body)) : null });
@@ -62,12 +63,22 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
     if (path === "/api/designs/tray") return data({
       design: tray, version, talk: [], busy: false, permission: null,
     });
+    if (path === "/api/stop") finishStoppedReply?.();
     if (path === "/api/say" && chat) {
       const sse = (name: string, body: object) => `event: ${name}\ndata: ${JSON.stringify(body)}\n\n`;
       const message = JSON.parse(String(options?.body)).message;
-      if (message === "slice it") {
-        return new Response(sse("begun", { design: tray }) + sse("prepare", { design: tray.id, number: 4, edit: { slice: "selected" } })
-          + sse("over", { design: tray, seconds: 1, next: [] }));
+      if (["slice it", "stop", "trouble"].includes(message)) {
+        const slice = sse("prepare", { design: tray.id, number: 4, edit: { slice: "selected" } });
+        const start = sse("begun", { design: tray }) + slice;
+        const end = sse("over", { design: tray, seconds: 1, next: [] });
+        if (message === "stop") return new Response(new ReadableStream<Uint8Array>({ start(controller) {
+          controller.enqueue(new TextEncoder().encode(start));
+          finishStoppedReply = () => {
+            controller.enqueue(new TextEncoder().encode(slice + end));
+            controller.close();
+          };
+        } }));
+        return new Response(start + (message === "trouble" ? sse("trouble", { message: "You stopped it." }) + slice : "") + end);
       }
       if (message === "Do it for X2D") {
         switched = true;
@@ -427,7 +438,7 @@ it.each([false, true])("puts the active sliced file before model downloads in Pr
   expect(downloads().queryByText(/gcode/)).toBeNull();
 });
 
-it.each([0.6, 0.8])("checks the %s mm nozzle before applying queued chat edits to the current version", async (nozzle) => {
+it.each([[0.6, false], [0.8, false], [0.6, true]] as const)("checks the %s mm nozzle and queued edits before slicing (missing part %s)", async (nozzle, missing) => {
   const { calls } = openDesign(false, true, false, true);
   await screen.findByRole("region", { name: "Adjust" });
   const original = vi.mocked(fetch).getMockImplementation()!;
@@ -452,7 +463,8 @@ it.each([0.6, 0.8])("checks the %s mm nozzle before applying queued chat edits t
       const design = { id: "tray", title: "Tray", made_at: "", shown: 4, versions: [{ number: 4, why: "", made_at: "" }] };
       return new Response(`event: begun\ndata: ${JSON.stringify({ design })}\n\n`
         + event({ nozzle }) + event({ layout: { action: "add" } }) + event({ layout: { action: "duplicate" } })
-        + event({ layout: { action: "move", object: "Tray", copy: 2, x: 110, y: 120 } })
+        + event({ layout: { action: "move", object: missing ? "Lid" : "Tray", copy: 2, x: 110, y: 120 } })
+        + (missing ? event({ slice: "all" }) : "")
         + event({ process: { wall_loops: 5 } }) + event({ process: { wall_loops: 6 } }, 3)
         + `event: over\ndata: ${JSON.stringify({ design, next: [], seconds: 1 })}\n\n`);
     }
@@ -461,6 +473,11 @@ it.each([0.6, 0.8])("checks the %s mm nozzle before applying queued chat edits t
   const box = screen.getByRole("textbox", { name: "Your message" });
   fireEvent.change(box, { target: { value: `Use a ${nozzle} mm nozzle, put a copy at 110,120 on another plate, use five walls` } });
   await act(async () => { fireEvent.keyDown(box, { key: "Enter" }); });
+  if (missing) {
+    expect(await screen.findByText(/Choose an object that’s on a plate/)).toBeVisible();
+    expect(calls.some(({ path }) => path.endsWith("/slice"))).toBe(false);
+    return;
+  }
   if (nozzle === 0.8) {
     expect(await screen.findByText(/nozzle isn’t available/)).toBeVisible();
     expect(await button("Nozzle")).toHaveTextContent("0.4 mm");
@@ -785,4 +802,26 @@ it("slices from chat once after Prepare checks the shown version", async () => {
   expect(submitted).toHaveLength(1);
   expect(submitted[0]?.body).toMatchObject({ design: "tray", number: 4, printer: "Bambu Lab A1", slicer: "OrcaSlicer" });
   expect(calls.some(r => r.path.endsWith("/advice"))).toBe(false);
+});
+
+it.each(["stop", "trouble"])("discards pending and late slice requests after %s, then accepts a fresh request", async reason => {
+  const { calls } = openDesign(false, true, false, true);
+  await screen.findByRole("region", { name: "Adjust" });
+  async function send(message: string) {
+    const box = screen.getByRole("textbox", { name: "Your message" });
+    fireEvent.change(box, { target: { value: message } });
+    await act(async () => { fireEvent.keyDown(box, { key: "Enter" }); });
+  }
+  await send(reason);
+  if (reason === "stop") {
+    await act(() => new Promise((later) => setTimeout(later, 400))); // Stop ignores a double tap on Send.
+    expect(calls.some(r => r.path.endsWith("/slice"))).toBe(false);
+    await press("Stop");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+  }
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
+  expect(calls.filter(r => r.path.endsWith("/slice"))).toHaveLength(0);
+  await send("slice it");
+  expect(await screen.findByText("Showing layers")).toBeVisible();
+  expect(calls.filter(r => r.path.endsWith("/slice"))).toHaveLength(1);
 });

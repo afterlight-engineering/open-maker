@@ -184,6 +184,15 @@ class Artifacts:
                     return item
         return None
 
+    def _single(self, item: Artifact) -> dict[str, Any]:
+        reply = item.result.copy()
+        if reply.get("plates", 1) > 1:
+            # Only report plate numbers. Job IDs belong to the caller that requested them.
+            reply["retained"] = sorted({plate.setup["plate"] for plate in self._items()
+                                        if plate.state == item.state and plate.setup["design"] == item.setup["design"]
+                                        and plate.setup["number"] == item.setup["number"]})
+        return reply
+
     def publish(self, item: Artifact | Review) -> dict[str, Any]:
         """Only a successful review may update recency or evict another set of plates."""
         with self._lock:
@@ -194,21 +203,21 @@ class Artifacts:
                 for key, review in self._reviews.items():
                     if any(plate is item for plate in review.items):
                         self._reviews.move_to_end(key)
-                        return item.result.copy()
+                        return self._single(item)
                 key = item.result["job"]
                 review = Review([item])
-                reply = item.result.copy()
             else:
                 # A repeated batch can reuse the entire reviewed set without evicting other reviews.
                 key = next((key for key, old in self._reviews.items() if old == item), None) or secrets.token_urlsafe(24)
                 review = item
-                reply = {"batch": key, "filename": review.filename, "files": [plate.result.copy() for plate in review.items]}
             check_size(review.items)
             self._reviews[key] = review
             self._reviews.move_to_end(key)
             while len(self._reviews) > 4 or sum(len(plate.data) for plate in self._items()) > MAX_RETAINED:
                 self._reviews.popitem(last=False)
-            return reply
+            if isinstance(item, Artifact):
+                return self._single(item)
+            return {"batch": key, "filename": review.filename, "files": [plate.result.copy() for plate in review.items]}
 
     def close(self) -> None:
         with self._lock:

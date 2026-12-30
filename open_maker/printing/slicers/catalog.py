@@ -16,7 +16,7 @@ from ...engine.errors import MakerError
 from ...paths import within
 from ...printers.printer import LARGEST, SMALLEST
 from ...printers.slicers import _bounds, _number, _read, _size
-from . import orca_cache
+from . import mac, orca_cache
 from .settings import _LOCAL, PLATE_FIELDS, Presets, _missing, _name, _sizes
 
 if TYPE_CHECKING:
@@ -294,7 +294,11 @@ def _models(file: Path, data: dict[str, list[Page]], engine: str, library: Pages
 
 
 @lru_cache(maxsize=4)
-def _load(engine: str, files: tuple[tuple[Path, int], ...]) -> dict[str, Model]:
+def _load(engine: str, files: tuple[tuple[Path, int], ...], executable: Path | None) -> dict[str, Model]:
+    # Verify before reading a new catalogue. Reuse the verified data for repeated
+    # lookups. Probing and launching the app still have their own fresh checks.
+    if executable is not None:
+        mac.verify(engine, executable)
     models: dict[str, Model] = {}
     library: Pages = {}
     for file, _ in files:
@@ -309,7 +313,7 @@ def _load(engine: str, files: tuple[tuple[Path, int], ...]) -> dict[str, Model]:
     return models
 
 
-def index(engine: str, root: Path) -> dict[str, Model]:
+def index(engine: str, root: Path, executable: Path | None = None) -> dict[str, Model]:
     files: dict[str, tuple[Path, int]] = {}
     if is_link(root):
         return {}
@@ -321,8 +325,12 @@ def index(engine: str, root: Path) -> dict[str, Model]:
                     stamp = hash((stamp, tuple((page, page.stat().st_mtime_ns) for page in sorted(folder.rglob("*.json")) if not is_link(page))))
                 files[file.stem] = (file, stamp)
     order = sorted(files, key=lambda key: (key != "OrcaFilamentLibrary", key != "BBL", key.casefold()))
-    return _load(engine, tuple(files[key] for key in order))
+    return _load(engine, tuple(files[key] for key in order), executable)
+
+
+def installed(engine: InstalledSlicer) -> dict[str, Model]:
+    return index(engine.name, engine.profiles, Path(engine.command[0]) if engine.mac_bundle else None)
 
 
 def rows(engine: InstalledSlicer) -> list[Page]:
-    return [entry.row.copy() for entry in index(engine.name, engine.profiles).values()]
+    return [entry.row.copy() for entry in installed(engine).values()]

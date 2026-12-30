@@ -153,7 +153,7 @@ class InstalledSlicer:
         raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
 
     def model(self, printer: str) -> catalog.Model:
-        model = catalog.index(self.name, self.profiles).get(printer)
+        model = catalog.installed(self).get(printer)
         if not model or model.row.get("unavailable"):
             raise _missing()
         if self.diameter is not None and self.diameter != model.row["nozzles"][0]:

@@ -198,6 +198,14 @@ it("keeps the cut slider on its original range when the layer preview closes", a
   expect(screen.getByRole("slider", { name: "How far" }).closest(".cut-through .slide")).toHaveStyle({ "--at": "0.25" });
 });
 
+it.each(["unknown_slice", "slice_preview"])("reports only an expired job to the print panel (%s)", async code => {
+  const onExpired = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: false, error: { code, message: "Preview unavailable" } }, { status: 404 })));
+  render(<Stage {...stage} sliced={{ job: "old", plate: [200, 200, 200], onExpired }} />);
+  expect(await screen.findByText(/Preview unavailable/)).toBeVisible();
+  expect(onExpired).toHaveBeenCalledTimes(code === "unknown_slice" ? 1 : 0);
+});
+
 it("restores the inspected layer when returning to a plate in the same batch", async () => {
   const layers = [0.2, 0.4, 0.6].map((height) => ({ height, paths: {}, moves: [] }));
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, data: { layers } })));

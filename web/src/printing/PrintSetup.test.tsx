@@ -521,7 +521,7 @@ it("lets a click in the 3D plate overview choose the physical plate sent to the 
   expect(show).toHaveBeenLastCalledWith(null);
 });
 
-function batchFixture(wrongPlate = false) {
+function batchFixture(wrongPlate = false, evict = false) {
   const requests = nativeFixture();
   const fallback = vi.mocked(fetch).getMockImplementation()!;
   const plates = ["Base", "Lid"].map((part, i) => ({ plate: i + 1, parts: [part], supports: i === 1, brim: false }));
@@ -533,7 +533,9 @@ function batchFixture(wrongPlate = false) {
     if (input === "/api/printing/slice") {
       const body = JSON.parse(String(options?.body));
       requests.push({ path: input, body });
-      if (body.plate) return Response.json({ ok: true, data: files[body.plate - 1] });
+      if (body.plate) return Response.json({ ok: true, data: {
+        ...files[body.plate - 1], saved: "saved" + body.plate, retained: evict ? [body.plate] : [1, 2],
+      } });
       return Response.json({ ok: true, data: { batch: "a/b", filename: "Tray.gcode.3mf", files } });
     }
     return fallback(input, options);
@@ -575,14 +577,39 @@ it("slices only missing plates from Preview with the reviewed settings and keeps
   expect(preview.mock.lastCall![0].batch).toMatchObject({ id: "job0", selected: 2, plates: [{ job: "job0" }, { job: "job1", warnings: ["Check the lid"] }] });
   expect(screen.queryByRole("link", { name: /Download all/ })).toBeNull();
   expect(download).toHaveBeenLastCalledWith(expect.objectContaining({ job: "job1" }));
+  expect(screen.getByText(/Saved in this version/)).toBeVisible();
   act(() => preview.mock.lastCall![0].batch.choose(1));
   expect(screen.getByText("3 g")).toBeVisible();
+  expect(screen.queryByText(/Saved in this version/)).toBeNull();
   expect(download).toHaveBeenLastCalledWith(expect.objectContaining({ job: "job0" }));
   expect(requests.filter(({ path }) => path.endsWith("/advice"))).toHaveLength(1);
   view.rerender(<PrintPanel {...props} multipart aiReady onPreview={preview} onDownload={download} reviewKey="changed" />);
   act(() => first.choose(2));
   expect(slices()).toHaveLength(2);
   expect(download).toHaveBeenLastCalledWith(null);
+});
+
+it("offers to slice an expired plate again and removes its stale download", async () => {
+  const requests = batchFixture(false, true);
+  const preview = vi.fn();
+  const download = vi.fn();
+  render(<PrintPanel {...props} multipart onPreview={preview} onDownload={download} />);
+  await screen.findByRole("button", { name: "Plate to slice" });
+  fireEvent.click(screen.getByRole("button", { name: "Slice settings" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Slice plate 1" }));
+  await screen.findByText("3 g");
+  act(() => preview.mock.lastCall![0].batch.choose(2));
+  await screen.findByText("4 g");
+  const batch = preview.mock.lastCall![0].batch;
+  expect(batch.plates[0].job).toBeUndefined();
+  act(() => batch.choose(1));
+  expect(download).toHaveBeenLastCalledWith(null);
+  await screen.findByText("3 g");
+  expect(requests.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(3);
+  act(() => preview.mock.lastCall![0].onExpired());
+  expect(download).toHaveBeenLastCalledWith(null);
+  expect(await screen.findByText(/slice has expired/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Slice plate 1" })).toBeEnabled();
 });
 
 it("keeps the first reviewed plate available if slicing the next plate fails", async () => {

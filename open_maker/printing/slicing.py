@@ -173,7 +173,7 @@ class Slicing:
         design = self.maker.designs.open(given.get("design"))
         version = self.maker.designs.version(design, given.get("number"))
         try:
-            saved = SavedSlice(self.maker.settings.folder, design.id, version)
+            saved = SavedSlice(self.maker.settings.folder, design.id, version.folder)
             setup = saved.open(given["saved"])
             if (setup["design"], setup["number"]) != (design.id, version.number) or not self.maker.slicers.native(setup["slicer"]):
                 raise changed()
@@ -266,8 +266,9 @@ class Slicing:
                     return result
                 if not saved and self.maker.slicers.native(setup["slicer"]):
                     try:
-                        store = SavedSlice(self.maker.settings.folder, design.id, version)
-                        stored: str | bool = store.save(result, setup, check)
+                        with self.maker.designs.held(), self.maker.designs._alone():
+                            store = SavedSlice(self.maker.settings.folder, design.id, version.folder)
+                            stored: str | bool = store.save(result, setup, check)
                     except (OSError, ValueError, KeyError, TypeError, MakerError):
                         # A read-only folder must never prevent manual download.
                         stored = False

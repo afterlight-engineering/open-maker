@@ -79,6 +79,11 @@ def native(source: str) -> tuple[InstalledSlicer | None, list[Printer]]:
         engine = slicers.installed().get(source)
         if engine:
             return engine, catalog.rows(engine)
+    except MakerError as exc:
+        # Treat an unverified installation like an unavailable one. Other
+        # printers and the person's saved choices must remain usable.
+        if exc.code != "slicer_signature":
+            raise
     except OSError:
         pass
     return None, []

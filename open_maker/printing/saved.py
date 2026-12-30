@@ -21,8 +21,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from ..designs import Version
-
 
 def changed() -> MakerError:
     return MakerError(409, "saved_slice_changed", "The saved slice or its settings changed. Check Prepare before slicing again.")
@@ -42,24 +40,46 @@ def _matches(path: Path, digest: str) -> bool:
 class SavedSlice:
     """Keep the printable file with the model and the trusted receipt in app settings."""
 
-    def __init__(self, settings: Path, design: str, version: Version) -> None:
+    def __init__(self, settings: Path, design: str, folder: Path) -> None:
         # macOS may spell the same project root /var or /private/var.
         # Resolve only the root. Keep refusing links within the project.
-        folder = version.folder
         self.folder = inside(folder.parent.parent.resolve(), folder.parent.name, folder.name)
-        slot = _digest(json.dumps([design, version.number]).encode())
+        slot = _digest(json.dumps([design, int(folder.name)]).encode())
         self.cache = inside(settings.resolve(), "slices", slot)
         self.receipt = inside(self.cache, "latest.json")
 
     def _read(self) -> dict[str, Any]:
         if not self.receipt.exists():
             return {}
-        if self.receipt.stat().st_size > 4 * 1024**2:
+        if self.receipt.stat().st_size > 8 * 1024**2 + 64:
             raise changed()
         value = understood(self.receipt.read_bytes())
         if not isinstance(value, dict):
             raise changed()
+        # An interruption between the two replacements can leave either file on disk.
+        if "pending" in value:
+            pending = value["pending"]
+            if not isinstance(pending, dict) or not isinstance(value.get("previous"), dict):
+                raise changed()
+            if _matches(self._file(pending["archive"]), pending["digest"]):
+                return pending
+            return value["previous"]
         return value
+
+    @classmethod
+    def owned(cls, settings: Path, design: str, folder: Path) -> tuple[Path, ...]:
+        """Only a matching local receipt identifies a generated file and its private copies."""
+        try:
+            store = cls(settings, design, folder)
+            record = store._read()
+            target = store._file(record["archive"])
+            if not _matches(target, record["digest"]):
+                return ()
+            rows = record["rows"] if isinstance(record.get("setup"), dict) and record["setup"].get("all_plates") else []
+            copies = tuple(inside(store.cache, row["digest"] + ".3mf") for row in rows)
+            return target, *copies, store.receipt
+        except (OSError, ValueError, KeyError, TypeError):
+            return ()
 
     def _file(self, archive: bool) -> Path:
         return inside(self.folder, "sliced.gcode.3mf" if archive else "sliced.gcode")
@@ -71,9 +91,9 @@ class SavedSlice:
         identity = _digest(json.dumps([batch, [item.result["job"] for item in items]]).encode())
         archive = batch or items[0].result["filename"].endswith(".3mf")
         target = self._file(archive)
-        if target.exists() and (previous.get("archive") != archive or not _matches(target, previous["digest"])):
-            raise changed()  # a user-created or manually edited file
         if target.exists() and previous.get("id") == identity:
+            if previous["archive"] != archive or not _matches(target, previous["digest"]):
+                raise changed()
             return identity
         if isinstance(result, Review):
             combined = BytesIO()
@@ -90,13 +110,33 @@ class SavedSlice:
         if len(encoded) > 4 * 1024**2:
             raise changed()
         self.cache.mkdir(parents=True, exist_ok=True)
-        # Combining changes the container. Retain the exact individual downloads too.
-        if batch:
-            for row, item in zip(rows, items, strict=True):
-                put(inside(self.cache, row["digest"] + ".3mf"), item.data, 0o600)
-        check()
-        put(target, data)
-        put(self.receipt, encoded, 0o600)
+        # Stage the receipt before replacing the user's file. The existing file's
+        # digest selects the right receipt even if the app stops between writes.
+        staged = json.dumps({"previous": previous, "pending": record}, allow_nan=False).encode()
+        added = []
+        try:
+            if batch:
+                for row, item in zip(rows, items, strict=True):
+                    path = inside(self.cache, row["digest"] + ".3mf")
+                    if not path.exists():
+                        added.append(path)
+                    put(path, item.data, 0o600)
+            check()
+            # Combining the plates can take time. Check ownership at the point of replacement.
+            target = self._file(archive)
+            exists = target.exists()
+            if exists and (previous.get("archive") != archive or not _matches(target, previous["digest"])):
+                raise changed()
+            put(self.receipt, staged, 0o600)
+            if not exists or previous.get("digest") != record["digest"]:
+                put(target, data)
+        except (OSError, MakerError):
+            for path in added:
+                with suppress(OSError):
+                    path.unlink(missing_ok=True)
+            raise
+        with suppress(OSError):
+            put(self.receipt, encoded, 0o600)
         with suppress(OSError, KeyError, TypeError):
             if previous and previous["archive"] != archive:
                 old = self._file(not archive)

@@ -45,6 +45,7 @@ from .parts import turn as parts
 from .plugins import Plugins
 from .printers import covers, printer, slicers
 from .printing.registry import Registry
+from .printing.saved import SavedSlice
 from .printing.slicing import Slicing, factories
 from .roots import FIRST, Roots
 from .scene import says as scenes
@@ -97,6 +98,7 @@ class Maker:
         self.given = designs is not None
         where = designs or (Path(kept["folder"]) if kept else usual())
         self.designs = Designs(where, self.settings.mark_key(), kept.get("mark") if kept.get("folder") == str(where) else None)
+        self.designs.slice_files = lambda design, folder: SavedSlice.owned(self.settings.folder, design, folder)
         self.designs.one_at_a_time = self.settings.folder / "writing.lock"
         self.moving = Moving(self.engine, self.designs)
         self.plays = Plays(self.engine, self.designs)

@@ -14,7 +14,7 @@ export type Readback = {
   status: "match" | "incomplete" | "mismatch"; issues: string[]; settings: Basics;
   layers: number; extruding_layers: number; first_layer_mm?: number; layer_step_mm?: number;
 };
-export type Slice = { saved?: string | false | undefined; supports?: boolean; readback?: Readback; process?: Basics; plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
+export type Slice = { retained?: number[]; saved?: string | false | undefined; supports?: boolean; readback?: Readback; process?: Basics; plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
 type Batch = { saved?: string | false; batch: string; filename: string; files: Slice[] };
 type Running = { state: "waiting" | "running"; plate?: number; plates?: number };
 export type Expected = { plate: number; parts: string[] };
@@ -193,12 +193,12 @@ export function usePrinting(design: string, number: number, colour: string, cata
     }
   }
 
-  function edit() {
+  function edit(message = "") {
     if (tracking.current) forgetSlice(tracking.current);
     tracking.current = undefined;
     current.current?.abort();
     current.current = null;
-    setProblem("");
+    setProblem(message);
     setStep("settings");
   }
 

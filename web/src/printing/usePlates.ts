@@ -163,8 +163,11 @@ export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Set
     set({ empty, layout: next.map((one) => ({ ...one, plate: used.indexOf(one.plate) + 1 })), index: at, selection });
   }
   const applyAction = useCallback((action: LayoutAction, sourceIndex = index) => {
-    if (!preview || !placements || !active?.size || listing.loading || paused) return;
-    const fail = (editError: string) => set({ ...state, menu: undefined, moving: undefined, editError });
+    if (!preview || !placements || !active?.size || listing.loading || paused) return "Check the selected plate before editing.";
+    const fail = (editError: string) => {
+      set({ ...state, menu: undefined, moving: undefined, editError });
+      return editError;
+    };
     if (action.action === "add") {
       if (empty) return fail("Fill the empty plate before adding another.");
       if (count >= 64) return fail("You can arrange up to 64 plates.");
