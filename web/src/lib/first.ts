@@ -7,7 +7,7 @@ import type { Health } from "../api/types";
 export const BEFORE: Health = {
   hosted: true, version: "", source: "", draws: true, why_not: null, designs_folder: "", knows: "", knows_chars: 4000, message_chars: 4000, facings: {},
   designs: { folder: "", there: true, count: 0, moving: null, note: null },
-  ais: [{ id: "api-key", name: "Open Maker's AI", chosen: true, state: "ready", says: "It is included.", models: [] }],
+  ais: [{ id: "api-key", name: "Open Maker", chosen: true, state: "ready", says: "It is included.", models: [] }],
   takes: { files: 10, bytes: {}, kinds: {}, folder: false },
   update: { possible: false, on: false, version: null, what: [], passed: null, looked: null, looking: false, state: "", says: "" },
   print_page: null, examples: [], examples_state: "here", examples_on: false,

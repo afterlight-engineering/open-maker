@@ -108,7 +108,8 @@ def test_api_provider_has_no_web_or_conversation(maker: Maker, presets: Presets,
     maker.settings.set(ai="api-key", api_key="made-up", looks_up=True)
     monkeypatch.setattr(maker.designs, "knows", lambda: "Private notes")
 
-    def heard(request: Any, turn: Turn, web: Any) -> Any:
+    def heard(request: Any, turn: Turn, web: Any, *, included: bool) -> Any:
+        assert not included
         assert web is None and request.keywords["tools"] == []
         assert request.keywords["system"] == advice.SYSTEM
         assert request.keywords["messages"] == [{"role": "user", "content": [{"type": "text", "text": turn.message}]}]

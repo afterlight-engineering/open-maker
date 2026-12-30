@@ -35,6 +35,8 @@ export const isTyping = () => [...now.values()].some((words) => words.trim() !==
 
 /** Back into its field, or into the next one of this name: what was in it could not be sent. */
 export function giveBack(field: string, words: string) {
+  // The answer may arrive after the next draft, even after switching designs.
+  if (before.has(field) || now.has(field)) return;
   const set = there.get(field);
   if (set) set(words);
   else before.set(field, words);

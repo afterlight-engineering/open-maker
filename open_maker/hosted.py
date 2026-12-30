@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, NamedTuple
 
 from .engine.errors import MakerError
@@ -52,6 +52,7 @@ GONE = {
     "/api/update", "/api/updates", "/api/updates/look", "/api/ours", "/api/plugins/install", "/api/plugins/remove", "/api/plugins/allow", "/api/outside",
     "/api/printers/cover", "/api/printer/slicers", "/api/printing", "/api/printing/open", "/api/printing/slice", "/api/printing/status", "/api/printing/plates",
     "/api/printing/filaments", "/api/printing/advice", "/api/printing/download", "/api/printing/review", "/api/check/supports",
+    "/api/sign-in", "/api/sign-out", "/api/me",
     "/api/phone",  # it would open a door into the network of the server
 }  # fmt: skip
 # What is said in the place of a sentence that speaks of a disk, a drive or the Terminal, by the code of the error.
@@ -144,7 +145,7 @@ class Who(NamedTuple):
 
 def who(headers: Mapping[str, str]) -> Who | None:
     by, name, line, kind = (" ".join((headers.get(f"Open-Maker-{one}") or "").split())[:200] for one in ("By", "Name", "Line", "Kind"))
-    return Who(by, name, line.replace("'", "’"), kind) if on() and by else None  # a header can't have the apostrophe that we write with
+    return Who(by, name, line.replace("'", "’"), kind) if by else None  # a header can't have the apostrophe that we write with
 
 
 def _is_share(value: Any) -> bool:
@@ -165,19 +166,24 @@ class Left:
     def about(self) -> dict[str, Any] | None:
         return None if self.share is None else {"share": self.share, **(self.more or {}), **({"full": self.full} if self.full else {})}
 
+    def __init__(self, client: Callable[..., Any]) -> None:
+        self._client = client
+
     def ask(self, after: Mapping[str, str] | None = None) -> tuple[str, int]:
-        """Whoever stands in front of the AI knows it. Anything but a plain answer means that nothing is said about it. ``after``: the headers of the message that
-        is over now. Then it comes back with a line about it, mostly an empty one, and how many credits it took."""
+        """Refresh this account's balance. After a message, also report what it cost."""
 
         import anthropic
 
         try:
-            said = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", ""), timeout=SECONDS, max_retries=0).get("/v1/left", cast_to=dict[str, Any], options={"headers": after} if after else {})
+            said = self._client(timeout=SECONDS).get("/v1/left", cast_to=dict[str, Any], options={"headers": after} if after else {})
             pots, over = said.get("pots"), said.get("over")
             self.share = float(said["share"]) if _is_share(said["share"]) else None
             plain = isinstance(pots, list) and isinstance(over, list) and all(isinstance(one, str) for one in over) and all(isinstance(one, dict) and isinstance(one.get("name"), str) and _is_whole(one.get("left")) and _is_whole(one.get("of")) for one in pots)
             self.full = " ".join(full.split())[:200] if isinstance(full := said.get("full"), str) else ""
             self.more = {"pots": [{"name": one["name"][:40], "left": one["left"], "of": one["of"]} for one in pots], "over": over} if plain and pots else None
+            paid = said.get("paid")
+            if self.more and isinstance(paid, list) and all(isinstance(model, str) for model in paid):
+                self.more["paid"] = [model for model in paid if model in over]
             away = said.get("away")
             if self.more and isinstance(away, dict) and away:
                 self.more["away"] = {str(one)[:80]: " ".join(back.split())[:60] for one, back in list(away.items())[:40] if isinstance(back, str)}

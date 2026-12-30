@@ -282,6 +282,7 @@ export interface Left {
   share: number;
   pots?: { name: string; left: number; of: number }[];
   over?: string[];
+  paid?: string[];
   /** Those that nobody can use now, however much somebody has left, and when they are back: "back tomorrow", or "" when nobody knows. */
   away?: Record<string, string>;
   /** Nobody can begin any more today, however much is left for them. In a sentence. */
@@ -316,6 +317,21 @@ export interface AboutAI {
   models?: Model[];
   command?: string;
   can_forget?: boolean;
+  /** Ours: on a server, or Open Maker in the app, where one signs in to it. */
+  included?: boolean;
+}
+
+/** How far somebody is with signing in to Open Maker. The pass itself never comes to the page. */
+export interface SigningIn {
+  signed_in: boolean;
+  /** Waiting for an email code or for their browser to come back. */
+  waits: boolean;
+  trouble: string;
+  /** `false`: this computer has no safe place for the pass, so it's kept until Open Maker is closed. */
+  lasts: boolean;
+  /** Where the browser was sent, and whether that worked. Only right after it began. */
+  address?: string;
+  opened?: boolean;
 }
 
 export interface PluginJob {
@@ -483,8 +499,8 @@ export interface Health extends Limits {
   own_key?: boolean;
   /** How much of the free use is left, from 0 to 1. Missing when nobody has said it, and with a key of one's own. */
   left?: Left;
-  /** Where one signs out, and deletes everything. */
-  account?: { out: string };
+  /** Where the account is on our website, and in the app (`me`) where the page asks who is signed in. */
+  account?: { out: string; me?: string; session?: string };
   /** Where the page asks, once, for what somebody typed before they signed in. */
   typed?: string;
   /** An AI that can may look things up on the web. Missing on a server where none can (`open_maker/hosted.py`): then there is no switch for it. */

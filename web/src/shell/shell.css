@@ -40,7 +40,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 
 /* The list: words on the ground. What one does stands apart from where one goes, and that from what one made last.
    Every sign begins at --column, whether the list stands beside a page or on top of a design. */
-.list { --inset: var(--x12); display: flex; flex-direction: column; height: 100%; padding: var(--x8) var(--x12) var(--x12); overflow: hidden; outline: none; font-weight: 500; }
+.list { --inset: var(--x12); display: flex; flex-direction: column; height: 100%; padding: var(--x8) var(--x12) var(--x12); overflow: hidden auto; outline: none; font-weight: 500; }
 .list :is(button, a) { display: flex; flex: none; align-items: center; gap: var(--x12); width: 100%; height: var(--row); padding: 0 calc(var(--column) - var(--inset)); border-radius: var(--r-tile); font-weight: inherit; text-align: left; text-decoration: none; }
 .list .icon { color: var(--body); }
 .list :is(button, a) > span:not(.soon, .thumb) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -56,26 +56,20 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .last .thumb { border-radius: var(--r); background: var(--deep); }
 .last .thumb img { mask-image: none; }
 .end { margin-top: auto; padding-top: var(--x16); }
+.list .sign-in-button { justify-content: center; gap: var(--x8); margin-top: var(--x8); min-height: 42px; height: auto; padding: var(--x8); background: var(--ink); color: var(--paper); text-align: center; }
+.list .sign-in-button .icon { color: inherit; }
+.list .sign-in-button:hover { background: color-mix(in srgb, var(--ink) 87%, var(--paper)); }
 .last-row { display: flex; align-items: center; gap: var(--x4); }
 .last-row > button:first-child { flex: 1; }
 .list .last-row > .look { flex: none; width: auto; }
 /* Who is signed in, where there is an account: one row at the very end, and its list goes upwards from there. What the list stands in cuts off all that is wider, so it lets this one out. */
 .list:has(.me-menu), .window > [data-group] > [data-panel]:has(.me-menu), .window > [data-group] > [data-panel]:has(.me-menu) > div { overflow: visible !important; }
 .window > [data-group] > [data-panel]:has(.me-menu) { position: relative; z-index: 20; }
-/* The button is as wide as its words, and its ::after is as wide as the row: so one can press anywhere, and "Upgrade" stands beside the plan as a link of its own. */
-.me { position: relative; align-items: center; border-radius: var(--r-tile); }
-.list .me-row { flex: 0 1 auto; gap: var(--x8); width: auto; min-width: 0; padding: 0 0 0 var(--x8); }
-.list .me-row, .list .me-row:hover { background: none; }
-.me-row::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-tile); }
-.me:has(> .me-row:hover) { background: var(--over); }
-.me:has(> .me-row[aria-expanded="true"]) { background: var(--on); }
-.me-end { display: flex; align-items: center; gap: var(--x8); margin-left: auto; padding: 0 var(--x8) 0 var(--x4); }
-.list .me > .up { position: relative; z-index: 1; flex: none; width: auto; padding: 0 var(--x4) 0 var(--x8); background: none; font-size: var(--text-tiny); }
-.list .me > .up[hidden] { display: none; }
-.me > .up:not([hidden]) + .me-end > .icon { display: none; } /* there is room for one of them */
-.up { color: var(--olive); font-size: var(--text-small); font-weight: 500; text-decoration: none; }
-.up:hover { text-decoration: underline; }
-.credits .up { margin-left: var(--x8); }
+.me { align-items: center; }
+.list .me-row { flex: 1; gap: var(--x8); min-width: 0; padding: 0 var(--x8); }
+.list .me-row[aria-expanded="true"] { background: var(--on); }
+.me-end { display: flex; align-items: center; gap: var(--x6); }
+.list .me-up { width: auto; padding: 0 var(--x8); color: var(--blue); font-size: var(--text-small); }
 .list .me-name { display: flex; }
 .me-name b { overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
 .me-name i { flex: none; color: var(--soft); font-style: normal; font-weight: 400; white-space: pre; }
@@ -95,7 +89,6 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .pop .me-is { padding-bottom: var(--x8); color: var(--soft); overflow-wrap: anywhere; }
 .list .me-menu .me-help a { padding-left: calc(var(--x12) + var(--icon) + var(--x12)); }
 .me-help .icon { display: none; }
-.list .me-up :is(b, .icon) { color: var(--olive); }
 
 /* Usage: what is left, and what each model takes */
 .usage { display: grid; justify-items: start; }
@@ -107,8 +100,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .credits[data-large] h4 ~ dl > dt { font-weight: 400; }
 .credits[data-large] dl > i { height: 6px; border-radius: 6px; }
 .credits[data-large] :is(.exact, h4 > small) { font-size: var(--text-small); font-weight: 400; }
-.usage > .ways { display: flex; align-items: center; gap: var(--x16); margin-top: var(--x24); }
-.ways > .done { text-decoration: none; }
+.usage > .ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x16); margin-top: var(--x24); }
 .settings .usage h3 { margin: calc(1.5 * var(--x24)) 0 var(--x8); color: var(--ink); font-size: var(--text); font-weight: 600; }
 .takes-so-much { display: grid; gap: var(--x8); max-width: 440px; margin: 0; }
 .takes-so-much > div { display: flex; justify-content: space-between; gap: var(--x12); }

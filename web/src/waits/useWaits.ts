@@ -5,6 +5,7 @@ import { bring, type Card } from "../bring/api";
 import type { Brought } from "../bring/useBrought";
 import type { Listed } from "../shell/useShell";
 import type { Now } from "../state";
+import { creditSession } from "../lib/signIn";
 import { claim, giveBack, hold, takeAway, useAll, useThose, wait, without, type Waiting } from "./store";
 
 /** What was written longer ago doesn't go off by itself: somebody opens the page the next morning, and it would cost them something. */
@@ -61,17 +62,18 @@ export function useWaits({ now, ready, brought, designs, onOpen, onSend, onBehin
   const wrong = Boolean(last?.trouble);
   const rests = !now.working && !now.drawing && !now.settling && !now.permission;
   const leaving = now.health?.update.state === "relaunching"; // as soon as the AI is done. They go off after that
-  const free = ones.filter((one) => !one.held);
+  const session = creditSession(now.health);
+  const free = ones.filter((one) => !one.held && one.session === session);
   const whole = free.every((one) => one.files.every(({ id }) => id));
   const going = design !== null && free.length > 0 && rests && ready && looked && whole && !leaving && !asks && !wrong && !now.trouble;
   /** Whether it still holds after a wait, and for which design. */
-  const latest = useRef<string | null>(null);
+  const latest = useRef<{ design: string; session?: string } | null>(null);
   useLayoutEffect(() => {
-    latest.current = going ? design : null;
+    latest.current = going ? { design, session } : null;
   });
 
   const send = async (held: boolean) => {
-    const mine = design ? claim(design, now.health?.message_chars ?? Infinity, now.health?.takes.files ?? Infinity, held) : [];
+    const mine = design ? claim(design, now.health?.message_chars ?? Infinity, now.health?.takes.files ?? Infinity, held, session) : [];
     if (!design || !mine.length) return; // another window was quicker
     const files = mine.flatMap((one) => one.files);
     brought.lend(files);
@@ -80,7 +82,7 @@ export function useWaits({ now, ready, brought, designs, onOpen, onSend, onBehin
   /** Nobody presses for this one. So the server is asked first how it stands: another window may have gone on, or Open Maker ended in the middle. */
   const goByItself = async () => {
     const there = design && (await api.open(design).catch(() => null));
-    if (!design || latest.current !== design) return;
+    if (!design || latest.current?.design !== design || latest.current.session !== session) return;
     if (!there) return hold(design);
     if (there.busy || there.version?.number !== now.version?.number || there.talk.length !== now.talk.length) return onBehind(there);
     // Only what was written during a turn that came to its end. After a power cut nobody knows what became of the message before.
@@ -91,7 +93,7 @@ export function useWaits({ now, ready, brought, designs, onOpen, onSend, onBehin
   useEffect(() => {
     if (going) void goByItself();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time that it can go, and again when this window has caught up
-  }, [going, now.version?.number, now.talk.length]);
+  }, [going, session, now.version?.number, now.talk.length]);
   useEffect(() => {
     if (design && rests && wrong && free.length) hold(design);
   }, [design, rests, wrong, free.length]);
@@ -102,7 +104,7 @@ export function useWaits({ now, ready, brought, designs, onOpen, onSend, onBehin
     says: !rests || going ? "Waits until your AI is done" : leaving ? "Waits until Open Maker is back" : asks ? "Waits for your answer" : "Not sent yet",
     going,
     onNow: rests && ready && !going && !leaving ? () => void send(true) : undefined,
-    onAdd: design ? (text) => wait(design, text, brought.take().filter(({ id }) => id)) : undefined,
+    onAdd: design ? (text) => wait(design, text, brought.take().filter(({ id }) => id), session) : undefined,
     onAway: (key) => design && takeAway(design, key)?.files.forEach(({ id }) => id && void bring.remove(id).catch(() => undefined)),
     onChange: (key) => {
       const one = design ? takeAway(design, key) : undefined;

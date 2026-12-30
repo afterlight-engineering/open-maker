@@ -10,7 +10,8 @@ import { Icon } from "./Icon";
 import { PickAI, usable } from "./PickAI";
 import { GoodFor, LastOnes, PickIncluded, isIncluded } from "./PickIncluded";
 import { PickModel } from "./PickModel";
-import { WhyNot } from "./WhyNot";
+import { opensSignIn } from "../lib/signIn";
+import { UsedUp, WhyNot } from "./WhyNot";
 
 export interface BoxProps {
   health: Health | null;
@@ -50,7 +51,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   const soon = useRef(false); // sent while a file was still being read: it goes as soon as that is done
   const ai = health?.ais.find((one) => one.chosen) ?? null;
   const hosted = health?.hosted === true;
-  const ours = hosted && ai !== null && isIncluded(ai);
+  const ours = ai !== null && isIncluded(ai);
 
   const [before, setBefore] = useState(given);
   if (given !== before) {
@@ -87,7 +88,11 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     const message = words.trim();
     if (!message || slash.run(message) || (working && !onWait)) return;
     if (brought.reading) return void (soon.current = true);
-    if (!usable(ai)) return setNeeded(true); // the words stay, and can be sent once there is one
+    if (!usable(ai)) { // the words stay, and can be sent once there is one
+      setNeeded(true);
+      if (ai?.included && !hosted) opensSignIn();
+      return;
+    }
     sent.current = Date.now();
     setWords("");
     setAsked(message);
@@ -117,6 +122,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   return (
     <div className="box" data-large={large || undefined}>
       {large ? null : offer}
+      <UsedUp health={health} box />
       <form onSubmit={(event) => { event.preventDefault(); void send(); }}>
         <Cards />
         {spot ? (
@@ -139,7 +145,8 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
           <PlusMenu below={large} backTo={field} onCommand={slash.choose} />
           {children}
           <i className="space" />
-          {ours ? <PickIncluded ai={ai} left={health.left} opener={model} backTo={field} onOpen={() => void does.look().catch(() => undefined)} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} /> : hosted ? null : <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />}
+          {hosted ? null : <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />}
+          {ours ? <PickIncluded label={hosted ? undefined : "The model"} ai={ai} left={health?.left} opener={model} backTo={field} onOpen={() => void does.look().catch(() => undefined)} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} /> : null}
           {ai && usable(ai) ? <PickModel ai={ai} only={ours ? "thinking" : undefined} backTo={field} opener={ours ? undefined : model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
           {working ? (
             // A second tap of an impatient finger must not stop what it has just sent.
@@ -151,7 +158,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
       {slash.list}
       {large ? offer : null}
       {large ? <GoodFor health={health} /> : null}
-      <WhyNot box health={health} does={does} onSettings={onSettings} left={ours && words.trim() ? <LastOnes ai={ai} left={health.left} /> : null} well={needed && !usable(ai) ? (
+      <WhyNot box health={health} does={does} onSettings={onSettings} left={ours && words.trim() ? <LastOnes ai={ai} left={health?.left} /> : null} well={needed && !usable(ai) ? (
         hosted ? <p className="under-box" role="alert">{ai?.says}</p> : <p className="under-box" role="alert">For this it needs an AI of yours. <button type="button" className="link" onClick={onSettings}>See which ones it can use</button></p>
       ) : null} />
     </div>

@@ -96,6 +96,23 @@ class Starter { static int Main() {
     return folder / "starter.exe"
 
 
+class Drawer:
+    """In the place of the keychain of whoever runs the tests."""
+
+    def __init__(self) -> None:
+        self._held = ""
+
+    def read(self) -> str:
+        return self._held
+
+    def write(self, secret: str) -> bool:
+        self._held = secret
+        return True
+
+    def forget(self) -> None:
+        self._held = ""
+
+
 @pytest.fixture(autouse=True)
 def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """No test reaches a real AI, a real key or a real home folder, and none opens a window on somebody's screen."""
@@ -115,6 +132,8 @@ def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr("open_maker.folder.TRASH", ("/nowhere/trash",))
     monkeypatch.setattr("open_maker.folder_for_ai.OSASCRIPT", "/usr/bin/false")
     monkeypatch.setattr("open_maker.outside.to_front", lambda app: pytest.fail(f"{app} would have been started"))
+    monkeypatch.setattr("open_maker.safe.place", lambda _folder: Drawer())
+    monkeypatch.setattr("open_maker.server.opens", lambda _address: False)
     for one in ("folder", "folder_for_ai"):  # no test opens a real window
         monkeypatch.setattr(f"open_maker.{one}.OWN_WINDOW", (sys.executable, "-c", "raise SystemExit(2)"))
 

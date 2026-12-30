@@ -19,8 +19,8 @@ vi.mock("./viewer/Stage", () => ({ Stage: () => null })); // jsdom has no WebGL
 /** Open Maker on a server: `open_maker/hosted.py` says so in `/api/health`, and the page speaks and looks accordingly. */
 const OF_A_COMPUTER = /this computer|your computer|Finder|Explorer|Terminal|Updates|Another agent|website/i;
 const model = (id: string, name: string) => ({ id, name, about: "", older: false, thinking: ["low", "medium", "high"] });
-const ai: AboutAI = { id: "api-key", name: "Open Maker's AI", chosen: true, state: "ready", says: "It is included.", model: "", thinking: "medium", models: [model("", "Claude One"), model("one", "Claude One")] };
-const theirs: AboutAI = { ...ai, name: "Your own API key", can_forget: true, get: "https://example.com/keys" };
+const ai: AboutAI = { included: true, id: "api-key", name: "Open Maker", chosen: true, state: "ready", says: "It is included.", model: "", thinking: "medium", models: [model("", "Claude One"), model("one", "Claude One")] };
+const theirs: AboutAI = { ...ai, included: false, name: "Your own API key", can_forget: true, get: "https://example.com/keys" };
 const health = {
   hosted: true, own_key: false, account: { out: "/design/-/you" }, left: { share: 0.62, pots: [{ name: "Claude", left: 62, of: 100 }], over: [] }, ais: [ai], facings: {}, version: "0.1.6", source: "https://example.com/code", draws: true, why_not: null, designs_folder: "", knows: "", knows_chars: 2000, message_chars: 4000,
   designs: { folder: "", there: true, count: 0, moving: null, note: null }, takes: { files: 8, bytes: {}, kinds: {}, folder: false }, print_page: null, examples: [], examples_state: "missing", examples_on: true,
@@ -46,12 +46,12 @@ afterEach(() => {
 describe("Your AI, where it is included", () => {
   it("says what is left of each kind, where there are several", () => {
     render(<IncludedAI health={{ ...health, left: { share: 1, pots: [{ name: "Claude", left: 0, of: 50 }, { name: "Other models", left: 70, of: 70 }, { name: "Any model", left: 1234, of: 5000 }], over: ["one"] } }} does={does} onChanged={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Your credits75% used1,234 of 5,000 left, for all modelsFree creditsClaudeUsed upOther models0% used70 of 70 left");
+    expect(screen.getByRole("status")).toHaveTextContent("Your credits75% used1,234 of 5,000 leftFree credits70 credits left");
   });
 
   it("offers nothing else, unless the server allows a key of one's own", () => {
     const { container, rerender } = render(<IncludedAI health={health} does={does} onChanged={vi.fn()} />);
-    expect(container).toHaveTextContent("Free credits38% used62 of 100 left");
+    expect(container).toHaveTextContent("Free credits62 credits left");
     expect(screen.queryAllByRole("button")).toEqual([]);
     rerender(<IncludedAI health={{ ...health, own_key: true, left: undefined }} does={does} onChanged={vi.fn()} />);
     expect(screen.getAllByRole("button")).toHaveLength(1);
@@ -155,13 +155,16 @@ describe("the account", () => {
     const { onSettings, onGone } = row();
     const sign = await there();
     expect(sign).toHaveTextContent("A Anaya · Free");
-    expect(screen.getByRole("img", { name: "34 credits left" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing"); // beside the plan, and not inside the button
+    expect(screen.queryByRole("img", { name: "34 credits left" })).toBeNull();
     expect(calls.map(({ path }) => path)).toEqual(["/-/me"]); // whoever gives the page is asked, and not the Open Maker behind it
     await userEvent.click(sign);
-    expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage32% used Help Send feedback Upgrade plan Get the appMac and Windows Log out");
+    expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage34 credits left Help Send feedback Get the appMac, Windows and Linux Log out");
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
-    expect(screen.getByRole("link", { name: /Upgrade plan/ })).toHaveAttribute("href", "/pricing");
+    const download = screen.getByRole("link", { name: /Get the app.*Mac, Windows and Linux/ });
+    expect(download).toHaveAttribute("href", "https://open-maker.app/home");
+    expect(within(download).getByText("Get the app").closest(".two-lines")).toContainElement(within(download).getByText("Mac, Windows and Linux"));
+    expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing");
     await userEvent.click(screen.getByRole("button", { name: /Usage/ }));
     expect(onSettings).toHaveBeenCalledWith("ai");
     expect(onGone).toHaveBeenCalledOnce();
@@ -172,6 +175,39 @@ describe("the account", () => {
     await waitFor(() => expect(goes).toHaveBeenCalledWith("/"));
   });
 
+  it("leads with Upgrade plan in empty chat and keeps both pricing links outside the design", async () => {
+    box({ left: { share: 0 } });
+    const chat = within(screen.getByRole("status"));
+    const upgrade = await chat.findByRole("link", { name: "Upgrade plan" });
+    const buy = chat.getByRole("link", { name: "Buy credits" });
+    expect(chat.getAllByRole("link")).toEqual([upgrade, buy]);
+    const field = screen.getByRole("textbox");
+    expect(buy.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(field.compareDocumentPosition(screen.getByRole("link", { name: "Get the free app" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(upgrade).toHaveClass("strong");
+    expect(buy).not.toHaveClass("strong");
+    for (const link of [upgrade, buy]) {
+      expect(link).toHaveAttribute("href", "/pricing");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  it("offers credit packs as the primary action on the largest plan", async () => {
+    me = { ...ANAYA, plan: "Pro", largest: true };
+    box({ left: { share: 0 } });
+    expect(await screen.findByRole("link", { name: "Buy credits" })).toHaveClass("strong");
+    expect(screen.queryByRole("link", { name: "Upgrade plan" })).toBeNull();
+  });
+
+  it("keeps the free option when the account cannot buy", async () => {
+    me = { ...ANAYA, sells: false };
+    box({ left: { share: 0 } });
+    await act(async () => {});
+    expect(calls.map(({ path }) => path)).toEqual(["/-/me"]);
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Get the free app"]);
+  });
+
   it("whoever has a plan sees its name, and only the largest one has nothing to upgrade to", async () => {
     me = { ...me, plan: "Plus", picture: "/account/picture", credits: [{ name: "Monthly plan", left: 41, of: 60, until: 1, free: false }] };
     row();
@@ -179,7 +215,7 @@ describe("the account", () => {
     expect(sign).toHaveTextContent("Anaya · Plus");
     expect(sign.querySelector("img")).toHaveAttribute("src", "/account/picture");
     await userEvent.click(sign);
-    expect(screen.getByRole("link", { name: "Upgrade plan" })).toHaveAttribute("href", "/pricing");
+    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing");
   });
 
   it("the largest plan is there to manage", async () => {
@@ -206,7 +242,7 @@ describe("the account", () => {
     expect(names[0]?.trim()).toBe("Usage");
     expect(names.join()).not.toMatch(/Account|Your AI/);
     expect(await screen.findByText("Until 6 January")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Free credits32% used34 of 50 leftUntil 6 January");
+    expect(screen.getByRole("status")).toHaveTextContent("Free credits34 credits leftUntil 6 January");
     expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/account/billing");
     expect(screen.getByText("What does a design take?").nextElementSibling).toHaveTextContent("Claude Twoabout 9 creditsJunoabout 8 credits");
     expect(screen.queryByRole("button", { name: /Claude Two|Juno|Auto/ })).toBeNull(); // which one draws is chosen beside the box, and not twice
@@ -226,13 +262,40 @@ describe("the account", () => {
   const list = { shell: { folded: false, over: false, onFold: vi.fn() }, place: "make" as const, designs: [], folders: FOLDERS, does: {} as never, open: null, onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn() };
   const end = () => [...document.querySelectorAll(".end button, .end a")].map((one) => one.className);
 
+  it("keeps sign-in below Settings in the account area, only on a signed-out local app", () => {
+    const local = { ...health, hosted: undefined, account: undefined };
+    const { rerender } = render(<Sidebar {...list} health={local} />);
+    const button = screen.getByRole("button", { name: "Sign in for credits" });
+    expect(button.closest(".end")?.lastElementChild).toBe(button);
+    expect(button.previousElementSibling).toHaveTextContent("Settings");
+    rerender(<Sidebar {...list} health={{ ...local, hosted: true }} />);
+    expect(screen.queryByRole("button", { name: "Sign in for credits" })).toBeNull();
+    rerender(<Sidebar {...list} health={{ ...local, account: { out: "https://open-maker.app/account" } }} />);
+    expect(screen.queryByRole("button", { name: "Sign in for credits" })).toBeNull();
+  });
+
   it("has its place from the first moment, and nothing else stands there until the answer comes", async () => {
     render(<Sidebar {...list} health={its} />);
     expect(end()).toEqual(["me-row"]);
     expect(screen.getByRole("button", { name: "Your account" })).toBeDisabled();
     expect(await screen.findByText("Anaya")).toBeInTheDocument();
-    expect(end()).toEqual(["me-row", "up"]);
+    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing");
+    expect(end()).toEqual(["me-row", "me-up"]);
+    expect(document.querySelector(".end")).not.toHaveTextContent(/credits left|Buy credits/);
+    expect(document.querySelector(".places")).not.toHaveTextContent(/Upgrade|Buy credits/);
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+  });
+
+  it("keeps billing beside the account and out of the center while credits remain", async () => {
+    render(<Sidebar {...list} health={its} />);
+    box({}, undefined, undefined, true);
+    await there();
+    const link = screen.getByRole("link", { name: "Upgrade" });
+    expect(link.parentElement).toBe(screen.getByRole("button", { name: "Your account" }).parentElement);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
+    expect(document.querySelector(".box")).not.toHaveTextContent(/credits left|Upgrade plan|Buy credits/);
   });
 
   it("is there at once when the page brings it along, and nobody is asked", () => {
@@ -240,7 +303,7 @@ describe("the account", () => {
     forgetMe();
     render(<Sidebar {...list} health={{ ...its, left: undefined }} />);
     expect(screen.getByRole("button", { name: "Your account" })).toHaveTextContent("Anaya · Free");
-    expect(screen.getByRole("img", { name: "34 credits left" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "34 credits left" })).toBeNull();
     expect(calls).toEqual([]);
     delete document.documentElement.dataset.who;
   });
@@ -286,7 +349,18 @@ describe("the box", () => {
     await userEvent.click(screen.getByRole("button", { name: "Your AI" }));
     const list = screen.getByRole("group", { name: "Your AI" });
     expect(within(list).getAllByRole("button").map((one) => one.textContent)).toEqual(["Claude One", "Brio ExampleQuick", "Claude Two Anthropic"]);
-    expect(list).toHaveTextContent("Free creditsClaude38% usedOther models0% used");
+    expect(list).toHaveTextContent("Free credits101 credits left");
+    expect(list).not.toHaveTextContent(/Upgrade plan|Buy credits/);
+  });
+
+  it("marks paid models separately from models that ran out of credits", async () => {
+    box({ ais: several, left: { ...pots(0, 1, ["one", "two"]), paid: ["two"] } });
+    await userEvent.click(screen.getByRole("button", { name: "Your AI" }));
+    const paid = screen.getByRole("button", { name: /Claude Two.*Paid/ });
+    expect(paid).toBeDisabled();
+    expect(within(paid).getByText("Paid")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Claude One/ })).toHaveTextContent("No credits left");
+    expect(screen.getByRole("button", { name: /Brio/ })).toBeEnabled();
   });
 
   it("shows who answers when there is too little left for the chosen one", async () => {
@@ -296,7 +370,7 @@ describe("the box", () => {
     expect(screen.getByRole("button", { name: /Claude One/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Claude One/ })).toHaveTextContent("No credits left");
     expect(screen.getByRole("button", { name: /Brio/, pressed: true })).toBeEnabled();
-    expect(screen.getByRole("group", { name: "Your AI" })).toHaveTextContent("Claude96% used");
+    expect(screen.getByRole("group", { name: "Your AI" })).toHaveTextContent("Free credits37 credits left");
   });
 
   const withAuto = (model: string) => [{ ...ai, model, models: [{ ...ai.models![0]!, name: "Auto" }, { ...ai.models![1]!, id: "auto", name: "Auto", about: "Picks one" }, { ...several[0]!.models[2]!, good_for: "quick, good for exact sizes." }, several[0]!.models[3]!] }];
@@ -326,7 +400,7 @@ describe("the box", () => {
     expect(screen.getByRole("button", { name: /Claude Two/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Claude Two/ })).toHaveTextContent("Unavailable right now, back tomorrow");
     expect(screen.getByRole("button", { name: /Brio/ })).toHaveTextContent(/Unavailable right now$/);
-    expect(screen.getByRole("group", { name: "Your AI" })).toHaveTextContent("Claude0% used"); // nobody loses theirs by it
+    expect(screen.getByRole("group", { name: "Your AI" })).toHaveTextContent("Free credits120 credits left"); // nobody loses theirs by it
   });
 
   it("says before one sends that this may take the last credits, and only then", async () => {
@@ -475,7 +549,9 @@ describe("the whole window", () => {
 
   it("asks once more before it says that nothing is left, and sends nothing then", async () => {
     const asked: string[] = [];
-    vi.stubGlobal("fetch", vi.fn((path: string) => {
+    const looks: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn((path: string, how?: RequestInit) => {
+      if (path.endsWith("/ai/look")) looks.push(how?.body);
       asked.push(path);
       return path.endsWith("/health") ? answer({ ...health, left: { share: 0 } }) : answer({ ais: health.ais, designs: [], roots: [], deleted_ones: 0, reading: false });
     }));
@@ -486,6 +562,7 @@ describe("the whole window", () => {
     await waitFor(() => expect(asked.slice(before)).toEqual(expect.arrayContaining(["/api/ai/look", "/api/health"])));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Your message" })).toHaveValue("A lamp"));
     expect(asked).not.toContain("/api/say");
+    expect(looks.at(-1)).toBe(JSON.stringify({ credits: true }));
   });
 });
 

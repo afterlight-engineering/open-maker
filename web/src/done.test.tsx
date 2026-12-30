@@ -227,7 +227,8 @@ describe("the waiting on a phone", () => {
 
   it("says without opening anything that no credits are left, and offers no field then", async () => {
     await opens({ health: { left: { share: 0 } } });
-    expect(screen.getByText("You’ve used all of your credits. Continue in the free app with your own AI.")).toBeInTheDocument();
+    expect(screen.getByText("You’ve used all of your credits.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get the free app" })).toHaveAttribute("href", "https://open-maker.app/home");
     expect(button("What should change?")).toBeNull();
     expect(button("Download")).toBeInTheDocument();
   });

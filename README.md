@@ -26,6 +26,8 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 
 **In your browser,** go to [open-maker.app](https://open-maker.app/). There's nothing to install, and an AI is already there. It works on your phone too.
 
+**Use the same credits anywhere.** In the app or after starting Open Maker with `npx`, choose *Get started*. If you skip this step, choose *Sign in for credits* at the bottom of the sidebar when you’re ready. Choose *Continue with Google* or enter the eight-digit code from your email. Open Maker comes first in the list and is selected when you sign in. You can switch providers beside the chat box. Choose *Buy credits* in the sidebar to [see subscriptions and credit packs](https://open-maker.app/pricing). On Linux, install `libsecret-tools` if you use `npx` and want your desktop keyring to remember your sign-in. Free credits work with GPT and Kimi. Paid credits also work with Claude. You can still use your own AI without signing in to Open Maker.
+
 **On your own computer,** paste this into the Terminal, or on Windows into the Command Prompt:
 
 ```sh
@@ -112,7 +114,7 @@ Some things that came out of it:
 | Which AI | Claude | Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |
 | Runs on your own computer | No | ✅, on Mac, Windows and Linux |
 | Open source: read it, change it, pass it on | No | ✅ |
-| Price | Paid Claude plan | Free with your own AI, or start free in the browser |
+| Price | Paid Claude plan | Free with your own AI, or start with free credits |
 
 ## Where we're going
 

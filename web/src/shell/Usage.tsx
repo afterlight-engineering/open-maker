@@ -1,19 +1,20 @@
 import { useEffect } from "react";
 import type { AboutAI, Health } from "../api/types";
-import { CreditsLeft } from "../components/Credits";
+import { CreditActions, CreditsLeft } from "../components/Credits";
 import { inCredits, isIncluded } from "../components/PickIncluded";
 import { askAgain, useMe } from "../lib/me";
-import { PRICING } from "./places";
+import { onWebsite, PRICING } from "./places";
 
 /** What is left, and what a design takes with each model. Which one draws is chosen beside the box. */
 export function Usage({ health: { ais, left, account } }: { health: Pick<Health, "ais" | "left" | "account"> }) {
   const me = useMe();
-  const ai = ais.find(({ chosen }) => chosen) ?? ais[0];
+  const ai = ais.find(({ included }) => included) ?? ais[0];
+  const away = account?.me ? { target: "_blank", rel: "noopener noreferrer" } : {}; // from the app it's another window
   useEffect(askAgain, [left]);
   return (
     <div className="usage">
       {me?.credits?.length || left?.pots ? <CreditsLeft left={left} large /> : null}
-      {me?.sells ? <p className="ways"><a className="done" href={PRICING}>Get more credits</a>{account ? <a className="link" href={`${account.out}/billing`}>Billing</a> : null}</p> : null}
+      {me?.sells ? <p className="ways"><CreditActions href={onWebsite(account, PRICING)} />{account ? <a className="link" href={`${account.out}/billing`} {...away}>Billing</a> : null}</p> : null}
       {ai && isIncluded(ai) ? <Takes ai={ai} /> : null}
     </div>
   );

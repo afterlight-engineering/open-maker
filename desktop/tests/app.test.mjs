@@ -23,6 +23,64 @@ const other = async () => {
 const left = (trial) => all().some(({ command }) => command.includes(join(trial, "designs")));
 const post = (page, path, body) => page.evaluate(async ([path, body]) => (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(), [path, body]);
 
+test("Get started opens sign-in, and skipping leaves the account button available", async () => {
+  const { app, page } = await launch(folder());
+  await page.getByRole("button", { name: "Get started" }).click({ timeout: PACKED ? 240_000 : 25_000 });
+  await page.getByLabel("Email address").waitFor();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  const signIn = page.getByRole("button", { name: "Sign in for credits" });
+  await signIn.click();
+  await page.getByLabel("Email address").waitFor();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await signIn.waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await app.close();
+});
+
+test("the model picker follows its button and fits all seven Thinking levels", async () => {
+  const { app, page } = await start();
+  const health = await page.evaluate(async () => (await (await fetch("/api/health")).json()).data);
+  const thinking = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+  const codex = { id: "codex", name: "Codex", chosen: true, state: "ready", model: "", thinking: "medium", models: [{ id: "", name: "GPT", thinking }] };
+  health.ais = [codex];
+  await page.route("**/api/health", (route) => route.fulfill({ json: { ok: true, data: health } }));
+  await page.route("**/api/ai/look", (route) => route.fulfill({ json: { ok: true, data: { ais: [codex] } } }));
+  await page.route("**/api/ai", (route) => {
+    codex.thinking = route.request().postDataJSON().thinking;
+    codex.state = "failed";
+    codex.says = "You’ve reached your limit. ".repeat(6);
+    return route.fulfill({ json: { ok: true, data: { ais: [codex] } } });
+  });
+  await page.reload();
+  const button = page.getByRole("button", { name: "The model" });
+  const picker = page.getByRole("group", { name: "The model" });
+  const fits = () => picker.evaluate((list) => {
+    const box = list.getBoundingClientRect();
+    const by = list.previousElementSibling.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight && Math.abs(by.top - box.bottom - 8) < 1 &&
+      [...list.querySelectorAll(".choice button")].every((one) => {
+        const row = one.getBoundingClientRect();
+        return row.left >= box.left && row.right <= box.right && one.scrollWidth <= one.clientWidth;
+      });
+  });
+  await button.click();
+  assert.equal(await picker.locator(".choice button").count(), 7);
+  await until("all seven choices inside the picker above the button", fits);
+  await picker.getByRole("button", { name: "Ultra" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.getByText("Try it again").waitFor();
+  await until("the picker follows its button", fits);
+  await page.keyboard.press("Escape");
+  await button.click();
+  await picker.getByRole("button", { name: "Persistent", pressed: true }).waitFor();
+  await until("the picker opens above the button with the message in place", fits);
+  await picker.getByRole("button", { name: "Low" }).click();
+  await picker.getByRole("button", { name: "Low", pressed: true }).waitFor();
+  await app.close();
+});
+
 test("one window shows Open Maker's own page, and everything opens in it", async () => {
   const { app, page, trial } = await start();
   await menu(app, "Settings…");
@@ -139,15 +197,27 @@ test("it can be quit while Open Maker is still starting", { skip: PACKED !== und
 });
 
 /** A design from the last time, as an AI would have left it. */
-function drawnBefore(trial, title) {
+function drawnBefore(trial, title, program = "") {
   const root = join(import.meta.dirname, "..", "..");
-  const code = "import sys; from pathlib import Path; from open_maker.__main__ import TRIAL; from open_maker.server import Maker; maker = Maker(Path(sys.argv[1]), Path(sys.argv[2])); one = maker.designs.new(sys.argv[3]); maker.designs.add(one, maker.engine.draw(TRIAL), 'First'); maker.engine.close(); print(one.id)";
-  return execFileSync(python(process.env.OPEN_MAKER_VENV ?? join(root, ".venv")), ["-c", code, join(trial, "designs"), join(trial, "settings"), title], { cwd: root, encoding: "utf8" }).trim();
+  const code = "import sys; from pathlib import Path; from open_maker.__main__ import TRIAL; from open_maker.server import Maker; maker = Maker(Path(sys.argv[1]), Path(sys.argv[2])); one = maker.designs.new(sys.argv[3]); maker.designs.add(one, maker.engine.draw(sys.argv[4] or TRIAL), 'First'); maker.engine.close(); print(one.id)";
+  return execFileSync(python(process.env.OPEN_MAKER_VENV ?? join(root, ".venv")), ["-c", code, join(trial, "designs"), join(trial, "settings"), title, program], { cwd: root, encoding: "utf8" }).trim();
 }
 
 test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== undefined }, async () => {
   const trial = folder();
-  const design = drawnBefore(trial, "Name tag for a bag");
+  // A warm drawing process can finish a plain box between the busy check and the quit request.
+  // Cut a pattern of holes so both checks happen while the design is still being drawn.
+  const design = drawnBefore(trial, "Name tag for a bag", `from build123d import *
+
+PARAMS = {"side": {"value": 20, "min": 20, "max": 40, "step": 1, "label": "Side"}}
+
+def build(p):
+    tag = Box(p["side"], 20, 3)
+    for x in range(-8, 9, 2):
+        for y in range(-6, 7, 3):
+            tag -= Pos(x, y) * Cylinder(0.6, 5)
+    return tag
+`);
   const { app, page } = await start(trial);
   const draw = (side) => post(page, "/api/resize", { design, number: 1, sizes: { side } }).catch(() => undefined);
   const drawing = draw(30);

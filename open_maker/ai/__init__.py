@@ -1,4 +1,4 @@
-"""Your AI, whichever it is. Open Maker brings none.
+"""Open Maker and the AIs you can bring yourself.
 
 Which ones it knows stands in ``agents``, one small file each. How it talks to them:
 
@@ -51,7 +51,7 @@ LOCAL = {
     "id": "local", "name": "A model on this computer", "state": "elsewhere", "get": "https://opencode.ai/docs/providers/",
     "says": "Works through OpenCode: set the model up there, then choose OpenCode here. Small models often can't do it.",
 }  # fmt: skip
-LATER = {"id": "afterlight", "name": "Afterlight Studio's AI", "state": "soon", "says": "Planned for January 2027. With credits, for people who have no AI of their own."}
+OURS = "open-maker"
 
 
 def advice_account(key: str | bool) -> bytes:
@@ -113,13 +113,15 @@ class AIs:
         from .api_key import ApiKey
         from .claude_code import ClaudeCode
         from .codex import Codex
+        from .ours_ai import OursAI
 
         self.settings, self.plugins, self.engine = settings, plugins, engine
         self.known: dict[str, Known] = agents()
         own_way = {"claude-code": ClaudeCode, "codex": Codex}
         self.key, self.own = ApiKey(settings, plugins), OwnAgent(settings, plugins, door)
         self.all: dict[str, AI] = {id_: own_way.get(id_, AcpAgent)(known, settings, plugins, door) for id_, known in self.known.items()}
-        self.all |= {"api-key": self.key, "agent": self.own}
+        self.ours = OursAI(settings, plugins)
+        self.all |= {"api-key": self.key, "agent": self.own, OURS: self.ours}
         if settings.damaged:  # nobody knows any more whether it was switched off
             settings.set(looks_up=False)
         if hosted.on():  # nobody has an agent there. What answers is ours, or a key of their own
@@ -133,13 +135,26 @@ class AIs:
         self._closed = False
         self._lock = threading.Lock()
 
+    def is_ours(self, id_: str | None) -> bool:
+        """The AI that is included: on a server, or with a pass in the app."""
+
+        return bool(id_) and getattr(self.all[id_], "included", False)
+
+    @property
+    def included(self) -> Any:
+        """The one that answers now, if it is ours."""
+
+        chosen = self.chosen()
+        return self.all[chosen] if chosen and self.is_ours(chosen) else None
+
     # What the page shows
 
     def describe(self) -> list[dict[str, Any]]:
         chosen = self.chosen()
         if hosted.on():
             return [{**self._about("api-key"), "chosen": True}]
-        return [*({**self._about(id_), "chosen": id_ == chosen} for id_ in self.all), {**LOCAL, "chosen": False}, {**LATER, "chosen": False}]
+        ordered = sorted(self.all, key=lambda id_: id_ != OURS)
+        return [*({**self._about(id_), "chosen": id_ == chosen} for id_ in ordered), {**LOCAL, "chosen": False}]
 
     def _about(self, id_: str) -> dict[str, Any]:
         state, says = self._state(id_)
@@ -152,8 +167,8 @@ class AIs:
         }  # fmt: skip
         if known:
             return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in, "logo": known.logo}
-        if self.key.included:
-            return {**about, "name": "Open Maker's AI"}
+        if self.is_ours(id_):
+            return {**about, "name": "Open Maker", "included": True}
         if id_ == "api-key":
             return {**about, "name": "Your own API key", "get": "https://platform.claude.com/settings/keys", "can_forget": bool(self.settings.get("api_key"))}
         return {**about, "name": "Another agent", "get": self.own.known.get, "command": self.settings.get("agent_command", "")}
@@ -162,8 +177,10 @@ class AIs:
         name = self.known[id_].name if id_ in self.known else ""
         if id_ in self._testing:
             return "testing", "Testing it: it draws a small cube."
-        if self.key.included:
-            return ("ready", "It is included.") if self.key.key() else ("no_key", "Open Maker's AI isn't here right now. Try it again later.")
+        if self.is_ours(id_):
+            if (self.ours if id_ == OURS else self.key).key():
+                return "ready", "It is included."
+            return ("no_key", "Open Maker isn't here right now. Try it again later.") if hosted.on() else ("signed_out", "Sign in to use it.")
         if id_ == "api-key" and not self.key.key():
             return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you. A search on the web costs one US cent more."
         if id_ == "agent" and not self.own.command():
@@ -187,7 +204,7 @@ class AIs:
     def _with(self, id_: str) -> str:
         """What was tested. With another key or command it has to show again that it works."""
 
-        if self.key.included:
+        if self.is_ours(id_):
             return "included"  # and nothing of its key is written down
         return self.settings.get("agent_command", "") if id_ == "agent" else (self.key.key() or "")[-4:] if id_ == "api-key" else ""
 
@@ -198,7 +215,7 @@ class AIs:
         models = self._models(id_)
         its = next((one for one in models if one["id"] == chosen), None)
         steps = its["thinking"] if its else []
-        if hosted.on() and its and not chosen:  # the usual one may be another one there
+        if (hosted.on() or self.is_ours(id_)) and its and not chosen:  # the usual one may be another one there
             chosen = next((one["id"] for one in models if one["id"] and one["name"] == its["name"]), "")
         return How(chosen, thinking if thinking in steps else usual_level(steps))
 
@@ -212,13 +229,15 @@ class AIs:
     # Choosing
 
     def chosen(self) -> str | None:
-        """The one that the person picked. Before that, the first that is here and can answer, and rather one that we have tried.
+        """The one the person picked, then Open Maker if signed in, then a local choice, preferring agents we have tried.
         It stays the one as long as it can. When none can, it is one that only has to be signed in to: then the page says how."""
 
         picked = "api-key" if hosted.on() else self.settings.get("ai")
         if picked in self.all:
             return picked
         states = {id_: self._state(id_)[0] for id_ in self.all}
+        if states.get(OURS) == "ready":
+            return OURS
         able = [id_ for id_, state in states.items() if state not in ("missing", "no_key", "signed_out")]
         found = self.settings.get("ai_found")
         tried = [id_ for id_ in able if id_ in self.known and self.known[id_].tried]
@@ -260,7 +279,7 @@ class AIs:
         state, says = self._state(id_)
         if state in ("missing", "no_key", "signed_out"):
             raise MakerError(409, "ai_not_ready", says if state == "signed_out" or hosted.on() else f"{self._about(id_)['name']}: {says}")
-        return self.all[id_], self._how(id_)
+        return (self.ours.for_message() if id_ == OURS else self.all[id_]), self._how(id_)
 
     def look_up(self, on: Any) -> None:
         """Whether an AI may look things up on the web. Claude Code asks for each search. The others don't, so they are stopped when this is switched off."""
@@ -272,11 +291,18 @@ class AIs:
 
     # Finding out
 
+    def anew(self, id_: str) -> None:
+        """It is asked for its models at once, and not only when its time has come."""
+
+        self._asked.pop(id_, None)
+
     def look(self) -> None:
         """Ask those that can be asked whether somebody is signed in, and which models they have. That sends no message to any AI."""
 
+        if OURS in self.all:
+            self.ours.safe.again()
         here, now = [known for known in self.known.values() if known.command()], time.monotonic()
-        due = [id_ for id_ in [*(known.id for known in here), *(["api-key"] if self.key.key() else [])] if now - self._asked.get(id_, -ASK_AGAIN) >= ASK_AGAIN]
+        due = [id_ for id_ in [*(known.id for known in here), *(["api-key"] if self.key.key() else []), *([OURS] if OURS in self.all and self.ours.key() else [])] if now - self._asked.get(id_, -ASK_AGAIN) >= ASK_AGAIN]
         self._asking.update(id_ for id_ in due if id_ not in (self.settings.get("models") or {}))
         with ThreadPoolExecutor(max_workers=8) as asking:
             versions = {id_: asking.submit(self.known[id_].version) for id_ in due if id_ in self.known}
