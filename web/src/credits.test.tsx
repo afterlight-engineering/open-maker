@@ -16,10 +16,9 @@ const says = (me: Me, large = false) => {
   forgetMe();
   const { container, unmount } = render(<CreditsLeft left={undefined} large={large} />);
   const all = [...container.querySelectorAll("section")].map((one) => [one.getAttribute("aria-label"), [...one.querySelectorAll("h4, dt, dd")].map((word) => word.textContent).join(" | "), one.querySelectorAll("i").length]);
-  const more = screen.queryByRole("link", { name: "Buy credits" });
-  const href = more?.getAttribute("href");
+  const links = screen.queryAllByRole("link").map((link) => link.textContent);
   unmount();
-  return { all, href };
+  return { all, links };
 };
 afterEach(() => {
   delete document.documentElement.dataset.who;
@@ -37,7 +36,7 @@ it("has the plan first and the free ones below their own heading", () => {
       ["Plus plan", "Plus plan | 7% used | 93 credits leftRenews 26 January", 1],
       ["Free credits", "Free credits | 90 credits left | Until 25 January", 0],
     ],
-    href: "/pricing",
+    links: [],
   });
 });
 
@@ -56,9 +55,9 @@ it("says that something is used up, without an empty bar, and puts it at the end
   ]);
 });
 
-it("offers more even with a balance, only where one can buy", () => {
-  expect(says(who([claude, others], { plan: "", again: "" })).href).toBe("/pricing");
-  expect(says(who([claude, others], { plan: "", again: "", sells: false })).href).toBeUndefined();
+it("shows the model picker balance without purchase prompts, even where one can buy", () => {
+  expect(says(who([claude, others], { plan: "", again: "" })).links).toEqual([]);
+  expect(says(who([claude, others], { plan: "", again: "", sells: false })).links).toEqual([]);
   expect(says(who([claude], { plan: "", again: "" })).all).toEqual([["Free credits", "Free credits | 20 credits left | Until 25 January", 0]]);
 });
 

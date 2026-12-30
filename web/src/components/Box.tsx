@@ -11,7 +11,6 @@ import { PickAI, usable } from "./PickAI";
 import { GoodFor, LastOnes, PickIncluded, isIncluded } from "./PickIncluded";
 import { PickModel } from "./PickModel";
 import { opensSignIn } from "../lib/signIn";
-import { onWebsite, PRICING } from "../shell/places";
 import { UsedUp, WhyNot } from "./WhyNot";
 
 export interface BoxProps {
@@ -147,7 +146,7 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
           {children}
           <i className="space" />
           {hosted ? null : <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />}
-          {ours ? <PickIncluded label={hosted ? undefined : "The model"} ai={ai} left={health?.left} pricing={onWebsite(health?.account, PRICING)} opener={model} backTo={field} onOpen={() => void does.look().catch(() => undefined)} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} /> : null}
+          {ours ? <PickIncluded label={hosted ? undefined : "The model"} ai={ai} left={health?.left} opener={model} backTo={field} onOpen={() => void does.look().catch(() => undefined)} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} /> : null}
           {ai && usable(ai) ? <PickModel ai={ai} only={ours ? "thinking" : undefined} backTo={field} opener={ours ? undefined : model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
           {working ? (
             // A second tap of an impatient finger must not stop what it has just sent.

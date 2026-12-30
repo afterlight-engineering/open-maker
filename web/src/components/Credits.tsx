@@ -1,7 +1,6 @@
 import { creditsOf, percent, type Credits } from "../lib/credits";
 import type { Left } from "../api/types";
 import { canUpgrade, useMe } from "../lib/me";
-import { PRICING } from "../shell/places";
 
 /** Show subscriptions first, then one-time packs. Keep the design and any unsent words open. */
 export function CreditActions({ href }: { href: string }) {
@@ -39,12 +38,11 @@ function Row({ part }: { part: Credits }) {
 }
 
 /** What is left, by how much of it is used. In the menu of the models as short as it goes, and `large` in the settings, with the exact numbers of each. */
-export function CreditsLeft({ left, large = false, pricing = PRICING }: { left: Left | undefined; large?: boolean; pricing?: string }) {
+export function CreditsLeft({ left, large = false }: { left: Left | undefined; large?: boolean }) {
   const me = useMe();
   const all = creditsOf(me, left);
   return (
     <div className="credits" data-large={large || undefined} role={large ? "status" : undefined}>
-      {large ? null : <CreditActions href={pricing} />}
       {all.map((one) =>
         (
           <section key={one.name} aria-label={one.name}>

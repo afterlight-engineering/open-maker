@@ -348,6 +348,7 @@ describe("the box", () => {
     const list = screen.getByRole("group", { name: "Your AI" });
     expect(within(list).getAllByRole("button").map((one) => one.textContent)).toEqual(["Claude One", "Brio ExampleQuick", "Claude Two Anthropic"]);
     expect(list).toHaveTextContent("Free credits101 credits left");
+    expect(list).not.toHaveTextContent(/Upgrade plan|Buy credits/);
   });
 
   it("shows who answers when there is too little left for the chosen one", async () => {

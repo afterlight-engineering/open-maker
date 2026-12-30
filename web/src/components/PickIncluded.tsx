@@ -44,8 +44,6 @@ export function GoodFor({ health }: { health: Health | null }) {
 interface PickIncludedProps {
   ai: AboutAI;
   left: Left | undefined;
-  /** Where one gets more. */
-  pricing: string;
   /** What it's called where "Your AI" stands beside it. */
   label?: string | undefined;
   onModel: (model: string) => void;
@@ -55,7 +53,7 @@ interface PickIncludedProps {
 }
 
 /** Which model draws, where our AI is included: it stands in the place of "Your AI" and looks like that. The best one stands first and answers until somebody chooses. */
-export function PickIncluded({ ai, left, pricing, label = "Your AI", onModel, onOpen, backTo, opener }: PickIncludedProps) {
+export function PickIncluded({ ai, left, label = "Your AI", onModel, onOpen, backTo, opener }: PickIncludedProps) {
   const now = answering(ai, left);
   return (
     <Pop backTo={backTo} opener={opener} className="pick which" fits listClass="models left-open" label={label} more="Choose which model draws for you" onOpen={() => { askAgain(); onOpen(); }} button={<><span>{now?.name}</span> <Icon name="down" size="small" /></>}>
@@ -73,7 +71,7 @@ export function PickIncluded({ ai, left, pricing, label = "Your AI", onModel, on
               );
             })}
           </div>
-          {left?.pots ? <><hr /><CreditsLeft left={left} pricing={pricing} /></> : null}
+          {left?.pots ? <><hr /><CreditsLeft left={left} /></> : null}
         </>
       )}
     </Pop>
