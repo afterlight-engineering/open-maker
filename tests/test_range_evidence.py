@@ -132,7 +132,7 @@ def test_sampled_unmeasured_adjusted_or_skipped_ranges_do_not_get_evidence(compl
 def test_verification_reads_a_bounded_report_without_running_cad(complete, monkeypatch, tmp_path, capsys) -> None:
     monkeypatch.setattr(Native, "draw", lambda *args: pytest.fail("verification ran a worker"))
     program, report = tmp_path / "part.py", tmp_path / "record.json"
-    program.write_text(SINGLE, encoding="utf-8")
+    program.write_bytes(SINGLE.encode())
     report.write_text(json.dumps(complete), encoding="utf-8")
     args = [str(program), "--verify", str(report), "--requirements", json.dumps(CHECKS)]
     assert sweep.main(args) == 0
@@ -140,6 +140,7 @@ def test_verification_reads_a_bounded_report_without_running_cad(complete, monke
     program.write_bytes(SINGLE.replace("\n", "\r\n").encode())
     assert sweep.main(args) == 1
     assert not json.loads(capsys.readouterr().out)["ok"]
+    program.write_bytes(SINGLE.encode())
     for bad in ("[]", "null", "{", "{}"):
         report.write_text(bad, encoding="utf-8")
         assert sweep.main(args) == 1
