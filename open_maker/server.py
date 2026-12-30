@@ -301,7 +301,17 @@ class Maker:
             if time.monotonic() > until:
                 raise MakerError(409, "busy", "Your AI is still working on it and does not stop. Try it again in a moment.")
             time.sleep(0.05)
-        return {"deleted": [self.designs.delete(design) for design in designs], "stopped": len(at_work)}
+        deleted: list[str] = []
+        for design in designs:
+            try:
+                deleted.append(self.designs.delete(design))
+            except MakerError as exc:
+                if not deleted:
+                    raise
+                # Keep the keys for Undo even if a later folder was locked.
+                removed = [one.id for one in designs[: len(deleted)]]
+                return {"deleted": deleted, "removed": removed, "trouble": str(exc), "stopped": len(at_work)}
+        return {"deleted": deleted, "stopped": len(at_work)}
 
     def _turn(self, given: dict[str, Any]) -> Turn:
         turn = self.turns.get(str(given.get("design")))
