@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -36,7 +37,6 @@ def test_step_uncertainty_reflects_the_least_precise_vertex(tmp_path: Path) -> N
 
 @draws
 def test_missing_face_fails_even_with_five_other_faces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from OCP import BRep
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
@@ -45,14 +45,16 @@ def test_missing_face_fails_even_with_five_other_faces(tmp_path: Path, monkeypat
     writer.Transfer(BRepPrimAPI_MakeBox(4., 5., 6.).Shape(), STEPControl_AsIs)
     writer.Write(str(path))
     assert len(model.step(path)[0]) == 12
-    original = BRep.BRep_Tool.Triangulation_s
+    # Patch the module imported by the reader. OCP can also expose a separate BRep alias.
+    brep = import_module("OCP.BRep")
+    original = brep.BRep_Tool.Triangulation_s
     indices = iter(range(6))
 
     def partial(*args: object) -> object:
         return None if next(indices) == 2 else original(*args)
 
-    monkeypatch.setattr(BRep, "BRep_Tool", SimpleNamespace(Triangulation_s=partial))
-    with pytest.raises(model.Unreadable):
+    monkeypatch.setattr(brep, "BRep_Tool", SimpleNamespace(Triangulation_s=partial))
+    with pytest.raises(model.Unreadable, match="STEP face"):
         model.step(path)
 
 
