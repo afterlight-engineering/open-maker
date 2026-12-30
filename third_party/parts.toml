@@ -244,6 +244,16 @@ texts = { "fontconfig.txt" = "https://gitlab.freedesktop.org/fontconfig/fontconf
 source = "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/tree/2.13.1"
 
 [[part]]
+name = "bzip2"
+version = "1.0.6"
+licence = "bzip2-1.0.6"
+of = "the drawing library"
+on = "Linux"
+files = ["bz2"]
+texts = { "python-bzip2.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.bzip2.txt" }
+source = "https://sourceware.org/pub/bzip2/bzip2-1.0.6.tar.gz"
+
+[[part]]
 name = "libuuid, of util-linux"
 licence = "BSD-3-Clause"
 of = "the drawing library"

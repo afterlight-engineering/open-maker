@@ -24,6 +24,8 @@ KNOWN = {  # looked up by hand, where a package does not say it in a way that ca
     "ocpsvg": "Apache-2.0",
     "pillow": "MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own",
     "webgl-constants": "MIT",
+    # The Linux wheel also bundles the system libraries listed in the nanocct notice.
+    "nanocct": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0 AND Unicode-3.0 AND dtoa AND LicenseRef-FlexLexer AND MIT AND LicenseRef-Khronos-khrplatform AND Bitstream-Vera AND FTL AND FreeImage AND Zlib AND libpng-2.0 AND libpng-1.6.35 AND LicenseRef-IJG-libjpeg-10 AND libtiff AND BSD-2-Clause AND BSD-3-Clause; on Linux also HPND-sell-variant AND LicenseRef-libpng-1.6.34 AND bzip2-1.0.6 AND LicenseRef-libuuid",
     "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; holds OpenBLAS (BSD-3-Clause) and libgfortran (GPL-3.0 with the runtime exception), and on Windows a runtime file by Microsoft",
     "scipy": "BSD-3-Clause; holds libgfortran and libgcc (GPL-3.0 with the runtime exception) and libquadmath (LGPL-2.1)",
 }

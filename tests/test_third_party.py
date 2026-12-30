@@ -44,6 +44,8 @@ def test_nothing_on_this_computer_is_unknown() -> None:
     [
         ("nanocct/.dylibs/libTKBRep.8.0.2.dylib", True),
         ("site-packages/nanocct/.dylibs/libFreeImage.dylib", True),
+        ("site-packages/nanocct.libs/libbz2-a1e77c99.so.1.0.6", True),
+        ("cache/archive-v0/x/nanocct.libs/libbz2-a1e77c99.so.1.0.6", True),
         ("site-packages/nanocct/.dylibs/libunknown.dylib", False),
         ("site-packages/nanocct/.dylibs/libraw.dylib", False),
         ("site-packages/PIL/.dylibs/libz.1.3.1.zlib-ng.dylib", True),

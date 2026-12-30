@@ -88,6 +88,35 @@ def test_the_first_try_finds_no_hole() -> None:
     assert box._refused_on_windows.__wrapped__() is None
 
 
+@draws
+@pytest.mark.parametrize("parts", [False, True], ids=["build123d", "nanocct"])
+def test_the_drawing_library_loads_in_the_box(tmp_path: Path, parts: bool) -> None:
+    """See startup errors in the locked process before it receives any design."""
+    check = """
+import runpy, sys
+sys.stderr = sys.stdout
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0])["wait"]()
+if "--prepare-parts" in sys.argv:
+    from nanocct import BRepMesh, StlAPI
+else:
+    import build123d
+"""
+    command = [*walls.python(), "-c", check, str(box.RUNNER), "request.json", "result.json"]
+    if parts:
+        command.extend(["--direct-mesh", "--prepare-parts"])
+    with (tmp_path / "startup").open("w+b") as output:
+        process = walls.Locked(command, tmp_path, box.MEMORY_BYTES, box.CPU_SECONDS, output)
+        try:
+            process.stdin.close()
+            code = process.wait(box.LOADING_SECONDS)
+        finally:
+            process.close()
+        output.seek(0)
+        assert code == 0, output.read().decode("utf-8", "replace")
+    assert (tmp_path / "ready").is_file()
+
+
 # Its limits
 
 
