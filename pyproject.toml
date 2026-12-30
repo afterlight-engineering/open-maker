@@ -25,6 +25,8 @@ dependencies = [
   # Read photos and PDFs in the locked box on Windows and on Linux. On a Mac programs of macOS do that.
   "pillow==13.0.0; sys_platform != 'darwin'",
   "pypdfium2==5.16.0; sys_platform != 'darwin'",
+  # The QR code that brings a design to an iPhone.
+  "segno==1.6.6",
 ]
 
 [project.scripts]

@@ -18,6 +18,7 @@ import { hasAddresses, inTheAddress } from "./lib/address";
 import { useHosted } from "./lib/hosted";
 import { askAgain, asksAt, useMe } from "./lib/me";
 import { Pop } from "./components/Pop";
+import { OnPhone } from "./components/OnPhone";
 import { Printed } from "./components/Printed";
 import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
 import { Program } from "./components/Program";
@@ -590,6 +591,7 @@ export function App() {
           }}
         </Pop>
       </div>
+      {health?.hosted ? null : <div className="group"><OnPhone key={version.design} version={version} onSave={maker.save} /></div>}
       {health?.print_page ? <div className="group"><Printed key={version.design} version={version} title={design.title} page={health.print_page} onOpen={() => void maker.save()} wait={wait} /></div> : null}
     </>
   ) : null;

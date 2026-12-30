@@ -374,6 +374,11 @@ def test_what_needs_a_computer_of_ones_own_can_not_be_asked_for(ask: Ask) -> Non
         assert (status, answer["error"]["code"]) == (404, "not_here"), path
 
 
+def test_no_door_opens_into_the_network_of_the_server(ask: Ask) -> None:
+    status, answer = ask("/api/phone", {"design": "x"})
+    assert (status, answer["error"]["code"]) == (404, "not_here")
+
+
 def test_a_plugin_that_needs_a_computer_is_only_shown(maker: Maker, ask: Ask) -> None:
     cards = ask("/api/plugins")[1]["data"]["plugins"]
     away = [card["name"] for card in cards if card["needs_a_computer"]]

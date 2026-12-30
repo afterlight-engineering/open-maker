@@ -994,14 +994,6 @@
                     "endColumn": 62,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 22,
-                    "endColumn": 89,
-                    "lineCount": 1
-                }
             }
         ],
         "./open_maker/pieces.py": [
