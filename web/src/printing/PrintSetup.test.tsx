@@ -653,6 +653,7 @@ it("marks only the plate being sliced as busy in the viewer and restores editing
   expect(show.mock.lastCall?.[0]?.edit).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Slice" }));
   await waitFor(() => expect(show.mock.lastCall?.[0]?.slicing).toBe(1));
+  expect(screen.getByRole("progressbar", { name: "Slicing with OrcaSlicer…" })).toBeVisible();
   expect(show.mock.lastCall?.[0].edit).toBeUndefined();
   done();
   await screen.findByText("2 g");
@@ -692,4 +693,35 @@ it("checks suggestions before displaying settings and uses that decision once wi
   fireEvent.click(screen.getByRole("button", { name: "Slice" }));
   await screen.findByText("2 g");
   expect(requests.filter(({ path }) => path.endsWith("/advice"))).toHaveLength(1);
+});
+
+it("shows a visible loading bar while checking the plate layout", async () => {
+  nativeFixture();
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  let finish!: () => void;
+  vi.mocked(fetch).mockImplementation(async (input, options) => {
+    if (input === "/api/printing/plates") await new Promise<void>(resolve => { finish = resolve; });
+    return fallback(input, options);
+  });
+  render(<PrintPanel {...props} />);
+  expect(await screen.findByRole("progressbar", { name: "Arranging parts on plates…" })).toBeVisible();
+  finish();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slice" })).toBeEnabled());
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("keeps manual settings local when the selected AI changes", async () => {
+  const requests = nativeFixture();
+  const { rerender } = render(<PrintPanel {...props} aiReady cli="codex" />);
+  const settings = await screen.findByRole("button", { name: "Slice settings" });
+  await waitFor(() => expect(settings).toBeEnabled());
+  fireEvent.click(settings);
+  const strong = screen.getByRole("button", { name: "Reinforced" });
+  fireEvent.click(strong);
+  rerender(<PrintPanel {...props} aiReady cli="claude-code" />);
+  expect(strong).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Slice" }));
+  await screen.findByText("2 g");
+  expect(requests.some(({ path }) => path.endsWith("/advice"))).toBe(false);
+  expect(requests.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ use: "strong" });
 });

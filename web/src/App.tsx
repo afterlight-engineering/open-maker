@@ -50,6 +50,7 @@ import { useWaits } from "./waits";
 import { Without3D } from "./Without3D";
 import { below } from "./lib/below";
 import { PrintPage } from "./printing/PrintPage";
+import { cliNames, SliceAdvice } from "./printing/SliceAdvice";
 import type { SliceSource } from "./printing/SlicePreview";
 import type { PlateOverview } from "./printing/usePlates";
 import { SliceDownload, type SliceFile } from "./printing/SliceDownload";
@@ -95,8 +96,10 @@ export function App() {
   // Colours and printer changes in Adjust can leave the design version unchanged.
   const printSetup = () => JSON.stringify([design?.title, design?.filament, design?.dressed, chosenPrinter]);
   const [adjustingPrint, setAdjustingPrint] = useState<string | null>(null);
+  const ai = health?.ais.find((one) => one.chosen) ?? null;
+  const cli = ai?.id === "codex" || ai?.id === "claude-code" ? ai.id : undefined;
   const [reviewRequest, setReviewRequest] = useState("");
-  const reviewId = version ? JSON.stringify([version.design, version.number, printSetup()]) : "";
+  const reviewId = version ? JSON.stringify([version.design, version.number, printSetup(), ai?.id, ai?.model]) : "";
   const reviewing = !!reviewRequest && reviewRequest === reviewId && !printing;
   if (reviewRequest && !reviewing) setReviewRequest("");
   const printRevision = (printing || adjustingPrint || reviewing) && version ? `${version.design}/${version.number}` : null;
@@ -141,7 +144,6 @@ export function App() {
   const brought = useBrought(health?.takes, design?.id ?? null);
   const files = useRef<HTMLInputElement>(null);
   const colour = useColours(design, designs, version?.mesh.parts);
-  const ai = health?.ais.find((one) => one.chosen) ?? null;
   const built = useMemo<BuiltRevision | null>(() => (version ? { kind: version.design, revision: `${version.design}/${version.number}`, mesh: version.mesh, of: version } : null), [version]);
   const changes = useChanges(version);
   const seen = useSeen(built);
@@ -383,6 +385,7 @@ export function App() {
       }}
       chatSetup={maker.chatSetup}
       aiReady={aiReady}
+      cli={cli}
       onActivity={setActivity}
       onArrangement={setArrangement}
       onDownload={setSliceFile}
@@ -403,8 +406,9 @@ export function App() {
         old={now.checks?.old}
         printer={printer}
         sliceReview={!hosted && aiReady && chosenPrinter?.kind === "filament" && <div className="design-slice-check">
+          {cli && !reviewing && <SliceAdvice cli={cli} />}
           <button type="button" className="link" aria-expanded={reviewing} onClick={() => setReviewRequest(reviewing ? "" : reviewId)}>
-            {reviewing ? "Hide slice settings" : "Check slice settings with AI"}
+            {reviewing ? "Hide slice settings" : `Check slice settings with ${cli ? cliNames[cli] : "AI"}`}
           </button>
           {reviewing && <p className="hint" role="status">{activity?.values || activity?.status || "Checking the printer setup…"}</p>}
         </div>}

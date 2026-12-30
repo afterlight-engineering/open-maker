@@ -500,6 +500,10 @@ def test_cli_advice_needs_one_fresh_confirmation(maker: Maker, engine: Local, mo
 
     with pytest.raises(MakerError, match="background"):
         maker.post(path, {**request, "background": True})
+    with pytest.raises(MakerError) as error:
+        maker.post(path, {**request, "advice_provider": "codex" if provider != "codex" else "claude-code"})
+    assert error.value.code == "slicing_advice_changed"
+    request["advice_provider"] = provider
     token = challenge()
     challenge(intent="A lid", confirm_cli=token)
     token = challenge()
@@ -513,6 +517,9 @@ def test_cli_advice_needs_one_fresh_confirmation(maker: Maker, engine: Local, mo
     token = challenge()
     with monkeypatch.context() as patch:
         patch.setattr(maker.ais, "advice_identity", lambda: ("api-key", How(), b"other"))
+        with pytest.raises(MakerError) as error:
+            maker.post(path, request)
+        assert error.value.code == "slicing_advice_changed"
         with pytest.raises(MakerError) as error:
             maker.post(path, {**request, "confirm_cli": token})
         assert error.value.code == "slicing_advice_changed"

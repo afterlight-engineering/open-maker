@@ -4,7 +4,8 @@ import type { Filament } from "../api/types";
 import { matchedShade, otherBrands, profileFor, shortName, type FilamentProfile } from "../filaments/FilamentProfiles";
 import { closestShade } from "../filaments/Swatches";
 import { MaterialPicker } from "../filaments/MaterialPicker";
-import { useSlicePlan } from "./useSlicePlan";
+import { cliNames, SliceAdvice } from "./SliceAdvice";
+import { useSlicePlan, type AdviceCli } from "./useSlicePlan";
 import { said } from "../state";
 import { SliceSettings, type ProcessOption } from "./SliceSettings";
 import { usePrinterChoices, type PrinterSetup } from "./usePrinterChoices";
@@ -23,6 +24,14 @@ import "./printing.css";
 
 import type { PrintPathProps } from "./PrintPath";
 import type { SliceSource } from "./SlicePreview";
+
+function SliceLoading({ label, detail }: { label: string; detail?: string }) {
+  return <div className="slice-working" role="status">
+    <b><span className="dots" aria-hidden="true"><i /><i /><i /></span>{label}</b>
+    {detail && <p className="hint">{detail}</p>}
+    <progress aria-label={label} />
+  </div>;
+}
 
 type Files = (Slice & SliceFile)[];
 
@@ -46,6 +55,7 @@ interface Props {
   active?: boolean;
   reviewing?: boolean;
   chatSetup?: ChatSetup | undefined;
+  cli?: AdviceCli | undefined;
   aiReady?: boolean | undefined;
   onActivity?: ((message: SliceActivity | null) => void) | undefined;
   initialPrinter?: string | undefined;
@@ -69,7 +79,7 @@ interface Props {
   checks?: ReactNode;
 }
 
-export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
+export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
   const [printer, setPrinter] = useState(initialPrinter || "");
   const designColour = mainOf(useColour(design));
   const originalColour = (initialColour || designColour).toLowerCase();
@@ -149,7 +159,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
     design, number: version, printer: target, nozzle, material,
     supports: initial.plates?.some((one) => one.supports) ?? supports, brim: initial.plates?.some((one) => one.brim) ?? false,
     slicer, filament_profile: spool?.name, plate_type: plateType,
-  }, currentCapabilities?.options);
+  }, currentCapabilities?.options, cli);
   const { preset, process, supports: support, brim, reset: resetPlan } = plan;
   // A brim changes how many parts fit. Keep the settings while the server packs them again.
   const width = brim ? process.overrides?.brim_width : undefined;
@@ -160,7 +170,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
   const arranging = !sliceBlocked && step !== "review";
   const locked = plan.pending || step === "slicing";
   const plateSummary = plate && plate.parts.length > 0 && <p className="hint">Plate {plate.plate} · {plate.parts.join(", ")}</p>;
-  const plateChoice = layoutPlates.loading ? <p role="status">Arranging parts on plates…</p>
+  const plateChoice = layoutPlates.loading ? <SliceLoading label="Arranging parts on plates…" />
     : plate && layoutPlates.plates && layoutPlates.plates.length > 1 ? <Choice label="Plate to slice" value={String(plate.plate)}
       options={layoutPlates.plates.map(({ plate, parts }) => ({ value: String(plate), name: `Plate ${plate}`, note: parts.join(", "), summary: parts.join(", ") }))}
       choose={(value) => layoutPlates.choose(Number(value))} /> : plateSummary;
@@ -287,22 +297,27 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
   const recommended = plan.advice?.layout === layoutPlates.layout ? plan.advice : undefined;
   const useAdvice = !!aiReady && native && editable && !plan.manual && !recommended;
   const canReview = reviewing && active && canConfigure && useAdvice && !plan.pending && !plan.problem;
+  const reviewed = useRef(false);
   useEffect(() => {
-    if (!canReview || !plate) return;
-    const timer = window.setTimeout(() => void plan.recommend(plate.plate, layoutPlates.layout), 0);
+    if (!reviewing) reviewed.current = false;
+    if (!canReview || !plate || reviewed.current) return;
+    const timer = window.setTimeout(() => {
+      reviewed.current = true;
+      void plan.recommend(plate.plate, layoutPlates.layout);
+    }, 0);
     return () => window.clearTimeout(timer);
-  }, [canReview, plate, layoutPlates.layout, plan]);
+  }, [reviewing, canReview, plate, layoutPlates.layout, plan]);
   const reviewProblem = reviewing && !canConfigure && (setupError || profileError || layoutPlates.problem || choices.problem ||
     (sliceBlocked && "Review the print checks in Prepare.") ||
     (slicers && !choices.loading && (!native || !choices.first || !printer && !choosing && !target) && "Choose a compatible printer in Prepare."));
   const adviceStatus = recommended ? "AI recommendation" : plan.manual ? "Your slice settings" : "";
   const showSettings = () => {
     setStep("settings");
-    if (useAdvice && !plan.problem && plate && !returnToLayers) void plan.recommend(plate.plate, layoutPlates.layout);
+    if (!cli && useAdvice && !plan.problem && plate && !returnToLayers) void plan.recommend(plate.plate, layoutPlates.layout);
   };
-  const activity = plan.pending ? "Preparing the slice…" : step !== "slicing" ? ""
+  const activity = plan.pending ? "Checking slice settings…" : step !== "slicing" ? ""
     : progress.state === "waiting" ? "Waiting for the slicer…" : multiple
-      ? `Slicing plate ${slicing} of ${count}…` : "Slicing…";
+      ? `Slicing plate ${slicing} of ${count}…` : `Slicing with ${slicer}…`;
   const status = plan.pending ? "Checking part sizes, bed contact and overhangs for this setup…"
     : plan.problem || problem || reviewProblem || (step === "review" && slice
       ? (multiple ? `Plate ${slice.plate} ready · ${slice.layers} layers` : `Slice ready · ${slice.layers} layers`)
@@ -346,6 +361,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
     if (review.some((one) => one.plate === next)) preview(review, next);
     else void inspect(false, false, selected);
   }));
+  const askCli = useAdvice && !returnToLayers && cli;
   const missingSlicer = slicers && !slicers.length;
   const modelFile = <a className="quiet-press" href={below(`/api/designs/${design}/${version}.3mf`)} download>Download 3MF</a>;
   const chatProblem = useChatSetup(chatSetup, {
@@ -358,7 +374,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
   const panel = (
     <section className="print-panel" aria-label="Prepare a print">
       {issue ? <p role="alert">{issue}</p> : null}
-      {!slicers && !problem ? <p role="status">Looking for slicers…</p> : null}
+      {!slicers && !problem ? <SliceLoading label="Looking for slicers…" /> : null}
       {!plan.pending && step === "choose" && !!slicer && (choices.rows.length || choices.catalog) ? (
         <div className="print-machine">
           <Device name="Printer" catalog={choices.catalog} list={choices.rows} value={printer} choose={(id) => void choosePrinter(id)} disabled={choosing} />
@@ -415,11 +431,11 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
         {selected?.kind === "resin" ? <p className="hint">Open this design in your resin slicer.</p> :
           sliceBlocked ? <p className="hint">Review the print checks before slicing.</p> : null}
         {selected && !target ? <p>Choose a printer model to use its slicer profile.</p> : null}
-        {checkingProfile && profileBlocked && (profileError ? <p role="alert">{profileError}</p> : <p role="status">Checking the slicer profile…</p>)}
+        {checkingProfile && profileBlocked && (profileError ? <p role="alert">{profileError}</p> : <SliceLoading label="Checking the slicer profile…" />)}
         {plan.problem && <p role="alert">{plan.problem}</p>}
         <div className="slice-start">
           {recommended && !returnToLayers && <p className="hint">AI recommendation · {process.layer_height} mm · {process.wall_loops} walls · {process.sparse_infill_density}% infill</p>}
-          {useAdvice && !returnToLayers && <p className="hint">{plan.problem
+          {askCli ? <SliceAdvice cli={askCli} /> : useAdvice && !returnToLayers && <p className="hint">{plan.problem
             ? "Use the current settings or try the AI check again."
             : "AI will check layer height, walls and infill."}</p>}
           <div className="slice-buttons">
@@ -428,10 +444,13 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
             </button>
             {returnToLayers ? <button type="button" className="strong" onClick={returnToLayers}>Download sliced file</button>
               : native && <button type="button" className="strong" disabled={!canConfigure} onClick={() => void inspect(multiple, useAdvice && !plan.problem)}>
-                {multiple ? "Slice all" : "Slice"}{plan.problem ? " without AI" : ""}
+                {multiple ? "Slice all" : "Slice"}{plan.problem ? " without AI" : askCli ? ` with ${cliNames[askCli]}` : ""}
               </button>}
           </div>
-          {useAdvice && plan.problem && <button type="button" className="link" disabled={!canConfigure} onClick={() => void inspect(multiple, true)}>Retry AI check</button>}
+          {askCli && !plan.problem && <button type="button" className="link" disabled={!canConfigure} onClick={() => void inspect(multiple)}>
+            {multiple ? "Slice all" : "Slice"} without AI
+          </button>}
+          {useAdvice && !returnToLayers && plan.problem && <button type="button" className="link" disabled={!canConfigure} onClick={() => void inspect(multiple, true)}>{askCli ? `Retry with ${cliNames[askCli]}` : "Retry AI check"}</button>}
         </div>
       </> : null}
       {!plan.pending && step === "settings" ? <form className="print-panel" onSubmit={(event) => {
@@ -463,12 +482,11 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
           <button type="submit" value="all" className="strong" disabled={!canConfigure || plan.pending}>Slice all</button>
         </div> : <button type="submit" className="strong" disabled={!canConfigure || plan.pending}>{returnToLayers ? "Download sliced file" : "Slice"}</button>}
       </form> : null}
-      {activity ? <>
-        <p role="status">{activity} {printerName} · {material}</p>
-        <progress aria-label="Slicing" max={count || 1} value={!plan.pending && result?.all && progress.plate ? progress.plate - 1 : undefined} />
+      {activity && <>
+        <SliceLoading label={activity} detail={plan.pending ? "Reviewing layer height, walls and infill." : machineLabel} />
         {result?.all ? <p className="hint">{layoutPlates.plates?.[(progress.plate ?? 1) - 1]?.parts.join(", ")}</p> : plateSummary}
         <button type="button" className="link" onClick={changeSettings}>Back to settings</button>
-      </> : null}
+      </>}
       {slice && step === "review" ? <>
         <SliceReview slice={slice} files={files} download={download} changeSetup={changeSetup}>
           <b>{printerName} · {preset.name}</b>

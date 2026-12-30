@@ -147,6 +147,8 @@ class Slicing:
         identity = self.maker.ais.advice_identity() if operation == "advice" else None
         background = given.get("background", False)
         cli = identity[0] if identity is not None and identity[0] in ("codex", "claude-code") else None
+        if "advice_provider" in given and given["advice_provider"] != cli:
+            raise advice_changed()
         if "confirm_cli" in given and not cli:
             raise advice_changed()
         if cli and background:
@@ -392,6 +394,8 @@ def _state(design: Design, version: Version, geometry: bool) -> tuple[str, bytes
 def _validate(given: dict[str, Any], operation: str) -> None:
     allowed = {"slicer", "printer", "design", "number", "background", "material", "use", "process", "plate",
                "colour", "filament_profile", "plate_type", "supports", "brim", "intent", "nozzle", "confirm_cli"}
+    if operation == "advice" and given.get("advice_provider") in ("codex", "claude-code"):
+        allowed.add("advice_provider")
     if operation == "slice" and "plate" not in given and given.get("all_plates") is True:
         allowed.add("all_plates")
     if operation in ("plates", "slice", "advice", "supports") and isinstance(given.get("layout"), list):

@@ -304,6 +304,7 @@ it("keeps the arranged model on the bed until the sliced paths are available", a
   const sliced = { job: "slow", plate: arranged.size, arranged };
   rerender(<Stage {...stage} sliced={sliced} />);
   expect(screen.getByLabelText("Arranged model")).toHaveTextContent("Scanning");
+  expect(screen.getByRole("progressbar", { name: "Loading layers" })).toBeVisible();
   expect(screen.queryByRole("toolbar", { name: "Build plates" })).toBeNull();
   await act(async () => finish(Response.json({ ok: true, data: { layers: [
     { height: 14, paths: { Wall: [0, 0, 14, 1, 1, 14] }, moves: [["Wall", 1]] },

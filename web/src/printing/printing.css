@@ -60,10 +60,10 @@
 .slice-download { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--x12); }
 .slice-download .strong { height: auto; min-height: var(--press); padding-block: var(--x8); white-space: normal; text-align: center; }
 .slice-download .strong .icon { flex: none; }
-.print-panel progress:indeterminate { background: linear-gradient(90deg, var(--groove), var(--olive), var(--groove)) 0 / 200% 100%; }
-.print-panel progress:indeterminate::-webkit-progress-bar { background: transparent; }
+:is(.print-panel, .loading-layers) progress:indeterminate { background: linear-gradient(90deg, var(--groove), var(--olive), var(--groove)) 0 / 200% 100%; }
+:is(.print-panel, .loading-layers) progress:indeterminate::-webkit-progress-bar { background: transparent; }
 @media (prefers-reduced-motion: no-preference) {
-  .print-panel progress:indeterminate { animation: slice-progress 1.25s ease-in-out infinite alternate; }
+  :is(.print-panel, .loading-layers) progress:indeterminate { animation: slice-progress 1.25s ease-in-out infinite alternate; }
 }
 @keyframes slice-progress { to { background-position: 100%; } }
 
@@ -126,3 +126,20 @@
   .print-panel summary > .icon:last-child { transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
 }
 .slice-note .note, .slice-note li { text-wrap: pretty; }
+
+.slice-working {
+  display: grid;
+  gap: var(--x8);
+  padding: var(--x16);
+  background: var(--tile);
+  border-radius: var(--r-tile);
+  overflow-wrap: anywhere;
+}
+.slice-sharing { font-size: var(--text-small); line-height: 1.4; }
+.slice-sharing summary { cursor: pointer; }
+.slice-sharing p { margin-top: var(--x6); }
+.slice-sharing + .slice-buttons { flex-wrap: wrap; }
+.slice-sharing + .slice-buttons .strong { flex-basis: max-content; }
+.slice-working b { font-size: var(--text-head); }
+.loading-layers { display: grid; gap: var(--x6); min-width: min(13rem, 70cqi); padding: var(--x12); text-align: center; }
+.slice-working progress, .loading-layers progress { height: var(--x6); border-radius: var(--x6); }

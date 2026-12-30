@@ -12,23 +12,25 @@ type Setup = {
 };
 type Advice = { checks?: { plates: PlateCheck[] }; use: string; reason: string; settings: Record<string, string> };
 
-async function requestAdvice(body: Setup, signal: AbortSignal) {
+export type AdviceCli = "codex" | "claude-code";
+
+async function requestAdvice(body: Setup, signal: AbortSignal, cli?: AdviceCli) {
   const send = (settings: Setup & { confirm_cli?: string }) => ask<Advice>("/api/printing/advice", settings, signal);
+  const request = { ...body, advice_provider: cli };
   try {
-    return await send(body);
+    return await send(request);
   } catch (error) {
     if (signal.aborted || !(error instanceof Trouble) || error.code !== "confirm_advice") throw error;
     const { provider, confirm_cli } = error.fields ?? {};
-    if ((provider !== "codex" && provider !== "claude-code") || typeof confirm_cli !== "string" || !confirm_cli) throw error;
-    const question = `Open ${provider} and check the signed-in account.\n\nSend print measurements, support and brim checks, printer model, nozzle, material types and compatible settings to that account for slice advice?`;
-    if (!window.confirm(question)) throw new Trouble("AI check cancelled. No measurements were sent to the AI.");
-    return send({ ...body, confirm_cli });
+    // Only a click naming this provider authorises one check of this exact setup.
+    if (!cli || provider !== cli || typeof confirm_cli !== "string" || !confirm_cli) throw error;
+    return send({ ...request, confirm_cli });
   }
 }
 
 type Plan = { preset: Preset; process: Process; supports: boolean; brim: boolean };
 
-export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOption[]) {
+export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOption[], cli?: AdviceCli) {
   const field = options?.find((one) => one.key === "layer_height");
   const limits = field && "min" in field ? field : undefined;
   const suggestions = standard.map((one) => {
@@ -40,21 +42,24 @@ export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOpt
   const defaults = { preset, process: preset.settings, supports: setup.supports, brim: setup.brim };
   const key = JSON.stringify([setup, limits]);
   const [plan, setPlan] = useState<Plan>(defaults);
-  const [context, setContext] = useState(key);
+  const [context, setContext] = useState({ key, cli });
   const [manual, setManual] = useState(false);
   const [advice, setAdvice] = useState<{ layout: unknown; reason: string; plates?: PlateCheck[] | undefined }>();
   const edit = useRef<AbortController | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState("");
-  if (context !== key) {
-    setContext(key);
-    setPlan(defaults);
-    setManual(false);
-    setAdvice(undefined);
+  const changed = context.key !== key || context.cli !== cli;
+  if (changed) {
+    setContext({ key, cli });
+    if (context.key !== key || !manual) {
+      setPlan(defaults);
+      setManual(false);
+      setAdvice(undefined);
+    }
     setProblem("");
   }
-  useEffect(() => () => { edit.current?.abort(); }, [active, key]);
-  if (pending && (!active || context !== key)) setPending(false);
+  useEffect(() => () => { edit.current?.abort(); }, [active, key, cli]);
+  if (pending && (!active || changed)) setPending(false);
 
   function change(next: Partial<Plan>, edited = true) {
     edit.current?.abort();
@@ -73,7 +78,7 @@ export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOpt
     setProblem("");
     try {
       const request = { ...setup, plate, layout, supports: plan.supports, brim: plan.brim, process: plan.process.overrides };
-      const advice = await requestAdvice(request, controller.signal);
+      const advice = await requestAdvice(request, controller.signal, cli);
       if (controller.signal.aborted) return;
       const preset = standard.find((one) => one.use === advice.use);
       if (!preset) throw new Trouble("Choose a compatible preset manually.");

@@ -204,7 +204,10 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
         </div>
       </> : <div className="card bar slice-actions">
         <PlateSwitch source={source} />
-        <p role={error ? "alert" : "status"}>{error || "Reading the sliced file…"}</p>
+        {error ? <p role="alert">{error}</p> : <div className="loading-layers" role="status">
+          <b>Loading layers…</b>
+          <progress aria-label="Loading layers" />
+        </div>}
       </div>}
     </div>
   </>;

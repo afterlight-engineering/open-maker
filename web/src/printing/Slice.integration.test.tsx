@@ -24,7 +24,7 @@ const press = async (name: string) => {
   if (name === "Slice" && !screen.queryByRole("button", { name })) await press("Slice settings");
   fireEvent.click(await button(name));
 };
-function openDesign(phone = false, chat = false, preflight = false, native = false) {
+function openDesign(phone = false, chat = false, preflight = false, native = false, provider = "claude-code") {
   paint("tray", "#7fb8ad");
   const calls: { path: string; body: unknown }[] = [];
   const measured: number[] = [];
@@ -34,7 +34,7 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const tray = { id: "tray", title: "Tray", made_at: "", shown: 4, versions: [{ number: 4, why: "", made_at: "" }] };
   const version = { design: "tray", number: 4, size_mm: [200, 80, 15], sizes: {}, schema: {}, notes: [], code: "", ours: true, why: "", made_at: "", mesh: { vertices: [], indices: [] } };
-  const ai = { id: "claude-code", name: "Claude Code", state: "ready", says: "", chosen: true, models: [], tried: true, version: "", model: "", worked_at: null };
+  const ai = { id: provider, name: provider === "codex" ? "Codex" : "Claude Code", state: "ready", says: "", chosen: true, models: [], tried: true, version: "", model: "", worked_at: null };
   const x2d = { ...printer, name: "Bambu Lab X2D", slicer: "Bambu Studio" };
   let switched = false;
   vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
@@ -463,9 +463,10 @@ it.each([false, true])("shows actual checks and the slice result in Chat without
   });
   await screen.findByRole("navigation", { name: "Print steps" });
   fireEvent.click(step("Prepare"));
-  const start = await button("Slice");
+  const start = await button("Slice with Claude Code");
   await waitFor(() => expect(start).toBeEnabled());
   fireEvent.click(start);
+  expect(await screen.findByRole("progressbar", { name: "Checking slice settings…" })).toBeVisible();
   if (phone) await press("Chat");
   const chat = within(await screen.findByRole("region", { name: "Chat" }));
   expect(await chat.findByText(/Checking.*bed contact.*overhangs/)).toBeVisible();
@@ -494,7 +495,7 @@ it("reviews slice settings inside Adjust and reuses the checked setup in Prepare
   });
   const adjust = within(await screen.findByRole("region", { name: "Adjust" }));
   expect(advice).not.toHaveBeenCalled();
-  fireEvent.click(adjust.getByText("Check slice settings with AI"));
+  fireEvent.click(adjust.getByText("Check slice settings with Claude Code"));
   expect(await adjust.findByText(/0.12 mm layers/)).toBeVisible();
   expect(step("Adjust")).toHaveAttribute("aria-current", "step");
   expect(screen.getByText("Design preview")).not.toHaveAttribute("data-plate");
@@ -508,9 +509,9 @@ it("reviews slice settings inside Adjust and reuses the checked setup in Prepare
   expect(calls.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ use: "looks" });
 });
 
-it.each(["accept", "decline", "expired"])("asks about the signed-in CLI account before sending slice advice (%s)", async (choice) => {
-  const { calls } = openDesign(false, true, false, true);
-  const confirm = vi.fn(() => choice !== "decline");
+it.each(["accept", "decline", "expired", "switched"])("uses one deliberate click for the named CLI and never accepts another challenge (%s)", async (choice) => {
+  const { calls } = openDesign(false, true, false, true, "codex");
+  const confirm = vi.fn();
   vi.stubGlobal("confirm", confirm);
   const fallback = vi.mocked(fetch).getMockImplementation()!;
   const requests: object[] = [];
@@ -519,23 +520,28 @@ it.each(["accept", "decline", "expired"])("asks about the signed-in CLI account 
     if (url !== "/api/printing/advice") return fallback(url, options);
     requests.push(JSON.parse(String(options?.body)));
     if (requests.length === 1 || choice === "expired") return Response.json({ ok: false,
-      error: { code: "confirm_advice", message: "Check your account.", fields: { provider: "codex", confirm_cli: "once" } } }, { status: 409 });
+      error: { code: "confirm_advice", message: "Check your account.", fields: { provider: choice === "switched" ? "claude-code" : "codex", confirm_cli: "once" } } }, { status: 409 });
     return Response.json({ ok: true, data: { use: "looks", reason: "Fine detail.", settings: { layer_height: "0.12", wall_loops: "2" } } });
   });
   await screen.findByRole("navigation", { name: "Print steps" });
   fireEvent.click(step("Prepare"));
-  const start = await button("Slice");
+  const start = await button(choice === "decline" ? "Slice without AI" : "Slice with Codex");
   await waitFor(() => expect(start).toBeEnabled());
+  expect(screen.getByText(/signed.in Codex account/)).toHaveTextContent(/measurements/);
+  expect(requests).toHaveLength(0);
   fireEvent.click(start);
-  if (choice !== "accept") {
-    const local = await button("Slice without AI");
+  if (choice === "expired" || choice === "switched") {
+    await button("Retry with Codex");
     expect(calls.some(({ path }) => path.endsWith("/slice"))).toBe(false);
-    fireEvent.click(local);
+    fireEvent.click(await button("Slice without AI"));
   }
   await screen.findByText("Showing layers");
-  expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/codex.*account.*measurements/is));
-  expect(requests[0]).not.toHaveProperty("confirm_cli");
-  expect(requests).toHaveLength(choice === "decline" ? 1 : 2);
-  if (choice !== "decline") expect(requests[1]).toEqual({ ...requests[0], confirm_cli: "once" });
+  expect(confirm).not.toHaveBeenCalled();
+  expect(requests).toHaveLength(choice === "decline" ? 0 : choice === "switched" ? 1 : 2);
+  if (requests.length) {
+    expect(requests[0]).toMatchObject({ advice_provider: "codex" });
+    expect(requests[0]).not.toHaveProperty("confirm_cli");
+  }
+  if (requests.length === 2) expect(requests[1]).toEqual({ ...requests[0], confirm_cli: "once" });
   expect(calls.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ use: choice === "accept" ? "looks" : "every_day" });
 });
