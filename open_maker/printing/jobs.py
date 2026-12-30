@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import secrets
 import tempfile
 import threading
@@ -12,6 +13,7 @@ from typing import TYPE_CHECKING, Any, cast, get_args
 
 from ..designs import write
 from ..engine.errors import MakerError
+from ..printers import printer as machines
 from .sockets import Use
 from .start import Starts
 from .stdio import Unseen
@@ -20,14 +22,46 @@ from .tools import PrinterTools, SlicerTools
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from ..designs import Design, Version
+    from ..server import Maker
     from .plugs import Installed
     from .sockets import Slice
+
+
+class Source:
+    """The saved shape, how its parts lie and the printer for which it was sliced."""
+
+    def __init__(self, maker: Maker, design: Design, version: Version, chosen: machines.Printer) -> None:
+        self.maker, self.design, self.number = maker, design.id, version.number
+        self.chosen = chosen
+        self._key = self._identity(version)
+
+    @staticmethod
+    def _identity(version: Version) -> bytes:
+        digest = hashlib.sha256(version.stl)
+        digest.update(repr((version.folder, version.posed)).encode())
+        return digest.digest()
+
+    def check(self) -> None:
+        designs = self.maker.designs
+        design = designs.open(self.design)
+        if machines.chosen(self.maker.settings, design) != self.chosen or self._identity(designs.version(design, self.number)) != self._key:
+            raise MakerError(409, "slice_changed", "The printer or design changed. Slice again.")
+
+
+def _digest(file: Path) -> bytes:
+    try:
+        with file.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").digest()
+    except OSError:
+        raise MakerError(409, "old_print", "The print file is no longer available. Slice again.") from None
 
 
 @dataclass
 class Prepared:
     id: str
     slice: Slice
+    digest: bytes | None = None
     sent: str | None = None
 
     def about(self) -> dict[str, Any]:
@@ -49,6 +83,8 @@ class Panel:
             self._cleanup.close()
             raise
         self.starts = Starts(self.printer) if self.printer else None
+        self.watching = False
+        self.source: Source | None = None
         self.prepared: Prepared | None = None
         self._files: tempfile.TemporaryDirectory[str] | None = None
 
@@ -57,13 +93,14 @@ class Panel:
         self._forget_slice()
 
     def _forget_slice(self) -> None:
+        self.source = None
         self.prepared = None
         self.starts = Starts(self.printer) if self.printer else None
         if self._files is not None:
             self._files.cleanup()
             self._files = None
 
-    def slice(self, made: bytes, chosen: dict[str, Any], material: str, use: Use, supports: bool, brim: bool) -> dict[str, Any]:
+    def slice(self, made: bytes, source: Source, material: str, use: Use, supports: bool, brim: bool) -> dict[str, Any]:
         if self.slicer is None:
             raise MakerError(409, "no_slicer", "Choose a slicer before slicing.")
         self._forget_slice()
@@ -71,18 +108,30 @@ class Panel:
         model = Path(self._files.name) / "design.3mf"
         try:
             write(model, made)
-            settings = self.slicer.settings(chosen, material, use)
+            settings = self.slicer.settings(source.chosen, material, use)
             result = self.slicer.slice([model], settings, supports, brim)
+            digest = _digest(result["file"])
+            source.check()
         except BaseException:
             self._forget_slice()
             raise
-        self.prepared = Prepared(secrets.token_urlsafe(18), result)
+        self.source = source
+        self.prepared = Prepared(secrets.token_urlsafe(18), result, digest)
         return self.prepared.about()
 
     def _job(self, id_: Any) -> Prepared:
         if self.prepared is None or self.prepared.id != id_:
             raise MakerError(409, "old_print", "Slice the design and use the current print job.")
-        return self.prepared
+        job = self.prepared
+        try:
+            if self.source:
+                self.source.check()
+            if job.digest is not None and _digest(job.slice["file"]) != job.digest:
+                raise MakerError(409, "old_print", "The print file changed. Slice again.")
+        except MakerError:
+            self._forget_slice()
+            raise
+        return job
 
     def act(self, action: str, given: dict[str, Any]) -> dict[str, Any]:
         if self.printer is None or self.starts is None:
@@ -101,6 +150,7 @@ class Panel:
                 return {"word": self.starts.confirm(job.sent)}
             word = given.get("word")
             self.starts.start(job.sent, word if isinstance(word, str) else None)
+            self.watching = True
         elif action == "pause":
             self.printer.pause()
         elif action == "go-on":
@@ -117,6 +167,8 @@ class Panel:
 
     def about(self) -> dict[str, Any]:
         state = self.printer.state() if self.printer else None
+        if state and state["state"] != "unseen":
+            self.watching = state["state"] in ("heating", "printing", "paused")
         capabilities, loaded = [], []
         if self.printer and state and state["state"] != "unseen":
             try:
@@ -136,6 +188,23 @@ class Printing:
         self._panel: Panel | None = None
         self._chosen: dict[str, Installed] = {}
 
+    @property
+    def busy(self) -> bool:
+        """An update must wait for transfers, commands and any print still being watched."""
+        if not self._lock.acquire(blocking=False):
+            return True
+        try:
+            panel = self._panel
+            if panel and panel.watching and panel.printer:
+                try:
+                    panel.watching = panel.printer.state()["state"] not in ("done", "ready", "failed")
+                except MakerError:
+                    return True
+                return panel.watching
+            return False
+        finally:
+            self._lock.release()
+
     def _close(self) -> None:
         if self._panel is not None:
             panel, self._panel = self._panel, None
@@ -152,6 +221,15 @@ class Printing:
             self._close()
         return found
 
+    def printer_changed(self, design: Design | None) -> None:
+        with self._lock:
+            panel = self._panel
+            if panel and panel.source and (design is None or design.id == panel.source.design):
+                try:
+                    panel.source.check()
+                except MakerError:
+                    panel._forget_slice()
+
     def changed(self, name: str) -> None:
         with self._lock:
             if name in self._chosen:
@@ -165,7 +243,7 @@ class Printing:
                 "panel": self._panel.about() if self._panel else None,
             }
 
-    def post(self, action: str, given: dict[str, Any], model: Callable[[], tuple[bytes, dict[str, Any]]]) -> dict[str, Any]:
+    def post(self, action: str, given: dict[str, Any], model: Callable[[], tuple[bytes, Source]]) -> dict[str, Any]:
         with self._lock:
             found = self._known()
             if action == "open":
@@ -179,8 +257,8 @@ class Printing:
                 material, use = given.get("material"), given.get("use")
                 if not isinstance(material, str) or not material.strip() or len(material) > 100 or use not in get_args(Use):
                     raise MakerError(422, "print_settings", "Choose a material and how you want it to print.")
-                made, chosen = model()
-                return {"job": self._panel.slice(made, chosen, material, cast(Use, use), given.get("supports") is True, given.get("brim") is True)}
+                made, source = model()
+                return {"job": self._panel.slice(made, source, material, cast(Use, use), given.get("supports") is True, given.get("brim") is True)}
             return self._panel.act(action, given)
 
     def _open(self, found: dict[str, Installed], given: dict[str, Any]) -> dict[str, Any]:
