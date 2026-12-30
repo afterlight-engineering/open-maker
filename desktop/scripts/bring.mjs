@@ -3,7 +3,7 @@
 // home folder.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -26,9 +26,12 @@ const archive = `open-maker-${version}.tar.gz`;
 const inside = (name) => run("/usr/bin/tar", ["-xzOf", join(SIGNED, archive), `open-maker-${version}/${name}`], { maxBuffer: 1e8 });
 const [start, lock] = [inside("start"), inside("uv.lock")];
 const uv = /^UV_VERSION=(\S+)$/m.exec(start)[1];
+// For a release Python and the libraries are signed as well, with the Developer ID that signs the app (signed.yml). Apple looks into the package,
+// and notarizes the app only when every program in it is signed.
+const signAs = process.env.OPEN_MAKER_SIGN === "1" ? /^  identity: (.+)$/m.exec(readFileSync(join(DESKTOP, "signed.yml"), "utf8"))[1] : null;
 
 // The same libraries give the same package, so it is made once for each `uv.lock`.
-const shared = join(BUILD, `shared-${createHash("sha256").update(uv + lock).digest("hex").slice(0, 12)}.tgz`);
+const shared = join(BUILD, `shared-${createHash("sha256").update(uv + lock + (signAs ?? "")).digest("hex").slice(0, 12)}.tgz`);
 if (!existsSync(shared)) {
   mkdirSync(BUILD, { recursive: true });
   const home = mkdtempSync(join(tmpdir(), "open-maker-bring-"));
@@ -38,6 +41,7 @@ if (!existsSync(shared)) {
     const env = { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", TMPDIR: tmpdir(), OPEN_MAKER_FROM: pathToFileURL(SIGNED).href };
     run("/bin/sh", [join(SIGNED, "install.sh"), "--quiet"], { env, stdio: ["ignore", "inherit", "inherit"] });
     const from = join(home, ".open-maker", "shared");
+    if (signAs) sign(home, [join(from, "python"), join(from, "cache")]);
     // Nobody's name goes along: tar would write down whose files these are.
     const nobody = LINUX ? ["--owner", "0", "--group", "0", "--numeric-owner"] : ["--uid", "0", "--gid", "0", "--uname", "", "--gname", ""];
     run("/usr/bin/tar", ["-czf", `${shared}.new`, ...nobody, "--exclude", "builds-v0", "--exclude", "interpreter-v4", "-C", from, `uv-${uv}`, "python", "cache"]);
@@ -56,3 +60,29 @@ for (const one of ["LICENSE", "PERMISSIONS.md", "THIRD_PARTY.md"]) writeFileSync
 run("/usr/bin/tar", ["-xzf", join(SIGNED, archive), "-C", OUT, "--strip-components", "1", `open-maker-${version}/third_party`]); // the licences of everything that is in here
 const size = readdirSync(OUT).reduce((all, one) => all + statSync(join(OUT, one)).size, 0);
 console.log(`Open Maker ${version} is in build.noindex/open-maker: ${Math.round(size / 1e6)} MB`);
+
+/** Signs every program and library in these folders, with a timestamp and the hardened runtime, as Apple wants it. Python may still load libraries
+ * that nobody signed: those that an update of Open Maker fetches later. uv is signed by its makers already. */
+function sign(home, folders) {
+  const machO = [0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xbebafeca];
+  const found = [];
+  const look = (folder) => {
+    for (const one of readdirSync(folder)) {
+      const path = join(folder, one);
+      const what = lstatSync(path);
+      if (what.isDirectory()) look(path);
+      else if (what.isFile() && what.size >= 4) {
+        const file = openSync(path, "r");
+        const head = Buffer.alloc(4);
+        readSync(file, head, 0, 4, 0);
+        closeSync(file);
+        if (machO.includes(head.readUInt32BE(0))) found.push(path);
+      }
+    }
+  };
+  folders.forEach(look);
+  const entitlements = join(home, "python.entitlements");
+  writeFileSync(entitlements, '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>\n');
+  console.log(`Signing ${found.length} programs and libraries as ${signAs}`);
+  for (let i = 0; i < found.length; i += 50) run("/usr/bin/codesign", ["--force", "--timestamp", "--options", "runtime", "--entitlements", entitlements, "--sign", signAs, ...found.slice(i, i + 50)]);
+}
