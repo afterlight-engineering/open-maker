@@ -177,3 +177,13 @@ def test_marketplace_plugins_pin_exact_commits() -> None:
     for plugin in marketplace["plugins"]:
         sha = plugin.get("source", {}).get("sha", "")
         assert SHA40.fullmatch(sha), f"marketplace.json: {plugin['name']} must pin a 40-char commit sha, got {sha!r}."
+
+
+def test_windows_only_zips_libraries_in_the_lock() -> None:
+    # one-file.py removes each directory after packing it. A stale name stops the Windows build.
+    script = (ROOT / "desktop/scripts/bring-windows.mjs").read_text(encoding="utf-8")
+    names = re.search(r'"one-file\.py"\), libraries, ([^\]]+)\]', script)
+    assert names, "Check the list of packages given to one-file.py."
+    zipped = {name.lower().replace("_", "-") for name in json.loads(f"[{names[1]}]")}
+    locked = {one["name"] for one in tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]}
+    assert zipped and not zipped - locked, f"Windows expects packages missing from uv.lock: {sorted(zipped - locked)}"

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from conftest import TRAY, Ask, draws, needs_links
 
-from open_maker.engine import Rough
+from open_maker.engine import MEMORY_BYTES, Rough
 from open_maker.engine.box import Box
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import size_mm
@@ -21,6 +21,20 @@ from open_maker.engine.native import Native
 from open_maker.moving import a_little_more, slopes
 from open_maker.ours import KINDS, read_list
 from open_maker.server import Maker
+
+
+def test_moving_measures_indexed_corners_with_the_same_precision() -> None:
+    from open_maker.moving import _shown
+    from open_maker.parts import named
+
+    a, b, c, d = (-1.123456, 2.0, 0.0), (3.0, -4.0, 0.0), (0.0, 0.0, -2.0), (0.0, 1.0, 5.123456)
+    triangles = [(a, b, c), (a, c, d)]
+    pair = named.kept([named.Part("Side", triangles[:1]), named.Part("Top", triangles[1:])])
+    for parts in [[], pair]:
+        mesh = named.mesh(triangles, parts)
+        assert _shown(mesh) == {"mesh": mesh, "size_mm": size_mm(triangles)}
+    with pytest.raises(ValueError, match="empty mesh"):
+        _shown(named.mesh([], []))
 
 
 @draws
@@ -76,8 +90,10 @@ class SlowBox:
 
     def __init__(self) -> None:
         self.drawn: list[float] = []
+        self.peak_bytes = 0
         self.began, self.go = threading.Event(), threading.Event()
         self.waits, self.drew, self.stl = True, False, Path("nowhere.stl")
+        self.direct = False
 
     def load(self) -> None:
         pass
@@ -100,7 +116,7 @@ def slow(monkeypatch: pytest.MonkeyPatch) -> tuple[Live, list[SlowBox]]:
     boxes = [SlowBox(), SlowBox()]
     waiting = list(boxes)
     monkeypatch.setattr("open_maker.engine.live._corners", lambda _stl: ["a shape"])
-    return Live(types.SimpleNamespace(take=lambda: waiting.pop(0), soon=lambda: None)), boxes
+    return Live(types.SimpleNamespace(take=lambda: waiting.pop(0), soon=lambda: None, at_work=False)), boxes
 
 
 def ask_for(live: Live, *widths: float) -> tuple[list[threading.Thread], dict[float, object]]:
@@ -113,6 +129,22 @@ def ask_for(live: Live, *widths: float) -> tuple[list[threading.Thread], dict[fl
     return threads, said
 
 
+def test_heavy_preview_keeps_its_result_but_leaves_room_for_the_next_draw(slow: tuple[Live, list[SlowBox]]) -> None:
+    live, (first, second) = slow
+    first.go.set()
+    second.go.set()
+    try:
+        first.peak_bytes = MEMORY_BYTES // 2 - 1
+        for width in (41, 42):
+            assert live.draw("a", {"width": width}, lambda: False) == Rough(["a shape"])
+        first.peak_bytes += 1
+        assert live.draw("a", {"width": 43}, lambda: False) == Rough(["a shape"])
+        assert first.drawn == [41, 42] and not first.waits
+        assert second.drawn == [43]
+    finally:
+        live.close()
+
+
 def test_only_the_last_size_counts(slow: tuple[Live, list[SlowBox]]) -> None:
     live, (box, _) = slow
     threads, said = ask_for(live, 41, 42, 43, 44)
@@ -121,6 +153,28 @@ def test_only_the_last_size_counts(slow: tuple[Live, list[SlowBox]]) -> None:
         one.join(5)
     assert box.drawn == [41, 44] and said == {41: Rough(["a shape"]), 42: None, 43: None, 44: Rough(["a shape"])}
     live.close()
+
+
+def test_obsolete_preview_yields_to_a_final_build(slow: tuple[Live, list[SlowBox]]) -> None:
+    live, (box, other) = slow
+    released = threading.Event()
+    said = []
+    thread = threading.Thread(target=lambda: said.append(live.draw("a", {"width": 41}, released.is_set)))
+    try:
+        thread.start()
+        assert box.began.wait(2)
+        live._boxes.at_work = True
+        released.set()
+        thread.join(1)
+        assert said == [None]
+        assert not box.waits and not box.drawn
+        # Independent new requests must still draw, even if another final is active.
+        other.go.set()
+        assert live.draw("a", {"width": 42}, lambda: False) == Rough(["a shape"])
+    finally:
+        box.go.set()
+        thread.join(5)
+        live.close()
 
 
 def test_what_takes_long_is_given_up_for_a_newer_size(slow: tuple[Live, list[SlowBox]]) -> None:
@@ -172,3 +226,19 @@ def test_a_design_of_ours_is_known_to_move_until_somebody_changes_its_program(as
     for code, known in ((TRAY, {"width": [1, 0, 0], "high": [0, 0, 1]}), (TRAY + "\n# mine\n", {})):
         version = maker.designs.add(design, maker.engine.draw(code), "First")
         assert ask("/api/moves", {"design": design.id, "number": version.number})[1]["data"] == {"slopes": known}
+
+
+def test_superseded_assembly_preview_skips_indexing(monkeypatch: pytest.MonkeyPatch, maker: Maker) -> None:
+    from unittest.mock import Mock
+
+    moving = maker.moving
+    version = Mock(ours=True, code=TRAY, sizes={"width": 40}, edits=())
+    monkeypatch.setattr(maker.designs, "open", Mock())
+    monkeypatch.setattr(maker.designs, "version", Mock(return_value=version))
+
+    def finish_late(*args: object) -> Rough:
+        moving._asked += 1
+        return Rough([((0, 0, 0), (1, 0, 0), (0, 1, 0))])
+
+    monkeypatch.setattr(maker.engine, "rough", finish_late)
+    assert moving.draw({"sizes": {"width": 41}}) == {"mesh": None}

@@ -8,6 +8,10 @@ import type { Walk } from "../steps/walk";
 /** What one sees of the parts, and what one can do with them. */
 export interface Parts {
   list: PartOfDesign[];
+  /** Dimensions from the displayed mesh, including its current stretch. Poses still use the saved list. */
+  displaySizes?: readonly number[][] | undefined;
+  /** The drawing has different parts. Saved moves and assembly steps no longer describe them. */
+  changedList: boolean;
   /** `null` until it is known how they move. While a new version is looked at, they go on moving like the one before. */
   about: About | null;
   /** It is about the version that is shown. */
@@ -47,19 +51,31 @@ const within = ({ from, to }: Bends, degrees: number) => Math.min(to, Math.max(f
 const turned = (some: ReadonlySet<number>, at: number) => new Set(some.has(at) ? [...some].filter((one) => one !== at) : [...some, at]);
 
 /** Several parts of a design, or `null` when it is in one. What was hidden or pulled apart stays so when a size changes. */
-export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | null {
+export function useParts(built: BuiltRevision | null, narrow: boolean, shown: (Pick<BuiltRevision, "mesh"> & { stretch?: readonly number[] }) | null = built, adjusting = false): Parts | null {
+  const mesh = shown?.mesh ?? built?.mesh;
   const list = useMemo(() => {
-    const parts = built?.mesh.parts ?? [];
-    return parts.length > 1 && parts.reduce((sum, part) => sum + part.triangles, 0) * 3 === built?.mesh.indices.length ? parts : null;
-  }, [built]);
+    const parts = mesh?.parts ?? [];
+    if (parts.length < 2 || parts.reduce((sum, part) => sum + part.triangles, 0) * 3 !== mesh?.indices.length) return null;
+    // Preserve joint definitions and assembly steps when only dimensions change.
+    const saved = built?.mesh.parts;
+    return saved?.length === parts.length && saved.every((part, i) => part.name === parts[i]!.name) ? saved : parts;
+  }, [built, mesh]);
+  const stretch = shown?.stretch;
+  const displaySizes = useMemo(() => {
+    if (!list || (mesh === built?.mesh && !stretch)) return undefined;
+    return mesh?.parts?.map((part) => part.size_mm.map((side, axis) => side * (stretch?.[axis] ?? 1)));
+  }, [built, list, mesh, stretch]);
+  const changedList = list !== built?.mesh.parts;
   const same = list ? [built?.kind, ...list.map((part) => part.name)].join("\n") : "";
   const [state, setState] = useState({ same, ...AS_IT_IS });
-  if (state.same !== same) setState({ same, ...AS_IT_IS });
+  // A drag can cross another part count and come back. Keep the original pose until it settles.
+  const current = state.same === same ? state : { same, ...AS_IT_IS };
+  if (current !== state && !adjusting) setState(current);
   const { bent: left, bend } = useBent(built?.of ?? null);
   const [folded, setFolded] = useState<boolean | null>(null);
   const [found, setFound] = useState<{ same: string; revision: string; about: About | null } | null>(null);
 
-  const revision = list && built ? built.revision : null;
+  const revision = list && built && !changedList ? built.revision : null;
   useEffect(() => {
     if (!revision) return;
     let here = true;
@@ -67,15 +83,15 @@ export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | 
     return () => void (here = false);
   }, [revision, same]);
 
-  if (!list || state.same !== same) return null;
-  const { hidden, lit, apart, open, straight } = state;
+  if (!list) return null;
+  const { hidden, lit, apart, open, straight } = current;
   const joints = list.flatMap(({ bends }, at) => (bends ? [{ at, bends }] : []));
   // Another version may let it bend less far.
   const bent = list.map(({ name, bends }) => (bends && !straight ? within(bends, left[name] ?? bends.at) : 0));
-  const change = (more: Partial<typeof AS_IT_IS>) => setState((now) => ({ ...now, ...more }));
+  const change = (more: Partial<typeof AS_IT_IS>) => setState((now) => ({ ...(now.same === same ? now : current), ...more }));
   return {
-    list, hidden, lit, apart, open, bent, joints,
-    about: found?.same === same ? found.about : null,
+    list, displaySizes, changedList, hidden, lit, apart, open, bent, joints,
+    about: !changedList && found?.same === same ? found.about : null,
     fresh: found?.revision === revision,
     apartOrOpen: apart > 0 || open.size > 0,
     moved: apart > 0 || open.size > 0 || bent.some((one) => one !== 0),

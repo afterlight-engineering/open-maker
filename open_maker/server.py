@@ -15,10 +15,12 @@ import re
 import secrets
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import threading
 import time
+from array import array
 from collections.abc import Iterator, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +36,7 @@ from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
 from .engine.native import Native
+from .engine.program import ROUNDED_LOFT, params_for, submitted, validate_source
 from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
 from .folder import WHICH, Folder, shown, usual
@@ -149,13 +152,16 @@ class Maker:
     def step(self, design: Design, version: Version) -> bytes:
         """The exact shape. It is made when somebody wants it for the first time, and then it lies beside the STL."""
 
-        file = version.folder / "part.step"
+        # The earlier opt-in loft export used a different interpolation. Keep that
+        # file intact and cache the matching surface separately for our own designs.
+        cache = "rounded.step" if version.ours and version.code.startswith(ROUNDED_LOFT) else "part.step"
+        file = version.folder / cache
         if file.is_file() and not is_link(file):
             return file.read_bytes()
         name = files.file_name(design.title, version.number, "step").removesuffix(".step")
         step = self.engine.step(may_run(version).code, version.sizes, name, version.edits)
         with contextlib.suppress(MakerError):  # the designs are being moved: then it is made anew the next time
-            self.designs.keep_with(design, version.number, "part.step", step)
+            self.designs.keep_with(design, version.number, cache, step)
         return step
 
     # One message
@@ -345,12 +351,22 @@ class Maker:
             self.designs.add(design, drawn, "A design of ours to start from")
             dress(self.filaments, design, next((one["colour"] for one in self.ours.all() if one["name"] == given["name"]), ""))
             return self.whole(design)
+        if path == "/api/size-lock":
+            design = self.designs.open(given.get("design"))
+            with self._lock:
+                if design.id in self.turns:
+                    raise MakerError(409, "busy", "Your AI is still working on this design.")
+                self.designs.size_lock(design, given.get("number"), given.get("name"), given.get("locked"))
+                return {"design": design.describe()}
         if path in ("/api/resize", "/api/unsaved"):
             design = self.designs.open(given.get("design"))
             before = may_run(self.designs.version(design, given.get("number")))
             (sizes, bent), edits = _by_hand(before, given), wanted(before, given)
             if path == "/api/resize":
                 return self._added(design, self._resized(design, before, sizes, bent, edits))
+            # Unsaved edits do not visit the engine. Keep an invalid pair out of the next session too.
+            if sizes and any("max_from" in spec for spec in before.schema.values()):
+                params_for(validate_source(before.code), {**before.sizes, **sizes})
             self.designs.change(design, before.number, sizes, bent, edits if "edits" in given else None)
             return {}
         if path == "/api/settle":
@@ -367,7 +383,7 @@ class Maker:
             return {"slopes": self.ours.moves(self.designs.version(self.designs.open(given.get("design")), given.get("number")).code)}
         if path == "/api/program":
             design = self.designs.open(given.get("design"))
-            code = given.get("code")
+            code = submitted(given.get("code"))
             before = self.designs.version(design, design.shown) if design.shown else None
             drawn = self.engine.draw(code, set_by_hand(before, code) if before else None, edits=before.edits if before else ())
             self.designs.brings(design)  # somebody else may have written it, and an AI reads it
@@ -561,6 +577,37 @@ def _by_hand(before: Version, given: dict[str, Any]) -> tuple[dict[str, float], 
     if not isinstance(bent, dict) or not all(name in joints and is_number(value) for name, value in bent.items()):
         raise MakerError(422, "bad_joints", "Give each joint as a number of degrees.")
     return sizes, bent
+
+
+def _moving_json(payload: dict[str, Any]) -> bytes:
+    """Encode large numeric arrays directly to UTF-8. Keep the legacy JSON contract."""
+    try:
+        # Already bundled by the AI clients. Some stripped-down installations
+        # have only the standard library serializer.
+        from pydantic_core import to_json
+    except ImportError:
+        return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return to_json(payload)
+
+
+_MESH = "application/vnd.open-maker.mesh-v1"
+
+
+def _moving_binary(data: dict[str, Any]) -> bytes:
+    """Little-endian counts, UTF-8 envelope aligned to eight, then coordinates and corner indices."""
+    import numpy as np
+
+    mesh = data["mesh"]
+    head = _moving_json(envelope(data={**data, "mesh": {k: v for k, v in mesh.items() if k not in ("vertices", "indices")}}))
+    # Final STL positions fit in float32. Preview rounding or other sources can require all 64 bits.
+    vertices = np.frombuffer(array("d", mesh["vertices"]), dtype=np.float64)
+    with np.errstate(over="ignore", under="ignore"):
+        small = vertices.astype(np.float32)
+    if np.array_equal(vertices, small):
+        vertices = small
+    indices = array("I", mesh["indices"])
+    counts = struct.pack("<4I", len(head), len(vertices), len(indices), vertices.itemsize)
+    return b"".join((counts, head, bytes(-len(head) % 8), vertices, indices))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -801,6 +848,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, envelope(data=maker.updates.describe()))
             elif path == "/api/say":
                 self._stream(maker.say(given))
+            elif path == "/api/moving":
+                data = maker.post(path, given)
+                if self.headers.get("Accept") == _MESH and data.get("mesh") and sys.byteorder == "little" and array("I").itemsize == 4:
+                    self._send(200, _MESH, _moving_binary(data))
+                else:
+                    self._send(200, "application/json; charset=utf-8", _moving_json(envelope(data=data)))
             else:
                 self._json(200, envelope(data=maker.post(path, given)))
         except MakerError as exc:

@@ -42,7 +42,11 @@ def test_nothing_on_this_computer_is_unknown() -> None:
 @pytest.mark.parametrize(
     ("name", "known"),
     [
-        ("OCP/.dylibs/libTKBRep.7.9.3.dylib", True),
+        ("nanocct/.dylibs/libTKBRep.8.0.2.dylib", True),
+        ("site-packages/nanocct/.dylibs/libFreeImage.dylib", True),
+        ("site-packages/nanocct/.dylibs/libunknown.dylib", False),
+        ("site-packages/nanocct/.dylibs/libraw.dylib", False),
+        ("site-packages/PIL/.dylibs/libz.1.3.1.zlib-ng.dylib", True),
         ("Lib/site-packages/cadquery_ocp_novtk.libs/FreeImage-cdc93a325d5d072e5fb5e9d45cff8d2e.dll", True),
         ("cache/archive-v0/x/cadquery_ocp_novtk.libs/libfreeimage-3-bcaddc28.18.0.so", True),
         ("site-packages/scipy.libs/libquadmath-96973f99-934c22de.so.0.0.0", True),
@@ -94,6 +98,8 @@ def test_the_apps_bring_the_texts_and_are_looked_through() -> None:
 def test_the_versions_in_the_list_are_those_that_we_use() -> None:
     versions = {part["name"].split(",")[0]: part.get("version") for part in in_the_apps.parts()}
     locked = {one["name"]: one.get("version") for one in tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]}
-    assert versions["OCP"] == locked["cadquery-ocp-novtk"]
+    assert versions["nanocct"] == locked["nanocct"]
+    assert versions["Open CASCADE Technology"] == ".".join(locked["nanocct"].split(".")[:3])
+    assert not {"cadquery-ocp-novtk", "cadquery-ocp-proxy"} & locked.keys()
     assert versions["Electron"] in (ROOT / "desktop" / "package.json").read_text(encoding="utf-8")
     assert f"UV_VERSION={versions['uv']}" in (ROOT / "start").read_text(encoding="utf-8")

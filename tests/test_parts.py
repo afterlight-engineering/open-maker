@@ -22,7 +22,7 @@ import pytest
 from conftest import Ask, draws
 from test_designs import box_of
 
-from open_maker import checks
+from open_maker import checks, lighter
 from open_maker.ai import INSTRUCTIONS
 from open_maker.designs import Design
 from open_maker.engine import Drawing
@@ -181,6 +181,7 @@ def test_the_engine_hands_on_the_parts_that_a_box_gave_back(tmp_path: Path, monk
         """It draws nothing and runs nothing: the shape lies there already."""
 
         stl = tmp_path / "part.stl"
+        peak_bytes = 42_000_000
 
         def draw(self, *_: Any) -> dict[str, Any]:
             return {"ok": True, "left_sharp": 0, "parts": said}
@@ -189,8 +190,14 @@ def test_the_engine_hands_on_the_parts_that_a_box_gave_back(tmp_path: Path, monk
     Box.stl.write_bytes(binary_stl([*box.triangles, *lid.triangles]))
     said: Any = [{"name": part.name, "triangles": len(part.triangles), "lies_on": part.lies_on, "opens": None} for part in (box, lid)]
     engine = Native()
-    monkeypatch.setattr(engine._boxes, "one", lambda: contextlib.nullcontext(Box()))
+
+    def one(*, direct: bool, prefer_loaded: bool) -> contextlib.nullcontext[Box]:
+        assert direct and prefer_loaded
+        return contextlib.nullcontext(Box())
+
+    monkeypatch.setattr(engine._boxes, "one", one)
     drawn = engine.draw(BOTH)
+    assert drawn.peak_bytes == Box.peak_bytes
     assert [part.name for part in drawn.parts] == ["Box", "Lid"] and drawn.stl == binary_stl(drawn.triangles)
     said = [{"name": "Box", "triangles": 1}]
     with pytest.raises(MakerError, match="could not read"):
@@ -198,6 +205,17 @@ def test_the_engine_hands_on_the_parts_that_a_box_gave_back(tmp_path: Path, monk
     said = None
     Box.stl.write_bytes(binary_stl(box.triangles))
     assert engine.draw(BOTH).parts == ()
+
+
+def test_lighter_build_must_preserve_how_the_lid_opens(maker: Maker) -> None:
+    box, lid = box_and_lid()
+    design = kept_in(maker, (box, lid))
+    version = maker.designs.version(design, 1)
+    triangles = maker.designs.triangles(design, version)
+    drawn = Drawing(BOTH, {}, {}, triangles, binary_stl(triangles), (), (box, lid))
+    assert lighter.matches(version, triangles, drawn)
+    fixed = drawn._replace(parts=(box, lid._replace(opens=None)))
+    assert not lighter.matches(version, triangles, fixed)
 
 
 def test_a_single_named_part_is_a_design_like_any_other(tmp_path: Path) -> None:
@@ -215,12 +233,39 @@ def test_the_runner_takes_a_dict_of_parts_and_says_what_is_wrong_with_one(runner
     assert [one["triangles"] for one in told] == [12, 12] and len(read_stl_bytes(out.read_bytes())[1]) == 24
     assert told[1]["opens"] == {"turn": 90, "round": [[0, 5, 5], [1, 5, 5]]} and [file.name for file in tmp_path.glob("part*")] == ["part.stl"]
     assert together(out, json.loads(json.dumps(told)))[1][1].opens == {"turn": 90.0, "round": [[0, 5, 5], [1, 5, 5]]}
-    for wrong, says in (({}, "1 to 12 parts"), ({"Lid": 7}, 'The part "Lid" must be a solid'), ({"Lid": {"part": b.Box(1, 1, 1)}}, '"shape"'), ({"Lid": {"shape": b.Box(1, 1, 1), "opens": b.Box(1, 1, 1).wrapped}}, "words and numbers")):
+    for wrong, says in (({}, "at least one part"), ({"Lid": 7}, 'The part "Lid" must be a solid'), ({"Lid": {"part": b.Box(1, 1, 1)}}, '"shape"'), ({"Lid": {"shape": b.Box(1, 1, 1), "opens": b.Box(1, 1, 1).wrapped}}, "words and numbers")):
         with pytest.raises(ValueError, match=says):
             runner._export_parts(wrong, str(out))
 
 
 # How they come apart
+
+
+def test_sparse_layout_only_keeps_possible_obstructions(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A pair sharing just one axis cannot obstruct or touch along any axial ray.
+    parts = [Part(str(i), box_of((12*i, 12*i, 0), (12*i+6, 12*i+6, 4))) for i in range(101)]
+    parts.append(Part("above", box_of((0, 0, 40), (6, 6, 45))))
+    expected = apart.standing(np.asarray(parts[0].triangles), np.asarray(parts[-1].triangles))
+    calls = []
+    between = fit.between
+
+    def counted(a: np.ndarray, b: np.ndarray, way: np.ndarray) -> fit.Fit:
+        calls.append(way)
+        return between(a, b, way)
+
+    monkeypatch.setattr(fit, "between", counted)
+    found = measure(parts)
+    assert set(found.how) == {(0, 101)}
+    assert found.how[0, 101] == expected
+    assert not calls and not found.fits
+    assert apart.best_way(found.how, found.corners, 0, [1, 101], "up")[0] != "up"
+    assert apart.best_way(found.how, found.corners, 0, [1], "up") == ("up", 0)
+
+
+def test_fit_at_the_exact_reach_boundary_is_still_checked() -> None:
+    base = Part("Base", box_of((0, 0, 0), (5, 5, 5)))
+    cap = Part("Cap", box_of((0, 0, 5 + fit.REACH_MM), (5, 5, 12)))
+    assert measure([base, cap]).fits[0, 1].nearest_mm == pytest.approx(fit.REACH_MM)
 
 
 def test_a_lid_comes_off_upwards_and_the_box_stays() -> None:
@@ -586,3 +631,29 @@ def test_a_program_with_two_parts_from_the_locked_box_to_its_files(ask: Ask, mak
     assert status == 200 and [(part["name"], part["size_mm"][0]) for part in said["data"]["mesh"]["parts"]] == [("Box", 70), ("Lid", 70)]
     step = ask(f"/api/designs/{design.id}/1.step")[1].decode()
     assert all(f"PRODUCT('Box-v1 {name}" in step for name in ("Box", "Lid")) and step.count("MANIFOLD_SOLID_BREP") == 2
+
+
+def test_long_chain_of_parts_checks_the_last_name_and_parent() -> None:
+    said = [{"name": f"Pad {i}", "triangles": 12, "on": f"Pad {i + 1}" if i < 63 else None} for i in range(64)]
+    assert len(named.read(said, 64 * 12)) == 64
+    with pytest.raises(MakerError, match="carries itself"):
+        named.read([*said[:-1], {**said[-1], "on": "Pad 0"}], 64 * 12)
+    with pytest.raises(MakerError, match="Give each its own name"):
+        named.read([*said[:-1], {**said[-1], "name": "pad 0"}], 64 * 12)
+
+
+def test_larger_set_keeps_every_piece_in_the_print_files(ask: Ask, maker: Maker) -> None:
+    parts = tuple(Part(f"Tile {i}", box_of((i * 6, 0, 0), (i * 6 + 4, 3, 2))) for i in range(24))
+    design = kept_in(maker, parts, "Tiles")
+    status, packed = ask(f"/api/designs/{design.id}/1.3mf")
+    assert status == 200
+    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(packed)).read("3D/3dmodel.model"))
+    objects = model.findall(".//m:object", SPACES)
+    assert [one.get("name") for one in objects] == [part.name for part in parts]
+    assert [item.get("objectid") for item in model.findall(".//m:item", SPACES)] == [one.get("id") for one in objects]
+    status, packed = ask(f"/api/designs/{design.id}/1/parts.zip")
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        assert len(set(archive.namelist())) == 24
+        for index, name in enumerate(archive.namelist(), 1):
+            assert ask(f"/api/designs/{design.id}/1/parts/{index}.stl") == (200, archive.read(name))

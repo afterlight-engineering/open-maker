@@ -3,6 +3,7 @@ import { App } from "../App";
 import { api } from "../api/client";
 import { paint } from "../lib/colours";
 import { isHosted, setHosted } from "../lib/hosted";
+import { forget } from "../live/live";
 import { BEFORE } from "../lib/first";
 import type { StageProps } from "../viewer/Stage";
 
@@ -18,6 +19,7 @@ const button = (name: string) => screen.findByRole("button", { name });
 
 afterEach(() => {
   cleanup();
+  forget();
   setHosted(false);
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -57,6 +59,7 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
     if (path === "/api/printing") return data({ printers: [], slicers: [{ id: "fixture-slicer", allowed: true }] });
     if (path === "/api/printing/open") return data({ name: "Fixture slicer", version: "1", options: [], input: "3mf" });
     if (path === "/api/printing/slice") return data({ job: "fixture-job", filename: "Tray.gcode", seconds: 75, layers: 20, grams: 4, warnings: [] });
+    if (path === "/api/moving") return data({ mesh: version.mesh, size_mm: [220, 88, 16.5] });
     if (path === "/api/health") return data({ ...BEFORE, hosted, printer, ...(chat ? { ais: [ai] } : {}), own_printers: switched ? { tray: x2d } : {} });
     if (path === "/api/ai/look" && chat) return data({ ais: [ai] });
     if (path === "/api/printers") return data({ printers: [printer] });
@@ -184,6 +187,27 @@ it.each([false, true])("keeps the print steps and edited slice when the panel cl
   expect(await screen.findByRole("link", { name: "Download Tray.gcode" })).toBeVisible();
   expect(fake.calls.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(2);
   expect(fake.calls.filter(({ path }) => path.endsWith("/send"))).toHaveLength(0);
+});
+
+it.each(["Undo", "Redo"])("leaves sliced layers when %s restores a manual edit on the same version", async (action) => {
+  const { calls } = openDesign();
+  const size = await screen.findByRole("slider", { name: "Size, slider" });
+  fireEvent.change(size, { target: { value: "110" } });
+  fireEvent.blur(size);
+  await press(action === "Undo" ? "Reset" : "Undo");
+  expect(size).toHaveValue("100");
+  fireEvent.click(step("Prepare"));
+  await waitFor(() => expect(step("Prepare")).toHaveAttribute("aria-current", "step"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
+  await press("Slice");
+  await screen.findByText("Showing layers");
+  await press(action);
+  expect(screen.queryByText("Showing layers")).toBeNull();
+  expect(step("Adjust")).toHaveAttribute("aria-current", "step");
+  expect(step("Preview")).toBeDisabled();
+  expect(screen.getByRole("slider", { name: "Size, slider" })).toHaveValue("110");
+  expect(screen.queryByRole("link", { name: "Download Tray.gcode" })).toBeNull();
+  expect(calls.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(1);
 });
 
 it("keeps Adjust independent of printers and saves only a design colour", async () => {
@@ -531,6 +555,35 @@ it.each([false, true])("shows actual checks and the slice result in Chat without
   expect(calls.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(1);
   fireEvent.click(step("Adjust"));
   expect(screen.queryByText("Extra walls for the rim.")).toBeNull();
+});
+
+it("closes a pending slice review on a size edit and requires a fresh request after Undo", async () => {
+  openDesign(false, true, false, true);
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  const advice = vi.fn(() => Response.json({ ok: true, data: { use: "looks", reason: "Small details.",
+    settings: { layer_height: "0.12", wall_loops: "2" } } }));
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    if (url === "/api/printing/open") return Response.json({ ok: true, data: { input: "3mf", options: [{ key: "wall_loops" }] } });
+    if (url !== "/api/printing/advice") return fallback(url, options);
+    const response = advice();
+    await pending;
+    return response;
+  });
+  const request = "Check slice settings with Claude Code";
+  await press(request);
+  await waitFor(() => expect(advice).toHaveBeenCalledOnce());
+  const size = screen.getByRole("slider", { name: "Size, slider" });
+  fireEvent.change(size, { target: { value: "110" } });
+  fireEvent.blur(size);
+  await act(async () => finish());
+  await press("Undo");
+  const retry = await button(request);
+  expect(advice).toHaveBeenCalledOnce();
+  fireEvent.click(retry);
+  expect(await within(screen.getByRole("region", { name: "Adjust" })).findByText(/0.12 mm layers/)).toBeVisible();
+  expect(advice).toHaveBeenCalledTimes(2);
 });
 
 it("reviews slice settings inside Adjust and reuses the checked setup in Prepare", async () => {

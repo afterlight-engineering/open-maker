@@ -261,16 +261,20 @@ it("keeps only the active bed and its parts in colour, including during a batch 
 
 it("selects the part by its silhouette without changing the filament material", async () => {
   const { Shape } = await import("./View");
-  const { partGeometry } = await import("./geometry");
-  const geometry = partGeometry(built(1, [25, 20, 10]).mesh);
+  const { partGeometry, stretched } = await import("./geometry");
+  const geometry = stretched(partGeometry(built(1, [25, 20, 10]).mesh), [1, 1, 1.5]);
   const colour = { hexes: ["#ee2288"], finish: "glow" as const };
   const { result, rerender } = renderHook((selected: boolean) =>
     Shape({ selected, geometry, colour, surface: null, dimmed: false, dark: false, cut: null }), { initialProps: false });
-  const children = () => Children.toArray(result.current.props.children[0].props.children);
-  const material = () => ({ ...result.current.props.children[0].props.children[0].props });
+  const mesh = () => result.current.props.children.props.children[0];
+  const children = () => Children.toArray(mesh().props.children);
+  const material = () => ({ ...mesh().props.children[0].props });
   const original = material();
+  expect(original.polygonOffset).toBe(false);
   expect(children()).toHaveLength(1);
   rerender(true);
+  expect(result.current.props.scale).toEqual([1, 1, 1.5]);
+  expect(mesh().props.geometry).toBe(geometry.surface);
   expect(material()).toEqual(original);
   expect(children()).toHaveLength(2);
   expect(children()[1]).toMatchObject({ props: { angle: 0 } });

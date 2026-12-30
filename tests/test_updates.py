@@ -990,3 +990,103 @@ def test_a_release_leaves_the_apps_out(ours: Ours) -> None:
     listed = subprocess.run(["tar", "-tzf", str(out / "open-maker-0.1.0.tar.gz")], capture_output=True, text=True, check=True).stdout.split()
     assert "open-maker-0.1.0/install.sh" in listed and not [name for name in listed if "desktop" in name or "film" in name]
     assert {path.name for path in out.iterdir()} == {"install.sh", "latest", "latest.sig", "open-maker-0.1.0.tar.gz"}
+
+
+def test_back_checks_the_library_before_switching(ours: Ours, person: Person) -> None:
+    person.installs(ours.release("0.1.0"))
+    person.installs(ours.release("0.2.0"))
+    current = person.folder / "current"
+    (current / "open_maker").mkdir()
+    (current / "open_maker/back.py").touch()
+    first = everything(person.folder)
+    (current / "start").write_text('#!/bin/sh\n[ "$1" = --check-back ] && exit 3\n')
+    assert person.types("back").returncode != 0
+    assert person.uses == "0.2.0" and not (person.folder / "passed-over").exists()
+    assert (person.folder / "previous/VERSION").read_text() == "0.1.0"
+    assert (person.folder / "on-trial").read_bytes() == first["on-trial"]
+    (current / "start").write_text('#!/bin/sh\n[ "$1" = --check-back ]\n')
+    assert person.types("back").returncode == 0
+    assert person.uses == "0.1.0"
+
+
+def test_back_checks_all_roots_and_old_locks_without_writing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker import back
+    from open_maker.designs import Designs
+
+    settings, root = tmp_path / "settings", tmp_path / "designs"
+    monkeypatch.setattr(back, "usual", lambda: root)
+    back.check(settings)
+    store = Designs(root, b"key")
+    design = store.new("Tray")
+    back.check(settings)
+    file = design.folder / "design.json"
+    file.write_text(json.dumps({**json.loads(file.read_bytes()), "locked": ["width"]}))
+    old = everything(root)
+    with pytest.raises(SystemExit, match="cannot safely edit"):
+        back.check(settings)
+    assert everything(root) == old
+    mark = store.mark()
+    pref = settings / "settings.json"
+    pref.write_text(json.dumps({"folders": [{"folder": str(root), "id": "second", "mark": mark}]}))
+    monkeypatch.setattr(back, "usual", lambda: tmp_path / "empty")
+    with pytest.raises(SystemExit, match="cannot safely edit"):
+        back.check(settings)
+    root.rename(tmp_path / "elsewhere")
+    with pytest.raises(SystemExit, match="Reconnect"):
+        back.check(settings)
+    pref.write_text("{")
+    with pytest.raises(SystemExit, match="settings"):
+        back.check(settings)
+    assert pref.read_text() == "{"
+
+
+def test_close_the_app_before_going_back(tmp_path: Path) -> None:
+    from open_maker import back
+    from open_maker.folder import LOCK
+    from open_maker.system import lock
+
+    with (tmp_path / LOCK).open("ab") as running:
+        assert lock(running.fileno(), alone=False)
+        with pytest.raises(SystemExit, match="Close Open Maker"):
+            back.check(tmp_path)
+
+
+def test_old_installer_leaves_a_guarded_command_after_upgrade(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
+    person.installs(ours.release("0.1.0"))
+    next_one = ours.release("0.2.0")
+    person.installs(next_one, "--quiet")
+    launcher = person.folder / "open-maker"
+    expected = launcher.read_bytes()
+    previous = person.folder / "previous/install.sh"
+    # The previous installer wrote its own command when it fetched the new app.
+    previous.write_bytes(previous.read_bytes().replace(b"--check-back", b"--earlier"))
+    old = expected.replace(b"--check-back", b"--earlier")
+    launcher.write_bytes(old)
+    updates = looks(person, next_one, monkeypatch)[0]
+    updates.tidy()
+    assert launcher.read_bytes() == expected and os.access(launcher, os.X_OK)
+    launcher.write_bytes(old + b"# custom\n")
+    updates.tidy()
+    assert launcher.read_bytes() == old + b"# custom\n"
+
+
+def test_back_also_checks_recoverable_designs_and_the_folder_mark(tmp_path: Path) -> None:
+    from open_maker import back
+    from open_maker.designs import Designs
+
+    folder = tmp_path / "library"
+    store = Designs(folder, b"key")
+    design = store.new("Locked")
+    settings = Settings(tmp_path / "settings")
+    settings.set(designs={"folder": str(folder), "mark": "a different drive"})
+    with pytest.raises(SystemExit, match="Reconnect"):
+        back.check(settings.folder)
+    settings.set(designs={"folder": str(folder), "mark": store.mark()})
+    back.check(settings.folder)
+    design.locked = ("width",)
+    store.rename(design, "Pinned")
+    store.delete(design)
+    before = everything(folder)
+    with pytest.raises(SystemExit, match="cannot safely edit"):
+        back.check(settings.folder)
+    assert everything(folder) == before

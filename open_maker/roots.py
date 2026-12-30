@@ -45,25 +45,31 @@ def folders_in(folder: Path) -> list[Path]:
     """What a person takes for a folder. Not a hidden one, not a link (Windows has two kinds), and nothing that macOS shows as one thing, like an app."""
 
     try:
-        return sorted(path for path in folder.iterdir() if not path.name.startswith(".") and not path.is_symlink() and not path.is_junction() and path.is_dir() and not _BUNDLE.search(path.name))
+        return _folders_in(folder)
     except OSError:
         return []
+
+
+def _folders_in(folder: Path) -> list[Path]:
+    return sorted(path for path in folder.iterdir() if not path.name.startswith(".") and not path.is_symlink() and not path.is_junction() and path.is_dir() and not _BUNDLE.search(path.name))
 
 
 def is_design(folder: Path) -> bool:
     return (folder / "design.json").is_file()
 
 
-def walk(folder: Path, but: set[Path] = frozenset(), most: int = MOST) -> Iterator[Path]:  # type: ignore[assignment]
+def walk(folder: Path, but: set[Path] = frozenset(), most: int = MOST, *, strict: bool = False) -> Iterator[Path]:  # type: ignore[assignment]
     """The folder of each design in it, those that lie further up first. ``but``: folders that stand in the list by themselves."""
 
     level = [folder]
     while level:
         deeper: list[Path] = []
         for one in level:
-            for path in folders_in(one):
+            for path in _folders_in(one) if strict else folders_in(one):
                 most -= 1
                 if most < 0:
+                    if strict:
+                        raise ValueError("Too many folders to check every design.")
                     return
                 if is_design(path):
                     yield path

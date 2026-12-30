@@ -309,6 +309,19 @@ def machine_there(maker: Maker) -> Any:
     return made_of(maker, machine(0))
 
 
+def test_a_scene_never_interpolates_counts_or_spins_a_length(machine_there: Any) -> None:
+    version = machine_there[1]
+    version.schema.update({
+        "thread_turns": {**SIZE, "kind": "count"},
+        "travel": {**SIZE, "label": "Travel", "kind": "length"},
+        "winkel": {**SIZE, "label": "Winkel", "kind": "angle"},
+    })
+    assert sizes.movers({name: version.schema[name] for name in ("thread_turns", "travel", "winkel")}) == ["winkel"]
+    assert sizes.value_at(version.schema["travel"], 0.5) == 360
+    scene, left_out = says.held({"moved_by": "thread_turns", "also": {"size": "thread_turns", "over": [[0, 0], [1, 4]]}}, version)
+    assert left_out and scene["moved_by"] != "thread_turns" and "also" not in scene
+
+
 def test_a_scene_is_held_to_what_there_is(machine_there: Any) -> None:
     scene, left_out = says.held(
         {

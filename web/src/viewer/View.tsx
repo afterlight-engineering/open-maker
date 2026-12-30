@@ -7,6 +7,7 @@ import type { AreaSelection, BuiltRevision } from "../api/types";
 import { lit } from "../filaments/lit";
 import { useMaterial, type Paint } from "../filaments/look";
 import { number } from "../lib/words";
+import { ContactShade } from "./ContactShade";
 import { SHADE } from "../atwork/arrival";
 import { AtWork } from "../atwork/AtWork";
 import { percentOf } from "../byhand/edits";
@@ -22,8 +23,12 @@ import type { PlateOverview } from "../printing/usePlates";
 import { PlateGrid, plateGrid } from "./PlateGrid";
 import { BuildPlate, PlateEdge } from "./Plate";
 import { Turned } from "./Turned";
-import { useMovingGeometry } from "../live/useMovingGeometry";
+import type { useMovingGeometry } from "../live/useMovingGeometry";
 import { sizeOf, type PartGeometry } from "./geometry";
+import { countSurface, plainRow, rowPart, stationary } from "./countSurface";
+import { dense } from "../live/live";
+import { useDragResolution } from "./useDragResolution";
+import { DragPlan, useDragPlan, useDragSurface } from "./useDragSurface";
 import { seenBy } from "./eye";
 import { easeOutQuint, useReducedMotion } from "./motion";
 
@@ -45,6 +50,7 @@ export interface Room {
 
 export interface ViewProps {
   built: BuiltRevision | null;
+  drawing: ReturnType<typeof useMovingGeometry>;
   colour: Paint;
   room: Room;
   plate?: readonly number[];
@@ -222,19 +228,49 @@ function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, s
 export function Shape({ geometry, surface, colour, cut, dimmed, dark, selected }: ShapeProps) {
   const scene = useScene(dark);
   const { key, ...material } = useMaterial(colour, geometry, dimmed);
+  const displayed = useDragSurface(geometry, !cut && !dimmed && colour.hexes.length === 1 && !material.transparent);
   const planes = useMemo(() => (cut ? [planeOf(cut, geometry)] : []), [cut, geometry]);
   const { invalidate } = useThree();
   useEffect(() => invalidate(), [geometry, invalidate]); // the corners may have moved without anything new being there
   const deep = new Color(colour.hexes[0]).getHSL({ h: 0, s: 0, l: 0 }).l < 0.34; // a dark plastic: at night its edges are drawn light
   return (
     <group scale={geometry.stretch as [number, number, number]}>
-      <mesh ref={surface} geometry={geometry.surface} castShadow>
-        <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
-        {selected && <Outlines angle={0} thickness={2} color={dark ? "#91abff" : "#315af4"} toneMapped={false} clippingPlanes={planes} />}
+      {/* Arrival raises the inner group. Its last frame must never overwrite the slider scale. */}
+      <group>
+        <mesh ref={surface} geometry={displayed} castShadow>
+          <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
+          {selected && <Outlines angle={0} thickness={2} color={dark ? "#91abff" : "#315af4"} toneMapped={false} clippingPlanes={planes} />}
+        </mesh>
+        {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
+        <lineSegments geometry={geometry.edges}>
+          <lineBasicMaterial color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
+        </lineSegments>
+      </group>
+    </group>
+  );
+}
+
+/** A temporary row can remain visible while the exact build finishes. */
+function CountRow({ geometry, colour, surface, dark, light }: Pick<ShapeProps, "geometry" | "colour" | "surface" | "dark"> & Pick<Parts, "light">) {
+  const hex = colour.hexes[0]!;
+  const row = useMemo(() => countSurface(geometry, hex), [geometry, hex]);
+  useEffect(() => () => row.dispose(), [row]);
+  const { roughness, metalness } = useMaterial(colour, geometry, false);
+  const paleEdge = dark && new Color(hex).getHSL({ h: 0, s: 0, l: 0 }).l < 0.34;
+  const scene = useScene(dark);
+  return (
+    <group scale={geometry.stretch as [number, number, number]}>
+      <mesh ref={surface} geometry={row} onClick={(event) => {
+        if (event.delta > 4) return;
+        const at = rowPart(geometry.parts, event.faceIndex);
+        if (at === null) return;
+        event.stopPropagation();
+        light(at);
+      }}>
+        <meshStandardMaterial vertexColors roughness={roughness} metalness={metalness} side={DoubleSide} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
-      {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
       <lineSegments geometry={geometry.edges}>
-        <lineBasicMaterial color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
+        <lineBasicMaterial color={paleEdge ? scene.edge : "#232321"} transparent opacity={paleEdge ? 0.4 : 0.28} />
       </lineSegments>
     </group>
   );
@@ -298,12 +334,23 @@ const under = (grid: Mesh | null) => {
 };
 
 /** Its shadow, made from the whole design, and again for each shape that a slider gives it. Not with each word of the chat: a new design may be rising just then. */
-const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeometry; dark: boolean; colour: string; reach: number; moves: boolean }) {
-  return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
+const Shade = memo(function Shade({ dark, colour, reach, moves, held, slow }: { held: boolean; slow: boolean; of: PartGeometry; dark: boolean; colour: string; reach: number; moves: boolean }) {
+  return <ContactShade held={held} slow={slow} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} />;
 });
 
-export function View({ built, colour, room, plate, overview, sliced = false, sliceHeight = 0, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
-  const { own, geometry, larger } = useMovingGeometry(built);
+export function View({ built, drawing, colour, room, plate, overview, sliced = false, sliceHeight = 0, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
+  const { own, geometry, adjusting, denseDragging, larger } = drawing;
+  const held = drawing.previewing;
+  // Keep the same drawing path over a known count and its adjacent estimates.
+  // Remounting a separate component per part at those values causes hitches.
+  const counts = Boolean(built?.of && built.mesh.parts?.length && Object.values(built.of.schema).some((s) => s.kind === "count"));
+  const { resolution, slow } = useDragResolution(held, denseDragging, (built?.mesh.parts?.length ?? 0) > 1 || counts);
+  // Avoid rebuilding per-part views twice on release. Restore them when the exact drawing arrives.
+  const row = held && counts && geometry && parts && !dimmed && !sizes && !cut && !choosing && !area && !moved &&
+    geometry.parts.length === parts.list.length && plainRow(parts, colour) && stationary(geometry);
+  const complete = !geometry?.parts.length || geometry.parts.length === parts?.list.length;
+  const editable = complete && built?.of && dense(built.of);
+  const drag = useDragPlan(editable ? geometry?.mesh : undefined, denseDragging && !cut && !choosing && !area && !moved);
   const still = useReducedMotion();
   const dark = useDark();
   const scene = useScene(dark);
@@ -320,7 +367,7 @@ export function View({ built, colour, room, plate, overview, sliced = false, sli
   const spot = area && !area.feature ? <AreaBox area={area} color={scene.measure} /> : null;
   return (
     <Held>
-      <Canvas ref={canvas} className="canvas" frameloop="demand" dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true, preserveDrawingBuffer: true, alpha: true }} camera={{ fov: FIELD, near: 1, far: 6000, position: [150, 150, 240] }} aria-hidden="true">
+      <Canvas ref={canvas} className="canvas" frameloop="demand" dpr={resolution} gl={{ antialias: true, localClippingEnabled: true, preserveDrawingBuffer: true, alpha: true }} camera={{ fov: FIELD, near: 1, far: 6000, position: [150, 150, 240] }} aria-hidden="true">
         <hemisphereLight args={dark ? ["#ffffff", "#7f8aa8", 1.7] : ["#ffffff", "#b9b09a", 1.5]} />
         {/* at night two lights from behind draw a rim around the piece, so that dark plastic doesn't sink into the ground */}
         {dark ? <><directionalLight position={[-90, 14, -120]} intensity={1.7} color={scene.cool} /><directionalLight position={[130, 10, -70]} intensity={1.2} color={scene.warm} /></> : null}
@@ -329,8 +376,11 @@ export function View({ built, colour, room, plate, overview, sliced = false, sli
         <directionalLight position={[20, -120, 40]} intensity={0.5} />
         {!onPlate && geometry && built ? (
           <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
+            <DragPlan.Provider value={drag}>
             <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
-              {parts && geometry.parts.length === parts.list.length ? (
+              {row ? (
+                <CountRow light={parts.light} geometry={geometry} colour={colour} surface={surface} dark={dark} />
+              ) : parts && geometry.parts.length === parts.list.length ? (
                 <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} larger={larger} area={area} spot={spot} shape={Shape} />
               ) : (
                 <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
@@ -338,6 +388,7 @@ export function View({ built, colour, room, plate, overview, sliced = false, sli
               {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
               {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
             </group>
+            </DragPlan.Provider>
           </group>
         ) : null}
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
@@ -350,10 +401,10 @@ export function View({ built, colour, room, plate, overview, sliced = false, sli
           {!sliced && over ? <PlateEdge size={bed} colour={scene.measure} /> : null}
         </> : <>
           <Grid ref={under} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={10} cellThickness={0.8} cellColor={scene.cell} sectionSize={50} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, reach * 9)} fadeStrength={1.5} infiniteGrid />
-          {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}
+          {geometry && built ? <Shade held={held} slow={slow || denseDragging || counts} key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} reach={reach} moves={parts !== null || moved !== null} /> : null}
         </>}
         {children}
-        {!onPlate && <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />}
+        {!onPlate && <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} adjusting={adjusting} />}
         <SeesAll />
         <Turned onTurned={onTurned} />
         <OrbitControls makeDefault enabled={onPlate || !choosing} enableDamping={false} maxPolarAngle={bed ? Math.PI / 2 : Math.PI}

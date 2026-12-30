@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Sphere, Vector3 } from "three";
 import type { BuiltRevision, Mesh } from "../api/types";
+import { prefixSource } from "../live/count";
 import { partsBetween, type PartOfDesign } from "../parts/pose";
-import { ends, fill, sharpSides, solidOf, type Solid } from "./solid";
+import { fill, sharpSides, solidOf, type Solid } from "./solid";
 
 export type Three = readonly [number, number, number];
 
@@ -29,15 +30,48 @@ const made = new WeakMap<Mesh, PartGeometry>();
 export function partGeometry(mesh: Mesh): PartGeometry {
   const before = made.get(mesh);
   if (before) return before;
+  const prefix = prefixSource(mesh);
+  if (prefix) {
+    // Counts only drop complete, independent trailing parts. No vertex or
+    // adjacent triangle in this prefix can reference a discarded part.
+    const full = partGeometry(prefix);
+    const end = mesh.indices.length;
+    const surface = new BufferGeometry();
+    for (const name of ["position", "normal"]) {
+      const corners = full.surface.getAttribute(name).array.subarray(0, end * 3);
+      surface.setAttribute(name, new BufferAttribute(corners, 3));
+    }
+    const solid = { indices: mesh.indices, across: full.solid.across.subarray(0, end) };
+    const stop = full.sides.findIndex((side) => side >= end);
+    const sides = full.sides.subarray(0, stop < 0 ? full.sides.length : stop);
+    const edges = edgesOf(surface, sides);
+    const part = placed({ mesh, solid, surface, edges, sides, parts: mesh.parts ?? [] }, boxOf(mesh.vertices));
+    made.set(mesh, part);
+    return part;
+  }
   const solid = solidOf(mesh);
   const { surface, positions, normals } = surfaceFor(mesh.indices.length);
   fill(mesh.indices, mesh.vertices, positions, normals);
   const sides = sharpSides(solid, normals);
-  const edges = new BufferGeometry();
-  edges.setAttribute("position", new BufferAttribute(ends(sides, mesh.indices, mesh.vertices), 3));
+  const edges = edgesOf(surface, sides);
   const part = placed({ mesh, solid, surface, edges, sides, parts: mesh.parts ?? [] }, boxOf(mesh.vertices));
   made.set(mesh, part);
   return part;
+}
+
+/** Each line joins two corners already on the graphics card. Only their numbers are new. */
+function edgesOf(surface: BufferGeometry, sides: Int32Array) {
+  const positions = surface.getAttribute("position");
+  const ends = positions.count > 65535 ? new Uint32Array(sides.length * 2) : new Uint16Array(sides.length * 2);
+  sides.forEach((side, at) => {
+    const next = side % 3 === 2 ? side - 2 : side + 1;
+    ends[at * 2] = surface.index ? surface.index.getX(side) : side;
+    ends[at * 2 + 1] = surface.index ? surface.index.getX(next) : next;
+  });
+  const edges = new BufferGeometry();
+  edges.setAttribute("position", positions);
+  edges.setIndex(new BufferAttribute(ends, 1));
+  return edges;
 }
 
 function surfaceFor(corners: number) {
@@ -74,24 +108,52 @@ export function stretched(part: PartGeometry, by: Three): PartGeometry {
 
 /** Between two shapes with the same corners, or a little beyond them. Each new one is written over the last. */
 export function blender() {
-  let of: { from: Mesh; to: Mesh; vertices: Float32Array; sides: Int32Array; surface: BufferGeometry; positions: Float32Array; normals: Float32Array; edges: BufferGeometry } | null = null;
+  let held: { from: Mesh; vertices: Float32Array; surface: BufferGeometry; edges: BufferGeometry } | null = null;
+  let of: { from: Mesh; vertices: Float32Array; sides: Int32Array; surface: BufferGeometry; positions: Float32Array; normals: Float32Array; edges: BufferGeometry } | null = null;
+  function draw(from: Mesh, parts: PartOfDesign[], move: (vertices: Float32Array) => void) {
+    held = null;
+    const first = partGeometry(from);
+    if (of?.from !== from) {
+      const drawn = surfaceFor(from.indices.length);
+      const { sides } = first;
+      const edges = edgesOf(drawn.surface, sides);
+      for (const what of Object.values(drawn.surface.attributes)) (what as BufferAttribute).setUsage(DynamicDrawUsage);
+      of = { from, vertices: new Float32Array(from.vertices.length), sides, edges, ...drawn };
+    }
+    const { vertices, positions, normals, surface, edges, sides } = of;
+    move(vertices);
+    fill(from.indices, vertices, positions, normals);
+    for (const what of Object.values(surface.attributes)) what.needsUpdate = true;
+    return placed({ mesh: from, solid: first.solid, surface, edges, sides, parts }, boxOf(vertices));
+  }
   return {
-    at(from: Mesh, to: Mesh, share: number): PartGeometry {
-      const first = partGeometry(from);
-      if (of?.from !== from || of.to !== to) {
-        const drawn = surfaceFor(from.indices.length);
-        const sides = sharpSides(first.solid, first.surface.getAttribute("normal").array as Float32Array);
-        const edges = new BufferGeometry();
-        edges.setAttribute("position", new BufferAttribute(new Float32Array(sides.length * 6), 3));
-        for (const one of [drawn.surface, edges]) for (const what of Object.values(one.attributes)) (what as BufferAttribute).setUsage(DynamicDrawUsage);
-        of = { from, to, vertices: new Float32Array(from.vertices.length), sides, edges, ...drawn };
+    clear() {
+      of = held = null;
+    },
+    // A held axial preview has a single body. Keep one position per vertex
+    // until the viewer chooses which triangles need flat normals this frame.
+    indexed(from: Mesh, move: (display: Float32Array) => void): PartGeometry {
+      of = null;
+      const { solid, sides } = partGeometry(from);
+      if (held?.from !== from) {
+        const vertices = new Float32Array(from.vertices.length);
+        const surface = new BufferGeometry().setIndex(from.indices);
+        surface.setAttribute("position", new BufferAttribute(vertices, 3).setUsage(DynamicDrawUsage));
+        held = { from, vertices, surface, edges: edgesOf(surface, sides) };
       }
-      const { vertices, positions, normals, surface, edges, sides } = of;
-      for (let at = 0; at < vertices.length; at += 1) vertices[at] = from.vertices[at]! + (to.vertices[at]! - from.vertices[at]!) * share;
-      fill(from.indices, vertices, positions, normals);
-      ends(sides, from.indices, vertices, edges.getAttribute("position").array as Float32Array<ArrayBuffer>);
-      for (const one of [surface, edges]) for (const what of Object.values(one.attributes)) what.needsUpdate = true;
-      return placed({ mesh: from, solid: first.solid, surface, edges, sides, parts: partsBetween(first.parts, to.parts ?? [], share) }, boxOf(vertices));
+      const { vertices, surface, edges } = held;
+      move(vertices);
+      surface.getAttribute("position").needsUpdate = true;
+      return placed({ mesh: from, solid, surface, edges, sides, parts: [] }, boxOf(vertices));
+    },
+    at(from: Mesh, to: Mesh, share: number): PartGeometry {
+      return draw(from, partsBetween(partGeometry(from).parts, to.parts ?? [], share), (vertices) => {
+        for (let at = 0; at < vertices.length; at += 1) vertices[at] = from.vertices[at]! + (to.vertices[at]! - from.vertices[at]!) * share;
+      });
+    },
+    /** Always start from the untouched drawing. Only the display buffers carry the estimate. */
+    estimate(from: Mesh, move: (display: Float32Array) => void): PartGeometry {
+      return draw(from, [], move);
     },
   };
 }

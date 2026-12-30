@@ -9,6 +9,7 @@ nothing before it (:meth:`native.Native.draw`).
 
 from __future__ import annotations
 
+import struct
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -19,11 +20,12 @@ import numpy as np
 
 from ..edits import Edit, job
 from ..parts import named
-from . import Rough
+from . import MEMORY_BYTES, Rough
 from .box import Box, Boxes, left
+from .closed import without_empty_faces
 from .errors import MakerError
-from .program import safe_traceback
-from .stl import Triangle, read_stl_bytes
+from .program import direct_mesh, direct_worker, safe_traceback
+from .stl import Triangle, binary_corners, read_stl_bytes
 
 QUIET_SECONDS = 60.0
 
@@ -44,22 +46,28 @@ class Live:
 
         by_hand = job(edits)
         with self._drawing:
-            said: dict[str, Any] | None = None
-            while said is None:
+            while True:
                 if newer():
                     return None
                 box = self._box_for((code, by_hand.get("edits")))
                 if newer():  # it took a while to load, and stays open for them
                     return None
+                if box.direct:
+                    self._boxes.prepare_direct(parts=not direct_mesh(code))
                 tired, gave_up, begun = box.drew, False, time.monotonic()
 
                 def stopped() -> bool:
                     nonlocal gave_up
-                    gave_up = gave_up or (newer() and better_anew(time.monotonic() - begun, self._took))  # noqa: B023 - it is asked in this round only
+                    # The final drawing has its own fresh box. An obsolete preview
+                    # needn't finish to keep its box warm once the hand lets go.
+                    if newer():
+                        gave_up = gave_up or self._boxes.at_work or better_anew(time.monotonic() - begun, self._took)  # noqa: B023
                     return gave_up
 
                 try:
                     said = box.rough(code, sizes, stopped, **by_hand)
+                    if said is not None:
+                        break
                 except MakerError:
                     tired = tired and not box.waits  # it had drawn much already, and used up its share: once more in a new one
                     self._close_box()  # whatever it was doing goes on in there
@@ -71,22 +79,26 @@ class Live:
             self._rest_later()
             if not said.get("ok"):
                 raise MakerError(422, "not_drawn", "The program could not draw this.", traceback=safe_traceback(str(said.get("exception")), str(said.get("traceback"))))
-            triangles = _corners(box.stl)
-            return Rough(triangles, named.read(said["parts"], len(triangles), edits) if said.get("parts") else [])
+            return _preview(box.stl, said.get("parts"), edits)
 
     def _box_for(self, code: tuple[str, Any]) -> Box:
         with self._held:
             if self._closed:
                 raise MakerError(409, "stopped", "Open Maker is ending.")
-            if self._box and self._code == code and self._box.waits:
+            # Native allocations can stay in a warm worker across edits.
+            # Leave room for another draw of similar size. A single draw
+            # still has the full memory budget and is never retried here.
+            if self._box and self._code == code and self._box.waits and self._box.peak_bytes < MEMORY_BYTES // 2:
                 return self._box
         self._close_box()
-        box = self._boxes.take()
+        direct = direct_worker(code[0], code[1])
+        box = Box(direct=True) if direct else self._boxes.take()
         with self._held:
             if self._code != code:
                 self._took = None
             self._box, self._code = box, code
-        self._boxes.soon()  # for the version that comes after this
+        if not direct:
+            self._boxes.soon()  # for the version that comes after this
         box.load()
         return box
 
@@ -132,7 +144,43 @@ def _corners(stl: Path) -> list[Triangle]:
     """What the program left, as numbers and nothing else. Corners that belong together get the same ones."""
 
     try:
-        corners = np.asarray(read_stl_bytes(left(stl))[1], dtype=np.float64)
+        data = left(stl)
+        try:
+            # Binary corners are already float32. Round in float64 as before,
+            # without constructing every tuple twice.
+            corners = binary_corners(data).astype(np.float64)
+        except ValueError:
+            corners = np.asarray(read_stl_bytes(data)[1], dtype=np.float64)
+        if not len(corners):
+            raise ValueError("STL does not contain any triangles")
     except (OSError, ValueError) as exc:
         raise MakerError(422, "not_drawn", "The program ended without a shape.") from exc
-    return [tuple(map(tuple, face)) for face in (corners.round(4) + 0.0).tolist()]
+    # Unpack each face directly instead of allocating a second nested list
+    # of all the coordinates while a new slider position is waiting.
+    np.round(corners, 4, out=corners)
+    corners += 0.0
+    return [((ax, ay, az), (bx, by, bz), (cx, cy, cz))
+            for ax, ay, az, bx, by, bz, cx, cy, cz in struct.iter_unpack("=9d", corners)]
+
+
+def _preview(stl: Path, said: Any, edits: Sequence[Edit]) -> Rough:
+    triangles = _corners(stl)
+    # Rounding can collapse tiny edges. As in a final build, omit triangles
+    # with repeated corners, after validating the original part boundaries.
+    if said is None:
+        visible = without_empty_faces(triangles)
+        if not visible:
+            raise MakerError(422, "not_drawn", "The preview has no visible faces.")
+        return Rough(visible)
+    parts = named.read(said, len(triangles), edits)
+    visible = []
+    start = 0
+    for part in parts:
+        end = start + part["triangles"]
+        keep = without_empty_faces(triangles[start:end])
+        if not keep:
+            raise MakerError(422, "not_drawn", f"The part “{part['name']}” has no visible faces in the preview.")
+        visible.extend(keep)
+        part["triangles"] = len(keep)
+        start = end
+    return Rough(visible, parts)

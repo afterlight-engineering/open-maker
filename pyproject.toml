@@ -16,7 +16,7 @@ authors = [{ name = "Afterlight Engineering" }]
 keywords = ["text-to-cad", "ai-cad", "3d-printing", "parametric", "build123d", "stl", "3mf"]
 dependencies = [
   # The drawing library. Pinned: a newer one draws some shapes differently, so it is changed on purpose and with the tests.
-  "build123d==0.11.1",
+  "build123d==0.15.0",
   "numpy==2.5.5",
   # For the AIs that speak the Agent Client Protocol.
   "agent-client-protocol==1.1.0",
@@ -44,9 +44,6 @@ python-preference = "only-managed"
 # The box may not store what Python compiles, so it is compiled once, when it is installed. Without it every drawing
 # would begin with 20 seconds of that.
 compile-bytecode = true
-# What the drawing library brings for notebooks and for guessing shapes from scans. Open Maker uses neither, and they take
-# some fifty megabytes. `box/run_design.py` tells the library that they are not there.
-override-dependencies = ["scikit-learn; sys_platform == 'never'"]
 
 # The one place where the number of the version stands. `tools/release.py` changes it.
 [tool.hatch.version]
@@ -77,7 +74,7 @@ include = ["open_maker", "tools"]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"
 pythonPlatform = "Linux" # the same everywhere, or the list would be another one on each computer
-reportMissingImports = false # Pillow is only there on Windows, and the tests find a wrong name
+reportMissingImports = false # Some imports are specific to one OS. The tests find a wrong name.
 reportMissingModuleSource = false
 
 [tool.pytest.ini_options]

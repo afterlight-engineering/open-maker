@@ -2,15 +2,26 @@
 .adjust .head { gap: var(--x8); }
 .adjust .rests { display: flex; flex: 1; align-items: center; min-width: 0; color: var(--soft); font-size: var(--text-small); font-weight: 400; white-space: nowrap; }
 .adjust .rests .dots { margin-right: var(--x6); }
+.adjust .head:has(.preview-label) { display: grid; grid-template-columns: 1fr auto auto; grid-template-rows: 1fr 1fr; row-gap: 0; }
+.adjust .head:has(.preview-label) > b { align-self: end; }
+.adjust .rests:has(.preview-label) { grid-column: 1; align-self: start; }
+.adjust .head:has(.preview-label) > .unsaved { grid-area: 1 / 2 / -1; }
+.adjust .head:has(.preview-label) > button { grid-area: 1 / 3 / -1; }
 .unsaved { display: flex; flex: none; gap: var(--x6); }
 .unsaved > button { height: var(--press-small); padding: 0 var(--x12); font-size: var(--text-small); }
-.sizes { display: grid; gap: var(--x12); }
+.sizes, .size-group { display: grid; gap: var(--x12); }
+.size-group h3 { color: var(--soft); font-size: var(--text-small); font-weight: 500; }
 .one-size { position: relative; }
 
 /* One size. Its number stands in a field, and every field ends in the same line. */
 .size { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--x8); }
+.size:has(> .icon-button) { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.size > .icon-button { width: var(--press-small); height: var(--press-small); color: var(--soft); }
+.size > .icon-button[aria-pressed="true"] { color: var(--blue); }
+.size > .icon-button[aria-disabled="true"] { cursor: progress; }
 .size .name { overflow: hidden; line-height: 1.3; text-overflow: ellipsis; user-select: none; -webkit-user-select: none; }
 .size .limit { color: var(--blue); font-size: var(--text-small); font-weight: 500; }
+.size .hint { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .entry { display: flex; align-items: baseline; height: var(--entry); padding: 0 var(--x8); border-radius: var(--r); background: var(--tile); font-weight: 500; line-height: var(--entry); cursor: text; }
 .entry:hover:has(input:enabled) { background: var(--tile-over); }
 .entry:focus-within { background: var(--tile-over); }

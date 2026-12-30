@@ -1,5 +1,7 @@
 import type { Mesh, Size } from "../api/types";
 import type { Three } from "../viewer/geometry";
+import { axialEstimate, type Axial } from "./axial";
+import { countEstimate } from "./count";
 
 /** A shape that was really drawn, and the sizes it was drawn with. */
 export interface Drawn {
@@ -14,7 +16,7 @@ export interface Drawn {
 }
 
 /** What stands for a size until it is drawn: a real shape as it is, one that is stretched, or one between two others. */
-export type Stand = { size_mm: number[]; stretch: Three; percent: number } & ({ mesh: Mesh; parts?: Mesh["parts"] } | { from: Mesh; to: Mesh; share: number });
+export type Stand = { size_mm: number[]; stretch: Three; percent: number; axial?: Axial } & ({ mesh: Mesh; parts?: Mesh["parts"] } | { from: Mesh; to: Mesh; share: number });
 
 const NAMED: [RegExp, readonly number[]][] = [
   [/height|high|tall/i, [2]],
@@ -51,16 +53,18 @@ export function follow(drawn: readonly Drawn[], schema: Record<string, Size>, wa
   const right = drawn.filter((one) => same(wanted, one.sizes));
   const fine = right.filter((one) => !one.rough);
   const real = fine.find((one) => percentIn(one) === percent) ?? fine[0] ?? right[0];
-  const stand = real ? { mesh: real.mesh, stretch: WHOLE, size_mm: [...real.size_mm], percent: percentIn(real) } : (blended(drawn, wanted) ?? drawnOut(drawn, schema, wanted, slopes));
+  const stand = real ? { mesh: real.mesh, stretch: WHOLE, size_mm: [...real.size_mm], percent: percentIn(real) }
+    : (countEstimate(drawn, schema, wanted) ?? axialEstimate(drawn, schema, wanted) ?? blended(drawn, schema, wanted) ?? drawnOut(drawn, schema, wanted, slopes));
   // All of it larger or smaller is no guess: every shape there is only has to be stretched the same way along each axis.
   const by = percent / stand.percent;
   return { ...stand, stretch: by === 1 ? stand.stretch : (stand.stretch.map((one) => one * by) as unknown as Three), size_mm: stand.size_mm.map((side) => side * (percent / 100)) };
 }
 
 /** Two shapes that differ from it in nothing but this one size, and have the same corners: each corner goes on along its way. */
-function blended(drawn: readonly Drawn[], wanted: Record<string, number>): Stand | null {
+function blended(drawn: readonly Drawn[], schema: Record<string, Size>, wanted: Record<string, number>): Stand | null {
   const apart = (one: Drawn) => Object.keys(wanted).filter((name) => one.sizes[name] !== wanted[name]);
   for (const name of new Set(drawn.flatMap(apart))) {
+    if (schema[name]?.kind === "count") continue;
     const goal = wanted[name]!;
     const [near, ...others] = drawn
       .filter((one) => apart(one).join() === name)
@@ -91,7 +95,7 @@ function drawnOut(drawn: readonly Drawn[], schema: Record<string, Size>, wanted:
   let parts: Mesh["parts"];
   for (const name of Object.keys(wanted)) {
     const more = wanted[name]! - nearest.sizes[name]!;
-    if (!more) continue;
+    if (!more || schema[name]?.kind === "count") continue;
     if (name === slide?.name && wanted[name]! > 0) {
       const opens = { to: slide.to, by: wanted[name]! * (percentIn(nearest) / 100) };
       parts = nearest.mesh.parts?.map((part) => part === slide.part ? { ...part, opens } : part);
@@ -103,12 +107,15 @@ function drawnOut(drawn: readonly Drawn[], schema: Record<string, Size>, wanted:
   return { mesh: nearest.mesh, ...(parts && { parts }), stretch: stretch as unknown as Three, percent: percentIn(nearest), size_mm: nearest.size_mm.map((side, axis) => side * stretch[axis]!) };
 }
 
+const couldBeLength = (size?: Size) => size?.kind === undefined || size.kind === "length";
+
 /** Until a second drawing arrives, only predict travel for one slide with one matching size and label. */
 function slideOf(drawn: Drawn, schema: Record<string, Size>) {
   const [part, other] = drawn.mesh.parts?.filter(({ opens }) => opens && "by" in opens) ?? [];
   if (other || !part?.opens || !("by" in part.opens)) return;
   const { by, to } = part.opens;
   const [name, second] = Object.keys(drawn.sizes).filter((key) =>
+    couldBeLength(schema[key]) &&
     /\b(?:opening distance|slide distance|travel)\b/i.test(schema[key]?.label ?? "") &&
     Math.abs(by - drawn.sizes[key]! * (percentIn(drawn) / 100)) <= Number.EPSILON * by);
   if (name && !second) return { name, part, to };
@@ -124,7 +131,8 @@ const slopesByName = (name: string, schema: Record<string, Size>, drawn: Drawn) 
  * 95 high, and "Wall 2.4" is none of them. This is only for the first moment: two drawings say it better ({@link slopesFrom}).
  */
 export function axesOf(name: string, schema: Record<string, Size>, { sizes, size_mm }: Drawn): number[] {
-  const says = (one: string) => NAMED.find(([words]) => words.test(schema[one]?.label ?? ""))?.[1] ?? [];
+  if (!couldBeLength(schema[name])) return [];
+  const says = (one: string) => couldBeLength(schema[one]) ? NAMED.find(([words]) => words.test(schema[one]?.label ?? ""))?.[1] ?? [] : [];
   const is = (one: string, axis: number) => Math.abs(size_mm[axis]! - sizes[one]!) <= Math.max(0.5, sizes[one]! * 0.02);
   const mine = says(name);
   const equal = [0, 1, 2].filter((axis) => is(name, axis));

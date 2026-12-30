@@ -5,6 +5,11 @@ from __future__ import annotations
 import math
 import struct
 from collections.abc import Iterable
+from itertools import chain
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import numpy as np
 
 Triangle = tuple[
     tuple[float, float, float],
@@ -15,9 +20,10 @@ Triangle = tuple[
 # are treated as the same point.  Geometry producers import this value instead
 # of carrying a second literal that can drift away from the validator.
 DEFAULT_WELD_MM = 1e-3
+VERTEX_GRID_DECIMALS = 5  # the final drawing snaps to a 1e-5 mm grid
 
 
-def _read_binary_stl(data: bytes) -> list[Triangle] | None:
+def _records(data: bytes) -> np.ndarray | None:
     if len(data) < 84:
         return None
     triangle_count = struct.unpack_from("<I", data, 80)[0]
@@ -26,21 +32,60 @@ def _read_binary_stl(data: bytes) -> list[Triangle] | None:
         return None
     import numpy as np  # only here: most of what imports this file reads no shape
 
-    corners = np.frombuffer(data, dtype=[("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("more", "<u2")], count=triangle_count, offset=84)["corners"]
-    if not np.isfinite(corners).all():
+    records = np.frombuffer(data, dtype=[("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("more", "<u2")], count=triangle_count, offset=84)
+    if not np.isfinite(records["corners"]).all():
         raise ValueError("A corner in the STL lies nowhere")
+    return records
 
-    triangles: list[Triangle] = []
-    offset = 84
-    for _ in range(triangle_count):
-        offset += 12
-        triangle = []
-        for _vertex in range(3):
-            triangle.append(struct.unpack_from("<fff", data, offset))
-            offset += 12
-        offset += 2
-        triangles.append(tuple(triangle))
-    return triangles
+
+def snapped_binary_stl(data: bytes, header: bytes) -> bytes | None:
+    """Make our own binary file from just the corners, before building the list of triangles."""
+
+    records = _records(data)
+    if records is None:
+        return None
+    import numpy as np
+
+    payload = bytearray(len(data))  # discard the job's header, normals and attributes
+    payload[:80] = header[:80].ljust(80, b"\0")
+    struct.pack_into("<I", payload, 80, len(records))
+    output = np.frombuffer(payload, dtype=records.dtype, offset=84)["corners"]
+    # Scale float32 coordinates in float64. The 24 significant bits times 100000
+    # fit exactly, so even half-grid ties round as in Python. Bound scratch memory.
+    for first in range(0, len(records), 32768):
+        block = slice(first, first + 32768)
+        points = records["corners"][block].astype(np.float64)
+        np.round(points, VERTEX_GRID_DECIMALS, out=points)
+        output[block] = points + 0.0
+    return bytes(payload)
+
+
+def _read_binary_stl(data: bytes) -> list[Triangle] | None:
+    records = _records(data)
+    if records is None:
+        return None
+
+    # Adjacent faces usually share two corners. Compare the original bits so even
+    # signed zeros stay distinct. Unpack all three keys in a single C-level pass.
+    points: dict[bytes, tuple[float, float, float]] = {}
+
+    def vertex(key: bytes) -> tuple[float, float, float]:
+        point = points.get(key)
+        if point is None:
+            if len(points) >= 262_144:  # bound scratch space even for disconnected faces
+                points.clear()
+            point = points[key] = struct.unpack("<fff", key)
+        return point
+
+    return [(vertex(a), vertex(b), vertex(c)) for a, b, c in struct.iter_unpack("<12x12s12s12s2x", memoryview(data)[84:])]
+
+
+def binary_corners(data: bytes) -> np.ndarray:
+    """A read-only view of the same float32 triples the binary reader returns."""
+    records = _records(data)
+    if records is None:
+        raise ValueError("Not a complete binary STL")
+    return records["corners"]
 
 
 def _read_ascii_stl(data: bytes) -> list[Triangle]:
@@ -184,33 +229,45 @@ def read_stl_bytes(data: bytes) -> tuple[str, list[Triangle]]:
 def binary_stl_bytes(triangles: Iterable[Triangle], header: bytes) -> bytes:
     """Encode triangles as binary STL, refusing what float32 or the count field cannot hold."""
 
-    mesh = list(triangles)
-    if len(mesh) > 0xFFFFFFFF:
-        raise ValueError("Mesh has too many triangles for binary STL")
-    payload = bytearray(header[:80].ljust(80, b"\0"))
-    payload.extend(struct.pack("<I", len(mesh)))
-    for triangle in mesh:
+    # Leave room for the count, so a generator of snapped corners needn't
+    # materialise a second copy of every face before writing the first one.
+    payload = bytearray(header[:80].ljust(84, b"\0"))
+    # Zero normals and attributes. Precompile once for the whole stream.
+    encode = struct.Struct("<12x9f2x").pack
+    count = 0
+    for count, (a, b, c) in enumerate(triangles, 1):
+        if count > 0xFFFFFFFF:
+            raise ValueError("Mesh has too many triangles for binary STL")
         try:
-            payload.extend(
-                struct.pack(
-                    "<12fH",
-                    0.0,
-                    0.0,
-                    0.0,
-                    *(coordinate for vertex in triangle for coordinate in vertex),
-                    0,
-                )
-            )
+            payload.extend(encode(*a, *b, *c))
         # A finite coordinate outside the float32 range raises OverflowError, which is not a struct.error.
         except (struct.error, OverflowError) as exc:
             raise ValueError("Mesh coordinates cannot be represented by binary STL") from exc
+    struct.pack_into("<I", payload, 80, count)
     return bytes(payload)
 
 
 def mesh_dimensions(triangles: Iterable[Triangle]) -> tuple[float, float, float]:
     """How long, deep and high it is."""
 
-    points = [point for triangle in triangles for point in triangle]
-    if not points:
+    # Bounds are needed for every named component. Visit each point once,
+    # without building a second list or retaining the input stream.
+    points = chain.from_iterable(triangles)
+    first = next(points, None)
+    if first is None:
         raise ValueError("An empty mesh has no dimensions")
-    return tuple(max(p[axis] for p in points) - min(p[axis] for p in points) for axis in range(3))  # type: ignore[return-value]
+    left, front, low = right, back, high = first
+    for x, y, z in points:
+        if x < left:
+            left = x
+        if x > right:
+            right = x
+        if y < front:
+            front = y
+        if y > back:
+            back = y
+        if z < low:
+            low = z
+        if z > high:
+            high = z
+    return right - left, back - front, high - low

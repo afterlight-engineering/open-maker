@@ -6,7 +6,7 @@ Thank you to everybody who made these. This list is written by `tools/third_part
 
 They are not part of this repository. Whoever installs Open Maker in the Terminal fetches them with `uv` from their makers, in exactly these versions. The apps for Mac, Windows and Linux bring them along, with the texts of their licences.
 
-The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (LGPL-2.1 with the Open CASCADE exception). It comes inside the package cadquery-ocp-novtk: in the Terminal from PyPI, and in the apps already packed. Open Maker doesn't change it. It is a file of its own, so you may replace it with a version of yours.
+The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (LGPL-2.1 with the Open CASCADE exception). It comes inside the package nanocct, in the Terminal from PyPI, and in the apps already packed. Open Maker doesn't change it. It is a file of its own, so you may replace it with a version of yours.
 
 | | Version | Licence |
 | --- | --- | --- |
@@ -16,12 +16,13 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [anyio](https://pypi.org/project/anyio/) | 4.16.0 | MIT |
 | [anytree](https://pypi.org/project/anytree/) | 2.13.0 | Apache-2.0 |
 | [asttokens](https://pypi.org/project/asttokens/) | 3.0.2 | Apache 2.0 |
-| [build123d](https://pypi.org/project/build123d/) | 0.11.1 | Apache Software License |
-| [cadquery-ocp-novtk](https://pypi.org/project/cadquery-ocp-novtk/) | 7.9.3.1.1 | Apache-2.0; holds Open CASCADE Technology (LGPL-2.1 with exception), FreeImage (FreeImage Public License, or GPL-2.0 or GPL-3.0), LibRaw (LGPL-2.1 or CDDL-1.0) and others, and on Windows two runtime files by Microsoft |
-| [cadquery-ocp-proxy](https://pypi.org/project/cadquery-ocp-proxy/) | 7.9.3.1.1 | Apache Software License |
+| [bd-materials](https://pypi.org/project/bd-materials/) | 0.2.6 | Apache-2.0 |
+| [build123d](https://pypi.org/project/build123d/) | 0.15.0 | Apache Software License |
 | [certifi](https://pypi.org/project/certifi/) | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) |
 | [charset-normalizer](https://pypi.org/project/charset-normalizer/) | 3.5.3 | MIT |
 | [colorama](https://pypi.org/project/colorama/) | 0.4.6 | BSD-3-Clause. Only on Windows |
+| [dataclasses-json](https://pypi.org/project/dataclasses-json/) | 0.6.7 | MIT License |
+| [deprecated](https://pypi.org/project/deprecated/) | 3.0.1 | MIT |
 | [docstring-parser](https://pypi.org/project/docstring-parser/) | 0.18.0 | MIT License |
 | [executing](https://pypi.org/project/executing/) | 2.3.0 | MIT License |
 | [ezdxf](https://pypi.org/project/ezdxf/) | 1.4.5 | MIT License |
@@ -35,21 +36,25 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [jedi](https://pypi.org/project/jedi/) | 0.20.2 | MIT License |
 | [jiter](https://pypi.org/project/jiter/) | 0.21.0 | MIT |
 | [lib3mf](https://pypi.org/project/lib3mf/) | 2.5.0 | BSD License |
+| [marshmallow](https://pypi.org/project/marshmallow/) | 3.26.2 | MIT License |
 | [matplotlib-inline](https://pypi.org/project/matplotlib-inline/) | 0.2.2 | BSD-3-Clause |
-| [mpmath](https://pypi.org/project/mpmath/) | 1.3.0 | BSD License |
+| [mypy-extensions](https://pypi.org/project/mypy-extensions/) | 1.2.0 | MIT |
+| [nanocct](https://pypi.org/project/nanocct/) | 8.0.2.2 | Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0 AND Unicode-3.0 AND dtoa AND LicenseRef-FlexLexer AND MIT AND LicenseRef-Khronos-khrplatform AND Bitstream-Vera AND FTL AND FreeImage AND Zlib AND libpng-2.0 AND libpng-1.6.35 AND LicenseRef-IJG-libjpeg-10 AND libtiff AND BSD-2-Clause AND BSD-3-Clause |
 | [numpy](https://pypi.org/project/numpy/) | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; holds OpenBLAS (BSD-3-Clause) and libgfortran (GPL-3.0 with the runtime exception), and on Windows a runtime file by Microsoft |
-| [ocp-gordon](https://pypi.org/project/ocp-gordon/) | 0.2.2 | Apache-2.0 |
-| [ocpsvg](https://pypi.org/project/ocpsvg/) | 0.6.0 | Apache-2.0 |
+| [ocp-gordon](https://pypi.org/project/ocp-gordon/) | 0.4.0 | Apache-2.0 |
+| [ocpsvg](https://pypi.org/project/ocpsvg/) | 0.8.0 | Apache-2.0 |
 | [opentelemetry-api](https://pypi.org/project/opentelemetry-api/) | 1.46.2 | Apache-2.0 |
 | [parso](https://pypi.org/project/parso/) | 0.8.8 | MIT License |
 | [pexpect](https://pypi.org/project/pexpect/) | 4.9.0 | ISC License (ISCL) |
-| [pillow](https://pypi.org/project/pillow/) | 13.0.0 | MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own. Only on Windows and Linux |
+| [pillow](https://pypi.org/project/pillow/) | 13.0.0 | MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own |
+| [platformdirs](https://pypi.org/project/platformdirs/) | 4.16.0 | MIT |
 | [prompt-toolkit](https://pypi.org/project/prompt-toolkit/) | 3.0.53 | BSD License |
 | [psutil](https://pypi.org/project/psutil/) | 7.2.2 | BSD-3-Clause |
 | [ptyprocess](https://pypi.org/project/ptyprocess/) | 0.7.0 | ISC License (ISCL) |
 | [pure-eval](https://pypi.org/project/pure-eval/) | 0.2.4 | MIT License |
 | [pydantic](https://pypi.org/project/pydantic/) | 2.14.4 | MIT |
 | [pydantic-core](https://pypi.org/project/pydantic-core/) | 2.50.5 | MIT |
+| [pygltflib](https://pypi.org/project/pygltflib/) | 1.16.5 | MIT License |
 | [pygments](https://pypi.org/project/pygments/) | 2.21.1 | BSD-2-Clause |
 | [pyparsing](https://pypi.org/project/pyparsing/) | 3.3.4 | MIT |
 | [pypdfium2](https://pypi.org/project/pypdfium2/) | 5.16.0 | BSD-3-Clause or Apache-2.0; holds PDFium (BSD-3-Clause and Apache-2.0) and what that is made of. Only on Windows and Linux |
@@ -61,15 +66,17 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [svgelements](https://pypi.org/project/svgelements/) | 1.9.6 | MIT License |
 | [svgpathtools](https://pypi.org/project/svgpathtools/) | 1.8.0 | MIT License |
 | [svgwrite](https://pypi.org/project/svgwrite/) | 1.4.3 | MIT License |
-| [sympy](https://pypi.org/project/sympy/) | 1.14.0 | BSD License |
+| [threejs-materials](https://pypi.org/project/threejs-materials/) | 1.2.5 | Apache-2.0 |
 | [traitlets](https://pypi.org/project/traitlets/) | 5.16.1 | BSD License |
 | [trianglesolver](https://pypi.org/project/trianglesolver/) | 1.2 | MIT License |
 | [truststore](https://pypi.org/project/truststore/) | 0.10.5 | MIT |
 | [typing-extensions](https://pypi.org/project/typing-extensions/) | 4.16.0 | PSF-2.0 |
+| [typing-inspect](https://pypi.org/project/typing-inspect/) | 0.9.0 | MIT License |
 | [typing-inspection](https://pypi.org/project/typing-inspection/) | 0.4.5 | MIT |
 | [urllib3](https://pypi.org/project/urllib3/) | 2.8.1 | MIT |
 | [wcwidth](https://pypi.org/project/wcwidth/) | 0.9.6 | MIT License |
 | [webcolors](https://pypi.org/project/webcolors/) | 24.8.0 | BSD License |
+| [wrapt](https://pypi.org/project/wrapt/) | 2.5.2 | BSD-2-Clause |
 
 Besides these: [Python](https://www.python.org) (PSF License) and [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0).
 
@@ -77,8 +84,8 @@ Besides these: [Python](https://www.python.org) (PSF License) and [uv](https://g
 
 Open Maker is under the [AGPL-3.0](LICENSE). Nearly all of these libraries may be used with it as they are. For two things there is a permission in [PERMISSIONS.md](PERMISSIONS.md):
 
-- **Microsoft's own files** on Windows, such as `msvcp140.dll` and `vcomp140.dll`, which cadquery-ocp-novtk, numpy, Python and Electron bring. They aren't open source.
-- **FreeImage,** which we take under its own licence. Its makers also offer it under the GPL-3.0, which goes together with the AGPL-3.0. LibRaw does so under the LGPL-2.1.
+- **Microsoft's own files** on Windows, such as `msvcp140.dll` and `vcomp140.dll`, which nanocct, numpy, Python and Electron bring. They aren't open source.
+- **FreeImage,** which we take under its own licence. Its makers also offer it under the GPL-3.0, which goes together with the AGPL-3.0.
 
 ## Inside the packages and the apps
 
@@ -86,34 +93,36 @@ These lie inside the packages above, or come with the apps. Their own packages o
 
 | | Version | Part of | Licence | Text |
 | --- | --- | --- | --- | --- |
-| [OCP, the binding (cadquery-ocp-novtk and cadquery-ocp-proxy)](https://github.com/CadQuery/OCP/tree/7.9.3.1.1) | 7.9.3.1.1 | the drawing library | Apache-2.0 | [1](third_party/ocp.txt) |
-| [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT/tree/V7_9_3) | 7.9.3 | the drawing library | LGPL-2.1 with the Open CASCADE exception | [1](third_party/occt-lgpl-2.1.txt) [2](third_party/occt-exception.txt) |
-| [FreeImage](https://sourceforge.net/projects/freeimage/files/Source%20Distribution/3.18.0/) | 3.18.0 | the drawing library | FreeImage Public License 1.0 (its makers also offer it under the GPL-2.0 and the GPL-3.0) | [1](third_party/freeimage.txt) |
-| [LibRaw](https://github.com/LibRaw/LibRaw/tree/0.21.5) | 0.21.5 | the drawing library | LGPL-2.1 (its makers also offer it under the CDDL-1.0) | [1](third_party/libraw.txt) [2](third_party/libraw-lgpl-2.1.txt) |
+| [nanocct](https://github.com/build123d/nanocct/tree/v8.0.2.2) | 8.0.2.2 | the drawing library | Apache-2.0. See NOTICE for the bundled libraries and their licences in the wheel | [1](third_party/nanocct.txt) [2](third_party/nanocct-notice.txt) |
+| [CadQuery OCP (archived)](https://github.com/CadQuery/OCP/tree/7.9.3.1.1) | 7.9.3.1.1 | earlier releases only | Apache-2.0 | [1](third_party/ocp.txt) |
+| [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT/tree/V8_0_2) | 8.0.2 | the drawing library | LGPL-2.1 with the Open CASCADE exception | [1](third_party/occt-lgpl-2.1.txt) [2](third_party/occt-exception.txt) |
+| [FreeImage](https://github.com/danoli3/FreeImage/tree/3.19.15) | 3.19.15 | the drawing library | FreeImage Public License 1.0 (its makers also offer it under the GPL-2.0 and the GPL-3.0) | [1](third_party/freeimage.txt) |
+| [LibRaw](https://github.com/LibRaw/LibRaw/tree/0.21.5) | 0.21.5 | earlier releases only | LGPL-2.1 (its makers also offer it under the CDDL-1.0) | [1](third_party/libraw.txt) [2](third_party/libraw-lgpl-2.1.txt) |
 | [FreeType](https://github.com/freetype/freetype) |  | the drawing library | FreeType License | [1](third_party/freetype.txt) |
-| [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo/tree/3.1.4) | 3.1.4 | the drawing library | IJG and BSD-3-Clause. This software is based in part on the work of the Independent JPEG Group | [1](third_party/libjpeg-turbo.txt) [2](third_party/libjpeg-turbo-ijg.txt) |
-| [jxrlib](https://github.com/4creators/jxrlib) |  | the drawing library, only on Mac and Linux | BSD-2-Clause | [1](third_party/jxrlib.txt) |
+| [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo/tree/3.1.4) | 3.1.4 | Pillow | IJG and BSD-3-Clause. This software is based in part on the work of the Independent JPEG Group | [1](third_party/libjpeg-turbo.txt) [2](third_party/libjpeg-turbo-ijg.txt) |
+| [jxrlib](https://github.com/4creators/jxrlib) |  | earlier releases only, only on Mac and Linux | BSD-2-Clause | [1](third_party/jxrlib.txt) |
 | [LibTIFF](https://gitlab.com/libtiff/libtiff/-/tree/v4.7.1) | 4.7.1 | the drawing library | libtiff | [1](third_party/libtiff.txt) |
 | [libpng](https://github.com/pnggroup/libpng/tree/v1.6.58) | 1.6.58 | the drawing library | libpng-2.0 | [1](third_party/libpng.txt) |
-| [libwebp](https://github.com/webmproject/libwebp/tree/v1.6.0) | 1.6.0 | the drawing library | BSD-3-Clause | [1](third_party/libwebp.txt) |
-| [OpenEXR](https://github.com/AcademySoftwareFoundation/openexr/tree/v3.4.12) | 3.4.12 | the drawing library | BSD-3-Clause | [1](third_party/openexr.txt) |
+| [libwebp](https://github.com/webmproject/libwebp/tree/v1.6.0) | 1.6.0 | Pillow | BSD-3-Clause | [1](third_party/libwebp.txt) |
+| [OpenEXR](https://github.com/AcademySoftwareFoundation/openexr/tree/v3.4.12) | 3.4.12 | earlier releases only | BSD-3-Clause | [1](third_party/openexr.txt) |
 | [Imath](https://github.com/AcademySoftwareFoundation/Imath/tree/v3.2.2) | 3.2.2 | the drawing library | BSD-3-Clause | [1](third_party/imath.txt) |
 | [OpenJPEG](https://github.com/uclouvain/openjpeg/tree/v2.5.4) | 2.5.4 | the drawing library | BSD-2-Clause | [1](third_party/openjpeg.txt) |
-| [OpenJPH](https://github.com/aous72/OpenJPH/tree/0.27.3) | 0.27.3 | the drawing library | BSD-2-Clause | [1](third_party/openjph.txt) |
+| [OpenJPH](https://github.com/aous72/OpenJPH/tree/0.27.3) | 0.27.3 | earlier releases only | BSD-2-Clause | [1](third_party/openjph.txt) |
 | [LERC](https://github.com/Esri/lerc) |  | the drawing library | Apache-2.0 | [1](third_party/lerc.txt) |
-| [Little CMS](https://github.com/mm2/Little-CMS) |  | the drawing library | MIT | [1](third_party/little-cms.txt) |
+| [Little CMS](https://github.com/mm2/Little-CMS) |  | Pillow | MIT | [1](third_party/little-cms.txt) |
 | [libdeflate](https://github.com/ebiggers/libdeflate) |  | the drawing library | MIT | [1](third_party/libdeflate.txt) |
 | [Zstandard](https://github.com/facebook/zstd/tree/v1.5.7) | 1.5.7 | the drawing library, Python | BSD-3-Clause (its makers also offer it under the GPL-2.0) | [1](third_party/zstandard.txt) |
 | [liblzma, of XZ Utils](https://github.com/tukaani-project/xz/tree/v5.8.3) | 5.8.3 | the drawing library, Python | 0BSD | [1](third_party/liblzma.txt) |
+| [zlib-ng](https://github.com/python-pillow/Pillow/tree/13.0.0/wheels) |  | Pillow, only on Mac | Zlib |  |
 | [zlib](https://github.com/madler/zlib/tree/v1.3.2) | 1.3.2 | the drawing library, Python | Zlib | [1](third_party/zlib.txt) |
 | [libc++, of LLVM](https://github.com/llvm/llvm-project) |  | the drawing library, only on Mac | Apache-2.0 with the LLVM exception | [1](third_party/llvm.txt) |
-| [LibRaw, the older one](https://launchpad.net/ubuntu/+source/libraw/0.19.5-1ubuntu1.4) | 0.19.5 | the drawing library, only on Linux | LGPL-2.1 (its makers also offer it under the CDDL-1.0). The text is the same as above | [1](third_party/libraw-0.19.txt) |
-| [OpenEXR and IlmBase, the older ones](https://github.com/AcademySoftwareFoundation/openexr/tree/v2.3.0) | 2.3.0 | the drawing library, only on Linux | BSD-3-Clause | [1](third_party/openexr-2.3.txt) |
-| [JBIG-KIT](https://launchpad.net/ubuntu/+source/jbigkit/2.1-3.1ubuntu0.20.04.1) | 2.1 | the drawing library, only on Linux | GPL-2.0 or any later version | [1](third_party/jbig-kit-gpl-2.0.txt) |
+| [LibRaw, the older one](https://launchpad.net/ubuntu/+source/libraw/0.19.5-1ubuntu1.4) | 0.19.5 | earlier releases only, only on Linux | LGPL-2.1 (its makers also offer it under the CDDL-1.0). The text is the same as above | [1](third_party/libraw-0.19.txt) |
+| [OpenEXR and IlmBase, the older ones](https://github.com/AcademySoftwareFoundation/openexr/tree/v2.3.0) | 2.3.0 | earlier releases only, only on Linux | BSD-3-Clause | [1](third_party/openexr-2.3.txt) |
+| [JBIG-KIT](https://launchpad.net/ubuntu/+source/jbigkit/2.1-3.1ubuntu0.20.04.1) | 2.1 | earlier releases only, only on Linux | GPL-2.0 or any later version | [1](third_party/jbig-kit-gpl-2.0.txt) |
 | [Fontconfig](https://gitlab.freedesktop.org/fontconfig/fontconfig/-/tree/2.13.1) | 2.13.1 | the drawing library, only on Linux | HPND, much like MIT | [1](third_party/fontconfig.txt) |
 | [libuuid, of util-linux](https://github.com/util-linux/util-linux) |  | the drawing library, only on Linux | BSD-3-Clause | [1](third_party/libuuid.txt) |
-| [Older versions of FreeType (2.10.1), libjpeg-turbo (2.0.3), Little CMS (2.9), libpng (1.6.37), LibTIFF (4.1.0), libwebp (0.6.1) and OpenJPEG (2.3.1)](https://launchpad.net/ubuntu/focal/+source) |  | the drawing library, only on Linux | The same as above |  |
-| [libavif with AOM, dav1d and libyuv, Brotli, HarfBuzz, libXau and libxcb](https://github.com/python-pillow/Pillow/tree/13.0.0/wheels) |  | Pillow, only on Linux | BSD-2-Clause, BSD-3-Clause, MIT and X11. The package Pillow holds their texts |  |
+| [Older versions of FreeType (2.10.1), libjpeg-turbo (2.0.3), Little CMS (2.9), libpng (1.6.37), LibTIFF (4.1.0), libwebp (0.6.1) and OpenJPEG (2.3.1)](https://launchpad.net/ubuntu/focal/+source) |  | earlier releases only, only on Linux | The same as above |  |
+| [libavif with AOM, dav1d and libyuv, Brotli, HarfBuzz, libXau and libxcb](https://github.com/python-pillow/Pillow/tree/13.0.0/wheels) |  | Pillow, only on Mac and Linux | BSD-2-Clause, BSD-3-Clause, MIT and X11. The package Pillow holds their texts |  |
 | [libquadmath, libgfortran, libgcc and, on Linux, libgomp, of GCC](https://ftp.gnu.org/gnu/gcc/) |  | SciPy, NumPy, the drawing library | LGPL-2.1 (libquadmath) and GPL-3.0 with the GCC runtime exception. The packages SciPy and NumPy hold the text of the second | [1](third_party/libquadmath-lgpl-2.1.txt) |
 | [OpenBLAS](https://github.com/OpenMathLib/OpenBLAS) |  | SciPy, NumPy | BSD-3-Clause. The packages SciPy and NumPy hold its text |  |
 | [Microsoft's runtime](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files) |  | the drawing library, NumPy, Python, Electron, only on Windows | Microsoft's own terms. It isn't open source. The makers of these packages put it there, because their tools are Microsoft's |  |

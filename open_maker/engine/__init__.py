@@ -20,15 +20,19 @@ if TYPE_CHECKING:
     from ..parts.named import Part
 
 
+MEMORY_BYTES = 2 * 1024**3
+
+
 class Drawing(NamedTuple):
     program: str
-    schema: dict[str, dict[str, float | str]]  # the sizes that a person may change: value, min, max, step, label
+    schema: dict[str, dict[str, float | str]]  # the sizes that a person may change: value, min, max, step, label, optional kind
     sizes: dict[str, float]  # the values it was drawn with
     triangles: list[Triangle]  # one closed solid, or several parts one after the other, in millimetres, Z up
     stl: bytes
     notes: tuple[str, ...]  # what the engine did differently from what was asked
     parts: tuple[Part, ...] = ()  # only when the program names several. Each is a closed solid of its own
     edits: tuple[Edit, ...] = ()  # what was changed by hand after the program (`open_maker/edits`). It is in the shape already
+    peak_bytes: int = 0  # largest worker sample, zero if unavailable. Never part of the saved design.
 
 
 class Rough(NamedTuple):
@@ -65,6 +69,10 @@ class Engine(Protocol):
 
         ``newer``: whether other sizes are wanted by now. Then it may give up, and says so with ``None``.
         """
+
+    def next_size(self, drawing: Drawing) -> None:
+        """After a slider release, prepare imports for another size without sharing the drawing."""
+        ...
 
     def soon(self) -> None:
         """Somebody is about to draw. A chance to get ready; it may do nothing."""

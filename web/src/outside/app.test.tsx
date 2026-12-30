@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { Design, Health, Outside, Version, WholeDesign } from "../api/types";
 import type { SliceSource } from "../printing/SlicePreview";
 import { App } from "../App";
+import { forget } from "../live/live";
 import { Program } from "../components/Program";
 
 // Exercise the real inspection and plate controls without WebGL.
@@ -38,6 +39,7 @@ async function opened(hook: Partial<WholeDesign> = {}, printing?: (path: string)
       return Promise.resolve(says({}));
     }
     if (printing && path.startsWith("/api/printing")) return printing(path);
+    if (path === "/api/moving") return Promise.resolve(says({ mesh: version("Hook").mesh, size_mm: [1.1, 1.1, 1.1] }));
     if (path === "/api/health") return Promise.resolve(says(health));
     if (path === "/api/designs/Hook") return Promise.resolve(says(whole("Hook", hook)));
     if (path === "/api/designs/Tray") return Promise.resolve(says(whole("Tray")));
@@ -61,6 +63,7 @@ async function opened(hook: Partial<WholeDesign> = {}, printing?: (path: string)
 const title = () => screen.queryByRole<HTMLInputElement>("textbox", { name: "Name of the design" })?.value ?? document.querySelector<HTMLInputElement>(".strip input")?.value;
 
 afterEach(() => {
+  act(() => forget());
   vi.unstubAllGlobals();
   window.localStorage.clear();
 });
@@ -126,6 +129,24 @@ it("opens exactly the retained files and answers only when the requested preview
   expect(await screen.findByRole("slider", { name: "Layer" })).toHaveValue("1");
   expect(answers).toEqual([true]);
   expect(printing.mock.calls.flat()).toEqual(["/api/printing/review", "/api/printing?preview=plate-1", "/api/printing?preview=plate-2", "/api/printing?preview=plate-1"]);
+});
+
+it.each(["Undo", "Redo"])("closes an outside slice when %s restores a size edit on the same version", async action => {
+  vi.stubGlobal("innerWidth", 1440);
+  const { review, answers } = await opened({}, async path => says(path === "/api/printing/review" ? reviewed("Hook") : { layers: [layer] }));
+  const size = await screen.findByRole("slider", { name: "Size, slider" });
+  fireEvent.change(size, { target: { value: "110" } });
+  fireEvent.blur(size);
+  fireEvent.click(await screen.findByRole("button", { name: action === "Undo" ? "Reset" : "Undo" }));
+  expect(size).toHaveValue("100");
+
+  await review("Hook");
+  await waitFor(() => expect(answers).toEqual([true]));
+  expect(screen.getByLabelText("Review a sliced file")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  expect(screen.queryByLabelText("Review a sliced file")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Download plate 1 .gcode" })).toBeNull();
+  expect(screen.getByRole("slider", { name: "Size, slider" })).toHaveValue("110");
 });
 
 it("offers a waiting review while typing and never slices a missing plate", async () => {

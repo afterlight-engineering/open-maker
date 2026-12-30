@@ -22,13 +22,18 @@ class Measured(NamedTuple):
     fits: dict[tuple[int, int], fit.Fit]  # only of parts that have something to do with each other
     opens: list[tuple[dict[str, Any], str | None] | None]  # how each one is moved, and what it runs into
     bends: list[tuple[str, str, float] | None]  # of each one with a joint: what runs into what, and at how many degrees
-    how: apart.Pairs  # how each two of them stand to each other
+    how: apart.Pairs  # pairs that could obstruct each other along at least one axis
 
 
 def measure(parts: Sequence[Part]) -> Measured:
     corners = [np.asarray(part.triangles, dtype=np.float64) for part in parts]
     how, fits = apart.pairs(corners), {}
+    boxes = [rays.box_of(c) for c in corners]
     for one, other in how:
+        low, high = boxes[one]
+        start, end = boxes[other]
+        if np.maximum(start - high, low - end).max() > fit.REACH_MM + 1e-9:
+            continue
         way = apart.best_way(how, corners, other, [one])[0]
         found = fit.between(corners[one], corners[other], np.array(WAYS[way], dtype=np.float64))
         if found.nearest_mm is not None:
@@ -38,13 +43,13 @@ def measure(parts: Sequence[Part]) -> Measured:
     return Measured(corners, apart.steps(parts, corners, how, fits), fits, opens, bends, how)
 
 
-def in_the_air(measured: Measured, at: int) -> bool:
-    """It touches no other part, and doesn't stand on the ground either."""
+def in_the_air(measured: Measured) -> set[int]:
+    """Parts that touch no other part and don't stand on the ground either."""
 
-    if any(at in pair for pair in measured.fits):
-        return False
-    lowest = min(float(rays.box_of(corners)[0][2]) for corners in measured.corners)
-    return float(rays.box_of(measured.corners[at])[0][2]) > lowest + HANGS_MM
+    touching = {at for pair in measured.fits for at in pair}
+    feet = [float(corners[:, :, 2].min()) for corners in measured.corners]
+    ground = min(feet, default=0.0) + HANGS_MM
+    return {at for at, foot in enumerate(feet) if at not in touching and foot > ground}
 
 
 _known: OrderedDict[tuple[str, int], tuple[Sequence[Part], Measured]] = OrderedDict()

@@ -2,6 +2,27 @@
 
 ## Not released yet
 
+- **Going back.** Older readers decline projects saved with newer controls and assembly features. Close all versions and read [Going back safely](docs/install.md#going-back-safely) before switching.
+- **Assembly previews.** While dragging, the view starts at lower resolution to avoid resizing during movement. The full view returns on release.
+
+- **Assembly sliders.** Stationary rows of parts can draw together during a drag. After release, each piece is selectable as before. Large assembly edits can reuse validated coordinates when preparing the finished view.
+
+- **Slider updates.** A slow frame is less likely to interrupt a drag with an extra build. When a size changes, the simpler preview can stay visible until the finished drawing arrives. The page can now receive the same mesh in a smaller binary response.
+
+- **Rounded lofts.** The optional fast mesh follows steep flutes more closely near the mouth. Existing saved meshes stay as they are. Check fitted surfaces again when you rebuild an earlier fast version.
+- **Dragging assemblies.** The viewer requests fewer intermediate builds and can show simpler surfaces during motion. Releasing the slider restores full detail. The CPU can prepare the next drawing while you move the slider.
+
+- **Drawing on the CPU.** Simple assemblies can start drawing sooner. For some hollow lofts, *View code* offers a faster mesh as a new version. Check the rim and walls before printing. For this option STEP now uses the same wall and rim samples. Export again to get the updated surface. Previously saved files stay intact.
+- **Slider previews.** On slower displays, detailed surfaces use fewer triangles and the contact shadow can pause until release. The finished view restores both.
+
+- **Rounded rims.** Some hollow lofts can now finish both edges of their lip. When you change a saved size, an edge that previously stayed sharp may come out rounded. Check the rim on the rebuilt version before relying on a close fit.
+- **Bottom thickness.** An edit can protect the material under a chosen point on a flat floor. In an assembly, name the piece to check.
+- **Small STEP models.** Curved references can show a more detailed mesh when there is room to draw it. The extra pass can take longer to open. Separate sheets stay visible in reference pictures and no longer count as open edges in the solid check.
+- **Motion.** Additional checks look for obstructions between joint positions. Small obstacles can still fall between samples.
+
+- **More than twelve parts.** Give each piece a name. Large assemblies still need to fit within the time and memory available for a drawing.
+
+- **Sliders can say what they measure.** New designs can show millimetres, degrees or percentages in any language. Counts such as the number of holes stay whole. Older designs still work. *Adjust* also tells you when a corner had to be smaller to fit.
 - **The app for the Mac opens at once.** Apple has checked it, so there's no *Open Anyway* in the System Settings anymore. It's signed by Wular Ltd.
 - **Your AI looks things up on the web.** Say "a stand for my iPhone 17 Pro" or "a lamp for a light I can buy", and it finds the real size and uses it. It works with Claude Code, Codex and your own Anthropic API key, from the start. The chat shows each search, and the pages it came from. When it may know files or notes of yours, you’re asked before it searches. You can switch it off under *Settings*, *Your AI*. [Who learns what](docs/your-data.md#when-it-looks-something-up-on-the-web)
 - **Every design has a slider for its size.** *Size* is the first one under *Adjust*, also in the designs that you have already. It makes all of it larger or smaller, from 50 to 200 %, and you can type any number from 5 to 2000. The design follows your hand, and *Undo*, *Reset* and *Save* work as with the other sliders. Your files come out in that size, and *Will it print?* looks at the design as large as you'll print it. Holes for a screw or a phone grow along too, and a line says so.
