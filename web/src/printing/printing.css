@@ -47,9 +47,11 @@
 .slice-advanced-fields legend { padding-bottom: var(--x4); font-weight: 600; }
 .slice-advanced-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--x8); font-size: var(--text-small); }
 .slice-advanced-field > [role="alert"] { grid-column: 1 / -1; }
-.slice-option.drop { position: relative; padding: 0; }
+.slice-option.drop { position: relative; padding: 0; overflow: hidden; }
 .slice-option input { width: 100%; min-width: 0; height: 100%; padding-inline: var(--x8); border: 0; border-radius: var(--r); background: none; }
-.slice-option input:hover { background: var(--tile-over); }
+.slice-option input[type="number"] { appearance: textfield; }
+.slice-option input::-webkit-inner-spin-button, .slice-option input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.slice-option.drop:hover, .slice-option.drop:focus-within { background: var(--tile-over); }
 .slice-option > span { flex: none; padding-right: var(--x8); color: var(--soft); }
 .print-plate-caption { position: absolute; top: calc(var(--bar) + var(--gap)); display: flex; justify-content: center; padding-inline: var(--x8); pointer-events: none; }
 .print-plate-caption p { max-width: 100%; padding: var(--x4) var(--x8); text-align: center; color: var(--soft); font-size: var(--text-tiny); }
@@ -88,6 +90,9 @@
 .slice-review { display: grid; gap: var(--x12); }
 .slice-description { display: grid; gap: var(--x6); }
 .slice-description b { font-size: var(--text-head); }
+.file-check { display: grid; gap: var(--x6); font-size: var(--text-small); }
+.file-check > p { color: var(--soft); }
+.file-check > button { justify-self: start; }
 .slice-warning { color: var(--soft); }
 .slice-warning summary { display: flex; align-items: center; gap: var(--x6); min-height: var(--press-small); cursor: pointer; list-style: none; }
 .slice-warning summary span:first-child { margin-inline-end: auto; color: var(--body); }

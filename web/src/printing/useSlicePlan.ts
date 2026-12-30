@@ -14,9 +14,9 @@ type Advice = { checks?: { plates: PlateCheck[] }; use: string; reason: string; 
 
 export type AdviceCli = "codex" | "claude-code";
 
-async function requestAdvice(body: Setup, signal: AbortSignal, cli?: AdviceCli) {
-  const send = (settings: Setup & { confirm_cli?: string }) => ask<Advice>("/api/printing/advice", settings, signal);
-  const request = { ...body, advice_provider: cli };
+export async function requestAdvice<T>(body: object, signal: AbortSignal, cli?: AdviceCli) {
+  const send = (settings: object) => ask<T>("/api/printing/advice", settings, signal);
+  const request = cli ? { ...body, advice_provider: cli } : body;
   try {
     return await send(request);
   } catch (error) {
@@ -78,7 +78,7 @@ export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOpt
     setProblem("");
     try {
       const request = { ...setup, plate, layout, supports: plan.supports, brim: plan.brim, process: plan.process.overrides };
-      const advice = await requestAdvice(request, controller.signal, cli);
+      const advice = await requestAdvice<Advice>(request, controller.signal, cli);
       if (controller.signal.aborted) return;
       const preset = standard.find((one) => one.use === advice.use);
       if (!preset) throw new Trouble("Choose a compatible preset manually.");

@@ -7,7 +7,12 @@ import { NATIVE_SLICERS, preferredSlicer, type SlicerDevice } from "./devices";
 
 type SlicerInfo = { filaments?: FilamentProfile[]; input: "3mf" | "stl"; options: ProcessOption[] };
 type Profiles = { defaults?: Record<string, number | string>; filaments: FilamentProfile[]; layer_height?: { min: number; max: number } };
-export type Slice = { plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
+type Basics = Partial<Record<"layer_height" | "wall_loops" | "sparse_infill_density", number>>;
+export type Readback = {
+  status: "match" | "incomplete" | "mismatch"; issues: string[]; settings: Basics;
+  layers: number; extruding_layers: number; first_layer_mm?: number; layer_step_mm?: number;
+};
+export type Slice = { readback?: Readback; process?: Basics; plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
 type Batch = { batch: string; filename: string; files: Slice[] };
 type Running = { state: "waiting" | "running"; plate?: number; plates?: number };
 type Expected = { plate: number; parts: string[] };

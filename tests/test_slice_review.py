@@ -215,3 +215,39 @@ def test_completed_ticket_stops_reporting_a_stale_review(maker: Maker, engine: R
     with pytest.raises(MakerError) as error:
         maker.post(f"{PRINT}/status", ticket)
     assert error.value.code == "slicing_changed"
+
+
+def test_final_advice_uses_the_retained_file_and_one_fresh_cli_confirmation(
+        maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from open_maker.engine.errors import MakerError
+    from open_maker.turn import Turn
+
+    engine.output, engine.name = packed(), "out.gcode.3mf"
+    row = sliced(maker)
+    assert row["readback"]["layers"] == 2
+    assert row["readback"]["status"] == "incomplete"
+    calls = []
+
+    def advise(turn: Turn, *, identity: tuple) -> str:
+        assert identity[0] == "codex" and not turn.tools and not turn.watched
+        assert "G1 " not in turn.message and row["job"] not in turn.message and "Block" not in turn.message
+        facts = json.loads(turn.message)["plates"][0]
+        assert facts["readback"] == row["readback"] and facts["expected_layers"] == 2
+        calls.append(facts)
+        return '{"note":"Check the missing wall count in the slicer."}'
+
+    monkeypatch.setattr(maker.ais, "advice_identity", lambda: ("codex", None, None))
+    monkeypatch.setattr(maker.ais, "advise", advise)
+    request = {"job": row["job"], "advice_provider": "codex"}
+    with pytest.raises(MakerError) as first:
+        maker.post(f"{PRINT}/advice", request)
+    assert first.value.code == "confirm_advice" and first.value.fields and not calls
+    confirmed = {**request, "confirm_cli": first.value.fields["confirm_cli"]}
+    assert maker.post(f"{PRINT}/advice", confirmed) == {"note": "Check the missing wall count in the slicer."}
+    for wrong in (confirmed, {**confirmed, "readback": {}}, {**confirmed, "background": True},
+                  {**confirmed, "advice_provider": "claude-code"}, {**confirmed, "job": "gone"}):
+        with pytest.raises(MakerError):
+            maker.post(f"{PRINT}/advice", wrong)
+    assert len(calls) == len(engine.runs) == 1

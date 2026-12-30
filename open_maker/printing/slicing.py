@@ -23,7 +23,7 @@ from ..files import file_name
 from ..parts import bed
 from ..printers import printer
 from ..system import put
-from . import plates, process, slicers, supports, toolpaths
+from . import plates, process, readback, slicers, supports, toolpaths
 from .jobs import Artifact, Artifacts, Review, SliceJobs, check_size, snapshot
 from .sockets import Profiled, Use
 
@@ -143,6 +143,8 @@ class Slicing:
         with self.maker._lock:
             self.maker.designs._stands_still()
             root = self.maker.designs.folder
+        if operation == "advice" and ("job" in given or "batch" in given):
+            return self._review_advice(given, root)
         linked = None
         if operation == "supports" and "job" in given and given.keys() <= {"job", "background"}:
             linked = self.outputs.reviewed(given["job"])
@@ -220,19 +222,48 @@ class Slicing:
             ticket, task = self.jobs.enqueue(work, background)
         return {"ticket": ticket} if background else self.jobs.wait(ticket, task)
 
-    def _confirm_cli(self, request: _Request, revision: str, plate: bed.Laid, checks: dict[str, Any]) -> None:
+    def _review_advice(self, given: dict[str, Any], root: Path) -> dict[str, Any]:
+        from . import advice
+
+        key = "batch" if "batch" in given else "job"
+        if given.keys() - {key, "advice_provider", "confirm_cli"} or not isinstance(given[key], str):
+            raise MakerError(422, "slice_settings", "Choose a completed slice to review.")
+        identity = self.maker.ais.advice_identity()
+        if given.get("advice_provider") != identity[0] or ("confirm_cli" in given and identity[0] == "api-key"):
+            raise advice_changed()
+
+        def work(_: Progress) -> dict[str, Any]:
+            items = self._batch(given[key]).items if key == "batch" else [self.outputs.reviewed(given[key])]
+            self._check_review(items[0])
+            if any("readback" not in item.result for item in items):
+                raise MakerError(422, "slicing_advice", "Choose a file sliced with OrcaSlicer or Bambu Studio.")
+            facts = [advice.evidence(item.result) for item in items]
+            self._confirm_cli(identity, given, facts)
+            result = advice.review(self.maker, facts, identity)
+            self._check_review(items[0])
+            if self.maker.ais.advice_identity() != identity:
+                raise advice_changed()
+            return result
+
+        with self.maker._lock:
+            self.maker.designs._stands_still()
+            if root != self.maker.designs.folder or self.jobs.busy:
+                raise MakerError(409, "slicer_busy", "Wait for slicing to finish, then check the file again.")
+            ticket, task = self.jobs.enqueue(work, False)
+        return self.jobs.wait(ticket, task)
+
+    def _confirm_cli(self, identity: AdviceIdentity | None, request: dict[str, Any], evidence: object) -> None:
         # A CLI can change signed-in accounts without changing its settings. Never queue a
         # send. Bind one fresh confirmation to the exact request and the facts being sent.
-        identity = request.identity
         if not identity or identity[0] not in ("codex", "claude-code"):
             return
-        given = {k: v for k, v in request.given.items() if k != "confirm_cli"}
-        facts = json.dumps([given, request.chosen, revision, plates.dimensions(plate), len(plate.parts), checks], sort_keys=True)
+        given = {k: v for k, v in request.items() if k != "confirm_cli"}
+        facts = json.dumps([given, evidence], sort_keys=True)
         key = hashlib.sha256(facts.encode()).digest()
         previous, self._confirmation = self._confirmation, None
         if previous:
             token, expected, provider, expires = previous
-            if time.monotonic() < expires and provider == identity and key == expected and request.given.get("confirm_cli") == token:
+            if time.monotonic() < expires and provider == identity and key == expected and request.get("confirm_cli") == token:
                 return
         token = secrets.token_urlsafe(24)
         self._confirmation = token, key, identity, time.monotonic() + 60
@@ -308,7 +339,7 @@ class Slicing:
             number = plan.index(plate) + 1
             checks = {"plates": plan.checks(listing), "selected_plate": number,
                       "sizes": [pose["size"] for pose in plan.placements if pose["plate"] == number]}
-            self._confirm_cli(request, revision, selected, checks)
+            self._confirm_cli(request.identity, given, [chosen, revision, plates.dimensions(selected), len(selected.parts), checks])
             result = advice.suggest(self.maker, plates.dimensions(selected), len(selected.parts), model if model in printer.listed() else "",
                                     presets, given.get("intent", ""), identity=request.identity, checks=checks)
             current()
@@ -384,10 +415,7 @@ class Slicing:
                     name = file_name(job.design.title, job.version.number, suffix)
                     summary["filename"] = name.removesuffix("." + suffix) + plate + "." + suffix
                     if suffix == "gcode.3mf" and self.maker.slicers.native(given["slicer"]):
-                        # Verify the one printable member and its CRC before publishing any download.
-                        with toolpaths.plate(data, summary["filename"]) as (stream, _):
-                            while stream.read(1024 * 1024):
-                                pass
+                        summary["readback"] = readback.check(data, summary["filename"], summary)
                 return Artifact(key, data, summary, setup, state)
 
         if operation == "supports":

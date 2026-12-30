@@ -41,6 +41,7 @@ export function profileFor(list: FilamentProfile[], material: string, name?: str
 
 export interface ProfileChoices {
   list: FilamentProfile[];
+  draft?: { material: string; filament: string } | undefined;
   selected: FilamentProfile | undefined;
   plate: string | undefined;
   choosePlate: (name: string) => void;
@@ -51,9 +52,10 @@ export interface ProfileChoices {
 export const shortName = (name: string) => name.split("@")[0]!.trim() || name;
 
 /** Hide the machine suffix only if the visible names still distinguish every profile. */
-export function FilamentProfiles({ list, selected, plate, choosePlate, chooseMaterial, chooseProfile }: ProfileChoices) {
+export function FilamentProfiles({ list, selected, draft, plate, choosePlate, chooseMaterial, chooseProfile }: ProfileChoices) {
   const materials = [...new Set(list.map((one) => one.material))];
-  const matching = list.filter((one) => one.material === selected?.material);
+  const material = selected?.material ?? draft?.material ?? "";
+  const matching = list.filter((one) => one.material === material);
   const counts = new Map<string, number>();
   for (const { name } of matching) counts.set(shortName(name), (counts.get(shortName(name)) ?? 0) + 1);
   const options = matching.map(({ name, vendor }) => ({
@@ -62,15 +64,16 @@ export function FilamentProfiles({ list, selected, plate, choosePlate, chooseMat
   }));
   return <>
     <div className="material-fields profile-fields">
-      <Choice label="Material" value={selected?.material ?? ""} choose={chooseMaterial} disabled={!materials.length}
-        search={materials.length > 8 ? "Search materials" : undefined} placeholder="Choose a material"
+      <Choice label="Material" value={material} choose={chooseMaterial} disabled={!materials.length}
+        search={materials.length > 8 ? "Search materials" : undefined} placeholder={material || "Choose a material"}
         noMatches="No matching material. Search brands in Filament profile."
         options={materials.map((name) => ({ name, value: name }))} />
       {selected?.plates ? <Choice label="Build plate" value={plate ?? ""} choose={choosePlate} disabled={!selected.plates.length}
-        placeholder="Choose a plate" options={selected.plates.map((name) => ({ name, value: name }))} /> : null}
+        placeholder="Choose a plate" options={selected.plates.map((name) => ({ name, value: name }))} />
+        : draft && plate ? <Choice label="Build plate" value="" disabled placeholder={plate} options={[]} choose={choosePlate} /> : null}
     </div>
     <Choice label="Filament profile" value={selected?.name ?? ""} choose={chooseProfile}
-      disabled={!selected} search="Search filament profiles" options={options}
-      noMatches={`No matching ${selected?.material} profile for this printer and nozzle in the selected slicer.`} />
+      disabled={!matching.length} placeholder={draft ? shortName(draft.filament) : "Choose one"} search="Search filament profiles" options={options}
+      noMatches={`No matching ${material} profile for this printer and nozzle in the selected slicer.`} />
   </>;
 }

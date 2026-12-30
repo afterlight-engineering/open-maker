@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { Pop } from "./Pop";
 import "./choice.css";
@@ -9,6 +9,7 @@ interface Option {
   note?: string | undefined;
   summary?: string;
   keywords?: string;
+  divider?: boolean;
 }
 
 interface ChoiceProps {
@@ -55,12 +56,15 @@ export function Choice({ label, options, value, choose, icon, disabled = false, 
               setQuery(event.target.value);
             }} /> : null}
           <div ref={rows} className="rows-that-scroll">
-            {visible.map((one) => (
-              <button key={one.value} type="button" aria-label={one.name} aria-description={one.note} aria-pressed={value === one.value}
-                onClick={() => { if (value !== one.value) choose(one.value); close(); }}>
-                <span className="two-lines"><b>{one.name}</b>{one.note ? <small className="soft">{one.note}</small> : null}</span>
-                {value === one.value ? <Icon name="good" size="small" /> : null}
-              </button>
+            {visible.map((one, index) => (
+              <Fragment key={one.value}>
+                {one.divider && index > 0 && <hr />}
+                <button type="button" aria-label={one.name} aria-description={one.note} aria-pressed={value === one.value}
+                  onClick={() => { if (value !== one.value) choose(one.value); close(); }}>
+                  <span className="two-lines"><b>{one.name}</b>{one.note ? <small className="soft">{one.note}</small> : null}</span>
+                  {value === one.value ? <Icon name="good" size="small" /> : null}
+                </button>
+              </Fragment>
             ))}
             {visible.length ? null : <p role="status">{noMatches}</p>}
           </div>

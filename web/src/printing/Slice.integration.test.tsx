@@ -545,3 +545,33 @@ it.each(["accept", "decline", "expired", "switched"])("uses one deliberate click
   if (requests.length === 2) expect(requests[1]).toEqual({ ...requests[0], confirm_cli: "once" });
   expect(calls.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ use: choice === "accept" ? "looks" : "every_day" });
 });
+
+it.each([true, false])("shows local G-code differences and only reviews with Codex when chosen (%s)", async (withAI) => {
+  openDesign(false, true, false, true, "codex");
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  const final: object[] = [];
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    const data = (data: unknown) => Response.json({ ok: true, data });
+    if (url === "/api/printing/open") return data({ input: "3mf", options: [{ key: "wall_loops" }] });
+    if (url === "/api/printing/advice") {
+      const request = JSON.parse(String(options?.body));
+      if (!request.job) return data({ use: "looks", reason: "Fine detail.", settings: { layer_height: "0.12", wall_loops: "2" } });
+      final.push(request);
+      return data({ note: "Review the extra wall." });
+    }
+    if (url === "/api/printing/slice") return data({
+      job: "retained", filename: "Tray.gcode.3mf", seconds: 75, layers: 20, grams: 4, warnings: [],
+      process: { wall_loops: 2 },
+      readback: { status: "mismatch", issues: ["wall_loops"], layers: 20, settings: { wall_loops: 3 } },
+    });
+    return fallback(url, options);
+  });
+  await screen.findByRole("navigation", { name: "Print steps" });
+  fireEvent.click(step("Prepare"));
+  const start = await button(withAI ? "Slice with Codex" : "Slice without AI");
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  expect(await screen.findByText("Walls · requested 2, file 3")).toBeVisible();
+  if (withAI) expect(await screen.findByText(/Review the extra wall\./)).toBeVisible();
+  expect(final).toEqual(withAI ? [{ job: "retained", advice_provider: "codex" }] : []);
+});

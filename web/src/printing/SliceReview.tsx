@@ -26,8 +26,9 @@ function BatchTotal({ files }: { files: Slice[] }) {
   return <p className="hint">All plates · {minutes} min · {grams} g</p>;
 }
 
-export function SliceReview({ children, slice, files, download, changeSetup }: {
+export function SliceReview({ children, check, slice, files, download, changeSetup }: {
   children: ReactNode;
+  check?: ReactNode;
   slice: Slice & SliceFile;
   files: Slice[] | undefined;
   download: SliceFile | null;
@@ -41,6 +42,7 @@ export function SliceReview({ children, slice, files, download, changeSetup }: {
       <p><b>{slice.layers}</b>Layers</p>
     </div>
     {slice.bundle && files && <BatchTotal files={files} />}
+    {check}
     {slice.warnings.map((warning, index) =>
       <SliceWarning key={slice.job + "/" + index} warning={warning} changeSetup={changeSetup} />)}
     {download ? <SliceDownload file={download} /> : <p role="status">Review the print checks before downloading.</p>}

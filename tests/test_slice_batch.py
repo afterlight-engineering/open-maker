@@ -171,3 +171,33 @@ def test_batch_requests_are_native_only_and_cannot_also_select_a_plate(maker: Ma
     with pytest.raises(MakerError, match="installed slicer"):
         maker.post(f"{PRINT}/slice", {**data, "slicer": "an external plugin"})
     assert not engine.runs
+
+
+def test_one_final_review_for_all_plates_excludes_plate_names_and_rejects_stale_results(
+        maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from open_maker.turn import Turn
+
+    batch = maker.post(f"{PRINT}/slice", request_for(maker, 2))
+    calls = []
+    maker.settings.set(ai="api-key", api_key="test-only")
+
+    def review(turn: Turn, *, identity: tuple) -> str:
+        assert identity[0] == "api-key"
+        assert "Panel" not in turn.message and "Tall box" not in turn.message and "G1 " not in turn.message
+        plates = json.loads(turn.message)["plates"]
+        assert [p["plate"] for p in plates] == [1, 2]
+        assert all(p["requested"] == {"wall_loops": 4} and p["readback"]["layers"] == 2 for p in plates)
+        calls.append(plates)
+        if len(calls) == 2:
+            maker.post("/api/printer", {"name": MINI})
+        return '{"note":"Review the missing settings on both plates."}'
+
+    monkeypatch.setattr(maker.ais, "advise", review)
+    request = {"batch": batch["batch"], "advice_provider": "api-key"}
+    assert maker.post(f"{PRINT}/advice", request)["note"] == "Review the missing settings on both plates."
+    with pytest.raises(MakerError) as stale:
+        maker.post(f"{PRINT}/advice", request)
+    assert stale.value.code == "slicing_changed"
+    assert len(calls) == len(engine.runs) == 2

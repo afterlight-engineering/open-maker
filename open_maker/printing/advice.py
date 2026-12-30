@@ -57,6 +57,39 @@ class AdviceTurn(Turn):
         pass
 
 
+class ReviewTurn(AdviceTurn):
+    system_prompt = (
+        "Review the final sliced plates against the requested process. Use only the measured evidence. "
+        "Readback settings are embedded metadata, not proof of physical wall count or infill. "
+        "The layer step is measured from extrusion heights. A distinct first layer is normal. "
+        "Prioritise mismatches, missing evidence and slicer warnings. Name affected plates for a batch. "
+        "Never contradict a local finding or promise safety, strength or print success. "
+        'Return only JSON with "note", one short, specific observation or next step. No tools.'
+    )
+
+
+def evidence(result: dict[str, Any]) -> dict[str, Any]:
+    # Do not forward file contents, profile names, paths, warning text or job identifiers.
+    basic = ("layer_height", "wall_loops", "sparse_infill_density")
+    requested = {key: result["process"][key] for key in basic if key in result["process"]}
+    return {"plate": result["plate"], "requested": requested, "expected_layers": result["layers"],
+            "readback": result["readback"], "warning_count": len(result["warnings"]),
+            "bed_temperature_warning": any(w.startswith("High bed temperature.") for w in result["warnings"])}
+
+
+def review(maker: Maker, facts: list[dict[str, Any]], identity: AdviceIdentity) -> dict[str, str]:
+    scratch = Design(secrets.token_urlsafe(12), maker.settings.folder / "advice", "", "")
+    turn = ReviewTurn(maker.engine, maker.designs, scratch, maker.plugins, json.dumps({"plates": facts}), watched=False)
+    body = maker.ais.advise(turn, identity=identity).strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    try:
+        result = understood(body) if len(body) <= 2000 else None
+    except ValueError:
+        result = None
+    if isinstance(result, dict) and set(result) == {"note"} and isinstance(note := result["note"], str) and 0 < len(note.strip()) <= 400:
+        return {"note": " ".join(note.split())}
+    raise MakerError(502, "slicing_advice_invalid", "The AI couldn’t review the file. The local checks are still available.")
+
+
 def _measurements(checks: dict[str, Any]) -> dict[str, Any]:
     """Keep names and notes local even if the plate checks gain new fields."""
     error = MakerError(422, "slice_measurements", "Check the plate measurements before asking for advice.")
