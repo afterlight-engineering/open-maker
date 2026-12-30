@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { App } from "../App";
 import { api } from "../api/client";
 import { paint } from "../lib/colours";
+import { isHosted, setHosted } from "../lib/hosted";
 import { BEFORE } from "../lib/first";
 import type { StageProps } from "../viewer/Stage";
 
@@ -17,6 +18,7 @@ const button = (name: string) => screen.findByRole("button", { name });
 
 afterEach(() => {
   cleanup();
+  setHosted(false);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -28,6 +30,7 @@ const press = async (name: string) => {
   fireEvent.click(await button(name));
 };
 function openDesign(phone = false, chat = false, preflight = false, native = false, provider = "claude-code") {
+  const hosted = isHosted();
   paint("tray", "#7fb8ad");
   const calls: { path: string; body: unknown }[] = [];
   const measured: number[] = [];
@@ -53,7 +56,7 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
     if (path === "/api/printing") return data({ printers: [], slicers: [{ id: "fixture-slicer", allowed: true }] });
     if (path === "/api/printing/open") return data({ name: "Fixture slicer", version: "1", options: [], input: "3mf" });
     if (path === "/api/printing/slice") return data({ job: "fixture-job", filename: "Tray.gcode", seconds: 75, layers: 20, grams: 4, warnings: [] });
-    if (path === "/api/health") return data({ ...BEFORE, hosted: false, printer, ...(chat ? { ais: [ai] } : {}), own_printers: switched ? { tray: x2d } : {} });
+    if (path === "/api/health") return data({ ...BEFORE, hosted, printer, ...(chat ? { ais: [ai] } : {}), own_printers: switched ? { tray: x2d } : {} });
     if (path === "/api/ai/look" && chat) return data({ ais: [ai] });
     if (path === "/api/printers") return data({ printers: [printer] });
     if (path === "/api/designs/tray") return data({
@@ -97,9 +100,28 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
 const steps = () => screen.getByRole("navigation", { name: "Print steps" });
 const step = (name: string) => within(steps()).getByRole("button", { name });
 
+it("explains desktop slicing on the web and keeps the model downloads available", async () => {
+  setHosted(true);
+  const { calls } = openDesign();
+  const app = await screen.findByRole("link", { name: "Download the desktop app" });
+  expect(app).toHaveAttribute("href", "https://open-maker.app/home");
+  expect(screen.getByText("Slice on your computer")).toBeVisible();
+  expect(app.parentElement).toHaveTextContent("Download the desktop app and install OrcaSlicer or Bambu Studio.");
+  expect(screen.getByRole("link", { name: "OrcaSlicer" })).toHaveAttribute("href", "https://github.com/OrcaSlicer/OrcaSlicer/releases/latest");
+  expect(screen.getByRole("link", { name: "Bambu Studio" })).toHaveAttribute("href", "https://bambulab.com/en/download/studio");
+  await press("Will it print?");
+  expect(await screen.findByText("The tray fits on the plate.")).toBeVisible();
+  await press("Download");
+  const menu = within(screen.getByRole("group", { name: "Download" }));
+  expect(menu.getByRole("link", { name: /3MF/ })).toHaveAttribute("href", "/api/designs/tray/4.3mf");
+  expect(menu.getByRole("link", { name: /Download Open Maker/ })).toHaveAttribute("href", app.getAttribute("href"));
+  expect(calls).toEqual([]);
+});
+
 it.each([false, true])("keeps the print steps and edited slice when the panel closes (phone %s)", async (phone) => {
   const fake = openDesign(phone);
   await screen.findByRole("navigation", { name: "Print steps" });
+  expect(screen.queryByRole("link", { name: "Download the desktop app" })).toBeNull();
   expect(step("Adjust")).toHaveAttribute("aria-current", "step");
   expect(step("Preview")).toBeDisabled();
   fireEvent.click(step("Prepare"));

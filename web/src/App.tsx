@@ -38,6 +38,7 @@ import { useChanges, useSeen } from "./live/live";
 import { Unsaved } from "./live/Unsaved";
 import { SaveParts } from "./parts";
 import { DesignPrinter, MyPrinter } from "./printers/MyPrinter";
+import { OUR_APP } from "./shell/places";
 import { Sign } from "./shell/signs";
 import { CommunityPage, DesignsPage, FolderGone, IncludedAI, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
 import { said, useMaker } from "./state";
@@ -529,6 +530,13 @@ export function App() {
                   {FILES.map(([kind, says]) => file(close)(`.${kind}`, <><b>{kind.toUpperCase()}</b> <span>{says}</span></>))}
                   {step}
                 </>}
+              {hosted && <>
+                <hr />
+                <a href={OUR_APP} target="_blank" rel="noopener noreferrer" onClick={close}>
+                  <b>Download Open Maker</b>
+                  <span>Slice on your computer with OrcaSlicer or Bambu Studio.</span>
+                </a>
+              </>}
             </>;
           }}
         </Pop>

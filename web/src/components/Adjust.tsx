@@ -4,6 +4,7 @@ import type { CheckRow, Version } from "../api/types";
 import { ENDS, SIZE } from "../byhand/edits";
 import { measures, unitOf } from "../lib/words";
 import { goAway, madeByHand, useSizes } from "../live/live";
+import { HostedSlicing } from "../printing/SlicerGuide";
 import { Checks } from "./Checks";
 import { Icon, IconButton } from "./Icon";
 import { digits, SizeSlider } from "./SizeSlider";
@@ -71,6 +72,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, sliceReview, c
           <button type="button" className="quiet-press" disabled={busy} aria-expanded={hosted ? checking > 0 : undefined} aria-controls={hosted ? "will-it-print" : "print-sidebar"} onClick={() => onChecking(!hosted || !checking)}>{hosted ? "Will it print?" : "Print"}</button>
           <button type="button" className="quiet-press" onClick={onProgram}><Icon name="code" /> View code</button>
         </div>
+        {hosted && <HostedSlicing />}
         {hosted && checking ? <Checks asked={checking} rows={checks} old={old} moving={moving} busy={busy || saving} printer={printer} onCheck={onCheck} onAgain={() => onChecking(true)} onFix={onFix} /> : null}
       </div>
     </section>
