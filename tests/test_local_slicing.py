@@ -6,17 +6,23 @@ import json
 import threading
 from pathlib import Path
 
+import numpy as np
 import pytest
 from conftest import Ask
 from test_designs import box_of
+from test_parts import Part, kept_in
 from test_plugins import until
 from test_printers import A1, MINI, SATURN, a_block
-from test_slicing_plates import bridge
+from test_slicers import Native
+from test_slicing_plates import bridge, placed
 
 from open_maker.engine import Drawing
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
+from open_maker.engine.stl import read_stl_bytes
+from open_maker.printing import slicers
 from open_maker.printing.registry import Registry
+from open_maker.printing.slicers.settings import Presets
 from open_maker.server import Maker
 
 
@@ -121,6 +127,86 @@ def test_background_slice_rejects_a_late_result_and_releases_the_worker(maker: M
     until(lambda: not maker.slicing.jobs.busy)
     result = maker.post("/api/printing/status", job)
     assert result["state"] == "failed" and result["error"]["code"] == "printer_changed"
+
+
+@pytest.mark.parametrize("change", ["mesh", "orientation"])
+def test_background_slice_rejects_changed_geometry_at_the_same_version(maker: Maker, engine: Local, change: str) -> None:
+    if change == "mesh":
+        design = a_block(maker, 25, 20, 15)
+    else:
+        design = kept_in(maker, (Part("Block", box_of((0, 0, 0), (25, 20, 15))), Part("Lid", box_of((0, 0, 15), (25, 20, 18)))))
+    engine.release.clear()
+    ticket = maker.post("/api/printing/slice", {"design": design.id, "number": 1, "background": True})
+    try:
+        until(lambda: bool(engine.runs) or not maker.slicing.jobs.busy)
+        assert engine.runs, maker.post("/api/printing/status", ticket)
+        if change == "mesh":
+            (design.folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (300, 300, 300))))
+        else:
+            file = design.folder / "1" / "version.json"
+            about = json.loads(file.read_text(encoding="utf-8"))
+            about["parts"][0]["lies_on"] = "left"
+            file.write_text(json.dumps(about), encoding="utf-8")
+    finally:
+        engine.release.set()
+    until(lambda: not maker.slicing.jobs.busy)
+    result = maker.post("/api/printing/status", ticket)
+    assert result["state"] == "failed" and result["error"]["code"] == "design_changed"
+
+
+def test_stl_plugin_gets_the_same_diagonal_fit_as_3mf(maker: Maker, engine: Local) -> None:
+    request = {"design": a_block(maker, 300, 10, 10).id, "number": 1, "brim": False}
+    maker.post("/api/printing/slice", request)
+    expected, = placed(engine.runs[0][0])
+
+    class Capture(Native):
+        def slice(self, files: list[Path], settings: str, supports: bool, brim: bool) -> dict:
+            points = np.asarray(read_stl_bytes(files[0].read_bytes())[1]).reshape(-1, 3)
+            assert points.min() >= 0 and points.max() <= 256
+            np.testing.assert_allclose(points.min(axis=0), expected.min(axis=0), atol=0.001)
+            np.testing.assert_allclose(points.max(axis=0), expected.max(axis=0), atol=0.001)
+            return super().slice(files, settings, supports, brim)
+
+    maker.slicers = Registry(maker.plugins, {"OrcaSlicer": Capture})
+    assert maker.post("/api/printing/slice", request)["layers"] == 2
+
+
+@pytest.mark.parametrize("depth", [250, 20])
+def test_automatic_brim_only_reserves_space_on_the_plate_that_needs_it(maker: Maker, engine: Local, depth: int) -> None:
+    design = kept_in(maker, (Part("Panel", box_of((0, 0, 0), (250, depth, 4))), Part("Peg", box_of((0, 0, 4), (6, 6, 34)))))
+    request = {"design": design.id, "number": 1}
+    rows = maker.post("/api/printing/plates", request)["plates"]
+    assert [(row["parts"], row["brim"]) for row in rows] == [(["Panel"], False), (["Peg"], True)]
+    for plate in (1, 2):
+        maker.post("/api/printing/slice", {**request, "plate": plate})
+    assert [run[3] for run in engine.runs] == [False, True]
+    with pytest.raises(MakerError, match="fit"):
+        maker.post("/api/printing/plates", {**request, "brim": True})
+    maker.post("/api/printing/slice", {**request, "plate": 2 if depth == 250 else 1, "brim": False})
+    assert not engine.runs[-1][3]
+
+
+def test_advice_measures_only_the_selected_plate(maker: Maker, engine: Local, monkeypatch: pytest.MonkeyPatch) -> None:
+    prompts = []
+
+    def answer(turn, *, identity):
+        prompts.append(json.loads(turn.message))
+        return '{"use":"every_day","reason":"Standard layers."}'
+
+    monkeypatch.setattr(slicers, "Native", Local)
+    monkeypatch.setattr(engine, "base", lambda *args: Presets({"nozzle_diameter": ["0.4"]}, {}, ({"filament_type": ["PLA"]},)), raising=False)
+    monkeypatch.setattr(maker.ais, "advice_identity", lambda: "test")
+    monkeypatch.setattr(maker.ais, "advise", answer)
+    single = a_block(maker, 25, 15, 10)
+    group = kept_in(maker, (Part("Private top", box_of((0, 0, 0), (210, 210, 64))),
+                            Part("Private side", box_of((0, 0, 64), (3, 180, 244)), "left")))
+    together = kept_in(maker, (Part("Base", box_of((0, 0, 0), (35, 24, 5))),
+                               Part("Side", box_of((0, 0, 5), (4, 23, 34)), "left")))
+    for design, plate in ((single, 1), (group, 1), (group, 2), (together, 1)):
+        maker.post("/api/printing/advice", {"design": design.id, "number": 1, "plate": plate})
+    assert [(p["size_mm"], p["parts_on_this_plate"]) for p in prompts] == [
+        ([25, 15, 10], 1), ([210, 210, 64], 1), ([180, 180, 3], 1), ([35, 52, 5], 2)]
+    assert "Private" not in str(prompts)
 
 
 def test_superseded_versions_are_never_sliced(maker: Maker, engine: Local) -> None:

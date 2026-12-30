@@ -34,7 +34,7 @@ def ask(maker: Maker, presets: Presets, *, identity: ai.AdviceIdentity | None = 
     design = a_block(maker, 10, 20, 30)
     maker.designs.say(design, {"who": "you", "text": "Private conversation"})
     design.sessions["claude-code"] = "Private session"
-    return advice.suggest(maker, design, maker.designs.version(design, 1), A1, presets, "A miniature", ["Private part"], identity=identity)
+    return advice.suggest(maker, maker.designs.version(design, 1).size_mm, 1, A1, presets, "A miniature", identity=identity)
 
 
 def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:

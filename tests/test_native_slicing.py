@@ -111,6 +111,76 @@ def test_export_must_match_the_selected_plate_and_filament_profile(tmp_path: Pat
         verify({"inherits_group": ["Standard", "Silk PLA", "A1"]} if packed else {"filament_settings_id": ["Silk PLA"]})
 
 
+def test_silent_windows_slicer_uses_validated_file_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    program = tmp_path / "Bambu Studio.exe"
+    installed = bambu.InstalledSlicer("Bambu Studio", [str(program)], tmp_path)
+    running = bambu.Running()
+    monkeypatch.setattr(running, "run", lambda *args: 0)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(bambu, "_windows_version", lambda path: "02.09.01.70" if path == program else "")
+    assert installed.version(running) == "02.09.01.70"
+    monkeypatch.setattr(running, "run", lambda *args: 1)
+    with pytest.raises(MakerError, match="version"):
+        installed.version(running)
+    monkeypatch.setattr(running, "run", lambda *args: 0)
+    monkeypatch.setattr(bambu, "_windows_version", lambda path: "invalid version")
+    with pytest.raises(MakerError, match="version"):
+        installed.version(running)
+
+
+def test_windows_orca_reads_its_private_log_only_when_silent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    installed = bambu.InstalledSlicer("OrcaSlicer", [str(tmp_path / "orca-slicer.exe")], tmp_path)
+    running = bambu.Running()
+    folders = []
+    help_text = b""
+
+    def run(args: list[str], work: Path, output) -> int:
+        folders.append(work)
+        assert args[-1] == "--help" and Path(args[args.index("--datadir") + 1]) == work
+        log = Path(args[args.index("--logfile") + 1])
+        assert log.parent == work and not log.exists()
+        log.write_bytes(b"startup\r\ncli mode, Current OrcaSlicer Version 2.5.5\r\n")
+        output.write(help_text)
+        return 0
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(running, "run", run)
+    monkeypatch.setattr(bambu, "_windows_version", lambda path: "")
+    assert installed.version(running) == "2.5.5"
+    help_text = b"OrcaSlicer-2.6.0:\n"
+    assert installed.version(running) == "2.6.0"
+    assert len(folders) == 2 and folders[0] != folders[1] and not any(folder.exists() for folder in folders)
+
+
+@pytest.mark.parametrize("problem", ["missing", "failed", "unrelated", "invalid", "conflicting", "oversized", "linked", "noisy"])
+def test_unreliable_orca_log_cannot_supply_a_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str) -> None:
+    installed = bambu.InstalledSlicer("OrcaSlicer", [str(tmp_path / "orca-slicer.exe")], tmp_path)
+    running = bambu.Running()
+    valid = b"cli mode, Current OrcaSlicer Version 2.5.5\n"
+
+    def run(args: list[str], work: Path, output) -> int:
+        log = Path(args[args.index("--logfile") + 1])
+        if problem == "noisy":
+            output.write(b"Unexpected help output")
+        if problem == "linked":
+            other = work / "other.log"
+            other.write_bytes(valid)
+            log.hardlink_to(other)
+        elif problem != "missing":
+            log.write_bytes({"unrelated": b"OrcaSlicer version 2.5.5\n",
+                             "invalid": valid.rstrip() + b" extra\n",
+                             "conflicting": valid + valid.replace(b"2.5.5", b"2.6.0"),
+                             "oversized": valid + b"x" * 65536}.get(problem, valid))
+        return 1 if problem == "failed" else 0
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(running, "run", run)
+    monkeypatch.setattr(bambu, "_windows_version", lambda path: "")
+    with pytest.raises(MakerError) as error:
+        installed.version(running)
+    assert error.value.code == "slicer_version"
+
+
 def test_version_probe_is_private_and_reports_process_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MY_SECRET", "private")
     probe = """import os

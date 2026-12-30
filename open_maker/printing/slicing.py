@@ -80,7 +80,8 @@ class Slicing:
         if given.get("printer", chosen["name"]) != chosen["name"]:
             raise MakerError(409, "printer_changed", "The chosen printer changed. Check the settings again.")
         identity = self.maker.ais.advice_identity() if operation == "advice" else None
-        snapshot = _state(design, version)
+        geometry = operation != "filaments"
+        snapshot = _state(design, version, geometry)
 
         def check() -> None:
             if identity is not None and self.maker.ais.advice_identity() != identity:
@@ -88,7 +89,7 @@ class Slicing:
             current = self.maker.designs.open(design.id)
             if printer.chosen(self.maker.settings, current) != chosen:
                 raise MakerError(409, "printer_changed", "The chosen printer changed. Slice again.")
-            if current.shown != version.number or _state(current, version) != snapshot:
+            if current.shown != version.number or _state(current, self.maker.designs.version(current, version.number), geometry) != snapshot:
                 raise MakerError(409, "design_changed", "The design changed. Save it and slice again.")
 
         def work() -> dict[str, Any]:
@@ -150,35 +151,24 @@ class Slicing:
             if library and library.revision(model, material) != revision:
                 raise MakerError(409, "slicing_changed", "The slicer profile changed. Slice again.")
 
-        def layout(brim: bool) -> plates.Layout:
-            return plates.plan(self.maker.designs, design, version, room, brim=brim,
-                               exclusions=exclusions, brim_width=edits.get("brim_width", 5.0))
-
-        plan = layout(given.get("brim", False))
-        listing = plan.listing()
-        if "brim" not in given and any(row["brim"] for row in listing):
-            plan = layout(True)
-            listing = plan.listing()
+        plan = plates.plan(self.maker.designs, design, version, room, brim=given.get("brim"),
+                           exclusions=exclusions, brim_width=edits.get("brim_width", 5.0))
         current()
         if operation == "plates":
-            return {"plates": listing, "nozzle": library.nozzle(model) if library else None}
+            return {"plates": plan.listing(), "nozzle": library.nozzle(model) if library else None}
         plate = given.get("plate")
-        body, total = plan.model(plate)
-        selected = listing[(plate or 1) - 1]
-        if session.info["input"] == "stl":
-            if version.parts:
-                raise MakerError(422, "slice_parts", "This slicer needs a single STL. Export the multipart model as a 3MF.")
-            body = version.stl
         if operation == "advice":
             from . import advice
 
             if not isinstance(adapter, slicers.Native):
                 raise MakerError(422, "slicing_advice", "Choose a slicer with compatible process profiles.")
-            result = advice.suggest(self.maker, design, version, model, adapter.base(model, material),
-                                    given.get("intent", ""), selected["parts"], identity=request.identity)
+            selected = plan.beds[plan.index(plate)]
+            result = advice.suggest(self.maker, plates.dimensions(selected), len(selected.parts), model,
+                                    adapter.base(model, material), given.get("intent", ""), identity=request.identity)
             current()
             return result
-        return self._measure(session, request, body, selected, total, revision, edits, current)
+        body, total = plan.model(plate, stl=session.info["input"] == "stl")
+        return self._measure(session, request, body, plan.listing()[(plate or 1) - 1], total, revision, edits, current)
 
     def _measure(self, session: Session, job: _Request, body: bytes, selected: dict[str, Any], total: int,
                  revision: str, edits: dict[str, Any], current: Callable[[], None]) -> dict[str, Any]:
@@ -229,10 +219,11 @@ class Slicing:
         return run(given.get("supports", selected["supports"]))
 
 
-def _state(design: Design, version: Version) -> str:
+def _state(design: Design, version: Version, geometry: bool) -> tuple[str, bytes]:
     if design.unsaved.get(str(version.number)):
         raise MakerError(409, "design_changed", "Save the changes before slicing.")
-    return json.dumps([design.filament, design.dressed, design.title, design.archived], sort_keys=True)
+    details = [design.filament, design.dressed, design.title, design.archived, version.parts, version.bent, version.damaged_parts]
+    return json.dumps(details, sort_keys=True), hashlib.sha256(version.stl).digest() if geometry else b""
 
 
 def _validate(given: dict[str, Any]) -> None:

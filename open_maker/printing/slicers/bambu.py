@@ -7,6 +7,7 @@ import os
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,7 @@ _GCODE_LINE = 64 * 1024
 _OBJECT = re.compile(rb"; start printing object, unique label id: ([0-9]{1,20})")
 _XML_LIMIT = 4 * 1024 * 1024
 _VERSION = re.compile(r"[0-9][0-9A-Za-z.+-]{1,31}\Z")
+_VERSION_LIMIT = 65536
 _WARNING = re.compile(r"[a-zA-Z0-9_]{1,100}\Z")
 _LAYER = re.compile(r"^;\s*total layer(?:s)? (?:number|count)\s*[:=]\s*(\d+)\s*$", re.MULTILINE | re.IGNORECASE)
 _TIME = re.compile(r"(?:total estimated time|estimated printing time(?: \(normal mode\))?)\s*[:=]\s*([^;\r\n]+)", re.IGNORECASE)
@@ -58,6 +60,52 @@ def missing() -> MakerError:
     return MakerError(404, "slicer_missing", "Open Maker couldn't find that slicer. Download the 3MF or install Bambu Studio or OrcaSlicer.")
 
 
+def _windows_version(program: Path) -> str:
+    """The GUI executable can be silent. Keep the leading zeroes used in its sliced 3MF."""
+    if sys.platform != "win32":
+        return ""
+    import ctypes
+    import struct
+
+    api = ctypes.WinDLL("version.dll", winmode=0x800)  # LOAD_LIBRARY_SEARCH_SYSTEM32
+    size = api.GetFileVersionInfoSizeW(str(program), None)
+    if not 0 < size <= 1024 * 1024:
+        return ""
+    data = ctypes.create_string_buffer(size)
+    if not api.GetFileVersionInfoW(str(program), 0, size, data):
+        return ""
+    value, length = ctypes.c_void_p(), ctypes.c_uint()
+
+    def query(key: str) -> bool:
+        return bool(api.VerQueryValueW(data, key, ctypes.byref(value), ctypes.byref(length)) and value.value)
+
+    if query(r"\VarFileInfo\Translation") and 0 < length.value <= size and length.value % 4 == 0:
+        for language, page in struct.iter_unpack("<HH", ctypes.string_at(value, length.value)):
+            if query(rf"\StringFileInfo\{language:04x}{page:04x}\FileVersion") and 1 <= length.value <= 33:
+                return ctypes.wstring_at(value, length.value).rstrip("\0")
+    return ""
+
+
+def _orca_log_version(log: Path) -> str:
+    """Windows OrcaSlicer can report its version only in the startup log."""
+    try:
+        info = log.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > _VERSION_LIMIT:
+            return ""
+        with log.open("rb") as source:
+            data = source.read(_VERSION_LIMIT + 1)
+    except OSError:
+        return ""
+    if len(data) != info.st_size:
+        return ""
+    prefix = "cli mode, Current OrcaSlicer Version "
+    versions = {line.removeprefix(prefix) for line in data.decode("utf-8", "replace").splitlines() if line.startswith(prefix)}
+    if len(versions) != 1:
+        return ""
+    version = versions.pop()
+    return version if len(version) <= 32 and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,4}(?:[-+][0-9A-Za-z.+-]+)?", version) else ""
+
+
 @dataclass(frozen=True)
 class InstalledSlicer:
     name: str
@@ -74,15 +122,24 @@ class InstalledSlicer:
                     return version
             except (OSError, ValueError, plistlib.InvalidFileException):
                 pass
+        windows_exe = sys.platform == "win32" and program.is_absolute() and program.suffix.lower() == ".exe"
         with tempfile.TemporaryDirectory(prefix="maker-version-") as folder, tempfile.TemporaryFile(dir=folder) as output:
-            running.run([*self.command, "--datadir", folder, "--help"], Path(folder), output)
+            args = [*self.command, "--datadir", folder]
+            log = Path(folder) / "version.log" if windows_exe and self.name == "OrcaSlicer" else None
+            if log:
+                args.extend(["--debug", "3", "--logfile", str(log)])
+            status = running.run([*args, "--help"], Path(folder), output)
             output.seek(0)
-            help_text = output.read(65536).decode("utf-8", "replace")
+            help_text = output.read(_VERSION_LIMIT).decode("utf-8", "replace")
+            if windows_exe and status == 0 and not help_text.strip():
+                version = (_orca_log_version(log) if log else "") or _windows_version(program)
+                if _VERSION.fullmatch(version):
+                    return version
         brand = r"OrcaSlicer" if self.name == "OrcaSlicer" else r"Bambu ?Studio"
         found = re.search(brand + r"[ -]+(?:version +)?v?([0-9]+(?:\.[0-9]+){1,4}[-+a-z0-9.]*)", help_text, re.I)
-        if not found or not _VERSION.fullmatch(found[1]):
-            raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
-        return found[1]
+        if found and _VERSION.fullmatch(found[1]):
+            return found[1]
+        raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
 
     def model(self, printer: str) -> catalog.Model:
         model = catalog.index(self.name, self.profiles).get(printer)

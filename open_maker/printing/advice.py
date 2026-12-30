@@ -8,7 +8,7 @@ import secrets
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
-from ..designs import Design, Version
+from ..designs import Design
 from ..engine.errors import MakerError
 from ..turn import Answer, Turn
 from ..words import understood
@@ -48,7 +48,8 @@ class AdviceTurn(Turn):
         pass
 
 
-def suggest(maker: Maker, design: Design, version: Version, printer_name: str, presets: Presets, intent: str, parts: list[str], *, identity: AdviceIdentity | None = None) -> dict[str, Any]:
+def suggest(maker: Maker, size_mm: list[float], part_count: int, printer_name: str, presets: Presets,
+            intent: str, *, identity: AdviceIdentity | None = None) -> dict[str, Any]:
     """Send only the explicit goal and print facts. Keep profile names, paths, notes and conversation here."""
 
     available = {use: preset for use, preset in USES.items() if compatible(presets, preset)}
@@ -59,7 +60,7 @@ def suggest(maker: Maker, design: Design, version: Version, printer_name: str, p
         material = MATERIAL.search(str(filament.get("filament_type") or filament.get("name", "")))
         materials.append(material[0] if material else "unknown")
     prompt = json.dumps({
-        "goal": intent, "size_mm": version.size_mm, "parts_on_this_plate": len(parts),
+        "goal": intent, "size_mm": size_mm, "parts_on_this_plate": part_count,
         "printer": printer_name, "nozzle_mm": nozzle(presets), "filaments": materials, "choices": available,
     }, ensure_ascii=False)
     scratch = Design(secrets.token_urlsafe(12), maker.settings.folder / "advice", "", "")
