@@ -26,6 +26,14 @@ Return to **Prepare** to edit the settings. If nothing changed, **Download slice
 
 In local chat, ask “Use the X2D in OrcaSlicer and keep these dimensions.” The AI can look up the installed profile and select it for this design. Prepare opens with the selected printer and checks the same design again. The workshop default stays the same. You still choose when to slice and download.
 
+## Slicing from a connected agent
+
+An [external agent](connect.md#slice-a-saved-design) can prepare a saved design with the installed OrcaSlicer or Bambu Studio. It uses the chosen printer and the design's own override, if any. A named setup stored in your browser, changes in Prepare and copies you placed by hand stay in that window. The agent uses automatic placement and one filament profile for the requested plates. It cannot run a community slicer, ask another AI for advice or send a file to a printer through these tools.
+
+The agent calls `plan_slice` to check the version, setup and plate layout. Planning generates no G-code. To run the job it calls `slice` with a plan and one plate or all plates, then reads `slice_status` with the ticket. A failed batch has no partial download. On success, `open_window` with the review opens **Preview** for the completed plates. Opening the review and switching between them use the existing files. To change the setup or slice another plate, open **Prepare**.
+
+**Download agent results before closing Open Maker.** This review lives in memory and leaves the last saved print file untouched. It can expire as newer reviews arrive. Changing the design or printer can invalidate it. If it expires, request a new slice for the current version. The [agent guide](../open_maker/ai/how-to-slice.md) has an example.
+
 ## Where the settings come from
 
 - [The saved printer](printers.md) supplies the model and build limits. A design override takes precedence over the workshop default. Supplying a different printer name in a slice request fails.
