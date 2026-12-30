@@ -131,7 +131,7 @@ export function App() {
   }, [checkSlice, version, hosted, printing]);
   const [adjustingPrint, setAdjustingPrint] = useState<string | null>(null);
   const ai = health?.ais.find((one) => one.chosen) ?? null;
-  const cli = ai?.id === "codex" || ai?.id === "claude-code" ? ai.id : undefined;
+  const provider = ai?.id === "open-maker" || ai?.id === "codex" || ai?.id === "claude-code" ? ai.id : undefined;
   const [reviewRequest, setReviewRequest] = useState("");
   const reviewId = version ? JSON.stringify([version.design, version.number, printSetup(), ai?.id, ai?.model]) : "";
   const reviewing = !!reviewRequest && reviewRequest === reviewId && !printing;
@@ -467,7 +467,7 @@ export function App() {
       }}
       chatSetup={maker.chatSetup}
       aiReady={aiReady}
-      cli={cli}
+      provider={provider}
       onActivity={setActivity}
       onArrangement={setArrangement}
       onDownload={setSliceFile}
@@ -488,7 +488,7 @@ export function App() {
         old={now.checks?.old}
         printer={printer}
         sliceReview={!hosted && aiReady && chosenPrinter?.kind === "filament" &&
-          <SliceCheck cli={cli} reviewing={reviewing} status={activity?.values || activity?.status}
+          <SliceCheck provider={provider} reviewing={reviewing} status={activity?.values || activity?.status}
             toggle={() => setReviewRequest(reviewing ? "" : reviewId)} />}
         checking={checking}
         onChecking={(open) => void check(open ? 1 : 0)}

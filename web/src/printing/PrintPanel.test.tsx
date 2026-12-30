@@ -323,11 +323,11 @@ test("changing AI cancels the review and waits for another click", async () => {
     }
     return base(path, options);
   });
-  const page = render(<PrintPanel {...props} aiReady cli="codex" />);
+  const page = render(<PrintPanel {...props} aiReady provider="codex" />);
   await click("Slice");
   await click("Review G-code summary with Codex");
   await screen.findByText(/Checking the G-code summary with Codex/);
-  page.rerender(<PrintPanel {...props} aiReady cli="claude-code" />);
+  page.rerender(<PrintPanel {...props} aiReady provider="claude-code" />);
   expect(aborted).toBe(true);
   expect(screen.queryByText(/Checking the G-code summary/)).toBeNull();
   expect(reviews).toEqual(["codex"]);

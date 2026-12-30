@@ -796,13 +796,13 @@ it("shows a visible loading bar while checking the plate layout", async () => {
 
 it("keeps manual settings local when the selected AI changes", async () => {
   const requests = nativeFixture();
-  const { rerender } = render(<PrintPanel {...props} aiReady cli="codex" />);
+  const { rerender } = render(<PrintPanel {...props} aiReady provider="codex" />);
   const settings = await screen.findByRole("button", { name: "Slice settings" });
   await waitFor(() => expect(settings).toBeEnabled());
   fireEvent.click(settings);
   const strong = screen.getByRole("button", { name: "Reinforced" });
   fireEvent.click(strong);
-  rerender(<PrintPanel {...props} aiReady cli="claude-code" />);
+  rerender(<PrintPanel {...props} aiReady provider="claude-code" />);
   expect(strong).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "Slice" }));
   await screen.findByText("2 g");

@@ -471,7 +471,7 @@ def test_windows_keeps_it_and_forgets_it() -> None:
 def test_a_waiting_message_never_follows_someone_into_a_new_account(door: Door, ask: Ask, maker: Maker) -> None:
     signs_in(ask, door)
     # As when another design is still being drawn.
-    with maker._one:
+    with maker.ais._one:
         waiting = maker.say({"message": "A tray"})
         ask("/api/sign-out", {})
         signs_in(ask, door)

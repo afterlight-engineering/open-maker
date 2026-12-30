@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, get_args
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
-from ..ai import advice_changed
+from ..ai import OURS, advice_changed
 from ..engine.errors import MakerError, envelope
 from ..files import file_name
 from ..parts import bed
@@ -40,6 +40,9 @@ if TYPE_CHECKING:
     from .jobs import Progress
     from .registry import Session
     from .sockets import Slicer
+
+
+CLI_PROVIDERS = ("codex", "claude-code")
 
 
 def factories() -> dict[str, Callable[[], Slicer]]:
@@ -288,8 +291,8 @@ class Slicing:
             raise MakerError(409, "printer_changed", "The chosen printer changed. Check the settings again.")
         identity = self.maker.ais.advice_identity() if operation == "advice" else None
         background = given.get("background", False)
-        cli = identity[0] if identity is not None and identity[0] in ("codex", "claude-code") else None
-        if "advice_provider" in given and given["advice_provider"] != cli:
+        cli = identity is not None and identity[0] in CLI_PROVIDERS
+        if identity is not None and "advice_provider" in given and given["advice_provider"] != identity[0]:
             raise advice_changed()
         if "confirm_cli" in given and not cli:
             raise advice_changed()
@@ -378,7 +381,7 @@ class Slicing:
         if given.keys() - {key, "advice_provider", "confirm_cli"} or not isinstance(given[key], str):
             raise MakerError(422, "slice_settings", "Choose a completed slice to review.")
         identity = self.maker.ais.advice_identity()
-        if given.get("advice_provider") != identity[0] or ("confirm_cli" in given and identity[0] == "api-key"):
+        if given.get("advice_provider") != identity[0] or ("confirm_cli" in given and identity[0] not in CLI_PROVIDERS):
             raise advice_changed()
 
         def work(_: Progress) -> dict[str, Any]:
@@ -404,7 +407,7 @@ class Slicing:
     def _confirm_cli(self, identity: AdviceIdentity | None, request: dict[str, Any], evidence: object) -> None:
         # A CLI can change signed-in accounts without changing its settings. Never queue a
         # send. Bind one fresh confirmation to the exact request and the facts being sent.
-        if not identity or identity[0] not in ("codex", "claude-code"):
+        if not identity or identity[0] not in CLI_PROVIDERS:
             return
         given = {k: v for k, v in request.items() if k != "confirm_cli"}
         facts = json.dumps([given, evidence], sort_keys=True)
@@ -651,7 +654,7 @@ def _state(design: Design, version: Version, geometry: bool) -> tuple[str, bytes
 def _validate(given: dict[str, Any], operation: str) -> None:
     allowed = {"slicer", "printer", "design", "number", "background", "material", "use", "process", "plate",
                "colour", "filament_profile", "plate_type", "supports", "brim", "intent", "nozzle", "confirm_cli"}
-    if operation == "advice" and given.get("advice_provider") in ("codex", "claude-code"):
+    if operation == "advice" and given.get("advice_provider") in (*CLI_PROVIDERS, OURS, "api-key"):
         allowed.add("advice_provider")
     if operation == "slice" and "plate" not in given and given.get("all_plates") is True:
         allowed.add("all_plates")

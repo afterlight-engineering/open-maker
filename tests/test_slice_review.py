@@ -273,6 +273,28 @@ def test_completed_ticket_stops_reporting_a_stale_review(maker: Maker, engine: R
     assert error.value.code == "slicing_changed"
 
 
+def test_open_maker_checks_settings_and_reviews_the_slice(maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.printing import slicers
+    from open_maker.printing.slicers.settings import Presets
+
+    maker.settings.set(ai="open-maker")
+    maker.ais.ours.safe.write("omapp_" + "a" * 43)
+    engine.output, engine.name = packed(), "out.gcode.3mf"
+    row = sliced(maker)
+    monkeypatch.setattr(slicers, "Native", Review)
+    monkeypatch.setattr(engine, "base", lambda *args: Presets({"nozzle_diameter": ["0.4"]}, {}, ({"filament_type": ["PLA"]},)), raising=False)
+    replies = iter(['{"use":"every_day","reason":"Standard layers."}', '{"note":"Check wall count."}'])
+    session = maker.ais.ours.for_message()
+    monkeypatch.setattr(session, "work", lambda turn, how: turn.text(next(replies)))
+    monkeypatch.setattr(session.left, "ask", lambda headers: ("", 1))
+    for request, field in (({"design": row["design"], "number": 1}, "use"), ({"job": row["job"]}, "note")):
+        for wrong in ({"advice_provider": "api-key"}, {"advice_provider": "open-maker", "confirm_cli": "old"}):
+            with pytest.raises(MakerError) as error:
+                maker.post(f"{PRINT}/advice", {**request, **wrong})
+            assert error.value.code == "slicing_advice_changed"
+        assert field in maker.post(f"{PRINT}/advice", {**request, "advice_provider": "open-maker"})
+
+
 def test_final_advice_uses_the_retained_file_and_one_fresh_cli_confirmation(
         maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
     import json

@@ -104,20 +104,64 @@ def test_a_late_answer_is_ignored(maker: Maker, presets: Presets, monkeypatch: p
     assert error.value.code == "slicing_advice_stopped"
 
 
-def test_api_provider_has_no_web_or_conversation(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
-    maker.settings.set(ai="api-key", api_key="made-up", looks_up=True)
+@pytest.mark.parametrize("provider", ["api-key", "open-maker"])
+def test_api_provider_has_no_web_or_conversation(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
+    maker.settings.set(ai=provider, api_key="made-up", looks_up=True, ai_models={provider: "auto"})
+    sent, closed = [], []
+
+    def balance(headers: dict[str, str]) -> tuple[str, int]:
+        closed.append(headers)
+        return "", 1
+
+    if provider == "open-maker":
+        maker.ais.ours.safe.write("omapp_" + "a" * 43)
+        session = maker.ais.ours.for_message()
+        monkeypatch.setattr(session.left, "ask", balance)
+    else:
+        session = maker.ais.key
     monkeypatch.setattr(maker.designs, "knows", lambda: "Private notes")
 
     def heard(request: Any, turn: Turn, web: Any, *, included: bool) -> Any:
-        assert not included
+        assert included == (provider == "open-maker")
+        assert request.keywords["model"] == "auto"
         assert web is None and request.keywords["tools"] == []
-        assert request.keywords["system"] == advice.SYSTEM
+        assert request.keywords["system"] == ([{"type": "text", "text": advice.SYSTEM, "cache_control": {"type": "ephemeral"}}] if included else advice.SYSTEM)
+        if included:
+            assert request.keywords["extra_headers"] == {"Open-Maker-Turn": turn.number}
+            assert maker.ais._one.locked()
+            sent.append(turn.number)
         assert request.keywords["messages"] == [{"role": "user", "content": [{"type": "text", "text": turn.message}]}]
         yield ANSWER
         yield SimpleNamespace(stop_reason="end_turn", content=[])
 
     monkeypatch.setattr(api_key, "_heard", heard)
-    assert ask(maker, presets)["use"] == "looks" and not maker.ais.key._talks
+    assert ask(maker, presets)["use"] == "looks" and not session._talks
+    assert closed == [{"Open-Maker-Over": number, "Open-Maker-Model": "auto"} for number in sent]
+    assert not maker.ais._one.locked()
+
+
+def test_open_maker_checks_credits_before_advice(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    maker.settings.set(ai="open-maker")
+    maker.ais.ours.safe.write("omapp_" + "a" * 43)
+    session = maker.ais.ours.for_message()
+    session.left.share = 0
+    monkeypatch.setattr(session.left, "ask", lambda: ("", 0))
+    monkeypatch.setattr(session, "work", lambda *args: pytest.fail("sent without credits"))
+    with pytest.raises(MakerError) as error:
+        ask(maker, presets)
+    assert error.value.code == "used_up"
+
+
+def test_open_maker_advice_stops_after_another_sign_in(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    maker.settings.set(ai="open-maker")
+    maker.ais.ours.safe.write("omapp_" + "a" * 43)
+    before = maker.ais.advice_identity()
+    assert "omapp_" not in repr(before)
+    maker.ais.ours.safe.write("omapp_" + "b" * 43)
+    monkeypatch.setattr(api_key, "_heard", lambda *args, **kwargs: pytest.fail("sent with another account"))
+    with pytest.raises(MakerError) as error:
+        ask(maker, presets, identity=before)
+    assert error.value.code == "slicing_advice_changed"
 
 
 @pytest.mark.parametrize("name", ["claude-code", "codex"])
