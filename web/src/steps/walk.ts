@@ -103,10 +103,11 @@ export class Walk {
     return does === "fasten" && this.at % 1 ? parts[0]! : null;
   }
 
-  stand(boxes: Box3[], whole: Box3): Standing {
-    const { poses, there } = standing(this.steps, boxes, whole.min.z, this.at, this.still);
+  /** `larger`: how much larger the parts are than those that the steps were written for. */
+  stand(boxes: Box3[], whole: Box3, larger = 1): Standing {
+    const { poses, there } = standing(this.steps, boxes, whole.min.z, this.at, this.still, larger);
     // Each step at the moment when its part begins to move: that is all that will ever be seen. So the eye steps back once, and is calm while the parts come in.
-    const farthest = this.steps.map((step, at) => standing(this.steps, boxes, whole.min.z, at + WAITS / lasts(step), this.still).poses);
+    const farthest = this.steps.map((step, at) => standing(this.steps, boxes, whole.min.z, at + WAITS / lasts(step), this.still, larger).poses);
     const all = [...boxes, ...farthest.flatMap((some) => boxes.map((box, one) => box.clone().applyMatrix4(some[one]!)))];
     const middle = all.reduce((sum, box) => sum.union(box), new Box3()).getCenter(new Vector3());
     const reach = Math.max(...all.map(({ min, max }) => new Vector3(...AXES.map((axis) => Math.max(middle[axis] - min[axis], max[axis] - middle[axis]))).length()));
@@ -116,14 +117,14 @@ export class Walk {
 }
 
 /** Where each part is. What is there stands on the table, also when its lowest part is still missing, and it is lifted while something comes from below. */
-export function standing(steps: Step[], boxes: Box3[], table: number, at: number, still = false): Pick<Standing, "poses" | "there"> {
+export function standing(steps: Step[], boxes: Box3[], table: number, at: number, still = false, larger = 1): Pick<Standing, "poses" | "there"> {
   const now = Math.ceil(at) - 1;
   const step = steps[now]!;
   const passed = (at - now) * lasts(step);
   const comes = step.do === "fasten" ? [] : step.parts;
   const before = new Set(steps.slice(0, now).flatMap((one) => one.parts));
   const lowest = (some: Iterable<number>) => Math.min(...[...some].map((one) => boxes[one]!.min.z));
-  const from = new Vector3(...((step.from ?? [0, 0, 0]) as [number, number, number]));
+  const from = new Vector3(...((step.from ?? [0, 0, 0]) as [number, number, number])).multiplyScalar(larger);
 
   const [stood, stands] = [table - lowest(before.size ? before : comes), table - lowest([...before, ...comes])];
   const lifted = Math.max(stood, stands, comes.length ? table - lowest(comes) - from.z : stood);

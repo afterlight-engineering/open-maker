@@ -80,7 +80,7 @@ def notes(file: Path) -> list[dict]:
 @draws
 def test_claude_code_designs_and_goes_on_with_the_same_conversation(ask: Ask, claude: Path, maker: Maker) -> None:
     text, listed = heard(ask("/api/say", {"message": "A tray for my desk"}))
-    assert text == "Here it is. 11 tools, image/png, 5 checks."
+    assert text == "Here it is. 13 tools, image/png, 5 checks."
     drawn = only("version", listed)[0]
     assert drawn["design"]["title"] == "Desk tray" and drawn["version"]["size_mm"] == [40, 20, 10]
 
@@ -123,10 +123,10 @@ def test_claude_code_is_started_the_way_its_makers_allow(ask: Ask, claude: Path,
     heard(ask("/api/say", {"message": "A tray"}))
     (run,) = notes(claude)
     assert run["key"] == "their-own"  # no way of signing in is taken away
-    assert run["options"]["--tools"] == "" and "--strict-mcp-config" in run["options"]
+    assert run["options"]["--tools"] == "WebSearch,WebFetch" and "--strict-mcp-config" in run["options"]  # these two ask here first (test_looking_up.py), and there is none for files or programs
     assert run["options"]["--permission-mode"] == "dontAsk"
     assert not [option for option in run["options"] if "skip-permissions" in option or "bypass" in option]
-    assert set(run["options"]["--allowedTools"].split(",")) == {f"mcp__maker__{name}" for name in ("ask", "draw", "resize", "look", "check", "read_plugin", "list_files", "read_file", "filaments", "in_use", "steps")}
+    assert set(run["options"]["--allowedTools"].split(",")) == {f"mcp__maker__{name}" for name in ("ask", "draw", "resize", "look", "check", "read_plugin", "list_files", "read_file", "filaments", "printer", "prepare", "in_use", "steps")}
     assert Path(run["cwd"]).resolve() == (maker.settings.folder / "work").resolve()
     assert run["told"].startswith(INSTRUCTIONS.read_text(encoding="utf-8"))
     assert not list(maker.settings.folder.glob("tools-*")) and not list(maker.settings.folder.glob("told-*"))
@@ -195,7 +195,7 @@ def test_after_a_sign_in_from_the_persons_settings_the_models_come_from_them_too
 def test_two_designs_that_find_out_at_once_both_go_on(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
     its, tries = maker.ais.all["claude-code"], []
 
-    def run(turn: Any, session: Any, how: Any, theirs: bool) -> str:
+    def run(turn: Any, session: Any, how: Any, theirs: bool, asks: bool) -> str:
         tries.append(theirs)
         if not theirs:
             its.with_settings = True  # another design has just found out the same
@@ -413,10 +413,10 @@ def test_codex_designs_with_our_tools_and_none_of_its_own(ask: Ask, tmp_path: Pa
     assert given[given.index("--sandbox") + 1] == "read-only" and given[given.index("--model") + 1] == "some-model"
     assert not [one for one in given if "reasoning" in one]  # nobody chose how hard it thinks
     assert [given[at + 1] for at, one in enumerate(given) if one == "--disable"] == ["shell_tool", "unified_exec", "view_image", "apps"]  # only what this one knows, or it wouldn't start
-    assert run["config"]["web_search"] == '"disabled"'  # it is on by itself
+    assert run["config"]["web_search"] == '"cached"'  # never "live", which would open pages (test_looking_up.py)
     assert "--ignore-user-config" in given and "shell_tool" in given and not [one for one in given if "bypass" in one or "full-access" in one]
     assert not [one for one in given if "OPEN_MAKER_WORD=" in one or '"OPEN_MAKER_WORD":' in one]  # others can read a command line
-    assert INSTRUCTIONS.read_text(encoding="utf-8")[:80] in run["words"] and run["words"].endswith("A tray")
+    assert INSTRUCTIONS.read_text(encoding="utf-8")[:80] in run["words"] and run["words"].endswith("The person says:\n\nA tray")
     _, listed = heard(ask("/api/say", {"message": "fail"}))
     assert "The model is overloaded" in only("trouble", listed)[0]["message"]
 
@@ -621,10 +621,11 @@ def agent(ask: Ask, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @draws
-def test_another_agent_designs(ask: Ask, agent: None) -> None:
+def test_another_agent_designs(ask: Ask, agent: None, maker: Maker) -> None:
     text, listed = heard(ask("/api/say", {"message": "A tray"}))
     assert text == "Drawn." and only("version", listed)[0]["design"]["title"] == "Agent tray"
     assert not only("permission", listed)  # Open Maker's own tools need no question
+    assert not maker.designs.alone(maker.designs.open(only("over", listed)[0]["design"]["id"]))  # it may have read files, so later one is asked before a search on the web
 
 
 @pytest.mark.parametrize("answer", ["no", "yes", None])
@@ -836,7 +837,7 @@ def test_the_example_in_the_instructions_draws() -> None:
     from open_maker.engine.program import validate_source
 
     code = INSTRUCTIONS.read_text(encoding="utf-8").split("```python\n", 1)[1].split("```", 1)[0]
-    assert set(validate_source(code)) == {"width", "wall"}
+    assert set(validate_source(code)) == {"width", "height"}
 
 
 @draws

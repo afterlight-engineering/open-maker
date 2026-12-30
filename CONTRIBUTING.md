@@ -2,6 +2,8 @@
 
 You're very welcome here, even if you've never contributed to someone else's project before.
 
+We treat each other kindly here. [How we treat each other](CODE_OF_CONDUCT.md) says what that means, and whom to write to if something goes wrong.
+
 ## Three things you can do in an afternoon
 
 1. **Add a starter design.** The designs on the start page come from our server, not from this repository. Yours should be a program with two to six sizes, and it has to work for every size you allow. Post it in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions) with a picture. Before we add a design to the list, `tools/our_designs.py` draws it and checks whether it will print.
@@ -18,6 +20,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 | `open_maker/parts` | A design in several parts: how they come apart, whether they fit, how they lie on the bed. See [docs/parts.md](docs/parts.md) | How anything is drawn |
 | `open_maker/engine/box_linux.py`, `ask_linux.py`, `trash_linux.py` | What Linux does in its own way: the walls of the box, the window for a folder, and the Trash | Everything else |
 | `open_maker/engine/box_windows.py`, `system.py` | What Windows does in its own way: the walls of the box, and locks, processes and paths | Everything else |
+| `open_maker/edits` | What somebody changed by hand after the program and its sizes. So far that is *Size*: all of it larger or smaller. `shape.py` goes into the locked box as text, together with the program. The page's side is `web/src/byhand` | AIs, pages, folders |
 | `open_maker/steps` | How a design in several parts is put together, one step after the other, and what one needs for it. See [docs/steps.md](docs/steps.md) | How anything is drawn |
 | `open_maker/box` | The one file that runs a design's program. Put nothing beside it | Everything else |
 | `open_maker/box_reading` | The programs that read somebody's PDF or 3D file, in a box of their own (`engine/reading.py`) | Everything else |
@@ -72,7 +75,7 @@ You only wait for what your change can break. `tools/what_changed.sh` decides th
 - **When you change the page:** its tests, and whether the built page matches its source.
 - **When you change a library:** whether the list of licences is complete, and whether anybody knows of a hole in one that we ship.
 - **When you change anything that runs:** all tests on a Mac, including the ones that draw and the ones that try to get out of the locked box. Four Macs share them. If one stays "queued" for a long time, GitHub has no Mac free at the moment. That's not your fault.
-- **When you change the app or anything it shows:** the app's own tests on two more Macs, on Windows and on Linux. They don't open a window. The installer for Windows and the package for Linux are made, installed, tried and removed again, too. You can run them yourself with `npm ci && npm test` in `desktop`.
+- **When you change the app or anything it shows:** the app's own tests on two more Macs, on Windows and on Linux. They don't open a window. The installer for Windows and the package for Linux are made, installed, tried and removed again, too. You can run them yourself with `npm ci && node node_modules/electron/install.js && npm test` in `desktop`.
 - **And all tests on Linux and on Windows,** for the same changes, on four more computers each. If you change `engine/box_windows.py` or `system.py` and have Windows yourself, `tests/test_box.py` and `tests/test_windows.py` tell you the most, and sooner.
 - **When you change code:** GitHub's own search for security holes. It reports what it finds, but it doesn't block the merge.
 

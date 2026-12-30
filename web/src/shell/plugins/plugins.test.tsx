@@ -135,6 +135,16 @@ describe("the plugins", () => {
 });
 
 describe("a plugin", () => {
+  it("says who starts a printing connector and whose rights it has", async () => {
+    server([{ ...strange, fills: "slicer", programs: [{ name: "connector", starts: "local-connector" }] }]);
+    show();
+    await userEvent.click(within(await card("strange")).getByRole("button", { name: "strange" }));
+    expect(screen.getByText("It connects Open Maker to a slicer.")).toBeVisible();
+    expect(screen.getByText(/Open Maker starts this from Print with your rights/)).toBeVisible();
+    expect(screen.queryByText(/It needs Claude Code or another agent/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Allow it" })).toBeVisible();
+  });
+
   it("shows how far it is, also to whoever comes back in the middle", async () => {
     const state = server(all);
     const { unmount } = show();
@@ -145,6 +155,7 @@ describe("a plugin", () => {
     expect(within(await card("threads")).queryByRole("button", { name: /Add/ })).toBeNull(); // it can't be pressed twice
     state.now = change("threads", job("fetching", 3, 7));
     expect(await screen.findByText("Fetching page 3 of 7")).toBeVisible();
+    expect(within(await card("threads")).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "Fetching page 3 of 7");
     expect(onChanged.mock.calls.length).toBeGreaterThan(1); // the list at the left hears of it
     unmount();
     show();

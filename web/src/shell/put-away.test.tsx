@@ -74,13 +74,27 @@ describe("taking a design along", () => {
     await more("Tray", "Duplicate");
     await waitFor(() => expect(around.onSave).toHaveBeenCalledTimes(2));
     expect([taken, asked]).toEqual([[], []]);
+    expect(around.onOpen).not.toHaveBeenCalled();
   });
 
-  it("makes a second one of a design that has nothing drawn yet", async () => {
+  it("makes a second one of a design that has nothing drawn yet, and opens it", async () => {
     const asked = server({ "/api/designs/duplicate": { ...all, design: "tray-2" } });
     render(<Mine designs={[one("Tray", { versions: 0, shown: 0 })]} open="tray" />);
     await more("Tray", "Duplicate");
     await waitFor(() => expect(asked).toEqual([["/api/designs/duplicate", { design: "tray" }]]));
+    expect(around.onOpen).toHaveBeenCalledExactlyOnceWith("tray-2");
+  });
+
+  it("opens the new design after duplicating from the list, and stays put when it fails", async () => {
+    server({ "/api/settle": { number: 2 }, "/api/designs/duplicate": { error: "“Vase” could not be duplicated. Is the disk full?" } });
+    render(<Mine designs={[one("Vase")]} />);
+    await more("Vase", "Duplicate");
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be duplicated");
+    expect(around.onOpen).not.toHaveBeenCalled();
+
+    server({ "/api/settle": { number: 2 }, "/api/designs/duplicate": { ...all, design: "vase-2" } });
+    await more("Vase", "Duplicate");
+    await waitFor(() => expect(around.onOpen).toHaveBeenCalledExactlyOnceWith("vase-2"));
   });
 });
 
@@ -144,6 +158,9 @@ describe("deleting", () => {
   });
 
   it("is for good only after a second question", async () => {
+    const prefix = "open-maker.slicing.v1/";
+    for (const entry of ["vase/1", "vase/2", "tray/1"]) localStorage.setItem(prefix + entry, "saved");
+    sessionStorage.setItem(prefix + "vase/2/view", "preview");
     const gone: Deleted[] = [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", from: "Open Maker / Gifts", bytes: 2_400_000 }, { key: "k2", design: "tray", title: "Tray", at: "2026-12-23T09:00:00Z", from: "Open Maker", bytes: 700 }];
     const asked = server({ "/api/deleted": { deleted: gone }, "/api/deleted/remove": { deleted: [gone[1]!] }, "/api/designs": all });
     render(<Mine designs={[]} deleted={2} />);
@@ -158,6 +175,11 @@ describe("deleting", () => {
     await userEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Remove for good" }));
     await waitFor(() => expect(asked).toContainEqual(["/api/deleted/remove", { deleted: ["k1"] }]));
     await waitFor(() => expect(screen.queryByText("Vase")).toBeNull());
+    await waitFor(() => expect(localStorage.getItem(prefix + "vase/1")).toBeNull());
+    expect(localStorage.getItem(prefix + "vase/2")).toBeNull();
+    expect(sessionStorage.getItem(prefix + "vase/2/view")).toBeNull();
+    expect(localStorage.getItem(prefix + "tray/1")).toBe("saved");
+    localStorage.removeItem(prefix + "tray/1");
   });
 });
 

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import type { CheckRow, Size, Version } from "../api/types";
+import { setHosted } from "../lib/hosted";
 import { forget, saved, useChanges } from "../live/live";
 import { Unsaved } from "../live/Unsaved";
 import { Adjust } from "./Adjust";
@@ -120,12 +121,12 @@ describe("the panel", () => {
   ];
   const lit = (container: HTMLElement) => [...container.querySelectorAll(".was-changed")].map((one) => one.parentElement!.querySelector(".name")!.textContent);
   beforeEach(() => vi.clearAllMocks());
-  afterEach(() => forget());
+  afterEach(() => { forget(); act(() => setHosted(false)); });
 
   it("rests while an AI is at it, says so, and leaves the code to read", async () => {
     const { rerender } = render(<Whole {...nothing} rests="Your AI is changing it" />);
     expect(screen.getByText("Your AI is changing it")).toBeVisible();
-    for (const one of [...screen.getAllByRole("slider"), ...screen.getAllByRole("textbox"), screen.getByRole("button", { name: "Will it print?" })]) expect(one).toBeDisabled();
+    for (const one of [...screen.getAllByRole("slider"), ...screen.getAllByRole("textbox"), screen.getByRole("button", { name: "Print" })]) expect(one).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "View code" }));
     expect(does.onProgram).toHaveBeenCalledOnce();
     rerender(<Whole {...nothing} />);
@@ -154,29 +155,30 @@ describe("the panel", () => {
     const onSave = vi.fn();
     const Panel = ({ saving = false }: { saving?: boolean }) => <Whole {...nothing} saving={saving} unsaved={<Unsaved changes={useChanges(nothing.version)} saving={saving} onSave={onSave} />} />;
     const { rerender } = render(<Panel />);
+    const slider = () => screen.getByRole("slider", { name: "Width, slider" });
     const slide = (to: string) => {
-      const slider = screen.getAllByRole("slider")[0]!;
-      fireEvent.pointerDown(slider);
-      fireEvent.change(slider, { target: { value: to } });
-      fireEvent.pointerUp(slider);
+      fireEvent.pointerDown(slider());
+      fireEvent.change(slider(), { target: { value: to } });
+      fireEvent.pointerUp(slider());
     };
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     slide("50");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledOnce();
     rerender(<Panel saving />);
-    for (const one of [screen.getByRole("button", { name: "Save" }), screen.getByRole("button", { name: "Reset" }), screen.getAllByRole("slider")[0]!]) expect(one).toBeDisabled();
+    for (const one of [screen.getByRole("button", { name: "Save" }), screen.getByRole("button", { name: "Reset" }), slider()]) expect(one).toBeDisabled();
     rerender(<Panel />);
     slide("40"); // back by hand: there is nothing to save any more
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     slide("60");
     await userEvent.click(screen.getByRole("button", { name: "Reset" }));
-    expect(screen.getAllByRole("slider")[0]).toHaveValue("40");
+    expect(slider()).toHaveValue("40");
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
     vi.unstubAllGlobals();
   });
 
-  it("says that the numbers are old once the shape is another one, and measures that when one wants it", async () => {
+  it("says that the hosted numbers are old once the shape is another one, and measures that when one wants it", async () => {
+    act(() => setHosted(true));
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
     const onChecking = vi.fn();
     render(<Adjust {...nothing} checks={rows} checking={1} onChecking={onChecking} />);
@@ -187,7 +189,15 @@ describe("the panel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows all that was measured, the good as well, and measures each new version", async () => {
+  it("asks the app to open Print on this computer", async () => {
+    const onChecking = vi.fn();
+    render(<Adjust {...nothing} checks={rows} checking={0} onChecking={onChecking} />);
+    await userEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(onChecking).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("shows all hosted checks in Adjust and measures each new version", async () => {
+    act(() => setHosted(true));
     const { rerender } = render(<Whole {...nothing} />);
     await userEvent.click(screen.getByRole("button", { name: "Will it print?" }));
     expect(does.onCheck).toHaveBeenCalledOnce();

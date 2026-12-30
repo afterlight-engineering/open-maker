@@ -35,6 +35,7 @@ from open_maker.parts import apart, bed, fit, look, named, save
 from open_maker.parts.measure import Measured, measure
 from open_maker.parts.named import Part
 from open_maker.parts.proven import together
+from open_maker.printers.printer import USUAL
 from open_maker.server import Maker
 
 SPACES = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
@@ -384,7 +385,7 @@ def test_each_part_is_looked_at_as_it_lies_on_the_bed_and_named() -> None:
     parts = box_and_lid()
     rows = look.rows(parts, measure(parts))
     assert nothing_against(parts, measure(parts))
-    assert of_a_kind(rows, "hangs-2")["label"] == "Lid: prints without supports"
+    assert of_a_kind(rows, "hangs-2")["label"] == "Lid: overhangs"
     wrong = (parts[0], parts[1]._replace(lies_on="bottom"))
     row = of_a_kind(look.rows(wrong, measure(wrong)), "hangs-2")
     assert row["status"] == "look" and "as it is printed now" in row["says"]
@@ -434,14 +435,14 @@ def test_they_lie_side_by_side_and_on_as_few_beds_as_they_need() -> None:
     def blocks(*sizes: tuple[float, float]) -> tuple[Part, ...]:
         return tuple(Part(f"Part {at}", box_of((0, 0, 0), (wide, deep, 5))) for at, (wide, deep) in enumerate(sizes, 1))
 
-    room = (256.0, 256.0, 256.0)
+    room = USUAL.size
     assert apart_on_the_bed(blocks((60, 60), (60, 60), (20, 90), (5, 5)), room).beds == 1
     assert apart_on_the_bed(blocks(*[(80, 80)] * 9), room).beds == 1
     assert apart_on_the_bed(blocks((20, 250), (250, 20), (250, 200)), room).beds == 1  # only if one of them is turned
     two = apart_on_the_bed(blocks((200, 200), (200, 200), (30, 30)), room)
-    assert two.beds == 2 and "print them in 2 goes" in bed.says(two, room)
+    assert two.beds == 2 and "print them in 2 goes" in bed.says(two, USUAL)
     assert apart_on_the_bed(blocks((10, 10), (300, 20)), room).too_large == ["Part 2"]
-    assert "“Part 2” is larger" in bed.says(bed.laid(blocks((10, 10), (300, 20)), room), room)
+    assert "“Part 2” is larger" in bed.says(bed.laid(blocks((10, 10), (300, 20)), room), USUAL)
 
 
 # What one saves
@@ -541,6 +542,32 @@ def test_the_ai_is_told_how_to_write_several_parts_and_what_came_of_it(maker: Ma
     rows = json.loads(turn.use("check", {}).text)
     assert "Too tight" in of_a_kind(rows, "fit-1-2")["says"]
     assert "It is on the part “Lid”." in turn.pictures()[0][0]
+
+
+def test_look_can_show_straight_on_orthographic_views_for_drawings(maker: Maker) -> None:
+    from open_maker.turn import Turn
+
+    page = INSTRUCTIONS.read_text(encoding="utf-8")
+    assert "orthographic" in page and "technical drawing" in page
+
+    single = kept_in(maker, [Part("Block", box_of((0, 0, 0), (40, 20, 10)), "bottom")])
+    # Single-part design (no named parts list)
+    single_file = single.folder / "1" / "version.json"
+    single_file.write_text(json.dumps({**json.loads(single_file.read_text(encoding="utf-8")), "parts": []}), encoding="utf-8")
+    turn_one = Turn(maker.engine, maker.designs, single, maker.plugins, "Check the drawing")
+    usual = turn_one.use("look", {})
+    ortho = turn_one.use("look", {"views": "orthographic"})
+    assert not ortho.failed and ortho.picture is not None and ortho.picture.media_type == "image/png"
+    assert "from straight above" in ortho.text and "from straight below" in ortho.text
+    assert usual.picture is not None and ortho.picture.data != usual.picture.data
+
+    bad = turn_one.use("look", {"views": "isometric"})
+    assert bad.failed and "orthographic" in bad.text
+
+    multi = kept_in(maker, box_and_lid(0.3))
+    turn_multi = Turn(maker.engine, maker.designs, multi, maker.plugins, "Check the drawing")
+    ortho_multi = turn_multi.use("look", {"views": "orthographic"})
+    assert not ortho_multi.failed and ortho_multi.picture is not None and "from straight above" in ortho_multi.text
 
 
 # With the locked box, so on a Mac

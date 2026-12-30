@@ -26,6 +26,7 @@ from conftest import TRAY, a_program, draws
 
 from open_maker import mcp_server, outside
 from open_maker.ai import INSTRUCTIONS
+from open_maker.engine.errors import MakerError
 from open_maker.mcp_server import ABOUT, TOOLS, Link, NotThere, Visitors, how_to_draw, let_in
 from open_maker.outside import Outside, to_front
 from open_maker.server import APP_HEADER, Maker, Server
@@ -184,6 +185,28 @@ def test_an_agent_that_thinks_for_long_goes_on_with_the_same_message(use: Use, s
     assert [one["text"] for one in talk() if one["who"] == "you"][-1] == "(Asked in Codex)"
     falls_silent()
     assert [one.get("versions") for one in talk() if one["who"] == "ai"] == [[1, 2], [3], [4]]
+
+
+@draws
+def test_an_agent_from_outside_may_have_read_files(use: Use, server: Server) -> None:
+    """So in this design the person is asked before a search on the web (ai/looking_up.py)."""
+
+    design = design_of(use("draw", title="Tray", program=TRAY, change="First")[0])
+    assert not server.maker.designs.alone(server.maker.designs.open(design))
+
+
+@draws
+def test_a_disk_that_is_full_for_a_moment_leaves_no_design_busy(use: Use, server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    design = server.maker.designs.new("Tray").id
+
+    def full(_: Any) -> None:
+        raise MakerError(507, "disk_full", "The disk is full.")
+
+    with monkeypatch.context() as now:
+        now.setattr(server.maker.designs, "brings", full)
+        assert use("draw", design=design, title="Tray", program=TRAY, change="First") == ("The disk is full.", True)
+    assert not server.maker.turns
+    assert not use("draw", design=design, title="Tray", program=TRAY, change="First")[1]
 
 
 @draws

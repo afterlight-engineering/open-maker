@@ -19,16 +19,17 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qs, quote, unquote
 
 from . import SOURCE, __version__, brought, files, hosted, spot
-from .ai import AIs
-from .ai.tools import ToolDoor
+from .ai import AIs, looking_up
+from .ai.tools import ASKED_AT, ToolDoor
 from .designs import Design, Designs, Version, is_link, now
+from .edits import Edit, wanted
 from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
@@ -44,6 +45,10 @@ from .parts import page as several
 from .parts import turn as parts
 from .phone import Phone
 from .plugins import Plugins
+from .printers import covers, printer, slicers
+from .printing.registry import Registry
+from .printing.saved import SavedSlice
+from .printing.slicing import Slicing, factories
 from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
@@ -56,6 +61,7 @@ from .words import understood
 API = 1  # goes up only when an older page or app could not work with this server any more
 PRINT_PAGE = "https://afterlight.engineering/custom"  # where "Order a print" leads. Empty, and there is no button
 APP_HEADER = "X-Afterlight-App"
+FOR_AN_AI = ("/tools", ASKED_AT)  # its own program comes there, with the word of one message (ai/tools.py)
 WORD = "word="  # in an address, for a browser that isn't known yet
 KNOWN_SECONDS = 365 * 24 * 3600
 REST_SECONDS = 2.0  # so long the rest of something that was refused may still come in
@@ -94,14 +100,17 @@ class Maker:
         self.given = designs is not None
         where = designs or (Path(kept["folder"]) if kept else usual())
         self.designs = Designs(where, self.settings.mark_key(), kept.get("mark") if kept.get("folder") == str(where) else None)
+        self.designs.slice_files = lambda design, folder: SavedSlice.owned(self.settings.folder, design, folder)
         self.designs.one_at_a_time = self.settings.folder / "writing.lock"
         self.moving = Moving(self.engine, self.designs)
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
+        self.slicers = Registry(self.plugins, discover=None if hosted.on() else factories)
+        self.slicing = Slicing(self)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
-        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work)
+        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
         self.outside = Outside()
@@ -120,9 +129,9 @@ class Maker:
         if self.ours.state() == "missing":
             self.ours.soon()
         return {
-            "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
+            "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work or self.slicing.jobs.busy, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
-            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on,
+            "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on, **printer.about(self.settings), **({"looks_up": looking_up.is_on(self.settings)} if hosted.looks_up() else {}),
             **hosted.about(self.left.about() if self.ais.key.included else None),
         }  # fmt: skip
 
@@ -144,7 +153,7 @@ class Maker:
         if file.is_file() and not is_link(file):
             return file.read_bytes()
         name = files.file_name(design.title, version.number, "step").removesuffix(".step")
-        step = self.engine.step(may_run(version).code, version.sizes, name)
+        step = self.engine.step(may_run(version).code, version.sizes, name, version.edits)
         with contextlib.suppress(MakerError):  # the designs are being moved: then it is made anew the next time
             self.designs.keep_with(design, version.number, "part.step", step)
         return step
@@ -251,6 +260,8 @@ class Maker:
         """For a move: nobody is in the middle of something, and nobody begins anything before it is over."""
 
         with self._lock:
+            if self.slicing.jobs.busy:
+                raise MakerError(409, "slicer_busy", "Wait until slicing finishes before moving the folder.")
             if self.turns or self.engine.at_work:
                 raise MakerError(409, "busy", "Something is being drawn right now. Wait until it is done, and try again.")
             self.designs.moving = True
@@ -327,10 +338,10 @@ class Maker:
         if path in ("/api/resize", "/api/unsaved"):
             design = self.designs.open(given.get("design"))
             before = may_run(self.designs.version(design, given.get("number")))
-            sizes, bent = _by_hand(before, given)
+            (sizes, bent), edits = _by_hand(before, given), wanted(before, given)
             if path == "/api/resize":
-                return self._added(design, self._resized(design, before, sizes, bent))
-            self.designs.change(design, before.number, sizes, bent)
+                return self._added(design, self._resized(design, before, sizes, bent, edits))
+            self.designs.change(design, before.number, sizes, bent, edits if "edits" in given else None)
             return {}
         if path == "/api/settle":
             design = self.designs.open(given.get("design"))
@@ -348,7 +359,8 @@ class Maker:
             design = self.designs.open(given.get("design"))
             code = given.get("code")
             before = self.designs.version(design, design.shown) if design.shown else None
-            drawn = self.engine.draw(code, set_by_hand(before, code) if before else None)
+            drawn = self.engine.draw(code, set_by_hand(before, code) if before else None, edits=before.edits if before else ())
+            self.designs.brings(design)  # somebody else may have written it, and an AI reads it
             return self._added(design, self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None))
         if path == "/api/show":
             design = self.designs.open(given.get("design"))
@@ -362,7 +374,7 @@ class Maker:
             return {}
         if path == "/api/check":
             design = self.designs.open(given.get("design"))
-            return {"rows": parts.rows(self.designs, design, self.designs.version(design, given.get("number")))}
+            return {"rows": parts.rows(self.designs, design, self.designs.version(design, given.get("number")), self.room(design))}
         if path == "/api/rename":
             design = self.designs.open(given.get("design"))
             self.designs.rename(design, given.get("title"), by_hand=True)
@@ -412,6 +424,11 @@ class Maker:
             if self.ais.key.included:
                 self.left.ask()  # somebody opened the page
             return {"ais": self.ais.describe()}
+        if path == "/api/ai/looks-up":
+            if not hosted.looks_up():
+                raise MakerError(404, "not_here", "The AI can't look anything up on the web here.")
+            self.ais.look_up(given.get("on"))
+            return {"on": looking_up.is_on(self.settings)}
         if path == "/api/ai/test":
             self.ais.test(given.get("id"))
             return {"ais": self.ais.describe()}
@@ -427,6 +444,21 @@ class Maker:
             return {"plugins": self.plugins.switch(given.get("name"), given.get("yes"))}
         if path.startswith("/api/filaments"):
             return self.filaments.post(path.removeprefix("/api/filaments"), given)
+        if path == "/api/printing/open":
+            with self.slicers.open(given.get("slicer", "")) as session:
+                return session.info
+        if path == "/api/printing/status":
+            if given.keys() == {"design", "number", "saved"}:
+                return self.slicing.restore(given)
+            return self.slicing.status(given.get("ticket"))
+        if path in ("/api/printing/slice", "/api/printing/plates", "/api/printing/filaments", "/api/printing/advice", "/api/check/supports"):
+            return self.slicing.request(path.rsplit("/", 1)[1], given)
+        if path == "/api/printer":  # for all designs, or for one alone. With `none` that one has the same as the others again
+            one, design = printer.wanted(given), None if given.get("design") is None else self.designs.open(given["design"])
+            printer.choose(self.settings, one, design)
+            return printer.about(self.settings)
+        if path == "/api/printer/slicers":  # only when somebody pressed the button for it
+            return {"found": slicers.found(), "looked": list(slicers.NAMES)}
         if path == "/api/updates":
             self.updates.switch(given.get("on"))
             return self.updates.describe()
@@ -437,6 +469,9 @@ class Maker:
             self.updates.soon(0 if given.get("now") is True else SIX_HOURS)
             return self.updates.describe()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
+
+    def room(self, design: Design) -> printer.Room:
+        return printer.room(printer.chosen(self.settings, design))
 
     def _explore(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
         """The folders on the page "My projects"."""
@@ -465,17 +500,17 @@ class Maker:
             return self.listed()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
 
-    def _resized(self, design: Design, before: Version, sizes: dict[str, float], bent: dict[str, float]) -> Version:
+    def _resized(self, design: Design, before: Version, sizes: dict[str, float], bent: dict[str, float], edits: Sequence[Edit]) -> Version:
         """One version with everything that somebody changed by hand. Bending alone changes no shape, so nothing is drawn for it."""
 
-        if sizes:
-            drawn = self.moving.drawn(before.code, {**before.sizes, **sizes})
+        if sizes or tuple(edits) != before.edits:
+            drawn = self.moving.drawn(before.code, {**before.sizes, **sizes}, edits=edits)
         else:
             triangles = self.designs.triangles(design, before)
-            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles))
+            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles), before.edits)
         left = named.left_so(drawn.parts, before.parts, {**before.bent, **bent})
         stand = {part.name: left.get(part.name, part.bends["at"]) for part in drawn.parts if part.bends and part.name in bent}  # with other sizes a joint may go less far
-        return self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)
+        return self.designs.add(design, drawn, changed(before, sizes, stand, edits), left, saves=before.number)
 
     def _settle(self, design: Design) -> None:
         """Whoever takes a design along takes it as they saw it last. What they had not saved becomes a version."""
@@ -483,7 +518,7 @@ class Maker:
         change = design.unsaved.get(str(design.shown))
         if change:
             before = may_run(self.designs.version(design, design.shown))
-            self._resized(design, before, *_by_hand(before, change))
+            self._resized(design, before, *_by_hand(before, change), wanted(before, change))
 
     def _added(self, design: Design, version: Any) -> dict[str, Any]:
         return {"design": design.describe(), "version": describe(self.designs, design, version)}
@@ -523,17 +558,20 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, _format: str, *_given: Any) -> None:
         return
 
-    def _send(self, status: int, kind: str, body: bytes, **more: str) -> None:
+    def _headers(self, status: int, kind: str, length: int, **more: str) -> None:
         self.send_response(status)
         if self.close_connection:
             self.send_header("Connection", "close")
         if self.welcome and self.server.key:
             self.send_header("Set-Cookie", f"{self.server.cookie}; Path=/; Max-Age={KNOWN_SECONDS}; HttpOnly; SameSite=Strict")
         self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(length))
         for name, value in {**SAFE, "Cache-Control": "no-store", **{name.replace("_", "-"): value for name, value in more.items()}}.items():
             self.send_header(name, value)
         self.end_headers()
+
+    def _send(self, status: int, kind: str, body: bytes, **more: str) -> None:
+        self._headers(status, kind, len(body), **more)
         self.wfile.write(body)
 
     def _refused(self, exc: MakerError) -> None:
@@ -554,7 +592,7 @@ class Handler(BaseHTTPRequestHandler):
         """
 
         self.welcome = False
-        if self.server.secret and self.path != "/tools" and not hmac.compare_digest(self.headers.get(APP_HEADER) or "", self.server.secret):
+        if self.server.secret and self.path not in FOR_AN_AI and not hmac.compare_digest(self.headers.get(APP_HEADER) or "", self.server.secret):
             raise MakerError(403, "not_from_the_app", "This Open Maker belongs to an app and answers only to it.")
         names = {f"{name}:{self.server.server_port}" for name in (("127.0.0.1",) if self.server.secret else ("127.0.0.1", "localhost"))}
         if (self.headers.get("Host") or "").lower() not in names:
@@ -563,7 +601,7 @@ class Handler(BaseHTTPRequestHandler):
         if (origin is not None and origin.lower() not in {f"http://{name}" for name in names}) or self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             raise MakerError(403, "not_from_here", "Only Open Maker's own page may ask for this.")
         taken = bool(word) and self.server.takes(word)  # before anything else: a word for one time is used up, also by a browser that is known
-        if self.server.secret or self.path == "/tools" or self._is_known():
+        if self.server.secret or self.path in FOR_AN_AI or self._is_known():
             return
         self.welcome = taken or self.server.waits_for_its_page()
         if not self.welcome:
@@ -623,6 +661,47 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)
         elif path == "/api/filaments":
             self._json(200, envelope(data=maker.filaments.about()))
+        elif path in ("/api/printing", "/api/printing/download"):
+            hosted.may_ask(path)
+            try:
+                fields = parse_qs(self.path.partition("?")[2], keep_blank_values=True, max_num_fields=2)
+                query = {key: value for key, (value,) in fields.items()}
+            except ValueError as exc:
+                raise MakerError(422, "slice_query", "Choose one slice.") from exc
+            if not query and path == "/api/printing":
+                self._json(200, envelope(data={"slicers": maker.slicers.available()}))
+            elif path == "/api/printing" and query.keys() == {"thumbnail"}:
+                self._send(200, "image/png", maker.slicing.thumbnail(query["thumbnail"]))
+            elif path == "/api/printing" and "preview" in query and query.keys() <= {"preview", "layer"}:
+                self._send(200, "application/json; charset=utf-8", maker.slicing.preview_bytes(query["preview"], query.get("layer")))
+            elif path == "/api/printing/download" and query.keys() - {"format"} in ({"job"}, {"batch"}) and query.get("format", "gcode") == "gcode":
+                download = maker.slicing.download_batch if "batch" in query else maker.slicing.download
+                key = query["batch"] if "batch" in query else query["job"]
+                started = False
+                try:
+                    with download(key, gcode="format" in query) as (name, stream, length):
+                        self._headers(200, "application/zip" if name.endswith(".zip") else "application/octet-stream", length, Content_Disposition=f'attachment; filename="{name}"')
+                        started = True
+                        shutil.copyfileobj(stream, self.wfile)
+                except (MakerError, OSError):
+                    if not started:
+                        raise
+                    self.close_connection = True  # Never append an error response to a partial download.
+            else:
+                raise MakerError(422, "slice_query", "Choose one slice.")
+        elif path in ("/api/printers", "/api/printers/cover"):
+            hosted.may_ask(path)
+            try:
+                query = parse_qs(self.path.partition("?")[2], keep_blank_values=True, max_num_fields=2)
+                source, = query.get("slicer", [None])
+                model, = query.get("model", [""])
+            except ValueError as exc:
+                raise MakerError(404, "unknown_printer", "Choose one printer or slicer.") from exc
+            engine, rows = printer.native(source) if source is not None else (None, list(printer.listed().values()))
+            if path == "/api/printers":
+                self._json(200, envelope(data={"printers": covers.offered(rows, engine)}))
+            else:
+                self._send(200, "image/png", covers.cover(rows, model, engine))
         elif found := _ONE_DESIGN.match(path):
             self._json(200, envelope(data=maker.whole(maker.designs.open(found[1]))))
         elif found := _ONE_VERSION.match(path):
@@ -634,16 +713,16 @@ class Handler(BaseHTTPRequestHandler):
             kind, content = {
                 "stl": lambda: ("model/stl", version.stl),
                 "stands": lambda: ("model/stl", parts.stands(maker.designs, design, version)),
-                "3mf": lambda: ("model/3mf", parts.three_mf(maker.designs, design, version)),
+                "3mf": lambda: ("model/3mf", parts.three_mf(maker.designs, design, version, maker.room(design))),
                 "step": lambda: ("model/step", maker.step(design, version)),
                 "py": lambda: ("text/x-python; charset=utf-8", version.code.encode("utf-8")),
             }[found[3]]()
             name = files.file_name(design.title, version.number, found[3])
             whose = {"Open_Maker_Parts": quote(json.dumps([[part["name"], part["triangles"]] for part in version.parts]))} if found[3] == "stands" and version.parts else {}  # so that the small picture knows which colour goes where
             self._send(200, kind, content, **whose, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
-        elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path):
+        elif found := several.answer(maker.designs, path, maker.room) or steps.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
-        elif path.startswith("/api/") or path == "/tools":
+        elif path.startswith("/api/") or path in FOR_AN_AI:
             raise MakerError(404, "not_found", "Open Maker has no such address.")
         else:
             self._page(path)
@@ -699,6 +778,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise MakerError(403, "wrong_word", "These tools belong to a message that is over.")
                 answer = maker.door.hear(str(word), given)
                 self._json(200, answer) if answer else self._send(202, "application/json", b"")
+            elif path == ASKED_AT:
+                self._json(200, maker.door.ask(word, given))
             elif path == "/api/update":
                 hosted.may_ask(path)
                 if given.get("relaunch") is True:
@@ -818,6 +899,7 @@ class Server(ThreadingHTTPServer):
     def server_close(self) -> None:
         super().server_close()
         # Everything that it started ends with it: the AI's program, its helpers and the box.
+        self.maker.slicing.close()
         self.maker.ais.close()
         self.maker.phone.stop()
         for turn in list(self.maker.turns.values()):

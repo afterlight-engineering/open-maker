@@ -1,139 +1,33 @@
-import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { api } from "../api/client";
-import type { Design, Filament, Filaments } from "../api/types";
+import type { Design, Filament } from "../api/types";
 import { colourOf, mainOf, paint, partsOf } from "../lib/colours";
 import { heard, type Now } from "../state";
 import { Colour } from "./Colour";
 import { sample } from "./look";
-import { MoreColours } from "./MoreColours";
+import { defaultFilamentBrand, FilamentBrandPreference } from "./FilamentBrand";
 import { useColours } from "./useColours";
-import { nameOf, valuesOf } from "./words";
 
 const one = (maker: string, line: string, name: string, hex: string, more: Partial<Filament> = {}): Filament => ({ id: `${maker}/${line}/${name}`.toLowerCase(), maker, line, name, hexes: [hex], finish: "", material: "PLA", nozzle: [220], bed: [60], ...more });
-const white = one("Bambu Lab", "PLA Basic", "Jade White", "#ffffff");
-const red = one("Bambu Lab", "PLA Basic", "Red", "#c12e1f");
-const tan = one("Bambu Lab", "PLA Matte", "Desert Tan", "#e8dbb7", { finish: "matte" });
 const grass = one("Numakers", "PLA+", "Grass Green", "#61993b", { nozzle: [200, 230], bed: [40, 60] });
-const every = [white, red, tan, grass];
 
-let mine: Filament[];
-beforeEach(() => {
-  mine = [];
-  const all = (): Filaments => ({
-    on: true,
-    makers: [{ name: "Bambu Lab", lines: [{ line: "PLA Basic", colours: 2 }, { line: "PLA Matte", colours: 1 }] }, { name: "Numakers", lines: [{ line: "PLA+", colours: 1 }] }, { name: "Sunlu", lines: [{ line: "PETG", colours: 0 }] }],
-    mine,
-    sources: [{ name: "SpoolmanDB", by: "Donkie", link: "https://example.com/a" }, { name: "Open Filament Database", by: "SimplyPrint", link: "https://example.com/b" }],
+it("keeps the workshop preference separate from design colours", async () => {
+  const catalogue = vi.spyOn(api, "filaments").mockResolvedValue({
+    on: true, makers: [{ name: "Bambu Lab", lines: [] }, { name: "Numakers", lines: [] }], mine: [], sources: [],
   });
-  vi.spyOn(api, "filaments").mockImplementation(() => Promise.resolve(all()));
-  vi.spyOn(api, "findFilaments").mockImplementation((what) => {
-    const found = every.filter((one) => ("words" in what ? what.words.split(" ").every((word) => nameOf(one).toLowerCase().includes(word)) : one.maker === what.maker && one.line === what.line));
-    const lines = [...new Set(found.map(({ maker, line }) => `${maker}|${line}`))];
-    return Promise.resolve({ groups: lines.map((both) => ({ maker: both.split("|")[0]!, line: both.split("|")[1]!, colours: found.filter(({ maker, line }) => `${maker}|${line}` === both) })), more: 0, exact: found.length > 0 });
-  });
-  vi.spyOn(api, "myFilament").mockImplementation((id, yes) => {
-    mine = yes ? [...mine, every.find((one) => one.id === id)!] : mine.filter((one) => one.id !== id);
-    return Promise.resolve({ mine });
-  });
-});
-afterEach(() => vi.restoreAllMocks());
-
-const onChoose = vi.fn();
-function Page({ from = null }: { from?: Filament | null }) {
-  const [chosen, setChosen] = useState(from);
-  return <section className="adjust"><MoreColours chosen={chosen} onChoose={(one) => { onChoose(one); setChosen(one); }} /><button type="button">Elsewhere</button></section>;
-}
-const open = async (from: Filament | null = null) => {
-  onChoose.mockClear();
-  render(<Page from={from} />);
-  await userEvent.click(screen.getByRole("button", { name: "More colours" }));
-  await screen.findAllByRole("radio");
-  return screen.getByRole("dialog", { name: "More colours" });
-};
-
-describe("more colours", () => {
-  it("begins with Bambu Lab's basic PLA, and Numakers is there without a search", async () => {
-    const card = await open();
-    expect(within(card).getByRole("button", { name: "Bambu Lab" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(card).getByRole("radiogroup", { name: "Bambu Lab, PLA Basic" })).toBeVisible();
-    await userEvent.click(within(card).getByRole("button", { name: "Numakers" }));
-    await userEvent.click(await within(card).findByRole("radio", { name: "Grass Green" }));
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith(grass);
-    expect(card).toHaveTextContent("nozzle 200–230 °C, bed 40–60 °C");
-    expect(document.querySelector(".more-colours")).toHaveTextContent("Grass Green, Numakers PLA+");
-  });
-
-  it("says once that a screen is no plastic, and names where the colours come from", async () => {
-    const card = await open();
-    expect(within(card).getAllByText(/never quite the same/)).toHaveLength(1);
-    expect(within(card).getByRole("link", { name: "SpoolmanDB" })).toHaveAttribute("data-hint", "By Donkie");
-    expect(within(card).getByRole("link", { name: "Open Filament Database" })).toBeVisible();
-  });
-
-  it("opens where the chosen one is, and finds others by words", async () => {
-    const card = await open(tan);
-    expect(within(card).getByRole("radio", { name: "Desert Tan, matte" })).toBeChecked();
-    await userEvent.type(within(card).getByRole("searchbox"), "grass green");
-    expect(await within(card).findByRole("radio", { name: "Grass Green" })).toBeVisible();
-    expect(within(card).getByText("Numakers · PLA+")).toBeVisible();
-    await userEvent.type(within(card).getByRole("searchbox"), " xyzzy");
-    expect(await within(card).findByText(/No filament has these words/)).toBeVisible();
-  });
-
-  it("can be used without a mouse, and gives the focus back", async () => {
-    const card = await open();
-    expect(within(card).getByRole("searchbox")).toHaveFocus();
-    const samples = within(card).getAllByRole("radio");
-    expect(samples.filter((one) => one.tabIndex === 0)).toHaveLength(1);
-    samples[0]!.focus();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(within(card).getByRole("radio", { name: "Red" })).toHaveFocus();
-    expect(onChoose).not.toHaveBeenCalled();
-    await userEvent.keyboard("{Enter}");
-    expect(onChoose).toHaveBeenCalledExactlyOnceWith(red);
-    await userEvent.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "More colours" })).toHaveFocus();
-  });
-
-  it("keeps what one owns, and begins with it the next time", async () => {
-    const card = await open(grass);
-    await userEvent.click(within(card).getByRole("button", { name: "Put it into My filaments" }));
-    expect(api.myFilament).toHaveBeenCalledExactlyOnceWith(grass.id, true);
-    expect(await within(card).findByRole("button", { name: "My filaments" })).toBeVisible();
-    expect(within(card).getByRole("button", { name: "Take it out of My filaments" })).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("shows mine first when nothing is chosen", async () => {
-    mine = [grass];
-    const card = await open();
-    expect(within(card).getByRole("button", { name: "My filaments" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(card).getByRole("radio", { name: "Numakers · PLA+ · Grass Green" })).toBeVisible();
-  });
-
-  it("goes when somebody presses anywhere else, but not when they turn the design", async () => {
-    await open();
-    const canvas = document.body.appendChild(Object.assign(document.createElement("canvas"), { className: "canvas" }));
-    await userEvent.click(canvas);
-    expect(screen.getByRole("dialog")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Elsewhere" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    canvas.remove();
-  });
-});
-
-it("still shows a filament that the list has no more", async () => {
-  const gone = one("Bambu Lab", "PLA Old", "Lost Blue", "#0000ff");
-  const card = await open(gone);
-  expect(document.querySelector(".more-colours")).toHaveTextContent("Lost Blue, Bambu Lab PLA Old");
-  expect(within(card).getByRole("button", { name: "Bambu Lab" })).toHaveAttribute("aria-pressed", "true");
-});
-
-it("says what is known and what isn't", () => {
-  expect(valuesOf(tan)).toBe("matte, nozzle 220 °C, bed 60 °C");
-  expect(valuesOf({ id: "", maker: "", line: "", name: "Teal", hexes: ["#7fb8ad"], finish: "", material: "" })).toBe("No temperatures in the data");
+  try {
+    render(<FilamentBrandPreference />);
+    const preference = screen.getByRole("button", { name: "Default filament brand" });
+    await waitFor(() => expect(preference).toHaveTextContent("Bambu Lab"));
+    await userEvent.click(preference);
+    await userEvent.click(screen.getByRole("button", { name: "Numakers" }));
+    expect(preference).toHaveTextContent("Numakers");
+    expect(defaultFilamentBrand()).toBe("Numakers");
+  } finally {
+    catalogue.mockRestore();
+    localStorage.removeItem("open-maker.default-filament-brand");
+  }
 });
 
 it("draws a sample for every finish and for several colours", () => {
@@ -153,21 +47,57 @@ describe("the colour of a design", () => {
   const nothing = { rests: false, onPaint: vi.fn(), onPicking: vi.fn() };
 
   it("is said by its name, and none of the eight is ringed", () => {
-    render(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} />);
-    expect(screen.getByText("Bahama Yellow, Numakers PLA+")).toBeVisible();
-    for (const each of screen.getAllByRole("radio")) expect(each).not.toBeChecked();
+    render(<Colour filament={lemon.filament} hex="#ffcc33" {...nothing} />);
+    expect(screen.getByText(/Bahama Yellow/)).toBeVisible();
+    expect(screen.getAllByRole("radio")).toHaveLength(8);
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
   });
 
   it("is one of the eight when somebody presses it", async () => {
-    render(<Colour filament={undefined} hex="#c0392b" filaments={false} {...nothing} />);
+    render(<Colour filament={undefined} hex="#c0392b" {...nothing} />);
     expect(screen.getByRole("radio", { name: "Red" })).toBeChecked();
-    expect(screen.queryByRole("button", { name: "More colours" })).toBeNull();
+    expect(screen.getByRole("button", { name: "More colours" })).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(screen.getByRole("radio", { name: "Olive" }));
     expect(nothing.onPaint).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "", name: "Olive", hexes: ["#6b6a3c"] }));
   });
 
+  it("opens the design picker for a part and stays open while comparing colours", async () => {
+    const onPaint = vi.fn();
+    render(<Colour part="Lid" filament={lemon.filament} hex="#ffcc33" rests={false} onPaint={onPaint} />);
+    expect(screen.getByRole("group", { name: "Colour of Lid" })).toBeVisible();
+    expect(screen.queryByText(/Numakers|PLA|SpoolmanDB/)).toBeNull();
+    const opener = screen.getByRole("button", { name: "More colours" });
+    await userEvent.click(opener);
+    const picker = screen.getByRole("dialog", { name: "Colour of Lid" });
+    expect(within(picker).getAllByRole("radio")).toHaveLength(32);
+    await userEvent.click(within(picker).getByRole("radio", { name: "Blue" }));
+    expect(onPaint).toHaveBeenCalledWith({ id: "", maker: "", name: "Blue", hexes: [expect.stringMatching(/^#/)], material: "", line: "", finish: "" });
+    expect(picker).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
+  it("previews a custom hue and commits once per gesture, with outside dismissal", async () => {
+    const onPaint = vi.fn();
+    const onPreview = vi.fn();
+    render(<Colour filament={undefined} hex="#ff0000" rests={false} onPaint={onPaint} onPreview={onPreview} />);
+    await userEvent.click(screen.getByRole("button", { name: "More colours" }));
+    const picker = within(screen.getByRole("dialog", { name: "Design colour" }));
+    expect(picker.getByRole("slider", { name: "Strength and lightness" })).toBeVisible();
+    const hue = picker.getByRole("slider", { name: "Hue" });
+    fireEvent.change(hue, { target: { value: "120" } });
+    fireEvent.change(hue, { target: { value: "240" } });
+    expect(onPreview).toHaveBeenCalledWith("#0000ff");
+    expect(onPaint).not.toHaveBeenCalled();
+    fireEvent.pointerUp(hue);
+    expect(onPaint).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ hexes: ["#0000ff"], material: "" }));
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("rests while an AI is at it, like everything in Adjust", () => {
-    render(<Colour filament={lemon.filament} hex="#ffcc33" filaments {...nothing} rests />);
+    render(<Colour filament={lemon.filament} hex="#ffcc33" {...nothing} rests />);
     for (const each of [...screen.getAllByRole("radio"), screen.getByRole("button", { name: "More colours" })]) expect(each).toBeDisabled();
   });
 
@@ -189,8 +119,8 @@ describe("the colour of a design", () => {
   });
 
   it("of all parts can be chosen again when some have their own, also the one that it has", async () => {
-    render(<Colour filament={lemon.filament} hex="#ffcc33" paintsAll filaments {...nothing} />);
-    expect(screen.getByText("for all parts")).toBeVisible();
+    render(<Colour filament={lemon.filament} hex="#ffcc33" paintsAll {...nothing} />);
+    expect(screen.getByRole("group", { name: "Colour for all parts" })).toBeVisible();
     expect(screen.queryByText(/Bahama Yellow/)).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(nothing.onPaint).toHaveBeenLastCalledWith(expect.objectContaining({ hexes: ["#c0392b"] }));

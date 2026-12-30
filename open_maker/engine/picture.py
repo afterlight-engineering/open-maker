@@ -26,6 +26,8 @@ class View(NamedTuple):
 
 #: Reading order of the sheet: top left, top right, bottom left, bottom right.
 SHEET = (View("front three-quarter", 35, 22), View("front", 0, 8), View("right side", 90, 4), View("back three-quarter", 215, 28))
+#: Straight-on views matching a technical drawing: front, top, right side and bottom.
+ORTHO = (View("front", 0, 0), View("top", 0, 90), View("right side", 90, 0), View("bottom", 0, -90))
 PAPER = np.array([0.955, 0.945, 0.925])
 CLAY = np.array([0.80, 0.47, 0.33])
 CREASE_COS = np.cos(np.radians(32))

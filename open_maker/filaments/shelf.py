@@ -140,12 +140,12 @@ class Filaments:
         if not self.on:
             return {"on": False, "makers": [], "mine": [], "sources": []}
         kept = everything()[0]
-        makers = [{"name": maker["name"], "lines": [{"line": line["line"], "colours": len(line["colours"])} for line in maker["lines"]]} for maker in kept["makers"]]
+        makers = [{"name": maker["name"], "lines": [{"line": line["line"], "colours": len(line["colours"]), "material": line["material"]} for line in maker["lines"]]} for maker in kept["makers"]]
         return {"on": True, "makers": makers, "mine": self.mine(), "sources": [{key: kept["source"][key] for key in ("name", "by", "link")}, COMPARED]}
 
     def post(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
         if path == "/find":
-            groups, more, exact = self.find(given.get("words"), given.get("maker"), given.get("line"))
+            groups, more, exact = self.find(given.get("words"), given.get("maker"), given.get("line"), material=given.get("material"), offset=given.get("offset"))
             return {"groups": groups, "more": more, "exact": exact}
         if path == "/mine":
             self.star(given.get("id"), given.get("yes"))
@@ -188,17 +188,19 @@ class Filaments:
             return [], False
         return [one for hits, _, one in sorted((row for row in rows if row[0] == best), key=lambda row: row[1])], best == len(wanted)
 
-    def find(self, words: Any, maker: Any = None, line: Any = None) -> tuple[list[dict[str, Any]], int, bool]:
+    def find(self, words: Any, maker: Any = None, line: Any = None, *, material: Any = None, offset: Any = None) -> tuple[list[dict[str, Any]], int, bool]:
         """For the page: in groups of one line each, sorted by hue."""
 
         if isinstance(words, str) and words.strip():
             found, exact = self.search(words)
         else:
-            found, exact = [one for one in everything()[1].values() if one["maker"] == maker and one["line"] == line], True
+            key, value = ("material", material) if material else ("line", line)
+            found, exact = [one for one in everything()[1].values() if one["maker"] == maker and one[key] == value], True
         groups: dict[tuple[str, str], list[Filament]] = {}
-        for one in found[:AT_ONCE]:
+        start = offset if type(offset) is int and offset > 0 else 0
+        for one in found[start:start + AT_ONCE]:
             groups.setdefault((one["maker"], one["line"]), []).append(one)
-        return [{"maker": who, "line": what, "colours": sorted(ones, key=in_a_row)} for (who, what), ones in groups.items()], max(0, len(found) - AT_ONCE), exact
+        return [{"maker": who, "line": what, "colours": sorted(ones, key=in_a_row)} for (who, what), ones in groups.items()], max(0, len(found) - start - AT_ONCE), exact
 
     # Mine
 
@@ -227,7 +229,15 @@ class Filaments:
     def paint(self, design: Design, given: dict[str, Any]) -> Filament:
         """In a filament by its ``id``, or in a colour that is no filament, by ``name`` and ``hex``. All of it, or only one ``part``."""
 
-        if given.get("id") is not None:
+        if "swatch" in given:
+            # A local slicer colour can outlive its installation. Keep its appearance only.
+            row = given["swatch"]
+            fields = ("id", "name", "maker", "line", "material", "profile", "hexes", "finish")
+            swatch = sound({key: row.get(key) for key in fields}) if isinstance(row, dict) else None
+            if swatch is None:
+                raise MakerError(422, "bad_colour", "Choose a colour again.")
+            chosen = swatch
+        elif given.get("id") is not None:
             chosen = self.one(given["id"])
         else:
             value = str(given.get("hex")).lower()
@@ -235,7 +245,10 @@ class Filaments:
             if plain is None:
                 raise MakerError(422, "bad_colour", "Give the colour a name and six digits, such as #7fb8ad.")
             chosen = plain
-        self.put_on(design, chosen, given.get("part"))
+        if given.get("keep_parts") is True and given.get("part") is None:
+            self.designs.paint(design, chosen, by_hand=True)
+        else:
+            self.put_on(design, chosen, given.get("part"))
         return chosen
 
     def put_on(self, design: Design, chosen: Filament, part: Any = None) -> None:

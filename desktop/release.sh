@@ -4,5 +4,6 @@
 set -eu
 to=$(cd "$1" && pwd -P)
 cd "$(dirname "$0")"
-npm ci --no-audit --no-fund --loglevel=error
+npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+node node_modules/electron/install.js
 OPEN_MAKER_RELEASE=1 OPEN_MAKER_SIGNED="$to" OPEN_MAKER_IMAGE_IN="$to" npm run --silent mac

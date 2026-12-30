@@ -73,6 +73,37 @@ describe("Your AI, where it is included", () => {
   });
 });
 
+describe("the web", () => {
+  const settings = (its: Partial<Health>, onChanged = vi.fn()) => (
+    <>
+      <IncludedAI health={{ ...health, ...its }} does={does} onChanged={onChanged} />
+      <Settings health={{ ...health, ...its }} section="leaves" onSection={vi.fn()} ai={null} onChanged={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />
+    </>
+  );
+
+  it("isn't spoken of where the server lets no AI search", () => {
+    const { container } = render(settings({ ais: [{ ...ai, looks_up: true }] }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(container).not.toHaveTextContent(/the web|search/i);
+  });
+
+  it("has its switch where the server does", async () => {
+    const [looksUp, onChanged] = [vi.spyOn(api, "looksUp").mockResolvedValue({ on: false }), vi.fn()];
+    const { container, rerender } = render(settings({ looks_up: true, ais: [{ ...ai, looks_up: true }] }, onChanged));
+    expect(screen.getByRole("checkbox", { name: /Let it look things up on the web/ })).toBeChecked();
+    expect(container).not.toHaveTextContent(/US cent|bills you/); // it is included
+    await userEvent.click(screen.getByRole("checkbox"));
+    expect(looksUp).toHaveBeenCalledExactlyOnceWith(false);
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+    rerender(settings({ looks_up: false }));
+    expect(screen.getByText("Nothing. It’s switched off under Usage.")).toBeVisible();
+    rerender(settings({ looks_up: true }));
+    expect(screen.getByText(/This model can’t search the web right now/, { selector: ".hint" })).toBeVisible(); // the server says that it does, and has just refused
+    rerender(settings({ looks_up: true, own_key: true, ais: [{ ...theirs, looks_up: true }] }));
+    expect(screen.getAllByText(/bills you one US cent for each/)).toHaveLength(2);
+  });
+});
+
 describe("the settings", () => {
   const show = (section: "ai" | "leaves", its: Health) => render(<Settings health={its} section={section} onSection={vi.fn()} ai={null} onChanged={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />);
 
@@ -362,7 +393,7 @@ it("the list ends with the account, in the same tab, and without one it isn't th
 
 describe("the whole window", () => {
   const answer = (data: unknown) => Promise.resolve(new Response(JSON.stringify({ ok: true, data })));
-  const plugin = { name: "screws", title: "Screws", kind: "make", description: "Sizes.", note: "", version: "1", by: "Ana", license: "MIT", from: "https://github.com/a/b", link: "https://github.com/a/b", commit: "", listed: true, built_in: false, from_the_start: false, comes_along: false, installed: true, on: true, newer: true, sign: "", tried: "", teaches: "", pages: ["SKILL.md"], words: 10, programs: [{ name: "p", starts: "p" }], programs_allowed: false, job: null };
+  const plugin = { name: "screws", title: "Screws", kind: "make", description: "Sizes.", note: "", version: "1", by: "Ana", license: "MIT", from: "https://github.com/a/b", link: "https://github.com/a/b", commit: "", listed: true, built_in: false, from_the_start: false, comes_along: false, installed: true, on: true, newer: true, sign: "", tried: "", says: "", wish: "", stars: null, needs: [], when: [], needs_a_computer: false, teaches: "", pages: ["SKILL.md"], words: 10, programs: [{ name: "p", starts: "p" }], programs_allowed: false, job: null };
 
   it("speaks of no computer, asks below its address, and offers no plugin that isn't there", async () => {
     document.documentElement.dataset.below = "/design";
@@ -390,6 +421,56 @@ describe("the whole window", () => {
     expect(screen.queryByRole("button", { name: "Add folder" })).toBeNull();
     expect(asked.length).toBeGreaterThan(3);
     expect(asked.filter((path) => !path.startsWith("/design/api/"))).toEqual([]);
+  });
+
+  it("keeps plugins added by the server under Added when the list refreshes", async () => {
+    vi.stubGlobal("innerWidth", 1440);
+    const away = { ...plugin, name: "mill", title: "Mill", needs_a_computer: true, installed: false, on: false };
+    let available = false;
+    vi.stubGlobal("fetch", vi.fn((path: string) => {
+      if (path.endsWith("/health")) return answer(health);
+      if (path.endsWith("/ai/look")) return answer({ ais: health.ais });
+      if (path.endsWith("/plugins")) return answer({ plugins: available ? [plugin, away] : [away] });
+      return answer({ designs: [], roots: [{ id: "first", name: "Open Maker", shown: "/data", there: true }], deleted_ones: 0, reading: false, folders: [] });
+    }));
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Plugins" }));
+    await screen.findByRole("article", { name: "Mill" });
+    available = true;
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    const toggle = await screen.findByRole("switch", { name: "Screws" });
+    expect(toggle.closest("section")).toHaveAttribute("aria-label", "Added");
+    expect(screen.getByRole("article", { name: "Mill" }).closest("section")).toHaveAttribute("aria-label", "In the app");
+  });
+
+  it("shows the plugins that need a computer after the others, and each of them only leads to the app", async () => {
+    vi.stubGlobal("innerWidth", 1440);
+    const away = { ...plugin, name: "mill", title: "Mill", description: "Connects your AI to a mill.", by: "Bo", needs_a_computer: true, installed: false, on: false, newer: false };
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((path: string) => {
+      asked.push(path);
+      if (path.endsWith("/health")) return answer(health);
+      if (path.endsWith("/ai/look")) return answer({ ais: health.ais });
+      if (path.endsWith("/plugins")) return answer({ plugins: [plugin, away] });
+      return answer({ designs: [], roots: [{ id: "first", name: "Open Maker", shown: "/data", there: true }], deleted_ones: 0, reading: false, folders: [] });
+    }));
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Plugins" }));
+    const card = await screen.findByRole("article", { name: "Mill" });
+    expect([...document.querySelectorAll(".plugins section")].map((one) => one.getAttribute("aria-label"))).toEqual(["Added", "In the app"]);
+    const leads = (where: HTMLElement) => {
+      expect(where).toHaveTextContent("Works in the app");
+      expect(within(where).getByRole("link", { name: "Get the app for Mill" })).toHaveAttribute("href", "https://open-maker.app/home");
+      expect(within(where).getByRole("link", { name: "Get the app for Mill" })).toHaveAttribute("target", "_blank");
+      expect(within(where).queryByRole("switch")).toBeNull();
+      for (const name of [/^Add/, /^Allow/, "Remove"]) expect(within(where).queryByRole("button", { name })).toBeNull();
+    };
+    leads(card);
+    expect(within(screen.getByRole("article", { name: "Screws" })).getByRole("switch")).toBeChecked();
+    await userEvent.click(within(card).getByRole("button", { name: "Mill" }));
+    leads(screen.getByRole("dialog"));
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("What it may do");
+    expect(asked.filter((path) => /plugins\/./.test(path))).toEqual([]);
   });
 
   it("asks once more before it says that nothing is left, and sends nothing then", async () => {

@@ -47,20 +47,20 @@ def in_the_air(measured: Measured, at: int) -> bool:
     return float(rays.box_of(measured.corners[at])[0][2]) > lowest + HANGS_MM
 
 
-_known: OrderedDict[tuple[str, int], Measured] = OrderedDict()
+_known: OrderedDict[tuple[str, int], tuple[Sequence[Part], Measured]] = OrderedDict()
 _lock = threading.Lock()
 
 
 def measured(design: str, number: int, parts: Sequence[Part]) -> Measured:
-    """A version never changes, so what was found out about it holds."""
+    """Only reuse measurements while the mesh and the way each part sits still match."""
 
     with _lock:
-        if (design, number) in _known:
+        if (previous := _known.get((design, number))) and previous[0] == parts:
             _known.move_to_end((design, number))
-            return _known[design, number]
+            return previous[1]
     found = measure(parts)
     with _lock:
-        _known[design, number] = found
+        _known[design, number] = parts, found
         while len(_known) > IN_MEMORY:
             _known.popitem(last=False)
     return found

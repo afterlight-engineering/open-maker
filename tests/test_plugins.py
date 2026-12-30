@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import threading
@@ -394,6 +395,18 @@ def test_two_at_a_time_and_the_others_wait(tmp_path: Path) -> None:
     assert all(card["installed"] for card in over(mine))
 
 
+def test_an_install_never_reuses_an_existing_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mine, _ = plugins(tmp_path, LOOSE, [ENTRY])
+    folder = mine.folder / "hinges-01234567"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("Already here", encoding="utf-8")
+    monkeypatch.setattr(secrets, "token_hex", lambda size: "01234567")
+    with pytest.raises(MakerError):
+        install(mine, "hinges")
+    assert (folder / "SKILL.md").read_text(encoding="utf-8") == "Already here"
+    assert not mine.on("hinges")
+
+
 def test_stopped_in_the_middle_nothing_is_left(tmp_path: Path) -> None:
     mine, github = slowly(tmp_path, [ENTRY])
     mine.install("hinges")
@@ -708,7 +721,7 @@ def test_every_card_says_enough_in_few_words(tmp_path: Path) -> None:
 MAY_START = re.compile(
     r"([A-Z_]+=\S+ )*("
     r"uvx --exclude-newer \d{4}-\d\d-\d\dT00:00:00Z [a-z0-9-]+==\d+(\.\d+)+( mcp| --transport stdio| --core --workspace HOME[/\\]\.mesh-repair-workspace)?"
-    r"|(cmd /c )?npx -y -p sculta-3d@\d+\.\d+\.\d+ sculta-mcp --root HOME[/\\]Downloads"  # it needs nothing else, and works only in this folder
+    r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p sculta-3d@\d+\.\d+\.\d+ sculta-mcp --root HOME[/\\]Downloads"  # works only in this folder
     r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p platformio-mcp@\d+\.\d+\.\d+ platformio-mcp"
     r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p mcp-remote@\d+\.\d+\.\d+ mcp-remote http://127\.0\.0\.1:\d+/mcp --transport http-only"  # a bridge to a program on this computer, never to one elsewhere
     r"|(python3 |py -3 )?(/Applications|/opt|HOME)[/\\][^ ]+( mcp)?"
@@ -758,18 +771,97 @@ def test_a_licence_in_its_own_folder_comes_along(tmp_path: Path) -> None:
         assert [path.read_text() for path in mine._folder_of("hinges", kept).rglob("LICENSE*")] == ["MIT, its own\n" if own else "MIT, by Somebody\n"]
 
 
-def test_without_a_computer_of_ones_own_only_those_are_there_that_work_there(tmp_path: Path) -> None:
-    """On a server nothing is fetched and no program starts. Whatever needs either isn't offered, and can't be asked for."""
+def test_on_a_server_those_that_need_a_computer_have_their_card_and_nothing_else(tmp_path: Path) -> None:
+    """On a server nothing is fetched and no program starts. One sees what the app has, after what works there, and can't have it by any request."""
 
     here, github = plugins(tmp_path)
-    needs = {card["name"] for card in here.all() if card["needs_a_computer"]}
-    assert needs >= {card["name"] for card in here.all() if card["programs"]} and "mujoco" in needs and "workshop" not in needs
+    needs = [card for card in here.all() if card["needs_a_computer"]]
+    names = [card["name"] for card in needs]
+    assert set(names) >= {card["name"] for card in here.all() if card["programs"]} and "mujoco" in names and "workshop" not in names
     there = Plugins(Settings(tmp_path / "there"), github, own_computer=False)
-    assert there.all() and all(card["installed"] and not card["programs"] and not card["needs_a_computer"] for card in there.all())
+    works, away = there.all()[: -len(needs)], there.all()[-len(needs) :]
+    assert works and all(card["installed"] and not card["programs"] and not card["needs_a_computer"] for card in works)
+    assert away == [{**card, "programs": []} for card in needs]
+    assert not any(card["installed"] or card["on"] or card["programs_allowed"] for card in away)
     assert there.when() == {}
-    for name in ("mcp-for-blender", "workshop"):
-        with pytest.raises(MakerError, match="not on the list"):
-            there.install(name)
+    before, repos = there.settings.get("plugins"), {one["name"]: one["source"]["repo"] for one in here._our_list()}
+    for card in needs:
+        name, starts = card["name"], [program["starts"] for program in card["programs"]]
+        for ask, given in ((there.install, (name,)), (there.install, (None, repos[name])), (there.switch, (name, True)), (there.allow, (name, True, starts))):
+            with pytest.raises(MakerError, match="only in the free app") as no:
+                ask(*given)
+            assert (no.value.status, no.value.code) == (404, "not_here") and card["title"] in str(no.value)
+    with pytest.raises(MakerError, match="not on the list"):
+        there.install("workshop")  # it would work there, but nothing is fetched
+    with pytest.raises(MakerError, match="only in the free app"):
+        there.install(None, "somebody/threads")
+    assert there.all() == [*works, *away] and there.settings.get("plugins") == before and not there.at_work and github.asked == []
+
+
+def test_a_server_starts_with_the_usual_plugins_when_the_setting_is_malformed(tmp_path: Path) -> None:
+    settings = Settings(tmp_path / "settings")
+    settings.set(plugins=True)
+    assert Plugins(settings, own_computer=False).all() == Plugins(Settings(tmp_path / "fresh"), own_computer=False).all()
+
+
+def test_settings_that_say_otherwise_start_nothing_on_a_server(tmp_path: Path) -> None:
+    """They may come from a computer where it was on and allowed."""
+
+    listed = {**ENTRY, "strict": False, "mcpServers": {"bend": {"command": "node", "args": ["bend.js"]}}}
+    here, github = plugins(tmp_path, LOOSE, [listed])
+    install(here, "hinges")
+    allow(here, "hinges")
+    assert here.programs() and "hinges" in here.for_the_ai() and here.on("hinges")
+    kept = here.settings.get("plugins")
+    there = Plugins(Settings(tmp_path / "settings"), github, here.marketplace, own_computer=False)
+    [card] = there.all()
+    assert (card["name"], card["installed"], card["on"], card["programs_allowed"]) == ("hinges", False, False, False)
+    assert there.programs() == {} and there.for_the_ai() == "" and not there.on("hinges") and there.when() == {}
+    with pytest.raises(MakerError, match="Installed are: none"):
+        there.read("hinges", None)
+    assert Settings(tmp_path / "settings").get("plugins") == kept and here.programs()  # and nothing of theirs is lost
+
+
+def test_imported_desktop_permissions_stay_on_the_desktop(tmp_path: Path) -> None:
+    servers = {"mcpServers": {"cutter": {"command": "node", "args": ["desktop-only.js"]}}}
+    here, github = plugins(tmp_path, {**FILES, ".mcp.json": json.dumps(servers)})
+    install(here, None, "somebody/threads")
+    allow(here, "threads")
+    before = here.programs()
+    assert "threads-cutter" in before
+    there = Plugins(Settings(tmp_path / "settings"), github, here.marketplace, own_computer=False)
+    card = one(there.all(), "threads")
+    assert not card["programs"] and not card["programs_allowed"] and there.programs() == {}
+    assert "Leave 0.4 mm" in there.read("threads", "skills/threads/SKILL.md")
+    with pytest.raises(MakerError) as denied:
+        there.allow("threads", True, ["node desktop-only.js"])
+    assert denied.value.code == "not_here"
+    assert here.programs() == before
+
+
+def test_hosted_cards_follow_the_installed_files_on_the_first_read(tmp_path: Path) -> None:
+    entry = {**ENTRY, "metadata": {**ENTRY["metadata"], "when": ["hinge"]}}
+    here, github = plugins(tmp_path, LOOSE, [entry])
+    there = Plugins(Settings(tmp_path / "settings"), github, here.marketplace, own_computer=False)
+    assert not there.all()
+    other = Plugins(Settings(tmp_path / "settings"), github, here.marketplace, own_computer=False)
+    install(here, "hinges")
+    assert there.all() == here.all()
+    assert other.for_the_ai() == here.for_the_ai() and "Hinges that bend." in other.for_the_ai()
+    here.switch("hinges", False)
+    assert there.when() == {"hinges": ["hinge"]}
+    shutil.rmtree(here.folder / left(here)[0])
+    assert not there.when() and not there.all()
+    assert one(here.all(), "hinges")["listed"]  # it can still be installed on the desktop
+
+
+def test_what_a_server_brings_along_has_its_card_as_everywhere(tmp_path: Path) -> None:
+    """Whoever runs the server puts them there. Without their card they looked like something that nobody knows."""
+
+    here, github = plugins(tmp_path, LOOSE, [ENTRY])
+    install(here, "hinges")
+    there = Plugins(Settings(tmp_path / "settings"), github, here.marketplace, own_computer=False)
+    assert [card["name"] for card in there.all()] == ["hinges"] and there.all() == here.all() and there.all()[0]["listed"]
 
 
 def test_the_page_hears_which_words_call_for_one_that_is_not_on(tmp_path: Path) -> None:

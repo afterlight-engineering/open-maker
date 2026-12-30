@@ -17,8 +17,6 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
   <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
   <a href="https://github.com/afterlight-engineering/open-maker/discussions">Discussions</a> ·
   <a href="https://discord.gg/VsUXsETWeS">Discord</a> ·
-  <a href="https://t.me/openmakerapp">Telegram</a> ·
-  <a href="https://www.reddit.com/r/openmaker/">Reddit</a> ·
   <a href="https://x.com/openmakerapp">X</a> ·
   <a href="https://www.youtube.com/@openmakerapp">YouTube</a> ·
   <a href="https://afterlight.engineering">Afterlight Engineering</a>
@@ -84,7 +82,7 @@ We wanted one that runs on our own computers, works with the AI you already use,
 Your AI writes each design as a parametric CAD model. So the sizes that matter stay sliders, and you get real files for your 3D printer or your CAD program: STL, 3MF and STEP.
 
 <table>
-<tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="A message is typed into the box of Open Maker, and the AI draws an aeroplane engine"><br><b>Say it</b><br>Type what you want, like you'd explain it to a friend. You can add a photo, a sketch, a PDF or a 3D file too. If your AI needs to know something, like how wide it should be, it just asks you.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="In the chat somebody asks for a white engine with dark moving parts, and it changes part by part"><br><b>Change it</b><br>Don't like something? Just say so. You can also click on the exact spot you mean, or pull a slider to make it bigger or thinner. Every version is kept, so you can always go back.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="A message is typed into the box of Open Maker, and the AI draws an aeroplane engine"><br><b>Say it</b><br>Type what you want, like you'd explain it to a friend. You can add a photo, a sketch, a PDF or a 3D file too. If your AI needs to know something, like how wide it should be, it just asks you. And it can look things up on the web: say "a lamp for a light I can buy", and it finds a real one and uses its sizes.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="In the chat somebody asks for a white engine with dark moving parts, and it changes part by part"><br><b>Change it</b><br>Don't like something? Just say so. You can also click on the exact spot you mean, or pull a slider to make it bigger or thinner. Every version is kept, so you can always go back.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-apart.webp" alt="Two sliders: one turns the engine, the other pulls it apart"><br><b>Take it apart</b><br>Want to know how it works inside? Pull a slider and all the parts come apart. Turn the crank and watch everything move. Press <i>Put it together</i> to see every step, or <i>Push it</i> to see if it tips over.</td><td width="50%" valign="top"><img src="docs/made/see-life.webp" alt="A green mechanical dragon on a desk breathes fire"><br><b>Bring it to life</b><br>See your design standing on a desk, at its real size, and moving. Ask for snow, or let your dragon breathe fire. Then save it as a video and show your friends.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-print.webp" alt="The check says: Nothing speaks against it"><br><b>Print it</b><br>Open Maker looks for what often goes wrong in a print, like parts that hang in the air, and tells you. Then download the file for your printer. Don't have one? Press a button, we'll email you a price and print it for you.</td><td width="50%" valign="top"><img src="docs/made/see-projects.webp" alt="Folders and designs as pictures, like in a file manager"><br><b>My projects</b><br>Everything you make stays on your own computer, in normal folders. Drag things around, sort them into projects, and if you delete something by mistake, just undo it.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-plugins.webp" alt="A list of plugins, each with its picture: text-to-cad, MCP for Blender, Autodesk Fusion MCP, Sculta, SolidCraft, FreeCAD MCP"><br><b>Plugins</b><br>Plugins teach your AI things it doesn't know yet, like the exact sizes of screws and bearings, or connect it to a program you have. Blender, Autodesk Fusion, FreeCAD, SolidWorks, Rhino, OpenSCAD, OrcaSlicer, KiCad, MuJoCo and more are on the list. Open Maker tells you when one could help, or you pick one and press Add.</td><td width="50%" valign="top"><img src="docs/made/see-community.webp" alt="Our designs on coloured cards: a stepwell organiser, a phone stand, a toothbrush holder"><br><b>Community, coming soon</b><br>Soon you'll be able to share what you made, and take someone else's design and make it your own. Until then, you can start from one of ours.</td></tr>
@@ -129,7 +127,6 @@ We want Open Maker to be good enough for real engineering, and still as easy as 
 
 | | What you'll be able to do | When |
 | --- | --- | --- |
-| **The web for your AI** | Say "a lamp for a light I can buy", and it finds a real one and uses its sizes | Next |
 | **Your own printer** | Pick yours from a list, and every design fits it | Next |
 | **Any scene** | See your design anywhere you describe, even on Mars, and save it as a film | Next |
 | **Several colours in one piece** | Letters or stripes in a colour of their own, for printers that change the filament by themselves | Next |
@@ -158,13 +155,15 @@ If you make something with it, please show us in [Discussions](https://github.co
 
 If you want to build with us, [start here](CONTRIBUTING.md). A new starter design or a plugin is an afternoon of work.
 
+Everywhere we meet, on GitHub, on Discord and elsewhere, [we treat each other kindly](CODE_OF_CONDUCT.md).
+
 ## Who we are
 
 We're [Afterlight Engineering](https://afterlight.engineering), four founders in Bengaluru, India. We make personalised products. Our AI designs them and we 3D print them ourselves.
 
 We think everyone should be able to say what they want and get it made. Open Maker is our way of giving that to everybody.
 
-[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Discord](https://discord.gg/VsUXsETWeS) · [Telegram](https://t.me/openmakerapp) · [Reddit](https://www.reddit.com/r/openmaker/) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
+[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Discord](https://discord.gg/VsUXsETWeS) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
 
 ## Licence
 

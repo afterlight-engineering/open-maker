@@ -15,13 +15,18 @@ const curved = (part: number) => (part <= 0.0031308 ? part * 12.92 : 1.055 * par
 export const partsOf = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number];
 export const hexOf = (parts: readonly number[]) => `#${parts.map((part) => Math.round(within(part, 0, 1) * 255).toString(16).padStart(2, "0")).join("")}`;
 
-export function toLch(hex: string): Lch {
+export function toLab(hex: string) {
   const [r, g, b] = partsOf(hex).map(linear) as [number, number, number];
   const x = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const y = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const z = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   const [a, blue] = [1.9779984951 * x - 2.428592205 * y + 0.4505937099 * z, 0.0259040371 * x + 0.7827717662 * y - 0.808675766 * z];
-  return { l: 0.2104542553 * x + 0.793617785 * y - 0.0040720468 * z, c: Math.hypot(a, blue), h: ((Math.atan2(blue, a) * 180) / Math.PI + 360) % 360 };
+  return { l: 0.2104542553 * x + 0.793617785 * y - 0.0040720468 * z, a, b: blue };
+}
+
+export function toLch(hex: string): Lch {
+  const { l, a, b } = toLab(hex);
+  return { l, c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 };
 }
 
 function toLinear({ l, c, h }: Lch): number[] {

@@ -19,7 +19,8 @@ import pytest
 from conftest import Ask, events
 
 from open_maker import SOURCE, __version__, hosted, ours, updates
-from open_maker.ai import instructions
+from open_maker.ai import instructions, looking_up
+from open_maker.ai.api_key import SEARCHES
 from open_maker.engine import reading
 from open_maker.engine.errors import MakerError
 from open_maker.server import PAGE, STRANGER, Maker, Server
@@ -37,6 +38,7 @@ class Front(ThreadingHTTPServer):
     left: tuple[int, Any] = (200, {"share": 0.62})
     models = ("claude-one",)
     refuses: tuple[int, str, str] | None = None
+    refuses_tools = False  # those that Anthropic itself brings
     says_who: dict[str, str] = {}  # noqa: RUF012 - set anew by each test
     slow = takes = 0.0
     now = at_once = 0
@@ -70,12 +72,15 @@ class Answer(BaseHTTPRequestHandler):
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.asked.append((self.path, self.headers["x-api-key"]))
         self.server.models_asked.append(asked["model"])
+        self.server.given.append(asked)
         self.server.made_by.append(self.headers.get("Open-Maker-By") or "")
         self.server.headers_.append(dict(self.headers))
         self.server.now += 1
         self.server.at_once = max(self.server.at_once, self.server.now)
         time.sleep(self.server.takes)
         self.server.now -= 1
+        if self.server.refuses_tools and any("type" in tool for tool in asked["tools"]):
+            return self._say(400, {"type": "error", "error": {"type": "invalid_request_error", "message": "These tools aren't allowed here."}})
         if self.server.refuses:
             status, kind, says = self.server.refuses
             return self._say(status, {"type": "error", "error": {"type": kind, "message": says}})
@@ -93,7 +98,7 @@ class Answer(BaseHTTPRequestHandler):
 @pytest.fixture
 def front(monkeypatch: pytest.MonkeyPatch) -> Iterator[Front]:
     server = Front(("127.0.0.1", 0), Answer)
-    server.asked, server.models_asked, server.made_by, server.headers_ = [], [], [], []
+    server.asked, server.models_asked, server.made_by, server.headers_, server.given = [], [], [], [], []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     for name, value in {"OPEN_MAKER_HOSTED": "1", "ANTHROPIC_API_KEY": PASS, "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}", "OPEN_MAKER_ACCOUNT_OUT": "/design/-/you", "OPEN_MAKER_BELOW": "/design"}.items():
         monkeypatch.setenv(name, value)
@@ -176,6 +181,44 @@ def test_a_no_is_said_as_it_was_said_and_never_about_a_key(front: Front, ask: As
     for front.refuses, says in NO:
         assert dict(say(ask))["trouble"]["message"] == says
     assert health(ask)["ais"][0]["state"] == "ready"  # nobody there can mend it, so nobody is asked to
+
+
+def test_nothing_is_looked_up_whatever_the_settings_say(front: Front, maker: Maker, ask: Ask, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever stands before the AI has to let Anthropic's own search through, and to count it. Until the machine says that they do, there is none, and no switch."""
+
+    for front_says in (None, "", "0", "yes"):
+        if front_says is not None:
+            monkeypatch.setenv("OPEN_MAKER_LOOKS_UP", front_says)
+        for theirs in (None, True):
+            maker.settings.set(looks_up=theirs)
+            assert "looks_up" not in health(ask)
+            say(ask)
+            given = front.given[-1]
+            assert all("type" not in tool for tool in given["tools"]) and looking_up.told(looking_up.NOT_HERE) in given["messages"][-1]["content"][0]["text"]
+            assert looking_up.SWITCH not in json.dumps(given, ensure_ascii=False)  # there is none
+    status, said = ask("/api/ai/looks-up", {"on": True})
+    assert (status, said["error"]["code"]) == (404, "not_here")
+
+
+def test_once_the_machine_says_so_it_is_looked_up(front: Front, maker: Maker, ask: Ask, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPEN_MAKER_LOOKS_UP", "1")
+    assert health(ask)["looks_up"] is True and health(ask)["ais"][0]["looks_up"] is True
+    say(ask)
+    assert SEARCHES in front.given[-1]["tools"] and "You can search the web" in front.given[-1]["messages"][-1]["content"][0]["text"]
+    assert ask("/api/ai/looks-up", {"on": False})[1]["data"] == {"on": False} and health(ask)["looks_up"] is False
+    say(ask)
+    assert SEARCHES not in front.given[-1]["tools"] and "switched off under Settings, Usage" in front.given[-1]["messages"][-1]["content"][0]["text"]
+    monkeypatch.setenv("OPEN_MAKER_HOSTED", "")
+    monkeypatch.setenv("OPEN_MAKER_LOOKS_UP", "")
+    assert hosted.looks_up()  # on a computer of one's own that word counts for nothing
+
+
+def test_a_server_that_still_refuses_the_search_does_not_lose_the_message(front: Front, ask: Ask, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPEN_MAKER_LOOKS_UP", "1")
+    front.refuses_tools = True
+    listed = say(ask)
+    assert dict(listed)["text"]["piece"] == "Gladly." and "trouble" not in dict(listed)
+    assert [SEARCHES in one["tools"] for one in front.given] == [True, False] and health(ask)["ais"][0]["looks_up"] is False
 
 
 def test_without_a_plain_answer_nothing_is_said_about_what_is_left(front: Front, ask: Ask) -> None:
@@ -325,6 +368,7 @@ def test_with_their_own_key_it_is_about_their_account(front: Front, ask: Ask, mo
 
 
 def test_what_needs_a_computer_of_ones_own_can_not_be_asked_for(ask: Ask) -> None:
+    assert ask("/api/printing")[0] == 404
     for path in hosted.GONE:
         status, answer = ask(path, {"folder": "/etc", "repo": "a/b", "name": "x", "yes": True, "on": True, "relaunch": True})
         assert (status, answer["error"]["code"]) == (404, "not_here"), path
@@ -333,6 +377,18 @@ def test_what_needs_a_computer_of_ones_own_can_not_be_asked_for(ask: Ask) -> Non
 def test_no_door_opens_into_the_network_of_the_server(ask: Ask) -> None:
     status, answer = ask("/api/phone", {"design": "x"})
     assert (status, answer["error"]["code"]) == (404, "not_here")
+
+
+def test_a_plugin_that_needs_a_computer_is_only_shown(maker: Maker, ask: Ask) -> None:
+    cards = ask("/api/plugins")[1]["data"]["plugins"]
+    away = [card["name"] for card in cards if card["needs_a_computer"]]
+    assert "mcp-for-blender" in away and [card["name"] for card in cards][-len(away) :] == away
+    for name in away:
+        for path in ("/api/plugins/install", "/api/plugins/switch", "/api/plugins/allow"):
+            status, answer = ask(path, {"name": name, "yes": True, "starts": []})
+            assert (status, answer["error"]["code"]) == (404, "not_here") and "free app" in answer["error"]["message"], path
+        assert name not in instructions(maker.plugins)
+    assert ask("/api/plugins")[1]["data"]["plugins"] == cards and maker.plugins.programs() == {}
 
 
 def test_no_agent_is_looked_for_and_no_folder_offered(maker: Maker, ask: Ask) -> None:

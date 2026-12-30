@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { onRelease } from "../lib/release";
 import { number, onStep } from "../lib/words";
+import { Slider } from "./Slider";
 
 interface SizeSliderProps {
   label: string;
   unit: string;
   size: { value: number; min: number; max: number; step: number };
+  /** How far one may go by typing, when that is further than the slider goes. */
+  ends?: { min: number; max: number; step: number };
   /** What it is now, also in the middle of a movement. */
   value: number;
   disabled?: boolean;
@@ -30,7 +33,7 @@ export function digits(sizes: { min: number; max: number; step: number; value: n
 }
 
 /** One size: its name, a number to type in, and a slider. The design moves along with the hand; when it lets go, that is a version. */
-export function SizeSlider({ label, unit, size, value, disabled = false, onMove, onDone }: SizeSliderProps) {
+export function SizeSlider({ label, unit, size, ends = size, value, disabled = false, onMove, onDone }: SizeSliderProps) {
   const [knob, setKnob] = useState<number | null>(null); // while it is held it stays under the finger, also between two steps
   const [typed, setTyped] = useState<string | null>(null);
   const [limit, setLimit] = useState("");
@@ -67,8 +70,8 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
   const leave = () => began.current !== null && done(last.current);
   /** Never refused: brought to the nearest that is possible, and said so. */
   const within = (asked: number) => {
-    setLimit(asked > size.max ? "Most" : asked < size.min ? "Least" : "");
-    return onStep(asked, size);
+    setLimit(asked > ends.max ? "Most" : asked < ends.min ? "Least" : "");
+    return onStep(asked, ends);
   };
 
   const type = (text: string) => {
@@ -76,7 +79,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
     setTyped(text);
     setLimit("");
     const asked = read(text);
-    if (asked >= size.min && asked <= size.max) go(onStep(asked, size));
+    if (asked >= size.min && asked <= size.max) go(onStep(asked, ends));
   };
   const back = () => {
     setTyped(null);
@@ -122,7 +125,6 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
   useEffect(() => () => forget.current(), []); // it went away under the hand
   if (disabled && knob !== null) setKnob(null);
 
-  const share = (Math.min(size.max, Math.max(size.min, knob ?? value)) - size.min) / (size.max - size.min || 1);
   return (
     <div className="size" data-held={knob !== null || undefined}>
       <span className="name" data-hint={`Double-click: back to ${number(size.value)}${unit && ` ${unit}`}`} onDoubleClick={() => { if (!disabled && value !== size.value) { go(size.value); done(size.value); } }}>{label}</span>
@@ -131,22 +133,18 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
         <input ref={field} data-taken={typed === null || undefined} inputMode="decimal" autoComplete="off" aria-label={label} value={typed ?? number(value)} disabled={disabled} onFocus={(event) => event.target.select()} onChange={(event) => type(event.target.value)} onBlur={() => { take(); leave(); }} onKeyDown={press} />
         <em>{unit}</em>
       </span>
-      <span className="slide" style={{ "--at": share } as React.CSSProperties}>
-        <i />
-        <input
-          type="range"
-          aria-label={`${label}, slider`}
-          min={size.min}
-          max={size.max}
-          step={knob === null ? size.step : "any"}
-          value={knob ?? value}
-          disabled={disabled}
-          onPointerDown={(event) => { if (event.button) return; forget.current(); forget.current = onRelease(() => release.current()); setLimit(""); setKnob(value); }}
-          onChange={(event) => { const at = Number(event.target.value); if (knob !== null) setKnob(at); go(onStep(at, size)); }}
-          onKeyUp={() => knob === null && doneSoon()}
-          onBlur={() => { setKnob(null); leave(); }}
-        />
-      </span>
+      <Slider
+        aria-label={`${label}, slider`}
+        min={size.min}
+        max={size.max}
+        step={knob === null ? size.step : "any"}
+        value={knob ?? value}
+        disabled={disabled}
+        onPointerDown={(event) => { if (event.button) return; forget.current(); forget.current = onRelease(() => release.current()); setLimit(""); setKnob(value); }}
+        onChange={(event) => { const at = Number(event.target.value); if (knob !== null) setKnob(at); go(onStep(at, size)); }}
+        onKeyUp={() => knob === null && doneSoon()}
+        onBlur={() => { setKnob(null); leave(); }}
+      />
     </div>
   );
 }

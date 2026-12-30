@@ -1,0 +1,11 @@
+/* Choosing a printer: in the settings, and under "Will it print?" */
+.pick-printer, .design-printer { display: grid; gap: var(--x8); }
+.checks .design-printer > button { justify-self: start; height: auto; min-height: var(--press-small); margin-top: 0; white-space: normal; }
+/* at night a field needs a little more light, as in adjust.css */
+:root[data-look="dark"] .checks .drop { background: var(--tile-over); }
+.my-printer { max-width: calc(2 * var(--menu)); }
+.my-printer .ways { display: flex; flex-wrap: wrap; gap: var(--x8); }
+.my-printer .found { display: flex; align-items: center; justify-content: space-between; gap: var(--x12); margin-bottom: var(--x8); }
+.my-printer .one-line input { width: 100%; }
+
+.printer-enclosure { display: flex; align-items: center; gap: var(--x6); width: fit-content; margin-top: var(--x8); }

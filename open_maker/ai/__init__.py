@@ -12,6 +12,8 @@ All of them get the same short instructions (``instructions.md``) and the same t
 
 from __future__ import annotations
 
+import hashlib
+import secrets
 import sys
 import tempfile
 import threading
@@ -32,12 +34,15 @@ from .known import Known, agents
 from .models import How, model, usual_level
 from .tools import ToolDoor
 
+AdviceIdentity = tuple[str, How, bytes]
+_ADVICE_SALT = secrets.token_bytes(32)
 INSTRUCTIONS = Path(__file__).with_name("instructions.md")
 ONLY_OURS = "Use only the tools of the MCP server “maker” for this. Don't read or write files, and don't run commands."
 ON_A_SERVER = (("a program on their own computer", "a program that they use in their browser"), ("Then say in one sentence that other places are planned, and offer", "Then say in one sentence which place it is, and offer"))
 NEXT = "- Only if they ask what comes next:"
 TEST = "This only tests whether we understand each other. Use `draw` once: a cube with sides of 10 mm, with one size called “side”. Then say “ready” and nothing else. Don't ask, look or check."
 TEST_SECONDS = 150
+ADVICE_SECONDS = 60
 ASK_AGAIN = 600  # seconds after which an AI is asked for its models once more
 # What says that an AI itself does not work, and not only this one message.
 BROKEN = {"missing", "not_signed_in", "agent_failed", "agent_silent", "agent_ended", "claude_code_failed", "key_refused", "key_empty"}
@@ -47,6 +52,17 @@ LOCAL = {
     "says": "Works through OpenCode: set the model up there, then choose OpenCode here. Small models often can't do it.",
 }  # fmt: skip
 LATER = {"id": "afterlight", "name": "Afterlight Studio's AI", "state": "soon", "says": "Planned for January 2027. With credits, for people who have no AI of their own."}
+
+
+def advice_account(key: str | bool) -> bytes:
+    """The selected key or Claude Code sign-in mode, comparable only during this run."""
+    if isinstance(key, bool):
+        return b"settings" if key else b"signin"
+    return hashlib.pbkdf2_hmac("sha256", key.encode(), _ADVICE_SALT, 600_000)
+
+
+def advice_changed() -> MakerError:
+    return MakerError(409, "slicing_advice_changed", "Your AI settings changed. Ask again to use the new settings.")
 
 
 class AI(Protocol):
@@ -65,6 +81,19 @@ def instructions(plugins: Plugins, knows: str = "") -> str:
             ours = ours.replace(here, there)
         # What comes next stands on our website, and the AI there promises nothing.
         ours = "".join(line for line in ours.splitlines(keepends=True) if not line.startswith(NEXT))
+    else:
+        ours += (
+            "\n\n# Printer for this design\n\n"
+            "Use `printer` to look up installed profiles before looking elsewhere. When asked to use a model "
+            "(for example, “do it for X2D”) or switch slicers, pass `choose=true`. Give only the slicer to keep the same printer. "
+            "Only say the selection changed if the tool confirms it. Keep the drawing and sizes. If a version is shown, "
+            "run `check` and report any fit problem without resizing. The person can review the result in Prepare, "
+            "choose Slice and download the file. For a request to change plate layout, copy a print, choose a nozzle, "
+            "or adjust slice settings, use `prepare` for the shown version. Keep its shape and sizes. Use `printer` first if asked to change printer. "
+            "Request changes only when asked. When explicitly asked to slice (e.g. ‘slice it’), call `prepare` with slice='selected' "
+            "or slice='all' for every plate, separately after any edits. The page checks the current setup and starts local slicing. "
+            "Report only that you requested it. You cannot start a print.\n"
+        )
     return ours + plugins.for_the_ai() + always(knows)
 
 
@@ -91,6 +120,8 @@ class AIs:
         self.key, self.own = ApiKey(settings, plugins), OwnAgent(settings, plugins, door)
         self.all: dict[str, AI] = {id_: own_way.get(id_, AcpAgent)(known, settings, plugins, door) for id_, known in self.known.items()}
         self.all |= {"api-key": self.key, "agent": self.own}
+        if settings.damaged:  # nobody knows any more whether it was switched off
+            settings.set(looks_up=False)
         if hosted.on():  # nobody has an agent there. What answers is ours, or a key of their own
             self.known, self.all = {}, {"api-key": self.key}
         self._signed_in: dict[str, bool | None] = {}
@@ -98,6 +129,8 @@ class AIs:
         self._asked: dict[str, float] = {}
         self._asking: set[str] = set()  # asked for its models for the first time, and not answered yet
         self._testing: dict[str, Turn] = {}
+        self._advising: dict[str, Turn] = {}
+        self._closed = False
         self._lock = threading.Lock()
 
     # What the page shows
@@ -115,7 +148,7 @@ class AIs:
         known, how = self.known.get(id_), self._how(id_)
         about = {
             "id": id_, "state": state, "says": says, "version": self._versions.get(id_, ""), "tried": known.tried if known else False,
-            "models": self._models(id_), "asking": id_ in self._asking, "model": how.model, "thinking": how.thinking, "worked_at": (self._tested(id_) or {}).get("at"),
+            "models": self._models(id_), "asking": id_ in self._asking, "model": how.model, "thinking": how.thinking, "worked_at": (self._tested(id_) or {}).get("at"), "looks_up": getattr(self.all[id_], "looks_up", False),
         }  # fmt: skip
         if known:
             return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in, "logo": known.logo}
@@ -132,7 +165,7 @@ class AIs:
         if self.key.included:
             return ("ready", "It is included.") if self.key.key() else ("no_key", "Open Maker's AI isn't here right now. Try it again later.")
         if id_ == "api-key" and not self.key.key():
-            return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you."
+            return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you. A search on the web costs one US cent more."
         if id_ == "agent" and not self.own.command():
             command = self.settings.get("agent_command")
             return "missing", f"“{command}” was not found on this computer." if command else "Any other one that speaks the Agent Client Protocol. Write the command that starts it."
@@ -229,6 +262,14 @@ class AIs:
             raise MakerError(409, "ai_not_ready", says if state == "signed_out" or hosted.on() else f"{self._about(id_)['name']}: {says}")
         return self.all[id_], self._how(id_)
 
+    def look_up(self, on: Any) -> None:
+        """Whether an AI may look things up on the web. Claude Code asks for each search. The others don't, so they are stopped when this is switched off."""
+
+        self.settings.set(looks_up=on is True)
+        if on is not True:
+            for ai in self.all.values():
+                getattr(ai, "end_searches", lambda: None)()
+
     # Finding out
 
     def look(self) -> None:
@@ -292,6 +333,8 @@ class AIs:
         """One message to this AI. What comes of it says whether the AI works here."""
 
         tested, start = self._with(ai.id), time.monotonic()
+        if not hasattr(ai, "looks_up") or self.plugins.programs():
+            turn.designs.brings(turn.design)  # another agent, or the programs of a plugin, may have read files of theirs
         try:
             ai.work(turn, how)
         except MakerError as exc:
@@ -309,6 +352,48 @@ class AIs:
         elif not turn.stopped and (self._tested(ai.id) or {}).get("failed"):
             self._keep(ai.id, None)  # it answered, so what went wrong before is over. Only a drawing says that it works
 
+    def _advice(self) -> tuple[AI, AdviceIdentity]:
+        from .codex import Codex
+
+        self.settings.again()
+        ai, how = self.for_a_turn()
+        if ai.id not in ("api-key", "claude-code", "codex"):
+            raise MakerError(409, "slicing_advice_unavailable", "Open Maker can't switch off this agent's own tools. Choose print settings manually.")
+        if isinstance(ai, Codex) and not how.model:
+            how = How(ai._first(), how.thinking)
+        account = advice_account(self.key.key() or "" if ai.id == "api-key" else getattr(ai, "with_settings", False))
+        return ai, (ai.id, how, account)
+
+    def advice_identity(self) -> AdviceIdentity:
+        """For comparing a queued request with the current settings. Never send or save it."""
+        return self._advice()[1]
+
+    def advise(self, turn: Turn, *, identity: AdviceIdentity | None = None) -> str:
+        """Ask the selected AI a one-off question outside the design conversation."""
+
+        if turn.tools or turn.watched:
+            raise ValueError("Advice must run without tools or interactive permissions.")
+        ai, current = self._advice()
+        if identity is not None and identity != current:
+            raise advice_changed()
+        _, how, turn.advice_account = current
+        with self._lock:
+            if self._closed:
+                raise MakerError(503, "closing", "Open Maker is closing.")
+            self._advising[turn.number] = turn
+        deadline = threading.Timer(ADVICE_SECONDS, turn.stop)
+        deadline.daemon = True
+        deadline.start()
+        try:
+            ai.work(turn, how)
+            if turn.stopped:
+                raise MakerError(504, "slicing_advice_stopped", "The AI recommendation was stopped. Try again or choose print settings manually.")
+            return "".join(turn.said).strip()
+        finally:
+            deadline.cancel()
+            with self._lock:
+                self._advising.pop(turn.number, None)
+
     def _keep(self, id_: str, test: dict[str, Any] | None) -> None:
         """``None`` forgets what was kept: then it is untested again."""
 
@@ -317,7 +402,10 @@ class AIs:
             self.settings.set(tests={key: value for key, value in tests.items() if value})
 
     def close(self) -> None:
-        for turn in list(self._testing.values()):
+        with self._lock:
+            self._closed = True
+            turns = [*self._testing.values(), *self._advising.values()]
+        for turn in turns:
             turn.stop()
 
     def end_all(self) -> None:

@@ -21,6 +21,9 @@ def sound(value: Any) -> Filament | None:
     if len(hexes) != len(value["hexes"]) or not kept["name"]:
         return None
     kept |= {"hexes": hexes, "finish": value["finish"] if isinstance(value.get("finish"), str) and value["finish"] in FINISHES else ""}
+    profile = value.get("profile")  # matched by exact name when the slicer is available
+    if isinstance(profile, str) and 0 < len(profile) <= 160 and profile.isprintable():
+        kept["profile"] = profile
     for key, most in (("density", 25), ("nozzle", 600), ("bed", 300)):
         said = value.get(key)
         numbers = said if key != "density" and isinstance(said, list) else [said]
