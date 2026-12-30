@@ -68,3 +68,23 @@ it("keeps measurements and X-ray out of Prepare and restores them in Adjust", as
   expect(given.last).toMatchObject({ measuring: true, display: "xray" });
   expect(screen.getByRole("group", { name: "Measure" })).toBeVisible();
 });
+
+it("keeps pointing through a size change without taking a spot on the rough preview", async () => {
+  const onArea = vi.fn();
+  const { rerender } = render(design({ onArea }));
+  await userEvent.click(screen.getByRole("button", { name: "Point at a spot" }));
+  const layer = screen.getByRole("application");
+  rerender(design({ onArea, seen: null }));
+  expect(given.last?.choosing).toBe(true);
+  expect(layer).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Measure" })).toBeNull();
+  await userEvent.click(layer);
+  expect(onArea).not.toHaveBeenCalled();
+  rerender(design({ onArea }));
+  expect(screen.getByRole("application")).toBe(layer);
+  rerender(design({ onArea, seen: null }));
+  await userEvent.keyboard("{Escape}");
+  rerender(design({ onArea }));
+  expect(given.last?.choosing).toBe(false);
+  expect(screen.getByRole("button", { name: "Measure" })).toBeVisible();
+});

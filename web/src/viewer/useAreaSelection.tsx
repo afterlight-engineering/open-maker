@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Mesh } from "three";
 import type { AreaSelection, BuiltRevision, Limits } from "../api/types";
-import { teller } from "../lib/teller";
+import { teller, useTold } from "../lib/teller";
 import { cropView, facingOf, type ScreenRect } from "./area";
 import { AreaProbe, type AreaPicker } from "./AreaProbe";
 import { detail, featuresOf, inWords, type Feature } from "./features";
@@ -27,8 +27,6 @@ interface Options {
 }
 
 interface AreaSelectionTool {
-  /** A saved version is shown and an AI is ready. */
-  available: boolean;
   selecting: boolean;
   toggle: () => void;
   /** Guidance for the viewer caption while selecting; null otherwise. */
@@ -46,54 +44,56 @@ export function useAreaSelection({ built, version, area, onSelectArea, surface, 
   const [selecting, setSelecting] = useState(false);
   const [missed, setMissed] = useState(false);
   const picker = useRef<AreaPicker | null>(null);
-  const finder = useRef<Finder | null>(null);
-  const [hover] = useState(() => teller<Feature | null>(null));
+  // Hits and highlights belong to the triangles of one drawing only.
+  const { mesh, ready, hover } = useMemo(() => ({
+    mesh: built?.mesh,
+    ready: teller<Finder | null>(null),
+    hover: teller<Feature | null>(null),
+  }), [built?.mesh]);
+  const finder = useTold(ready);
   const register = useCallback((pick: AreaPicker | null) => {
     picker.current = pick;
-  }, []);
-  const find = useCallback((one: Finder | null) => {
-    finder.current = one;
   }, []);
   const stop = useCallback(() => {
     setSelecting(false);
     setMissed(false);
   }, []);
-  const available = Boolean(built && version && onSelectArea);
-  const active = selecting && available;
+  // A size change briefly leaves only a rough preview. Keep the tool open, but wait to pick.
+  const active = selecting && Boolean(version && onSelectArea);
 
   const hand = (summary: Omit<AreaSelection, "revision" | "version" | "image">, rect: ScreenRect) => {
     onSelectArea!({ ...summary, revision: built!.revision, version: version!, image: cropView(canvas.current!, rect) });
     stop();
   };
   const select = (rect: ScreenRect) => {
+    if (!built) return;
     const summary = picker.current?.(rect);
     if (summary && canvas.current) hand(summary, rect);
     else setMissed(true);
   };
   const take = ({ feature, point }: Pointed) => {
-    if (!finder.current || !canvas.current) return;
-    const [x, y] = finder.current.screen(feature)?.(point) ?? [0, 0];
+    if (!built || !finder || !canvas.current) return;
+    const [x, y] = finder.screen(feature)?.(point) ?? [0, 0];
     hand({ min: feature.low.toArray(), max: feature.high.toArray(), facing: facingOf(feature.normal, facings), what: { kind: feature.kind, says: inWords(feature), detail: detail(feature) }, feature }, { x: x - 50, y: y - 36, width: 100, height: 72 });
   };
 
   const chosen = area?.feature && built && area.revision === built.revision ? area.feature : null;
   return {
-    available,
     selecting: active,
     toggle: () => (active ? stop() : setSelecting(true)),
-    caption: active ? (missed ? MISSED : GUIDE) : null,
+    caption: !active ? null : !built ? "Updating the design…" : missed ? MISSED : GUIDE,
     probe: (
       <>
         <AreaProbe surface={surface} facings={facings} onReady={register} />
-        {active && built ? <Pointer surface={surface} mesh={built.mesh} onReady={find} /> : null}
-        {active && built ? <HoverGlow on={hover} surface={surface} mesh={built.mesh} /> : null}
+        {active && mesh ? <Pointer surface={surface} mesh={mesh} onReady={ready.say} /> : null}
+        {active && mesh ? <HoverGlow on={hover} surface={surface} mesh={mesh} /> : null}
         {chosen ? <Glow feature={chosen} strength={0.32} surface={surface} mesh={built!.mesh} /> : null}
       </>
     ),
     layer: active ? (
       <SelectLayer
         finder={finder}
-        features={() => [...featuresOf(built!.mesh).all].sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || b.amount - a.amount)}
+        features={() => mesh ? [...featuresOf(mesh).all].sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || b.amount - a.amount) : []}
         onHover={hover.say}
         onFeature={take}
         onSelect={select}
