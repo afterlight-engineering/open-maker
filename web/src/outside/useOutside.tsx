@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api } from "../api/client";
+import { api, ask } from "../api/client";
+import type { AgentReview } from "../printing/AgentReview";
 import type { Outside } from "../api/types";
 import { IconButton } from "../components/Icon";
 import { useHosted } from "../lib/hosted";
@@ -20,7 +21,10 @@ interface Given {
   /** Agents went on with these designs. */
   onChanged: (designs: string[]) => void;
   /** Goes to a design. Says whether that worked. */
-  onOpen: (design: string) => Promise<boolean>;
+  onOpen: (design: string, expected?: number) => Promise<boolean>;
+  printBusy?: boolean;
+  reviewBlocked?: boolean;
+  onReview?: (review: AgentReview, inspected: (loaded: boolean) => void) => void;
 }
 
 /**
@@ -30,6 +34,8 @@ interface Given {
 export function useOutside(given: Given) {
   const [ready, setReady] = useState<Outside["wish"]>(null);
   const latest = useRef(given);
+  const [problem, setProblem] = useState("");
+  const resume = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     latest.current = given;
   });
@@ -45,7 +51,55 @@ export function useOutside(given: Given) {
     let field: { is: EventTarget | null; said: string } = { is: null, said: "" };
     window.addEventListener("focusin", ({ target }) => (field = { is: target, said: target instanceof HTMLInputElement ? target.value : "" }), { signal: stop.signal });
     const inAField = () => document.activeElement === field.is && field.is instanceof HTMLInputElement && field.is.value !== field.said;
+    let pending: AbortController | undefined;
+    const blocked = () => latest.current.middle || latest.current.unsaved || latest.current.reviewBlocked;
+    const busy = () => blocked() || latest.current.printBusy || isTyping() || inAField();
+    const reviewSlice = async (wish: NonNullable<Outside["wish"]>, signal: AbortSignal) => {
+      // A tab with work in progress gives an idle tab a chance to answer first.
+      if (busy()) await new Promise(done => setTimeout(done, 300));
+      if (signal.aborted) return;
+      const claim = await ask<{ claimed: boolean }>("/api/outside", { claim: wish.number }, signal).catch(() => null);
+      if (!claim?.claimed || signal.aborted) return;
+      let replied = false;
+      const reply = (went: boolean | null) => {
+        if (signal.aborted || replied) return;
+        replied = true;
+        void api.wentThere(wish.number, went).catch(() => undefined);
+      };
+      const later = () => {
+        setReady(wish);
+        reply(false);
+      };
+      const show = async (manual: boolean) => {
+        if (signal.aborted) return;
+        const before = latest.current.open;
+        const waiting = () => manual ? blocked() : busy();
+        if (waiting()) return later();
+        setReady(null);
+        try {
+          const data = await ask<AgentReview>("/api/printing/review", { design: wish.design, review: wish.review }, signal);
+          if (signal.aborted) return;
+          if (waiting() || (latest.current.open !== before && latest.current.open !== wish.design)) return later();
+          if (data.design !== wish.design || !data.files.length || !data.arrangement?.size?.length || !latest.current.onReview) throw new Error();
+          if (!await latest.current.onOpen(data.design, data.number)) throw new Error();
+          if (!signal.aborted) latest.current.onReview?.(data, loaded => reply(loaded || null));
+        } catch {
+          if (signal.aborted) return;
+          reply(null);
+          setProblem("Couldn’t open this slice. Check the saved design in Prepare.");
+        }
+      };
+      resume.current = () => void show(true);
+      await show(false);
+    };
     const goes = async (wish: NonNullable<Outside["wish"]>) => {
+      pending?.abort();
+      setProblem("");
+      setReady(null);
+      if (wish.review) {
+        pending = new AbortController();
+        return reviewSlice(wish, pending.signal);
+      }
       const { open, middle, unsaved, onOpen } = latest.current;
       const stays = open === wish.design ? unsaved : somebody && (middle || isTyping() || inAField());
       const went = stays ? false : open === wish.design || (await onOpen(wish.design)) || null;
@@ -70,13 +124,22 @@ export function useOutside(given: Given) {
         void goes(news.wish);
       }
     })();
-    return () => stop.abort();
+    return () => { pending?.abort(); stop.abort(); };
   }, [hosted]);
 
-  const line = ready ? (
+  const line = problem ? (
+    <p className="card news note outside" role="alert">{problem}
+      <IconButton icon="close" label="Close" onClick={() => setProblem("")} />
+    </p>
+  ) : ready ? (
     <p className="card news note outside" role="status">
-      <span>{ready.by} made “{ready.title}”.</span>
-      <button type="button" className="link" onClick={() => { setReady(null); void given.onOpen(ready.design); }}>Open it</button>
+      {ready.review ? <>
+        <span>{ready.by} sliced “{ready.title}”.</span>
+        <button type="button" className="link" disabled={given.middle || given.unsaved || given.reviewBlocked} onClick={() => resume.current()}>Review slice</button>
+      </> : <>
+        <span>{ready.by} made “{ready.title}”.</span>
+        <button type="button" className="link" onClick={() => { setReady(null); void given.onOpen(ready.design); }}>Open it</button>
+      </>}
       <IconButton icon="close" label="Close" onClick={() => setReady(null)} />
     </p>
   ) : null;

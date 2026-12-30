@@ -437,6 +437,8 @@ class Maker:
         if path == "/api/printing/open":
             with self.slicers.open(given.get("slicer", "")) as session:
                 return session.info
+        if path == "/api/printing/review":
+            return self.outside.review(given)
         if path == "/api/printing/status":
             if given.keys() == {"design", "number", "saved"}:
                 return self.slicing.restore(given)
