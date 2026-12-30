@@ -1,0 +1,11 @@
+# The app of a release, as electron-builder.yml makes it, but signed with the Developer ID of Wular Ltd and notarized by Apple. So a Mac opens it
+# at once, without "Open Anyway". release.sh makes it with this file. On that Mac the certificate "Developer ID Application: Wular Ltd" lies in the
+# keychain "login", and Apple's login for notarizing lies there as well, under the name open-maker:
+#   xcrun notarytool store-credentials open-maker --key AuthKey_<id>.p8 --key-id <id> --issuer <issuer>
+# The app checks a new app by its signature, its name and its number, and not by whose it is. So another team can sign a later release.
+extends: electron-builder.yml
+forceCodeSigning: true
+mac:
+  identity: Wular Ltd (4C47K5GYAK)
+  hardenedRuntime: true
+  notarize: true
