@@ -2,6 +2,12 @@
 
 ## Not released yet
 
+**Look at a design as in a CAD program**
+
+- *Draw it* shows a design solid, with its edges, as a wireframe or in X-ray, which lets you see the holes and walls inside.
+- The mouse wheel goes nearer to what the pointer is on, and much nearer than before. A double press on the design turns it around that spot from then on, and one on the empty ground shows all of it again. *View*, then *Fill the view*, makes the part you pressed, or the whole design, as large as it fits.
+- *Measure* also measures between two points that you press: how far apart, and how far across, deep and high. A hole counts from its middle, an edge from its end. You can still turn the design meanwhile.
+
 - **Your AI looks things up on the web.** Say "a stand for my iPhone 17 Pro" or "a lamp for a light I can buy", and it finds the real size and uses it. It works with Claude Code, Codex and your own Anthropic API key, from the start. The chat shows each search, and the pages it came from. When it may know files or notes of yours, you’re asked before it searches. You can switch it off under *Settings*, *Your AI*. [Who learns what](docs/your-data.md#when-it-looks-something-up-on-the-web)
 - **Every design has a slider for its size.** *Size* is the first one under *Adjust*, also in the designs that you have already. It makes all of it larger or smaller, from 50 to 200 %, and you can type any number from 5 to 2000. The design follows your hand, and *Undo*, *Reset* and *Save* work as with the other sliders. Your files come out in that size, and *Will it print?* looks at the design as large as you'll print it. Holes for a screw or a phone grow along too, and a line says so.
 - **Your AI chooses better sliders.** First comes what you'd change first, such as how tall or how many. Then what it has to fit, such as your phone. Walls and gaps are only there when strength or a fit depends on them.

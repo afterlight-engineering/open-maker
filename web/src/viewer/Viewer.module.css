@@ -1,6 +1,7 @@
 .selectLayer {
   position: absolute;
   inset: 0;
+  container-type: size;
   cursor: crosshair;
   touch-action: none;
 }

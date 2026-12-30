@@ -27,12 +27,21 @@ export function screenOf(camera: Camera, world: Matrix4, width: number, height: 
   };
 }
 
-/** What lies on the screen at this place: the triangle that one sees there, and nothing that is cut away. */
-export function hitAt(camera: Camera, mesh: Mesh, x: number, y: number, width: number, height: number): Hit | null {
+/** The first place on the design, or on one of its parts, that one sees there: nothing that is cut away. */
+function firstOn(camera: Camera, mesh: Mesh, x: number, y: number, width: number, height: number) {
   const ray = new Raycaster();
   ray.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
-  // What answers is the design, or one of its parts.
-  const hit = ray.intersectObject(mesh, false).find(({ point, object }) => (((object as Mesh).material as Material).clippingPlanes ?? []).every((plane) => plane.distanceToPoint(point) >= 0));
+  return ray.intersectObject(mesh, false).find(({ point, object }) => (((object as Mesh).material as Material).clippingPlanes ?? []).every((plane) => plane.distanceToPoint(point) >= 0));
+}
+
+/** Where in the room the pointer lands on the design, or `null` beside it. */
+export function seenAt(camera: Camera, mesh: Mesh, x: number, y: number, width: number, height: number): Vector3 | null {
+  return firstOn(camera, mesh, x, y, width, height)?.point.clone() ?? null;
+}
+
+/** What lies on the screen at this place: the triangle that one sees there, and nothing that is cut away. */
+export function hitAt(camera: Camera, mesh: Mesh, x: number, y: number, width: number, height: number): Hit | null {
+  const hit = firstOn(camera, mesh, x, y, width, height);
   if (!hit || hit.faceIndex == null) return null;
   const point = hit.object.worldToLocal(hit.point.clone());
   return { triangle: hit.faceIndex, point, far: screenOf(camera, hit.object.matrixWorld, width, height)(point)[2] };

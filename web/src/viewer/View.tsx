@@ -1,7 +1,7 @@
 import { ContactShadows, Grid, Html, Line, OrbitControls, Outlines } from "@react-three/drei";
 import { applyProps, Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
-import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
-import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, SrcAlphaFactor, Vector3 } from "three";
+import { memo, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, Sphere, SrcAlphaFactor, Vector3 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { AreaSelection, BuiltRevision } from "../api/types";
 import { lit } from "../filaments/lit";
@@ -17,6 +17,9 @@ import type { Moved } from "../tryit";
 import { AreaBox } from "./AreaProbe";
 import { CutAway, CutHandle, SeesAll } from "./Cut";
 import { planeOf, type CutThrough } from "./cutting";
+import { drawn, Shown, type Display } from "./display";
+import { awayFor, ballOf, centredOn, filling, type Aims } from "./aim";
+import { Around } from "./Around";
 import { Held } from "./Held";
 import type { PlateOverview } from "../printing/usePlates";
 import { PlateGrid, plateGrid } from "./PlateGrid";
@@ -53,7 +56,6 @@ export interface ViewProps {
   sliceHeight?: number;
   /** Each new `turn` looks at the design from there again. */
   look: { from: From; turn: number };
-  sizes: boolean;
   cut: CutThrough | null;
   onCut: (cut: CutThrough) => void;
   /** Somebody turned it or went nearer. */
@@ -70,6 +72,12 @@ export interface ViewProps {
   moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
   children?: ReactNode;
+  /** A press takes a point to measure from, so a double press doesn't turn the design around there. */
+  measuring: boolean;
+  /** Solid, with edges, wireframe or X-ray. */
+  display: Display;
+  /** Where the eye can be sent: a point to turn around, or something to fill the view. */
+  aims: RefObject<Aims | null>;
 }
 
 const EYES: Record<From, Vector3> = {
@@ -81,7 +89,6 @@ const EYES: Record<From, Vector3> = {
 const BED_EYE = new Vector3(0.68, 1.1, 1).normalize();
 const FLY_SECONDS = 0.45;
 const FIELD = 30;
-const STEP = 1.3;
 
 /** Whether some of the design, as it stands, lies outside of what is free. A few hundred of its corners tell that well enough. */
 function leaves({ surface, offset, stretch }: PartGeometry, camera: PerspectiveCamera, { width, height }: { width: number; height: number }, room: Room): boolean {
@@ -97,7 +104,7 @@ function leaves({ surface, offset, stretch }: PartGeometry, camera: PerspectiveC
 }
 
 /** Puts the design in the middle of what is free, from where it was asked for. Draws only while it moves. */
-function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, spread, percent, reach }: { of: string; geometry: PartGeometry | null; plate: ViewProps["plate"]; sliceHeight: number; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread>; percent: number; reach: number }) {
+function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, spread, percent, reach, aimsRef }: { of: string; geometry: PartGeometry | null; plate: ViewProps["plate"]; sliceHeight: number; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread>; percent: number; reach: number; aimsRef: RefObject<Aims | null> }) {
   const { camera, controls, size, invalidate } = useThree();
   const store = useStore();
   const flight = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number } | null>(null);
@@ -170,7 +177,7 @@ function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, s
     const radius = Math.max(sides.length() / 2, 8);
     stepped.current = back;
     looked.current = judged.current = percent;
-    const away = (radius * (room.held === "below" ? 1 : 1.12)) / (Math.tan((FIELD * Math.PI) / 360) * free) * stands * seen.current.far;
+    const away = awayFor(radius, FIELD, free, room.held === "below") * stands * seen.current.far;
     const target = new Vector3(0, sides.z / 2, 0).add(seen.current.shift);
     const direction = plate && look.from === "corner" ? BED_EYE : EYES[look.from];
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(direction, away)], t: still || first ? 1 : 0 };
@@ -193,6 +200,27 @@ function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, s
     flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, target.clone().addScaledVector(from.sub(target), step)], t: still ? 1 : 0 };
     invalidate();
   }, [back, camera, controls, geometry, invalidate, percent, room, size, still]);
+
+  // A double press, or "Fill the view": the eye flies there as it flies to a view, from where it is now
+  useEffect(() => {
+    const orbit = controls as unknown as OrbitControlsImpl | null;
+    if (!orbit) return;
+    const fly = ([target, eye]: [Vector3, Vector3]) => {
+      flight.current = { from: [orbit.target.clone(), camera.position.clone()], to: [target, eye], t: still ? 1 : 0 };
+      invalidate();
+    };
+    aimsRef.current = {
+      at: (point) => fly(centredOn(orbit.target, camera.position, point)),
+      fill: (part) => {
+        if (part) return fly(filling(ballOf(part), orbit.target, camera.position, FIELD, free));
+        // the whole design, as it is framed at first: its height is up in the room
+        const sides = geometry ? sizeOf(geometry.box) : new Vector3(80, 80, 60);
+        const whole = new Sphere(new Vector3(0, sides.z / 2, 0).add(seen.current.shift), Math.max(sides.length() / 2, 8));
+        fly(filling(whole, orbit.target, camera.position, FIELD, free / (stands * seen.current.far)));
+      },
+    };
+    return () => void (aimsRef.current = null);
+  }, [aimsRef, camera, controls, free, geometry, invalidate, stands, still]);
 
   useFrame((_, delta) => {
     const orbit = controls as unknown as OrbitControlsImpl | null;
@@ -225,17 +253,21 @@ export function Shape({ geometry, surface, colour, cut, dimmed, dark, selected }
   const planes = useMemo(() => (cut ? [planeOf(cut, geometry)] : []), [cut, geometry]);
   const { invalidate } = useThree();
   useEffect(() => invalidate(), [geometry, invalidate]); // the corners may have moved without anything new being there
+  const display = useContext(Shown);
+  const looks = drawn(display);
   const deep = new Color(colour.hexes[0]).getHSL({ h: 0, s: 0, l: 0 }).l < 0.34; // a dark plastic: at night its edges are drawn light
   return (
     <group scale={geometry.stretch as [number, number, number]}>
       <mesh ref={surface} geometry={geometry.surface} castShadow>
-        <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        <meshStandardMaterial key={`${key}${display}`} {...material} {...looks.surface} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
         {selected && <Outlines angle={0} thickness={2} color={dark ? "#91abff" : "#315af4"} toneMapped={false} clippingPlanes={planes} />}
       </mesh>
       {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
-      <lineSegments geometry={geometry.edges}>
-        <lineBasicMaterial color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
-      </lineSegments>
+      {looks.edges ? (
+        <lineSegments geometry={geometry.edges} renderOrder={looks.edges.depthTest ? 0 : 4}>
+          <lineBasicMaterial key={display} color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : (looks.edges.opacity ?? (dark && deep ? 0.4 : 0.28))} depthTest={looks.edges.depthTest} clippingPlanes={planes} />
+        </lineSegments>
+      ) : null}
     </group>
   );
 }
@@ -302,7 +334,7 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, plate, overview, sliced = false, sliceHeight = 0, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
+export function View({ built, colour, room, plate, overview, sliced = false, sliceHeight = 0, look, measuring, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, display, aims }: ViewProps) {
   const { own, geometry, larger } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -313,6 +345,9 @@ export function View({ built, colour, room, plate, overview, sliced = false, sli
   const grid = useMemo(() => overview ? plateGrid(overview) : undefined, [overview]);
   const bed = grid?.size ?? (sliced || (geometry && !geometry.parts.length && !moved) ? plate : undefined);
   const onPlate = sliced || !!grid;
+  // A phone has less space beside the design for the dimension labels.
+  const stepBack = room.held === "below" ? 1.65 : 1.3;
+  const minDistance = onPlate ? 12 : reach * (bed ? 0.6 : 0.1);
   const orbitRadius = bed ? Math.max(reach, Math.hypot(bed[0]!, bed[1]!, sliceHeight) / 2) : reach;
   const over = bed && sides && (sides.x * larger > bed[0]! + 0.01 || sides.y * larger > bed[1]! + 0.01);
   const spread = useRef(together());
@@ -328,17 +363,19 @@ export function View({ built, colour, room, plate, overview, sliced = false, sli
         <directionalLight position={[-90, 50, 40]} intensity={0.5} />
         <directionalLight position={[20, -120, 40]} intensity={0.5} />
         {!onPlate && geometry && built ? (
-          <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
-            <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
-              {parts && geometry.parts.length === parts.list.length ? (
-                <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} larger={larger} area={area} spot={spot} shape={Shape} />
-              ) : (
-                <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
-              )}
-              {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
-              {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
+          <Shown.Provider value={display}>
+            <group ref={moved?.piece} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={moved?.onTake}>
+              <group position={[geometry.offset.x, geometry.offset.y, geometry.offset.z + 0.05]}>
+                {parts && geometry.parts.length === parts.list.length ? (
+                  <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} larger={larger} area={area} spot={spot} shape={Shape} />
+                ) : (
+                  <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
+                )}
+                {measuring && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
+                {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
+              </group>
             </group>
-          </group>
+          </Shown.Provider>
         ) : null}
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
         {/* it grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
@@ -357,8 +394,9 @@ export function View({ built, colour, room, plate, overview, sliced = false, sli
         <SeesAll />
         <Turned onTurned={onTurned} />
         <OrbitControls makeDefault enabled={onPlate || !choosing} enableDamping={false} maxPolarAngle={bed ? Math.PI / 2 : Math.PI}
-          minDistance={onPlate ? 12 : reach * 0.6} maxDistance={orbitRadius * 14} />
-        <Camera of={built?.kind ?? ""} geometry={onPlate ? null : geometry} plate={bed} sliceHeight={grid?.height ?? sliceHeight} room={room} look={look} still={still} stands={onPlate ? 1 : moved?.away ?? (sizes ? STEP : 1)} spread={onPlate ? fixed : spread} percent={percentOf(built?.of?.edits) * larger} reach={orbitRadius} />
+          zoomToCursor={!bed} minDistance={minDistance} maxDistance={orbitRadius * 14} />
+        {!bed && built && <Around surface={surface} aims={aims} enabled={!choosing && !measuring && !moved} onTurned={onTurned} />}
+        <Camera aimsRef={aims} of={built?.kind ?? ""} geometry={onPlate ? null : geometry} plate={bed} sliceHeight={grid?.height ?? sliceHeight} room={room} look={look} still={still} stands={onPlate ? 1 : moved?.away ?? (measuring ? stepBack : 1)} spread={onPlate ? fixed : spread} percent={percentOf(built?.of?.edits) * larger} reach={orbitRadius} />
       </Canvas>
     </Held>
   );

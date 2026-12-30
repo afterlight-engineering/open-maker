@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useEscape } from "../lib/keyboard";
 import type { ScreenRect } from "./area";
 import { inWords, type Feature } from "./features";
@@ -10,7 +10,7 @@ const CLICK_PX = 6; // a drag shorter than this is a click
 const CLICK_PATCH_PX = 16; // a click beside every face selects this square around the pointer
 
 interface SelectLayerProps {
-  finder: RefObject<Finder | null>;
+  finder: Finder | null;
   /** To walk through them with the keyboard. */
   features: () => Feature[];
   onHover: (feature: Feature | null) => void;
@@ -26,17 +26,20 @@ export function SelectLayer({ finder, features, onHover, onFeature, onSelect, on
   const [start, setStart] = useState<[number, number] | null>(null);
   const [rect, setRect] = useState<ScreenRect | null>(null);
   const [on, setOn] = useState<Pointed | null>(null);
+  const [drawing, setDrawing] = useState(finder);
+  if (drawing !== finder) {
+    setDrawing(finder);
+    setStart(null);
+    setRect(null);
+    setOn(null);
+  }
   const frame = useRef(0);
   const walked = useRef(-1);
+  const pointer = useRef<[number, number] | null>(null);
 
   useEscape(onCancel);
   useEffect(() => {
     layer.current?.focus({ preventScroll: true });
-    return () => {
-      window.cancelAnimationFrame(frame.current);
-      onHover(null);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it comes and when it goes
   }, []);
 
   const local = (event: PointerEvent): [number, number] => {
@@ -49,17 +52,41 @@ export function SelectLayer({ finder, features, onHover, onFeature, onSelect, on
     width: Math.abs(bx - ax),
     height: Math.abs(by - ay),
   });
-  const show = (pointed: Pointed | null, [x, y]: readonly [number, number]) => {
-    if (tag.current) tag.current.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
-    if (pointed?.feature !== on?.feature) onHover(pointed?.feature ?? null);
+  const show = useCallback((pointed: Pointed | null, [x, y]: readonly [number, number]) => {
+    if (tag.current) {
+      tag.current.style.setProperty("--point-x", `${Math.round(x)}px`);
+      tag.current.style.setProperty("--point-y", `${Math.round(y)}px`);
+    }
+    onHover(pointed?.feature ?? null);
     setOn(pointed);
+  }, [onHover]);
+
+  const stopDrag = () => {
+    setStart(null);
+    setRect(null);
   };
+
+  // The pointer may already be over the design when the fine drawing arrives.
+  useEffect(() => {
+    walked.current = -1;
+    frame.current = window.requestAnimationFrame(() => {
+      const here = pointer.current;
+      show(here && finder ? finder.at(...here) : null, here ?? [0, 0]);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame.current);
+      onHover(null);
+    };
+  }, [finder, onHover, show]);
+
   const walk = (event: KeyboardEvent) => {
     const way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    if (event.key === "Enter" && on) return onFeature(on);
-    if (!way || !finder.current) return;
+    if (event.key === "Enter" && finder && on) return onFeature(on);
+    if (!way || !finder) return;
     event.preventDefault();
-    const { screen } = finder.current;
+    window.cancelAnimationFrame(frame.current);
+    pointer.current = null;
+    const { screen } = finder;
     const all = features().filter(screen); // those that are hidden are passed over
     if (!all.length) return;
     walked.current = (walked.current + way + all.length) % all.length;
@@ -78,29 +105,33 @@ export function SelectLayer({ finder, features, onHover, onFeature, onSelect, on
       aria-label="Point at the design. The arrow keys go through its faces, holes and edges, and Enter takes one."
       onKeyDown={walk}
       onPointerDown={(event) => {
+        if (!finder) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         setStart(local(event));
         setRect(null);
       }}
       onPointerMove={(event) => {
         const here = local(event);
+        pointer.current = here;
         if (start) setRect(between(start, here));
         window.cancelAnimationFrame(frame.current); // once for each picture, however often the hand says something
         const held = start !== null && Math.hypot(here[0] - start[0], here[1] - start[1]) >= CLICK_PX;
-        frame.current = window.requestAnimationFrame(() => show(held ? null : (finder.current?.at(...here) ?? null), here));
+        frame.current = window.requestAnimationFrame(() => show(held ? null : (finder?.at(...here) ?? null), here));
       }}
+      onPointerCancel={stopDrag}
+      onLostPointerCapture={stopDrag}
       onPointerLeave={() => {
+        pointer.current = null;
         window.cancelAnimationFrame(frame.current);
         show(null, [0, 0]);
       }}
       onPointerUp={(event) => {
-        if (!start) return;
+        if (!start || !finder) return;
         const end = local(event);
         const drawn = between(start, end);
-        setStart(null);
-        setRect(null);
+        stopDrag();
         const isClick = drawn.width < CLICK_PX && drawn.height < CLICK_PX;
-        const pointed = isClick ? finder.current?.at(...end) : null;
+        const pointed = isClick ? finder.at(...end) : null;
         if (pointed) onFeature(pointed);
         else onSelect(isClick ? { x: end[0] - CLICK_PATCH_PX / 2, y: end[1] - CLICK_PATCH_PX / 2, width: CLICK_PATCH_PX, height: CLICK_PATCH_PX } : drawn);
       }}

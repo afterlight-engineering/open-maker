@@ -2,14 +2,21 @@
 :root { --glow: #2448ff; } /* what the pointer is on. It lies on the plastic and not on the page, so it stays deep at night as well */
 :root[data-look="dark"] { --glow: #4068ff; }
 
-/* its name, beside the pointer */
-.point-tag { position: absolute; top: 16px; left: 14px; padding: 0 var(--x8); border-radius: var(--r); background: var(--ink); color: var(--paper); font-size: var(--text-small); font-weight: 500; line-height: 26px; white-space: nowrap; opacity: 0; pointer-events: none; }
+/* Beside the pointer, clear of the chat and the tools below the design. */
+.point-tag {
+  position: absolute; top: 0; left: 0;
+  translate: min(calc(var(--point-x) + 14px), calc(100cqw - var(--spot-right, 0px) - 100% - 8px))
+             min(calc(var(--point-y) + 16px), calc(100cqh - var(--spot-bottom, 0px) - 100% - 8px));
+  padding: 0 var(--x8); border-radius: var(--r); background: var(--ink); color: var(--paper); font-size: var(--text-small); font-weight: 500; line-height: 26px; white-space: nowrap; opacity: 0; pointer-events: none;
+}
 .point-tag[data-on] { opacity: 1; }
 
 /* how deep a cut is, beside its arrow; and the way back */
 :is(.size-mark.cut-mark, :root[data-look="dark"] .size-mark.cut-mark) { padding: 0 9px; border-radius: 7px; background: var(--ink); color: var(--paper); font-weight: 500; line-height: 26px; }
 .tools { position: relative; }
 .tools > .reset { position: absolute; bottom: 0; left: calc(100% + 10px); padding: 0 13px; font-weight: 500; }
+.foot .bar.measure { flex-wrap: nowrap; }
+@container (max-width: 900px) { .tools > .measure + .reset { bottom: calc(100% + 8px); left: 50%; translate: -50% 0; } }
 @container (max-width: 620px) { .tools > .reset { bottom: calc(100% + 8px); left: 50%; translate: -50% 0; } }
 .reset:hover { background: var(--tile-over); }
 @media (prefers-reduced-motion: no-preference) { .reset { animation: comes 0.14s ease-out; } }

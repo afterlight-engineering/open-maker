@@ -91,14 +91,12 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
   // In one colour each part has a shade of it, to tell them apart. With colours of their own they are shown as they will be.
   const its = (at: number): Paint => (colour.parts ? { ...(colour.parts[list[at]!.name] ?? colour), parts: colour.parts } : { ...colour, hexes: colour.hexes.map((hex) => shade(hex, at)) });
   const shownParts = () => placesRef.current.map(({ mesh }) => mesh);
-  const partAt = (triangle: number) => {
-    const whose = begins.findLastIndex((from) => from <= triangle);
-    return placesRef.current.find(({ at }) => at === whose)?.mesh ?? null;
-  };
+  const part = (at: number) => placesRef.current.find((place) => place.at === at)?.mesh ?? null;
+  const partAt = (triangle: number) => part(begins.findLastIndex((from) => from <= triangle));
 
   return (
     <group scale={geometry.stretch as [number, number, number]}>
-      <mesh ref={surface} geometry={geometry.surface} raycast={ask} userData={{ partAt, parts: shownParts }}>
+      <mesh ref={surface} geometry={geometry.surface} raycast={ask} userData={{ partAt, parts: shownParts, part }}>
         <meshBasicMaterial visible={false} />
         {each.map((one, at) => (hidden.has(at) ? null : (
           <OnePart key={at} at={at} placesRef={placesRef} posesRef={posesRef} shape={shape} geometry={one} colour={its(at)} cut={cut} dimmed={dimmed} dark={dark} lit={lit === at} onLight={light}>

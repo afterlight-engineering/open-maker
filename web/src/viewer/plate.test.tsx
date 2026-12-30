@@ -1,6 +1,6 @@
 import { OrbitControls as ViewerOrbit } from "@react-three/drei";
 import { Children, isValidElement, type ReactNode } from "react";
-import { act, fireEvent, render, renderHook } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { applyProps } from "@react-three/fiber";
 import { BoxGeometry, PerspectiveCamera, ShaderMaterial, Vector3 } from "three";
 import { OrbitControls } from "three-stdlib";
@@ -274,4 +274,24 @@ it("selects the part by its silhouette without changing the filament material", 
   expect(material()).toEqual(original);
   expect(children()).toHaveLength(2);
   expect(children()[1]).toMatchObject({ props: { angle: 0 } });
+});
+
+it("leaves room for the height label while measuring on a phone", () => {
+  const previous = renderer.state.size;
+  renderer.state.size = { width: 390, height: 844 };
+  try {
+    const { camera, settle } = setup();
+    const model = built(1, [64, 38, 17]);
+    render(<Stage {...stage} room={{ ...stage.room, held: "below", top: 80, bottom: 240 }} built={model} version={1} seen={model} />);
+    settle();
+    fireEvent.click(screen.getByRole("button", { name: "Measure" }));
+    settle();
+    camera.updateMatrixWorld();
+    // Height is marked one gap to the left and in front of the model.
+    const gap = 64 * 0.1 + 3;
+    const label = new Vector3(-32 - gap, 8.5, 19 + gap).project(camera);
+    expect((1 + label.x) * renderer.state.size.width / 2).toBeGreaterThan(26);
+  } finally {
+    renderer.state.size = previous;
+  }
 });
