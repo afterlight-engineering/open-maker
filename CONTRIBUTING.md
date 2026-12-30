@@ -2,6 +2,8 @@
 
 You're very welcome here, even if you've never contributed to someone else's project before.
 
+We treat each other kindly here. [How we treat each other](CODE_OF_CONDUCT.md) says what that means, and whom to write to if something goes wrong.
+
 ## Three things you can do in an afternoon
 
 1. **Add a starter design.** The designs on the start page come from our server, not from this repository. Yours should be a program with two to six sizes, and it has to work for every size you allow. Post it in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions) with a picture. Before we add a design to the list, `tools/our_designs.py` draws it and checks whether it will print.
