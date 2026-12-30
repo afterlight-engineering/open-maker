@@ -12,6 +12,9 @@ export interface About {
 
 const known = new Map<string, Promise<About | null>>();
 
+/** They are printed on another bed now. */
+export const newBed = () => known.clear();
+
 /** A version never changes, so it is asked once. `null` when there is no answer: then the parts are shown, and don't move. */
 export function aboutParts(revision: string): Promise<About | null> {
   const before = known.get(revision);

@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { fromHsv, isHex, toHsv, within, type Hsv } from "./oklch";
+import { Slider } from "../components/Slider";
 
 declare global {
   interface Window {
@@ -76,7 +77,7 @@ export function Picker({ label, colour, onBegin, onPick, onEnd }: PickerProps) {
       >
         <span className="picker-knob" role="slider" tabIndex={0} aria-label="Strength and lightness" aria-valuenow={strength} aria-valuetext={`Strength ${strength}, lightness ${lightness}`} style={{ left: `${at.s * 100}%`, top: `${(1 - at.v) * 100}%` }} onKeyDown={press} onKeyUp={end} onBlur={end} />
       </div>
-      <input className="picker-hue" type="range" min={0} max={359} value={Math.round(at.h) % 360} aria-label="Hue" onChange={(event) => pick({ ...at, h: Number(event.target.value) })} onPointerUp={end} onKeyUp={end} onBlur={end} />
+      <Slider min={0} max={359} value={Math.round(at.h) % 360} aria-label="Hue" onChange={(event) => pick({ ...at, h: Number(event.target.value) })} onPointerUp={end} onKeyUp={end} onBlur={end} />
       <div className="picker-row">
         <HexField colour={colour} onPick={whole} />
         {window.EyeDropper ? (

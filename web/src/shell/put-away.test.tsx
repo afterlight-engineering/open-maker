@@ -158,6 +158,9 @@ describe("deleting", () => {
   });
 
   it("is for good only after a second question", async () => {
+    const prefix = "open-maker.slicing.v1/";
+    for (const entry of ["vase/1", "vase/2", "tray/1"]) localStorage.setItem(prefix + entry, "saved");
+    sessionStorage.setItem(prefix + "vase/2/view", "preview");
     const gone: Deleted[] = [{ key: "k1", design: "vase", title: "Vase", at: "2026-12-23T10:00:00Z", from: "Open Maker / Gifts", bytes: 2_400_000 }, { key: "k2", design: "tray", title: "Tray", at: "2026-12-23T09:00:00Z", from: "Open Maker", bytes: 700 }];
     const asked = server({ "/api/deleted": { deleted: gone }, "/api/deleted/remove": { deleted: [gone[1]!] }, "/api/designs": all });
     render(<Mine designs={[]} deleted={2} />);
@@ -172,6 +175,11 @@ describe("deleting", () => {
     await userEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Remove for good" }));
     await waitFor(() => expect(asked).toContainEqual(["/api/deleted/remove", { deleted: ["k1"] }]));
     await waitFor(() => expect(screen.queryByText("Vase")).toBeNull());
+    await waitFor(() => expect(localStorage.getItem(prefix + "vase/1")).toBeNull());
+    expect(localStorage.getItem(prefix + "vase/2")).toBeNull();
+    expect(sessionStorage.getItem(prefix + "vase/2/view")).toBeNull();
+    expect(localStorage.getItem(prefix + "tray/1")).toBe("saved");
+    localStorage.removeItem(prefix + "tray/1");
   });
 });
 

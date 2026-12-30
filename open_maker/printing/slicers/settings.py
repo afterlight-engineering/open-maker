@@ -62,10 +62,15 @@ def nozzle(presets: Presets) -> list[float]:
     return _sizes(presets.machine.get("nozzle_diameter"))
 
 
-def compatible(presets: Presets, preset: dict[str, str]) -> bool:
+def layer_limits(presets: Presets) -> tuple[float, float]:
     nozzles = nozzle(presets)
     if not nozzles:
-        return False
+        return 0, 0
     minimum = max(_sizes(presets.machine.get("min_layer_height")), default=0)
     maximum = min(_sizes(presets.machine.get("max_layer_height")), default=min(nozzles) * 0.8)
+    return minimum, maximum
+
+
+def compatible(presets: Presets, preset: dict[str, str]) -> bool:
+    minimum, maximum = layer_limits(presets)
     return minimum <= float(preset["layer_height"]) <= maximum

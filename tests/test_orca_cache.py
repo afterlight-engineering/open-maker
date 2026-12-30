@@ -69,6 +69,15 @@ def test_skips_both_enum_encodings_and_keeps_process_and_material_compatibility(
     }]
 
 
+def test_reads_packed_reach_for_each_extruder(tmp_path: Path) -> None:
+    file = tmp_path / "Test.opc"
+    data = sample().replace(text("machine_start_gcode"), text("extruder_printable_area"))
+    data = data.replace(struct.pack("<4H", 3, 1, 3, 0x4003), struct.pack("<4H", 3, 1, 0x400a, 0x4003))
+    areas = struct.pack("<Q", 2) + b"".join(struct.pack("<Q4d", 2, x, 0, 180, 175.5) for x in [0, 20.5])
+    file.write_bytes(packed(data.replace(text("ignored"), areas)))
+    assert read(file)["machine"][0]["extruder_printable_area"] == ["0x0,180x175.5", "20.5x0,180x175.5"]
+
+
 def test_refuses_damaged_unsupported_or_ambiguous_profiles(tmp_path: Path) -> None:
     file = tmp_path / "Test.opc"
     body = sample()
@@ -94,3 +103,9 @@ def test_read_setting_id_for_matching_bambu_swatches(tmp_path: Path) -> None:
     body = sample(presets=True).replace(text("true") + text("") * 2, text("true") + text("GFSA01_04") + text(""))
     file.write_bytes(packed(body))
     assert read(file)["filament"][0]["setting_id"] == "GFSA01_04"
+
+def test_process_choice_is_read_by_name_from_the_vendor_dictionary(tmp_path: Path) -> None:
+    file = tmp_path / "Test.opc"
+    body = sample(presets=True).replace(text("other_enum"), text("seam_position")).replace(text("normal"), text("back"))
+    file.write_bytes(packed(body))
+    assert read(file)["process"][0]["seam_position"] == "back"

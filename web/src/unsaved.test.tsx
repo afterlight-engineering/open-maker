@@ -122,6 +122,18 @@ it("measures the version that has just come, and not the one before", async () =
   expect(asked.filter((one) => one.startsWith("measure"))).toEqual(["measure 1", "measure 2"]);
 });
 
+it("measures what is saved when another printer is chosen, and makes no version", async () => {
+  const { asked } = server();
+  const result = await page();
+  await act(() => result.current.maker.check());
+  await bend(result, 30);
+  asked.length = 0;
+  await act(() => result.current.maker.printer({ name: "Bambu Lab A1 mini" }));
+  expect(asked).toEqual(["measure 1"]);
+  expect(result.current.maker.now.checks).toEqual({ design: "tray", number: 1, rows: [] }); // while it is null, the open list asks for it, and that saves
+  expect(result.current.changes.unsaved).toBe(true);
+});
+
 it("sends nothing when it can't be saved, says why, and keeps the change", async () => {
   const { asked, say } = server();
   const result = await page();

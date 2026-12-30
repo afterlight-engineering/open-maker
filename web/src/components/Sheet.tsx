@@ -7,6 +7,7 @@ interface SheetProps {
   open: Which | null;
   /** Nothing can be set before something is drawn. */
   adjust: boolean;
+  print?: boolean;
   /** An AI is at work: one sees it here while the chat is away. */
   working: boolean;
   /** In pixels. */
@@ -23,7 +24,7 @@ interface SheetProps {
 const STILL = 8;
 
 /** Adjust and the chat where there is room for one of them only. While it is away their names stay, or on a phone what one needs then. By its head a finger draws it higher, lower, or away. */
-export function Sheet({ open, adjust, working, high, onOpen, onHigh, stays, children }: SheetProps) {
+export function Sheet({ open, adjust, print = false, working, high, onOpen, onHigh, stays, children }: SheetProps) {
   const sheet = useRef<HTMLElement>(null);
   const drawn = useRef<{ from: number; now: number | null } | null>(null);
   const show = (now: number) => sheet.current?.style.setProperty("--high", `${now}px`);
@@ -50,7 +51,7 @@ export function Sheet({ open, adjust, working, high, onOpen, onHigh, stays, chil
       {!open && stays ? stays : (
         <div className="its-head" onPointerDown={begin} onPointerMove={move} onPointerUp={() => end(true)} onPointerCancel={() => end(false)}>
           <div className="choice" role="group" aria-label="What to show">
-            {adjust ? name("adjust", "Adjust", <Icon name="adjust" />) : null}
+            {adjust ? name("adjust", print ? "Print" : "Adjust", <Icon name="adjust" />) : null}
             {name("chat", "Chat", working && open !== "chat" ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <Icon name="talk" />)}
           </div>
           {open ? <IconButton icon="down" label="Put it away" onClick={() => onOpen(null)} /> : null}

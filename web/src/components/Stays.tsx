@@ -28,6 +28,7 @@ interface StaysProps {
   onRead: () => void;
   /** Opens the chat with the cursor in its box. */
   onWrite: () => void;
+  print?: boolean;
   onAdjust: () => void;
   onStop: () => void;
   /** What one takes away: Download and the print. Nothing before something is drawn. */
@@ -35,7 +36,7 @@ interface StaysProps {
 }
 
 /** What stays below the design on a phone while the sheet is away: what the AI does, and then its answer and everything one does with a design. */
-export function Stays({ ref, health, does, doing, last, waits, field, onSettings, onChat, onRead, onWrite, onAdjust, onStop, children }: StaysProps) {
+export function Stays({ ref, health, does, doing, last, waits, field, onSettings, onChat, onRead, onWrite, print = false, onAdjust, onStop, children }: StaysProps) {
   const why = <WhyNot health={health} does={does} onSettings={onSettings} />;
   if (doing) return <div ref={ref} className="stays" data-works><AtWork doing={doing} last={last} onRead={onRead} />{why}<Stop onStop={onStop} /></div>;
   const answer = last?.who === "ai" ? last : undefined;
@@ -54,7 +55,7 @@ export function Stays({ ref, health, does, doing, last, waits, field, onSettings
       {children ? (
         <>
           {none ? null : <button type="button" className="field" onClick={onWrite}>{field}<i><Icon name="send" /></i></button>}
-          <button type="button" className="done" onClick={onAdjust}>Sizes and colour</button>
+          <button type="button" className="done" onClick={onAdjust}>{print ? "Print" : "Sizes and colour"}</button>
           {children}
         </>
       ) : <button type="button" className="done" onClick={onChat}><Icon name="talk" /> Chat</button>}

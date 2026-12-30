@@ -1,5 +1,6 @@
 import type { CSSProperties, KeyboardEvent } from "react";
 import { Drawn } from "../components/Icon";
+import { Slider } from "../components/Slider";
 import { useWalk } from "./useSteps";
 import type { Walk } from "./walk";
 import "./steps.css";
@@ -39,11 +40,9 @@ export function StepLine({ walk, onDone }: { walk: Walk | null; onDone: () => vo
       <Press sign="back" label="One step back" disabled={now <= 1} onClick={() => walk?.onward(-1)} />
       <Press sign={goes ? "pause" : "play"} label={goes ? "Pause" : "Play"} disabled={steps.length < 2} onClick={() => (goes ? walk?.pause() : walk?.play())} />
       <Press sign="onward" label="One step on" disabled={now >= steps.length} onClick={() => walk?.onward(1)} />
-      <span className="slide" style={{ "--at": steps.length > 1 ? (at - 1) / (steps.length - 1) : 0 } as CSSProperties}>
+      <Slider min={1} max={Math.max(1, steps.length)} step={0.01} value={at} aria-label="Where you are" aria-valuetext={`Step ${now} of ${steps.length}`} onChange={(event) => walk?.pull(Number(event.target.value))} onKeyDown={press}>
         {steps.map((_, step) => <em key={step} style={{ "--step": step / Math.max(1, steps.length - 1) } as CSSProperties} data-done={step + 1 < at || undefined} />)}
-        <i />
-        <input type="range" min={1} max={Math.max(1, steps.length)} step={0.01} value={at} disabled={steps.length < 2} aria-label="Where you are" aria-valuetext={`Step ${now} of ${steps.length}`} onChange={(event) => walk?.pull(Number(event.target.value))} onKeyDown={press} />
-      </span>
+      </Slider>
       <span className="step-count" aria-hidden="true">{steps.length ? `${now} of ${steps.length}` : ""}</span>
       <button type="button" className="done" onClick={onDone}>Done</button>
     </div>

@@ -80,7 +80,7 @@ def notes(file: Path) -> list[dict]:
 @draws
 def test_claude_code_designs_and_goes_on_with_the_same_conversation(ask: Ask, claude: Path, maker: Maker) -> None:
     text, listed = heard(ask("/api/say", {"message": "A tray for my desk"}))
-    assert text == "Here it is. 11 tools, image/png, 5 checks."
+    assert text == "Here it is. 13 tools, image/png, 5 checks."
     drawn = only("version", listed)[0]
     assert drawn["design"]["title"] == "Desk tray" and drawn["version"]["size_mm"] == [40, 20, 10]
 
@@ -126,7 +126,7 @@ def test_claude_code_is_started_the_way_its_makers_allow(ask: Ask, claude: Path,
     assert run["options"]["--tools"] == "WebSearch,WebFetch" and "--strict-mcp-config" in run["options"]  # these two ask here first (test_looking_up.py), and there is none for files or programs
     assert run["options"]["--permission-mode"] == "dontAsk"
     assert not [option for option in run["options"] if "skip-permissions" in option or "bypass" in option]
-    assert set(run["options"]["--allowedTools"].split(",")) == {f"mcp__maker__{name}" for name in ("ask", "draw", "resize", "look", "check", "read_plugin", "list_files", "read_file", "filaments", "in_use", "steps")}
+    assert set(run["options"]["--allowedTools"].split(",")) == {f"mcp__maker__{name}" for name in ("ask", "draw", "resize", "look", "check", "read_plugin", "list_files", "read_file", "filaments", "printer", "prepare", "in_use", "steps")}
     assert Path(run["cwd"]).resolve() == (maker.settings.folder / "work").resolve()
     assert run["told"].startswith(INSTRUCTIONS.read_text(encoding="utf-8"))
     assert not list(maker.settings.folder.glob("tools-*")) and not list(maker.settings.folder.glob("told-*"))

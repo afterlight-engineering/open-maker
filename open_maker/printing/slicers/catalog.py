@@ -6,7 +6,7 @@ vendor: several vendors have a different preset called fdm_machine_common.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -15,8 +15,8 @@ from ...designs import is_link
 from ...engine.errors import MakerError
 from ...paths import within
 from ...printers.printer import LARGEST, SMALLEST
-from ...printers.slicers import _bounds, _read, _size
-from . import orca_cache
+from ...printers.slicers import _bounds, _number, _read, _size
+from . import mac, orca_cache
 from .settings import _LOCAL, PLATE_FIELDS, Presets, _missing, _name, _sizes
 
 if TYPE_CHECKING:
@@ -116,8 +116,9 @@ class Model:
     processes: Pages
     filaments: Pages
     materials: list[str]
+    alternatives: dict[float, Model] = field(default_factory=dict)
 
-    def presets(self, material: str) -> Presets:
+    def process(self) -> Page:
         if self.row.get("unavailable"):
             raise _missing()
         machine = self.machine["name"]
@@ -131,6 +132,10 @@ class Model:
             process = min(options, key=lambda item: item[0])[1] if options else None
         if not process:
             raise _missing()
+        return process
+
+    def presets(self, material: str) -> Presets:
+        process = self.process()
         filaments = tuple(page for page in self.compatible_filaments()
                           if not material or _names(page.get("filament_type")) == [material])
         if not filaments:
@@ -167,11 +172,39 @@ class Model:
         return Presets(self._config("machine", self.machine), self._config("process", process), filaments, models, bundles)
 
 
+def _shared_reach(machine: Page) -> tuple[float, float, float, float, float] | None:
+    """A single spool may use either nozzle. Keep the bed origin and reserve the edges outside their overlap."""
+    areas = machine.get("extruder_printable_area")
+    heights = machine.get("extruder_printable_height")
+    if len(_sizes(machine.get("nozzle_diameter"))) == 1:
+        if areas:
+            raise _missing()
+        return None
+    if not isinstance(areas, list) or len(areas) != 2 or not isinstance(heights, list) or len(heights) != 2:
+        raise _missing()
+    bed = _bounds(machine.get("printable_area"))
+    if not bed:
+        raise _missing()
+    left, right, front, back = bed
+    top = float(LARGEST)
+    for area, height in zip(areas, heights, strict=True):
+        bounds = _bounds(area.split(",")) if isinstance(area, str) else None
+        z = _number(height)
+        if not bounds or z is None or not SMALLEST <= z <= LARGEST:
+            raise _missing()
+        left, right = max(left, bounds[0]), min(right, bounds[1])
+        front, back = max(front, bounds[2]), min(back, bounds[3])
+        top = min(top, z)
+    if left >= right or front >= back:
+        raise _missing()
+    return left, right, front, back, top
+
+
 def exclusions(machine: Page) -> list[tuple[float, float, float, float]]:
     """The slicers describe each reserved rectangle with four corners."""
     points = machine.get("bed_exclude_area", [])
     if points == ["0x0"]:  # A single point is the factory placeholder for no reserved area.
-        return []
+        points = []
     if not isinstance(points, list) or len(points) % 4:
         raise _missing()
     result = []
@@ -181,17 +214,28 @@ def exclusions(machine: Page) -> list[tuple[float, float, float, float]]:
             raise _missing()
         left, right, bottom, top = bounds
         result.append((left, bottom, right, top))
+    if reach := _shared_reach(machine):
+        left, right, front, back, _ = reach
+        bounds = _bounds(machine["printable_area"])
+        if not bounds:
+            raise _missing()
+        _, width, _, depth = bounds
+        for zone in [(0, 0, left, depth), (right, 0, width, depth), (0, 0, width, front), (0, back, width, depth)]:
+            if zone[2] > zone[0] and zone[3] > zone[1]:
+                result.append(zone)
     return result
 
 
 def _surface(machine: Page) -> Page:
     bounds = _bounds(machine.get("printable_area"))
-    if not bounds or bounds[0] or bounds[2] or machine.get("extruder_printable_area"):
+    if not bounds or bounds[0] or bounds[2]:
         return {}
     size = _size({key: machine.get(key) for key in ("printable_area", "printable_height")})
     if not size or not all(SMALLEST <= edge <= LARGEST for edge in size):
         return {}
     try:
+        if reach := _shared_reach(machine):
+            size[2] = min(size[2], reach[4])
         exclusions(machine)
     except MakerError:
         return {}
@@ -207,9 +251,13 @@ def _models(file: Path, data: dict[str, list[Page]], engine: str, library: Pages
     variants: dict[str, dict[float, Page]] = {}
     for machine in machines.values():
         name = machine.get("printer_model")
-        sizes = _sizes(machine.get("nozzle_diameter"))
-        if _name(name) and len(sizes) == 1:
-            variants.setdefault(name, {}).setdefault(sizes[0], machine)
+        diameters = machine.get("nozzle_diameter")
+        sizes = _sizes(diameters)
+        count = len(diameters) if isinstance(diameters, list) else 1
+        if _name(name):
+            options = variants.setdefault(name, {})
+            if len(sizes) == count and count in (1, 2) and len(set(sizes)) == 1:
+                options.setdefault(sizes[0], machine)
     found = {}
     for model in data.get("model", []):
         name = model.get("name")
@@ -217,17 +265,40 @@ def _models(file: Path, data: dict[str, list[Page]], engine: str, library: Pages
             continue
         options = variants.get(name, {})
         nozzles = sorted(options, key=lambda n: (n != 0.4, n))
-        machine = options[nozzles[0]] if options else {}
-        shape = _surface(machine) or {"unavailable": True, "size": []}
         maker = "Bambu Lab" if file.stem == "BBL" else file.stem
-        row = {"name": name, "maker": maker, "kind": "filament", "nozzles": nozzles, "slicer": engine,
-               **shape}
-        found[name] = Model(row, file, machine, processes, filaments, _names(model.get("default_materials")))
+        row: Page = {"name": name, "maker": maker, "kind": "filament", "slicer": engine}
+        materials = _names(model.get("default_materials"))
+        reason = "Unsupported nozzle setup" if name in variants else "No machine profile"
+        default: Model | None = None
+        for diameter in nozzles:
+            machine = options[diameter]
+            shape = _surface(machine)
+            if not shape:
+                reason = "Unsupported bed layout"
+                continue
+            entry = Model(dict(row, **shape, nozzles=[diameter]), file, machine, processes, filaments, materials)
+            try:
+                entry.presets("")
+            except MakerError:
+                reason = "No compatible process or filament"
+                continue
+            if default is None:
+                default = entry
+            elif entry.row["size"] == default.row["size"]:
+                # A nozzle change must not silently change the saved build volume.
+                default.alternatives[diameter] = entry
+                default.row["nozzles"].append(diameter)
+        found[name] = default or Model(dict(row, unavailable=True, reason=reason, nozzles=[], size=[]),
+                                       file, {}, processes, filaments, materials)
     return found
 
 
 @lru_cache(maxsize=4)
-def _load(engine: str, files: tuple[tuple[Path, int], ...]) -> dict[str, Model]:
+def _load(engine: str, files: tuple[tuple[Path, int], ...], executable: Path | None) -> dict[str, Model]:
+    # Verify before reading a new catalogue. Reuse the verified data for repeated
+    # lookups. Probing and launching the app still have their own fresh checks.
+    if executable is not None:
+        mac.verify(engine, executable)
     models: dict[str, Model] = {}
     library: Pages = {}
     for file, _ in files:
@@ -242,7 +313,7 @@ def _load(engine: str, files: tuple[tuple[Path, int], ...]) -> dict[str, Model]:
     return models
 
 
-def index(engine: str, root: Path) -> dict[str, Model]:
+def index(engine: str, root: Path, executable: Path | None = None) -> dict[str, Model]:
     files: dict[str, tuple[Path, int]] = {}
     if is_link(root):
         return {}
@@ -254,8 +325,12 @@ def index(engine: str, root: Path) -> dict[str, Model]:
                     stamp = hash((stamp, tuple((page, page.stat().st_mtime_ns) for page in sorted(folder.rglob("*.json")) if not is_link(page))))
                 files[file.stem] = (file, stamp)
     order = sorted(files, key=lambda key: (key != "OrcaFilamentLibrary", key != "BBL", key.casefold()))
-    return _load(engine, tuple(files[key] for key in order))
+    return _load(engine, tuple(files[key] for key in order), executable)
+
+
+def installed(engine: InstalledSlicer) -> dict[str, Model]:
+    return index(engine.name, engine.profiles, Path(engine.command[0]) if engine.mac_bundle else None)
 
 
 def rows(engine: InstalledSlicer) -> list[Page]:
-    return [entry.row.copy() for entry in index(engine.name, engine.profiles).values()]
+    return [entry.row.copy() for entry in installed(engine).values()]

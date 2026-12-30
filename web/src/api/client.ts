@@ -1,13 +1,14 @@
+import type { SetupEdit } from "../printing/useChatSetup";
 import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Outside, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, Outside, Permission, Plugin, PrinterWanted, Question, Update, Version, WholeDesign } from "./types";
 import { through } from "../lib/awake";
 import { below } from "../lib/below";
 import { isHosted, setHosted } from "../lib/hosted";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
-  constructor(message: string, readonly silent = false, readonly code = "") {
+  constructor(message: string, readonly silent = false, readonly code = "", readonly fields?: Record<string, string>) {
     super(message);
   }
 }
@@ -19,12 +20,12 @@ export async function ask<T>(path: string, body?: object, signal: AbortSignal | 
   let answer: Response;
   const file = body instanceof Blob;
   try {
-    answer = await through(() => fetch(below(path), body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : undefined), signal);
+    answer = await through(() => fetch(below(path), body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : signal ? { signal } : undefined), signal);
   } catch {
     throw new Trouble(gone(), true);
   }
-  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; traceback?: string } } | null;
-  if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code);
+  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; fields?: Record<string, string>; traceback?: string } } | null;
+  if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code, said?.error?.fields);
   return said.data;
 }
 
@@ -115,10 +116,19 @@ export const api = {
   ours: (on: boolean) => ask<{ on: boolean }>("/api/ours", { on }),
   /** Look for a new version: at once, or only if the last time was six hours ago. */
   look: (now: boolean) => ask<Update>("/api/updates/look", { now }),
+  printers: (slicer?: string) => ask<{ printers: ListedPrinter[] }>(`/api/printers${slicer ? "?slicer=" + encodeURIComponent(slicer) : ""}`),
+  /** For all designs, or for this one alone. */
+  choosePrinter: (wanted: PrinterWanted, design?: string) => ask<Pick<Health, "printer" | "own_printers">>("/api/printer", { ...wanted, design }),
+  /** Looks into the slicers on this computer. Only when somebody pressed the button for it. */
+  printersInSlicers: () => ask<FoundInSlicers>("/api/printer/slicers", {}),
   filaments: () => ask<Filaments>("/api/filaments"),
-  findFilaments: (what: { words: string } | { maker: string; line: string }) => ask<FoundFilaments>("/api/filaments/find", what),
+  findFilaments: (what: { words?: string; maker?: string; line?: string; material?: string; offset?: number }) => ask<FoundFilaments>("/api/filaments/find", what),
   myFilament: (id: string, yes: boolean) => ask<{ mine: Filament[] }>("/api/filaments/mine", { id, yes }),
-  paint: (design: string, { id, name, hexes }: Filament, part?: string) => ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(id ? { id } : { name, hex: hexes[0] }) }),
+  paint: (design: string, colour: Filament, part?: string, keepParts = false) => {
+    const { id, name, hexes } = colour;
+    const paint = colour.profile || (!id && colour.material) ? { swatch: colour } : id ? { id } : { name, hex: hexes[0] };
+    return ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(keepParts ? { keep_parts: true } : {}), ...paint });
+  },
 };
 
 export interface Message {
@@ -145,6 +155,8 @@ export type Heard =
   | { kind: "version"; design: Design; version: Version }
   | { kind: "checked"; number: number; rows: CheckRow[] }
   | { kind: "filament"; design: Design }
+  | { kind: "prepare"; design: string; number: number; edit: SetupEdit }
+  | { kind: "printer"; design: string; printer: NonNullable<Health["printer"]> }
   | { kind: "scene"; design: Design }
   | { kind: "questions"; questions: Question[] }
   | ({ kind: "permission" } & Permission)
