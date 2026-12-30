@@ -101,7 +101,12 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
         return api.designs();
       });
     },
-    duplicate: (one) => void attempt(async () => (one.versions && !(await last(one)) ? undefined : api.duplicate(one.id))),
+    duplicate: (one) => void attempt(async () => {
+      if (one.versions && !(await last(one))) return;
+      const made = await api.duplicate(one.id);
+      opens.current(made.design);
+      return made;
+    }),
     put: (ones, to) => {
       const moves = ones.filter((one) => !same(one, to));
       const [first] = moves;
