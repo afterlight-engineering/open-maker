@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import socket
 import sys
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,10 +19,15 @@ from test_slicer_catalog import MODEL, saved, vendor
 from open_maker.engine.errors import MakerError
 from open_maker.parts import save
 from open_maker.parts.named import Part
-from open_maker.printing.slicers import Native, _bed_warning, bambu
+from open_maker.printing.slicers import Native, _bed_warning, bambu, mac, toolpath
 from open_maker.printing.slicers.settings import Presets
 
 A1 = "Bambu Lab A1"
+
+
+START = b"; EXECUTABLE_BLOCK_START\n; CHANGE_LAYER\n; FEATURE: Inner wall\n"
+MOVE = b"G1 X12 Y34 E0.24\n"
+END = b"; EXECUTABLE_BLOCK_END\n"
 
 
 def sliced(file: Path, xml: str | None = None, head: str | None = None) -> Path:
@@ -226,7 +233,7 @@ def test_profiles_and_process_are_checked_against_the_export(tmp_path: Path, mon
         calls.append(process)
         project = {**process, "printer_model": MODEL, "printer_settings_id": "Desk fine nozzle", "print_settings_id": "Fine", "filament_type": ["PLA"], "filament_settings_id": ["Basic"],
                    "nozzle_diameter": ["0.6"], "curr_bed_type": "High Temp Plate", "filament_colour": ["#abcdef"], **changes}
-        with zipfile.ZipFile(sliced(Path(args[-2])), "a") as archive:
+        with zipfile.ZipFile(sliced(Path(args[-2]), head="; total layer number: 1\n" + (START + MOVE + END).decode()), "a") as archive:
             archive.writestr("Metadata/project_settings.config", json.dumps(project))
             archive.writestr("3D/3dmodel.model", model)
         return 0
@@ -291,15 +298,20 @@ def test_each_arranged_object_must_be_printable_and_have_its_own_toolpath(tmp_pa
         xml = f'<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><build>{items}</build></model>'
         with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("3D/3dmodel.model", xml)
-            archive.writestr("Metadata/plate_1.gcode", code)
-        bambu.verify_objects(model, file)
+            archive.writestr("Metadata/plate_1.gcode", START + code + END)
+        bambu.verify_objects(model, file, 1, lambda: False)
 
     # The second label may be beyond the header used for time and weight.
-    verify(both, first * 3 + b"G1 X12 Y34\n" * 30000 + second)
+    verify(both, first * 3 + MOVE * 30000 + second + MOVE)
+    verify(both, b"; printing object Side id:1 copy 0\n" + MOVE + b"; printing object Base id:0 copy 0\n" + MOVE)
+    verify(both, b"EXCLUDE_OBJECT_START NAME=Side_id_1_copy_0\n" + MOVE + b"EXCLUDE_OBJECT_START NAME=Base_id_0_copy_0\n" + MOVE)
     for items, code in (
-        (item, first + second), (both.replace('printable="1"', 'printable="0"', 1), first + second),
+        (both, first + MOVE + second), (both, first + second), (both, first + MOVE + first + MOVE),
+        (both, b"; printing object Side id:1 copy 0\n" + MOVE + b"; printing object Base id:2 copy 0\n" + MOVE),
+        (both, b"EXCLUDE_OBJECT_START NAME=Side_id_1_copy_0\n" + MOVE),
+        (item, first + MOVE + second + MOVE), (both.replace('printable="1"', 'printable="0"', 1), first + MOVE + second + MOVE),
         (both, b""), (both, first * 4), (both, first + b"; a note " + second),
-        (both, first + second + first.replace(b"8", b"9")), (both, first + b";" * 100000 + b"\n" + second),
+        (both, first + MOVE + second + MOVE + first.replace(b"8", b"9") + MOVE), (both, first + MOVE + b";" * 100000 + b"\n" + second + MOVE),
     ):
         with pytest.raises(MakerError, match="object"):
             verify(items, code)
@@ -311,3 +323,124 @@ def test_native_volume_is_a_copy_of_the_factory_dimensions(tmp_path: Path) -> No
     native.volume(MODEL)[0] = 7
     assert native.volume(MODEL) == [190, 210, 220]
     assert native.nozzle(MODEL) == 0.6
+
+
+def test_single_object_needs_a_complete_toolpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    model = save.three_mf([Part("Base", box_of((0, 0, 0), (35, 24, 5)))], "Test")
+    file = tmp_path / "plate.3mf"
+
+    def verify(code: bytes, *, checksum: bytes = b"", cancelled: bool = False) -> None:
+        with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as out:
+            out.writestr("3D/3dmodel.model", '<model><build><item objectid="2"/></build></model>')
+            out.writestr(toolpath.GCODE, b"; total layer number: 1\n" + code)
+            if checksum:
+                out.writestr(toolpath.GCODE + ".md5", checksum)
+        bambu.verify_objects(model, file, 1, lambda: cancelled)
+
+    valid = START + MOVE + END
+    verify(valid)
+    for code in (b"", START + MOVE, START + END, START + b"G1 E3\n" + END, START + b"G1 X2 E-0.4\n" + END,
+                 START + b"G1 X E0.3\n" + END, START + b"; FEATURE: Custom\n" + MOVE + END, valid + MOVE, valid.replace(b"Inner wall", b"Skirt")):
+        with pytest.raises(MakerError, match="object"):
+            verify(code)
+    with pytest.raises(MakerError, match="object"):
+        verify(valid, checksum=b"0" * 32)
+    with pytest.raises(MakerError, match="closing"):
+        verify(valid, cancelled=True)
+    with zipfile.ZipFile(file, "a") as archive:
+        archive.writestr("extra", b"data", compress_type=zipfile.ZIP_LZMA)
+    with pytest.raises(MakerError, match="object"):
+        bambu.verify_objects(model, file, 1, lambda: False)
+    monkeypatch.setattr(toolpath, "SECONDS", -1)
+    with pytest.raises(MakerError, match="too long"):
+        verify(valid)
+    monkeypatch.setattr(toolpath, "MAX_UNPACKED", 100)
+    with pytest.raises(MakerError, match="object"):
+        verify(valid)
+
+
+@pytest.mark.parametrize("pattern", [None, "grid", "gyroid"])
+def test_bambu_checks_the_effective_infill_before_launch(tmp_path: Path, pattern: str | None) -> None:
+    vendor(tmp_path, "Example")
+    saved(tmp_path / "Example/process/0.json", {"name": "Fine", "type": "process", "sparse_infill_pattern": "grid"})
+    edits = {"sparse_infill_density": 100, **({"sparse_infill_pattern": pattern} if pattern else {})}
+    for engine in ("Bambu Studio", "OrcaSlicer"):
+        native = Native(bambu.InstalledSlicer(engine, ["studio"], tmp_path))
+        if engine == "Bambu Studio":
+            with pytest.raises(MakerError, match="99%"):
+                native.settings({"name": MODEL}, "PLA", "every_day", process=edits)
+        else:
+            assert native.settings({"name": MODEL}, "PLA", "every_day", process=edits)
+        assert native.settings({"name": MODEL}, "PLA", "every_day", process={**edits, "sparse_infill_density": 99})
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Mac process groups")
+@pytest.mark.parametrize("how", ["exit", "timeout", "close"])
+def test_mac_slicer_leaves_no_helper(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str) -> None:
+    running = bambu.Running()
+    child = """from pathlib import Path
+import time, signal
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+Path('ready').touch()
+time.sleep(1)
+Path('finished').touch()
+"""
+    parent = f"""import subprocess, sys, time
+from pathlib import Path
+subprocess.Popen([sys.executable, "-c", {child!r}])
+while not Path('ready').exists():
+    time.sleep(0.01)
+time.sleep({0 if how == "exit" else 10})
+"""
+    monkeypatch.setattr(bambu, "LIMIT", 0.7 if how == "timeout" else 5)
+    with ThreadPoolExecutor(max_workers=1) as jobs:
+        result = jobs.submit(running.run, [sys.executable, "-c", parent], tmp_path)
+        until((tmp_path / "ready").exists)
+        if how == "close":
+            running.close()
+        if how == "timeout":
+            with pytest.raises(MakerError, match="too long"):
+                result.result(timeout=5)
+        else:
+            assert (result.result(timeout=5) == 0) is (how == "exit")
+    running.close()
+    time.sleep(1.1)
+    assert not (tmp_path / "finished").exists()
+
+
+def test_mac_signature_checked_before_probe_and_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    executable = tmp_path.resolve() / "OrcaSlicer.app/Contents/MacOS/OrcaSlicer"
+    engine = bambu.InstalledSlicer("OrcaSlicer", [str(executable)], tmp_path, mac_bundle=True)
+    seen = []
+
+    def reject(command, **kwargs):
+        seen.append(command)
+        raise OSError
+
+    monkeypatch.setattr(mac.subprocess, "run", reject)
+    monkeypatch.setattr(bambu.Running, "run", lambda *args: pytest.fail("launched"))
+    with pytest.raises(MakerError, match="verify"):
+        engine.version(bambu.Running())
+    with pytest.raises(MakerError, match="verify"):
+        engine.prepare(b"test", tmp_path, Presets({}, {}, ()), bambu.Running())
+    assert len(seen) == 2
+    assert all(call[0] == "/usr/bin/codesign" and "XQK7C38HH5" in call[-2] and "com.orcaslicer.OrcaSlicer" in call[-2] for call in seen)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Mac sandbox")
+def test_mac_slicer_can_only_write_inside_its_job(tmp_path: Path) -> None:
+    work = tmp_path / "job"
+    work.mkdir()
+    command = mac.sandbox(Path("/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer"), work)
+    assert bambu.Running().run([*command, "/usr/bin/touch", str(work / "inside")], work) == 0
+    assert bambu.Running().run([*command, "/usr/bin/touch", str(tmp_path / "outside")], work) != 0
+    assert not (tmp_path / "outside").exists()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Mac sandbox")
+def test_mac_slicer_cannot_connect_to_a_local_listener(tmp_path: Path) -> None:
+    sandbox = mac.sandbox(Path("/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer"), tmp_path)
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        connect = ["/usr/bin/nc", "-z", "-w", "2", "127.0.0.1", str(listener.getsockname()[1])]
+        assert bambu.Running().run(connect, tmp_path) == 0
+        assert bambu.Running().run([*sandbox, *connect], tmp_path) != 0

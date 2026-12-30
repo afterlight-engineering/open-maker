@@ -1,9 +1,10 @@
-"""Run one slice at a time. Keep recent output in private temporary directories."""
+"""Run one slice at a time. Keep a bounded number of immutable results."""
 
 from __future__ import annotations
 
+import os
 import secrets
-import tempfile
+import stat
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..engine.errors import MakerError, error_payload
+from ..engine.errors import MakerError
 
 
 class SliceJobs:
@@ -34,19 +35,20 @@ class SliceJobs:
         with self._lock:
             return any(not future.done() for future in self._jobs.values())
 
-    def submit(self, work: Callable[[], dict[str, Any]], background: bool) -> dict[str, Any]:
+    def enqueue(self, work: Callable[[], dict[str, Any]], background: bool) -> tuple[str, Future[dict[str, Any]]]:
         with self._lock:
             if self._closed:
                 raise MakerError(409, "slicing_closed", "Open Maker is closing.")
             if sum(not future.done() for future in self._jobs.values()) >= 8:
                 raise MakerError(409, "slicer_busy", "The slicing queue is full. Try again when a job finishes.")
             if len(self._jobs) >= 32:
-                del self._jobs[next(key for key, future in self._jobs.items() if future.done())]
+                del self._jobs[next(key for key, task in self._jobs.items() if task.done())]
             ticket = secrets.token_urlsafe(18)
-            task = self._worker.submit(work)
+            task = self._worker.submit(_background, work) if background else self._worker.submit(work)
             self._jobs[ticket] = task
-        if background:
-            return {"ticket": ticket}
+        return ticket, task
+
+    def wait(self, ticket: str, task: Future[dict[str, Any]]) -> dict[str, Any]:
         try:
             return task.result()
         except CancelledError as exc:
@@ -62,44 +64,69 @@ class SliceJobs:
             raise MakerError(404, "unknown_slice", "This slicing job is no longer available.")
         if not future.done():
             return {"state": "running" if future.running() else "waiting"}
-        try:
-            return {"state": "done", "result": future.result()}
-        except MakerError as exc:
-            return {"state": "failed", "error": error_payload(exc)["error"]}
-        except Exception:  # noqa: BLE001 - keep the worker's exception and local paths off the page
-            return {"state": "failed", "error": {"code": "slice_failed", "message": "Slicing failed. Try again."}}
+        return future.result()
+
+
+def _background(work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    # Never retain a worker traceback (including meshes and AI clients) in ticket history.
+    try:
+        return {"state": "done", "result": work()}
+    except MakerError as exc:
+        return {"state": "failed", "error": {"code": exc.code, "message": str(exc)}}
+    except Exception:  # noqa: BLE001 - never expose paths or provider details
+        return {"state": "failed", "error": {"code": "slice_failed", "message": "Slicing failed. Try again."}}
+
+
+MAX_FILE = 128 * 1024**2
+MAX_RETAINED = 256 * 1024**2
+
+
+def snapshot(file: Path, folder: Path) -> bytes:
+    """Only a regular, private file in this job can supply reviewed bytes."""
+    error = MakerError(422, "slice_output", "The sliced file changed, is empty or exceeds 128 MiB. Slice again.")
+    root = folder.resolve()
+    path = file.absolute()
+    if not path.is_relative_to(root) or path.resolve() != path:
+        raise error
+    before = path.lstat()
+    if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or not 0 < before.st_size <= MAX_FILE:
+        raise error
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(path, flags), "rb") as source:
+        if not os.path.samestat(before, os.fstat(source.fileno())):
+            raise error
+        data = source.read(before.st_size + 1)
+        after = os.fstat(source.fileno())
+    if len(data) != before.st_size or after.st_mtime_ns != before.st_mtime_ns or after.st_nlink != 1:
+        raise error
+    return data
 
 
 @dataclass(frozen=True)
 class Artifact:
     fingerprint: str
-    folder: tempfile.TemporaryDirectory[str]
-    file: Path
+    data: bytes
     result: dict[str, Any]
     setup: dict[str, Any]
 
 
 class Artifacts:
-    """Keep the reviewed bytes and their inputs together. Only the backend sees paths."""
+    """A job ID refers only to the immutable bytes reviewed by the backend."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._files: OrderedDict[str, Artifact] = OrderedDict()
         self._closed = False
 
-    def lookup(self, fingerprint: str, supports: bool, *, reviewing: bool) -> dict[str, Any] | None:
+    def lookup(self, fingerprint: str, supports: bool) -> Artifact | None:
         with self._lock:
-            for item in self._files.values():
-                if fingerprint and item.fingerprint == fingerprint and item.result["supports"] == supports and item.file.is_file():
-                    if reviewing:
-                        self._files.move_to_end(item.result["job"])
-                    return item.result.copy()
-        return None
+            return next((item for item in self._files.values() if fingerprint and item.fingerprint == fingerprint
+                         and item.result["supports"] == supports), None)
 
     def reviewed(self, job: Any) -> Artifact:
         with self._lock:
             item = self._files.get(job) if isinstance(job, str) else None
-            if not item or not item.file.is_file():
+            if not item:
                 raise MakerError(404, "unknown_slice", "This slice has expired. Slice again.")
             return item
 
@@ -110,20 +137,19 @@ class Artifacts:
                     return item
         return None
 
-    def keep(self, fingerprint: str, folder: tempfile.TemporaryDirectory[str], file: Path, result: dict[str, Any], setup: dict[str, Any]) -> dict[str, Any]:
+    def publish(self, item: Artifact) -> dict[str, Any]:
+        """Only a successful review may update recency or evict another file."""
         with self._lock:
             if self._closed:
                 raise MakerError(409, "slicing_closed", "Open Maker is closing.")
-            job = secrets.token_urlsafe(24)
-            kept = {**result, "job": job}
-            self._files[job] = Artifact(fingerprint, folder, file, kept, setup)
-            if len(self._files) > 4:
-                self._files.popitem(last=False)[1].folder.cleanup()
-            return kept.copy()
+            job = item.result["job"]
+            self._files[job] = item
+            self._files.move_to_end(job)
+            while len(self._files) > 4 or sum(len(one.data) for one in self._files.values()) > MAX_RETAINED:
+                self._files.popitem(last=False)
+            return item.result.copy()
 
     def close(self) -> None:
         with self._lock:
             self._closed = True
-            for item in self._files.values():
-                item.folder.cleanup()
             self._files.clear()
