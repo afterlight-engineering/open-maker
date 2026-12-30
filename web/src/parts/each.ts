@@ -38,6 +38,7 @@ function windowsOn(whole: BufferGeometry, ranges: [number, number][]): BufferGeo
     some = ranges.map(() => {
       const one = new BufferGeometry();
       for (const [name, corners] of Object.entries(whole.attributes)) one.setAttribute(name, corners as BufferAttribute);
+      one.setIndex(whole.index);
       return one;
     });
     windows.set(whole, some);
@@ -100,15 +101,14 @@ export function asItStands(whole: PartGeometry): PartGeometry {
   const before = standing.get(whole);
   if (before) return before;
   const poses = posesOf(whole.parts, undefined, 0, [], whole.parts.map((part) => part.bends?.at ?? 0));
-  const lines = Float32Array.from(whole.edges.getAttribute("position").array);
+  const edges = whole.edges.toNonIndexed();
+  const lines = edges.getAttribute("position").array;
   const [corner, box] = [new Vector3(), new Box3()];
   eachOf(whole).forEach(({ edges, own }, at) => {
     const { start, count } = edges.drawRange;
     for (let one = start; one < start + count; one += 1) corner.fromArray(lines, one * 3).applyMatrix4(poses[at]!).toArray(lines, one * 3);
     box.union(own.clone().applyMatrix4(poses[at]!));
   });
-  const edges = new BufferGeometry();
-  edges.setAttribute("position", new BufferAttribute(lines, 3));
   whole.edges.addEventListener("dispose", () => edges.dispose());
   const stands = { ...whole, edges, box };
   standing.set(whole, stands);

@@ -19,7 +19,7 @@ export function onStep(value: number, size: { min: number; max: number; step: nu
   return Number(Math.min(size.max, Math.max(size.min, stepped)).toFixed(4));
 }
 
-/** How many there are, or how far something is turned, is not a length. The programs don't say which it is, so the label has to. */
+/** Older programs have no explicit parameter kinds. Infer their units from the labels. */
 const TURNED = /degree|angle|°|twist|percent|%|\bnumber of\b|\bcount\b|how many|\b(hour|minute)s?\b/i;
 const LENGTH = /width|height|length|depth|thick|room|gap|diameter|radius|size|distance|space|spacing|reach|wide|high|deep|long/i;
 const COUNTED = /\b(turns|waves|teeth|holes|storeys|stories|floors|levels|layers|terraces|steps|stairs|rows|columns|sides|corners|segments|flutes|ribs|petals|leaves|spokes|slots|shelves|towers|windows|pens|cables|keys|rings|points|stars|pieces|parts)\b/i;

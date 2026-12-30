@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from .stl import Triangle, binary_stl_bytes, mesh_dimensions
@@ -15,11 +16,11 @@ def is_number(value: Any) -> bool:
     return type(value) in (int, float) and -1e300 < value < 1e300
 
 
-def binary_stl(triangles: list[Triangle] | tuple[Triangle, ...]) -> bytes:
+def binary_stl(triangles: Iterable[Triangle]) -> bytes:
     return binary_stl_bytes(triangles, STL_HEADER)
 
 
-def viewer_mesh(triangles: list[Triangle] | tuple[Triangle, ...]) -> dict[str, list[Any]]:
+def viewer_mesh(triangles: Sequence[Triangle]) -> dict[str, list[Any]]:
     """Indexed vertices for three.js; geometry is unchanged, only de-duplicated."""
 
     vertices: list[float] = []

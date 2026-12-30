@@ -21,12 +21,16 @@
   .from-below .choice { flex: 1; padding: 0; background: none; }
   .from-below .choice > button { height: var(--tool); }
   .from-below:not([data-open]) .choice > button { color: var(--ink); }
-  .from-below .choice > button[aria-pressed="true"] { background: var(--on); box-shadow: none; }
+  .from-below .choice > button[aria-pressed="true"] { background: var(--on); }
+  .from-below .choice > button[aria-pressed="true"]:not(:focus-visible) { box-shadow: none; }
   .from-below[data-open] { right: 0; bottom: 0; left: 0; height: min(var(--high), 100%); border-radius: var(--r-card) var(--r-card) 0 0; }
   .from-below[data-open] > .its-head { position: relative; padding: calc(var(--x8) + var(--x4)) var(--x8) var(--x4); cursor: grab; }
   .from-below[data-open] > .its-head::before { content: ""; position: absolute; top: var(--x6); left: 50%; width: 36px; height: var(--x4); border-radius: var(--x2); background: var(--groove); translate: -50%; }
   .from-below > :is(.adjust, .chat) { flex: 1; min-height: 0; border-radius: 0; background: none; box-shadow: none; }
-  .from-below :is(.chat > .head, .adjust > .head:not(:has(.unsaved, .dots)), .adjust > .head > :is(b, .icon-button)) { display: none; }
+  .from-below :is(.chat > .head, .adjust:not(.print-sidebar) > .head:not(:has(.unsaved, .dots)), .adjust > .head > :is(b, .icon-button)) { display: none; }
+  .from-below > .print-sidebar > .head { display: none; } /* Print is named in the sheet, and Adjust is in the title strip. */
+  .from-below .print-panel { gap: var(--x12); }
+  .from-below .print-estimate { padding-block: var(--x6); }
   .from-below .adjust > .head { height: auto; min-height: var(--press-small); padding: 0 var(--x16); }
   .from-below .adjust > .body { padding: var(--x4) var(--x16) calc(var(--x16) + var(--foot)); overscroll-behavior: contain; }
   .from-below .good-for { padding-top: var(--x6); }
@@ -87,9 +91,7 @@
   .maker:has(.stage > .steps, .tryit) { --covered: var(--foot); }
 
   /* what a finger presses */
-  input[type="range"] { touch-action: none; } /* on a slider it moves the slider, and never the page */
   :is(input:not([type="range"], [type="checkbox"], [type="radio"]), textarea) { font-size: 16px; }
-  .bar input[type="range"] { min-height: 44px; }
   .bar .text-button { justify-content: center; min-width: 44px; }
   .choice > button, .filaments .choice > button, .files-bar .choice > button { height: var(--tool); min-width: 44px; }
   .colours > div { margin: 0 calc(-1 * var(--x12)); }

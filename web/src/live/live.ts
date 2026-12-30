@@ -3,7 +3,9 @@ import { api, Trouble } from "../api/client";
 import type { BuiltRevision, Change, Version } from "../api/types";
 import { atPercent, percentOf } from "../byhand/edits";
 import { isHosted } from "../lib/hosted";
+import { retained } from "./cache";
 import { drawnAt, follow, percentIn, same, slopesFrom, type Drawn, type Slopes, type Stand } from "./follow";
+import { exceeds } from "./limits";
 import { AS_SAVED, here, isNothing, NO_STEPS, sameChange, since, step, without, type Steps } from "./steps";
 
 /**
@@ -22,7 +24,7 @@ interface Moving {
   /** The newest first. */
   drawn: Drawn[];
   /** What can't be drawn. */
-  refused: Wanted[];
+  refused: (Wanted & { fine: boolean })[];
   /** The hand is still on it. */
   held: boolean;
 }
@@ -31,11 +33,13 @@ interface Moving {
 type Wanted = { sizes: Record<string, number>; percent: number };
 type Asked = Wanted & { fine: boolean; since: number; stop: AbortController };
 
-const KEEP = 8;
 /** Whoever has waited for so long may ask for a newer size on top. Then the older one is given up, if it isn't nearly done. */
 const SLOW = 1000;
 /** But not with each step of the hand. */
 const PAUSE = 250;
+// On dense shapes a speculative rebuild can occupy the worker for seconds after release.
+export const dense = (version: Version) => version.mesh.indices.length >= 300_000;
+const STILL = 400;
 /** On a server each question goes through the internet. So while the hand is on a slider there is this much between two. */
 const APART = 400;
 
@@ -80,7 +84,7 @@ function learn(code: string, slopes: Slopes) {
  * the design moves with it. After that come the other sizes, for as long as the hand stays.
  */
 export function comeNear(version: Version, name: string) {
-  if (!version.ours) return;
+  if (!version.ours || dense(version)) return;
   const alone = !near?.here;
   near = near?.version === version ? { ...near, name, here: true } : { version, name, here: true, drawn: [], tried: new Set() };
   if (alone) void study();
@@ -97,12 +101,12 @@ async function study() {
     const { min, max, step } = version.schema[next]!;
     const [now, by] = [version.sizes[next]!, Math.max(1, Math.round((max - min) / 10 / step)) * step];
     const sizes = { ...version.sizes, [next]: Number((now + by <= max ? now + by : now - by).toFixed(4)) };
-    if (sizes[next]! < min) continue;
+    if (sizes[next]! < min || exceeds(version.schema, sizes)) continue;
     const { mesh, size_mm } = await api.moving(version.design, version.number, sizes, false, new AbortController().signal).catch(() => ({ mesh: null, size_mm: [] }));
-    if (!mesh || !size_mm) continue;
+    if (!mesh || !size_mm || near?.version !== version) continue;
     const one = drawnAt(percentOf(version.edits), { sizes, mesh, size_mm, rough: true });
     learn(version.code, slopesFrom(one, [asDrawn(version)]));
-    drawn.push(one);
+    if (!moving) drawn.splice(0, drawn.length, ...retained([one, ...drawn]));
     helps(version, one);
   }
 }
@@ -110,7 +114,7 @@ async function study() {
 /** A drawing that came while the hand was already moving on. */
 function helps(version: Version, one: Drawn) {
   if (!moving || moving.from !== version) return;
-  moving = { ...moving, drawn: [...moving.drawn, one] };
+  moving = { ...moving, drawn: retained([...moving.drawn, one]) };
   changed();
 }
 
@@ -118,7 +122,8 @@ function helps(version: Version, one: Drawn) {
 function begin(version: Version) {
   if (belongs(version)) return;
   drop();
-  moving = { from: version, now: here(stepsOf(version)), drawn: [asDrawn(version), ...(near?.version === version ? near.drawn : [])], refused: [], held: false };
+  const known = near?.version === version ? near.drawn.splice(0) : [];
+  moving = { from: version, now: here(stepsOf(version)), drawn: retained([asDrawn(version), ...known]), refused: [], held: false };
 }
 
 function drop() {
@@ -131,9 +136,17 @@ function drop() {
 /** The hand is here now: at a size, at a joint, or at how large all of it is. */
 function set(version: Version, more: Partial<Change>) {
   begin(version);
+  // Don't retry a rejected request in a loop. A new gesture may explicitly try it again.
+  if (!moving!.held) moving = { ...moving!, refused: [] };
   const { now } = moving!;
   moving = { ...moving!, held: true, now: since(version, { sizes: { ...now.sizes, ...more.sizes }, bent: { ...now.bent, ...more.bent }, edits: more.edits ?? now.edits }) };
   changed();
+  if (dense(version)) {
+    // The viewer still updates synchronously. Ask for a coarse mesh only if the hand pauses.
+    window.clearTimeout(again);
+    again = window.setTimeout(ask, STILL);
+    return;
+  }
   ask();
 }
 
@@ -162,7 +175,8 @@ function ask() {
   const [wanted, fine] = [all(), !moving.held];
   // While the hand is on it, all of it larger or smaller needs no drawing: what is there is stretched, and that is exact.
   const does = (one: Wanted, finely: boolean) => (fine ? finely && equal(wanted, one) : same(wanted.sizes, one.sizes));
-  if (moving.drawn.some((one) => does({ sizes: one.sizes, percent: percentIn(one) }, !one.rough)) || asked.some((one) => does(one, one.fine)) || moving.refused.some((one) => equal(wanted, one))) return;
+  if (does(its(moving.from), true)) return; // the saved mesh survives preview eviction
+  if (moving.drawn.some((one) => does({ sizes: one.sizes, percent: percentIn(one) }, !one.rough)) || asked.some((one) => does(one, one.fine)) || moving.refused.some((one) => does(one, one.fine))) return;
   const [first, second] = asked;
   const now = performance.now();
   const wait = Math.max(first && !fine ? first.since + SLOW - now : 0, second ? second.since + PAUSE - now : 0, !fine && isHosted() ? last + APART - now : 0);
@@ -184,15 +198,17 @@ async function send(from: Version, wanted: Wanted, fine: boolean) {
   try {
     const { mesh, size_mm } = await api.moving(from.design, from.number, sizes, fine, one.stop.signal, fine && percent !== percentOf(from.edits) ? atPercent(percent) : undefined);
     given = Boolean(mesh && size_mm);
-    if (moving?.from === from && mesh && size_mm) {
+    if (moving?.from === from && !one.stop.signal.aborted && mesh && size_mm) {
       const real = drawnAt(fine ? percent : percentOf(from.edits), { sizes, mesh, size_mm, rough: !fine });
       learn(from.code, slopesFrom(real, moving.drawn));
-      moving = { ...moving, drawn: [real, ...moving.drawn].slice(0, KEEP) };
+      const current = equal(all(), wanted);
+      moving = { ...moving, drawn: retained(current ? [real, ...moving.drawn] : [...moving.drawn, real]) };
       changed();
     }
   } catch (error) {
     if (moving?.from === from && !one.stop.signal.aborted) {
-      moving = { ...moving, refused: [...moving.refused, wanted] };
+      // A failed coarse mesh must not suppress the independent final build on release.
+      moving = { ...moving, refused: [...moving.refused.slice(-7), { ...wanted, fine }] };
       if (fine && !moving.held && equal(all(), wanted) && !(error instanceof Trouble && error.silent)) {
         take(without(stepsOf(from))); // back to the last sizes that could be drawn, and somebody is told
         troubled(error);
@@ -273,6 +289,7 @@ export function useChanges(version: Version | null): Changes {
 export interface Shown extends Wanted {
   size_mm: readonly number[];
   stand: Stand;
+  settled: boolean;
 }
 
 /** How large all of it is on the screen, in percent of what its program draws. */
@@ -295,8 +312,16 @@ export function useMoving(version: Version | null): Shown | null {
   });
   if (!belongs(version) || equal(all(), its(version))) return null;
   const wanted = all();
-  const stand = follow(moving!.drawn, moving!.from.schema, wanted.sizes, learned.code === version.code ? learned.slopes : {}, wanted.percent);
-  return { ...wanted, size_mm: stand.size_mm, stand };
+  const known = moving!.drawn;
+  const withSaved = known.some((one) => one.mesh === version.mesh) ? known : [...known, asDrawn(version)];
+  const stand = follow(withSaved, moving!.from.schema, wanted.sizes, learned.code === version.code ? learned.slopes : {}, wanted.percent);
+  const settled = !moving!.held && moving!.drawn.some((one) => !one.rough && equal(wanted, { sizes: one.sizes, percent: percentIn(one) }));
+  return { ...wanted, size_mm: stand.size_mm, stand, settled };
+}
+
+/** Both size and joint sliders use the same live adjustment. */
+export function useHeldAdjustment(version: Version | null) {
+  return useSyncExternalStore(listen, () => belongs(version) && moving!.held);
 }
 
 /** The version with the sizes that are on the screen, for whoever points at a spot on it. `null` until it is drawn as finely as a version. */
@@ -329,6 +354,7 @@ export function useSizes(version: Version) {
   useEffect(() => () => { window.clearTimeout(coming.current); goAway(); }, []);
   return {
     sizes: shown?.sizes ?? version.sizes,
+    preview: shown?.settled === false,
     size_mm: shown?.size_mm ?? version.size_mm,
     /** How large all of it is, against what its program draws. */
     percent: (shown ?? its(version)).percent,

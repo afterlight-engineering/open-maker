@@ -127,7 +127,6 @@ We want Open Maker to be good enough for real engineering, and still as easy as 
 
 | | What you'll be able to do | When |
 | --- | --- | --- |
-| **Your own printer** | Pick yours from a list, and every design fits it | Next |
 | **Any scene** | See your design anywhere you describe, even on Mars, and save it as a film | Next |
 | **Several colours in one piece** | Letters or stripes in a colour of their own, for printers that change the filament by themselves | Next |
 | **Real parts** | Screws, bearings, motors and boards in their true sizes, or load your own | Then |

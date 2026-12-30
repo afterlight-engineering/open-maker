@@ -28,6 +28,7 @@ class Layout:
     beds: list[bed.Laid]
     filaments: list[Filament | None]
     named_parts: bool
+    placements: list[dict[str, Any]]
     arranged: ClassVar[bool] = True  # Even a single object has a build transform.
 
     def listing(self) -> list[dict[str, Any]]:
@@ -119,7 +120,18 @@ def plan(designs: Designs, design: Design, version: Version, room: Room, *, brim
                 beds.extend(_checked(arranged, room, margin, exclusions))
     else:
         beds = _checked(layout, room, margin, exclusions)
-    return Layout(design.title, room, beds, [_filament(design, plate, named_parts) for plate in beds], named_parts)
+    # Use the final plate numbers after brim repacking. The viewer already has the mesh.
+    placements = []
+    if named_parts:
+        lying = {part.name: part.lies_on for part in pieces}
+        for number, plate in enumerate(beds, 1):
+            for name, triangles, place in plate.parts:
+                axes = np.asarray(bed.TURNED[lying[name]])
+                if place.quarter:
+                    axes = np.stack([-axes[1], axes[0], axes[2]])
+                center = [round(place.x, 3), round(place.y, 3), float(np.asarray(triangles)[..., 2].max()) / 2]
+                placements.append({"name": name, "plate": number, "axes": axes.ravel().tolist(), "center": center})
+    return Layout(design.title, room, beds, [_filament(design, plate, named_parts) for plate in beds], named_parts, placements)
 
 
 def _arrange(pieces: Sequence[named.Part], room: Room, margin: float, named_parts: bool) -> bed.Laid:

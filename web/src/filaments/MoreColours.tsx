@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import { createPortal } from "react-dom";
 import { api } from "../api/client";
 import type { Filament, Filaments, FoundFilaments } from "../api/types";
+import { Choice } from "../components/Choice";
 import { Icon } from "../components/Icon";
-import { Pop } from "../components/Pop";
 import { useEscape } from "../lib/keyboard";
 import { size } from "../lib/sizes";
 import { Sign } from "../shell/signs";
 import { said } from "../state";
+import { defaultFilamentBrand, FilamentBrand } from "./FilamentBrand";
 import { pale } from "./lit";
 import { sample } from "./look";
 import { FINISHES, nameOf, valuesOf } from "./words";
@@ -25,6 +26,9 @@ interface Place {
 }
 
 interface MoreColoursProps {
+  library?: boolean;
+  prompt?: string | undefined;
+  printerName?: string | undefined;
   /** What the design is shown in, when it is a filament. */
   chosen: Filament | null;
   onChoose: (one: Filament) => void;
@@ -35,7 +39,7 @@ interface MoreColoursProps {
 }
 
 /** The filament that is chosen, by its name, and the card with all others. */
-export function MoreColours({ chosen, onChoose, rests = false, onOpen }: MoreColoursProps) {
+export function MoreColours({ library, chosen, onChoose, rests = false, onOpen, prompt, printerName }: MoreColoursProps) {
   const [place, setPlace] = useState<Place | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const shown = place !== null;
@@ -57,8 +61,8 @@ export function MoreColours({ chosen, onChoose, rests = false, onOpen }: MoreCol
   return (
     <div className="more-colours">
       {chosen ? <p className="its-filament"><i className="sample" style={{ background: sample(chosen) }} /> {`${chosen.name}, ${chosen.maker} ${chosen.line}`}</p> : null}
-      <button ref={opener} type="button" className="link" disabled={rests} aria-haspopup="dialog" aria-expanded={shown} onClick={() => (place ? close() : open())}>More colours</button>
-      {place ? createPortal(<Card place={place} opener={opener} chosen={chosen} onChoose={onChoose} onClose={close} onGone={() => setPlace(null)} />, document.body) : null}
+      <button ref={opener} type="button" className="link" disabled={rests} aria-haspopup="dialog" aria-expanded={shown} onClick={() => (place ? close() : open())}>{library ? "SpoolmanDB colours" : "More colours"}</button>
+      {place ? createPortal(<Card prompt={prompt} printerName={printerName} place={place} opener={opener} chosen={chosen} onChoose={onChoose} onClose={close} onGone={() => setPlace(null)} />, document.body) : null}
     </div>
   );
 }
@@ -72,7 +76,7 @@ interface CardProps extends Omit<MoreColoursProps, "onOpen" | "rests"> {
   onGone: () => void;
 }
 
-function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
+function Card({ place, opener, chosen, onChoose, onClose, onGone, prompt, printerName }: CardProps) {
   const card = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState<Filaments | null>(null);
   const [maker, setMaker] = useState("");
@@ -88,9 +92,13 @@ function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
     void api.filaments().then((all) => {
       if (!here) return;
       const its = all.makers.find((one) => one.name === chosen?.maker && one.lines.some(({ line }) => line === chosen.line)) ?? null;
-      const first = its ?? all.makers[0];
+      const printer = printerName?.toLowerCase();
+      const preferred = defaultFilamentBrand();
+      const first = its ?? all.makers.find(({ name }) => name === preferred)
+        ?? all.makers.find(({ name }) => printer === name.toLowerCase() || printer?.startsWith(`${name.toLowerCase()} `))
+        ?? all.makers.find(({ name }) => name === "Bambu Lab") ?? all.makers[0];
       setAll(all);
-      setMaker(!its && all.mine.length ? MINE : (first?.name ?? ""));
+      setMaker(first?.name ?? (all.mine.length ? MINE : ""));
       setLine(its ? chosen!.line : (first?.lines[0]?.line ?? ""));
     }, (error) => here && setTrouble(said(error)));
     return () => {
@@ -129,9 +137,9 @@ function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
 
   const mine = all?.mine ?? [];
   const lines = all?.makers.find((one) => one.name === maker)?.lines ?? [];
-  const [usual, others] = [all?.makers.slice(0, 2) ?? [], all?.makers.slice(2) ?? []];
   const go = (name: string) => {
     setMaker(name);
+    setFound(null);
     setLine(all?.makers.find((one) => one.name === name)?.lines[0]?.line ?? "");
     setWords("");
   };
@@ -142,7 +150,7 @@ function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
   /** Tab goes around inside the card, because it stands at the end of the page. */
   const around = (event: KeyboardEvent) => {
     if (event.key !== "Tab") return;
-    const stops = [...card.current!.querySelectorAll<HTMLElement>("input, select, button, a[href]")].filter((one) => one.tabIndex >= 0 && !one.matches(":disabled"));
+    const stops = [...card.current!.querySelectorAll<HTMLElement>("input, button, a[href]")].filter((one) => one.tabIndex >= 0 && !one.matches(":disabled"));
     const end = event.shiftKey ? stops[0] : stops.at(-1);
     if (document.activeElement !== end) return;
     event.preventDefault();
@@ -157,21 +165,14 @@ function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
       </div>
       {wanted ? null : (
         <>
-          <div className="filament-makers">
-            <div className="choice" role="group" aria-label="Maker">
-              {mine.length ? <button type="button" aria-label="My filaments" data-hint="My filaments" aria-pressed={maker === MINE} onClick={() => go(MINE)}>Mine</button> : null}
-              {usual.map(({ name }) => <button key={name} type="button" aria-pressed={maker === name} onClick={() => go(name)}>{name}</button>)}
-            </div>
-            <Pop className="drop" listClass="filament-list" label="Other makers" button={<><span>{others.some(({ name }) => name === maker) ? maker : "Others"}</span><Icon name="down" size="small" /></>}>
-              {(close) => others.map(({ name }) => <button key={name} type="button" aria-current={name === maker} onClick={() => { close(); go(name); }}>{name}</button>)}
-            </Pop>
-          </div>
+          <FilamentBrand label="Filament brand" value={maker} brands={all?.makers.map(({ name }) => name) ?? []}
+            favourites={mine.length > 0} onChange={go} />
           {maker === MINE ? null : (
-            <div className="filament-material">
-              <Pop className="drop" listClass="filament-list" label="Material" button={<><span>{line}</span><Icon name="down" size="small" /></>}>
-                {(close) => lines.map(({ line: one, colours }) => <button key={one} type="button" aria-current={one === line} onClick={() => { close(); setLine(one); }}>{one}<span>{colours === 1 ? "one colour" : `${colours} colours`}</span></button>)}
-              </Pop>
-            </div>
+            <Choice compact label="Material" value={line} choose={setLine} disabled={!lines.length}
+              search={lines.length > 8 ? "Search materials" : undefined}
+              options={lines.map(({ line: name, colours }) => ({
+                value: name, name, note: colours === 1 ? "one colour" : `${colours} colours`,
+              }))} />
           )}
         </>
       )}
@@ -187,7 +188,7 @@ function Card({ place, opener, chosen, onChoose, onClose, onGone }: CardProps) {
             <span><b>{chosen.name}</b><small>{[chosen.maker, chosen.line].join(" · ")}</small><small>{valuesOf(chosen)}</small></span>
             <button type="button" className="icon-button" aria-pressed={starred} aria-label={starred ? "Take it out of My filaments" : "Put it into My filaments"} data-hint={starred ? "Take it out of My filaments" : "Put it into My filaments"} onClick={star}><Star full={starred} /></button>
           </p>
-        ) : <p className="hint">Press a colour to see your design in it.</p>}
+        ) : <p className="hint">{prompt ?? "Press a colour to see your design in it."}</p>}
         <p className="hint">
           Colours on a screen and in plastic are never quite the same.
           {all?.sources.length ? <> From {all.sources.map(({ name, by, link }, at) => <span key={name}>{at ? ", compared with " : ""}<a href={link} target="_blank" rel="noopener noreferrer" data-hint={`By ${by}`}>{name}</a></span>)}.</> : null}

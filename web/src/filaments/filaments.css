@@ -13,10 +13,6 @@
 .filaments .filament-search { display: flex; gap: var(--x6); }
 .filaments input { flex: 1; }
 .filaments input::-webkit-search-cancel-button { display: none; }
-.filaments .choice > button { height: calc(var(--press) - 2 * var(--x2)); padding: 0 var(--x8); font-size: var(--text-small); }
-.filaments .choice { padding: var(--x2); border-radius: var(--r); }
-.filaments .filament-makers, .filaments .filament-material { position: relative; display: flex; gap: var(--x6); }
-.filaments .filament-list { top: calc(100% + var(--x4)); right: 0; left: 0; max-height: calc(7.5 * var(--row)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
 .filaments .filament-rows { flex: 1; min-height: 0; margin: 0 calc(-1 * var(--x12)); padding: var(--x2) var(--x12) var(--x6); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .filaments .filament-rows > div + div { margin-top: var(--x12); }
@@ -28,7 +24,6 @@
 .filaments [role="radiogroup"] { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin: 0 calc(-1 * var(--x6)); }
 .filaments [role="radio"] { display: grid; place-items: center; height: calc(var(--icon) + 2 * var(--x8) + var(--x2)); border-radius: 50%; outline: none; }
 .filaments [role="radio"]:hover .sample { transform: scale(1.12); }
-.filaments [role="radio"]:focus-visible .sample { outline: 2px solid var(--cobalt); outline-offset: 5px; }
 
 .filaments .filament-foot { display: grid; gap: var(--x8); margin: 0 calc(-1 * var(--x12)) calc(-1 * var(--x12)); padding: var(--x12); border-radius: 0 0 var(--r-card) var(--r-card); background: var(--card); }
 .filaments .filament-foot .sample { width: var(--press); height: var(--press); }

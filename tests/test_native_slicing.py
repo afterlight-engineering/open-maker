@@ -296,7 +296,12 @@ def test_each_arranged_object_must_be_printable_and_have_its_own_toolpath(tmp_pa
 
     # The second label may be beyond the header used for time and weight.
     verify(both, first * 3 + b"G1 X12 Y34\n" * 30000 + second)
+    # Bambu Studio can emit OBJECT_ID instead of the exclusion labels on a busy plate.
+    verify(both, b"; OBJECT_ID: 356\n; OBJECT_ID: 304\r\n; OBJECT_ID: 356\n")
     for items, code in (
+        (both, first + b"; OBJECT_ID: 304\n"),  # never combine two numbering schemes
+        (both, b"; OBJECT_ID: 356\n; OBJECT_ID: 356\n"),
+        (both, b"; OBJECT_ID: 356\n; OBJECT_ID: 304 extra\n"),
         (item, first + second), (both.replace('printable="1"', 'printable="0"', 1), first + second),
         (both, b""), (both, first * 4), (both, first + b"; a note " + second),
         (both, first + second + first.replace(b"8", b"9")), (both, first + b";" * 100000 + b"\n" + second),

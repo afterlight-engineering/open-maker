@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from conftest import TRAY, Ask, draws, needs_links
 
-from open_maker.engine import Rough
+from open_maker.engine import MEMORY_BYTES, Rough
 from open_maker.engine.box import Box
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import size_mm
@@ -76,6 +76,7 @@ class SlowBox:
 
     def __init__(self) -> None:
         self.drawn: list[float] = []
+        self.peak_bytes = 0
         self.began, self.go = threading.Event(), threading.Event()
         self.waits, self.drew, self.stl = True, False, Path("nowhere.stl")
 
@@ -111,6 +112,22 @@ def ask_for(live: Live, *widths: float) -> tuple[list[threading.Thread], dict[fl
         threads[-1].start()
         time.sleep(0.05)
     return threads, said
+
+
+def test_heavy_preview_keeps_its_result_but_leaves_room_for_the_next_draw(slow: tuple[Live, list[SlowBox]]) -> None:
+    live, (first, second) = slow
+    first.go.set()
+    second.go.set()
+    try:
+        first.peak_bytes = MEMORY_BYTES // 2 - 1
+        for width in (41, 42):
+            assert live.draw("a", {"width": width}, lambda: False) == Rough(["a shape"])
+        first.peak_bytes += 1
+        assert live.draw("a", {"width": 43}, lambda: False) == Rough(["a shape"])
+        assert first.drawn == [41, 42] and not first.waits
+        assert second.drawn == [43]
+    finally:
+        live.close()
 
 
 def test_only_the_last_size_counts(slow: tuple[Live, list[SlowBox]]) -> None:

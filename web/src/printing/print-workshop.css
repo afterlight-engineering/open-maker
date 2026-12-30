@@ -1,0 +1,3 @@
+.workshop-default { display: grid; gap: var(--x16); max-width: 40ch; }
+.workshop-default h2 { font-size: var(--text-head); }
+.workshop-default p { line-height: 1.5; }

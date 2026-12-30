@@ -1,6 +1,6 @@
 import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Outside, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, Outside, Permission, Plugin, PrinterWanted, Question, Update, Version, WholeDesign } from "./types";
 import { through } from "../lib/awake";
 import { below } from "../lib/below";
 import { isHosted, setHosted } from "../lib/hosted";
@@ -19,7 +19,7 @@ export async function ask<T>(path: string, body?: object, signal: AbortSignal | 
   let answer: Response;
   const file = body instanceof Blob;
   try {
-    answer = await through(() => fetch(below(path), body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : undefined), signal);
+    answer = await through(() => fetch(below(path), body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : signal ? { signal } : undefined), signal);
   } catch {
     throw new Trouble(gone(), true);
   }
@@ -64,6 +64,7 @@ export const api = {
   /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
   moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
+  sizeLock: (design: string, number: number, name: string, locked: boolean) => ask<{ design: Design }>("/api/size-lock", { design, number, name, locked }),
   check: (design: string, number: number) => ask<{ rows: CheckRow[] }>("/api/check", { design, number }),
   rename: (design: string, title: string) => ask<{ design: Design }>("/api/rename", { design, title }),
   duplicate: (design: string) => ask<AllDesigns & { design: string }>("/api/designs/duplicate", { design }),
@@ -115,10 +116,19 @@ export const api = {
   ours: (on: boolean) => ask<{ on: boolean }>("/api/ours", { on }),
   /** Look for a new version: at once, or only if the last time was six hours ago. */
   look: (now: boolean) => ask<Update>("/api/updates/look", { now }),
+  printers: (slicer?: string) => ask<{ printers: ListedPrinter[] }>(`/api/printers${slicer ? "?slicer=" + encodeURIComponent(slicer) : ""}`),
+  /** For all designs, or for this one alone. */
+  choosePrinter: (wanted: PrinterWanted, design?: string) => ask<Pick<Health, "printer" | "own_printers">>("/api/printer", { ...wanted, design }),
+  /** Looks into the slicers on this computer. Only when somebody pressed the button for it. */
+  printersInSlicers: () => ask<FoundInSlicers>("/api/printer/slicers", {}),
   filaments: () => ask<Filaments>("/api/filaments"),
-  findFilaments: (what: { words: string } | { maker: string; line: string }) => ask<FoundFilaments>("/api/filaments/find", what),
+  findFilaments: (what: { words?: string; maker?: string; line?: string; material?: string; offset?: number }) => ask<FoundFilaments>("/api/filaments/find", what),
   myFilament: (id: string, yes: boolean) => ask<{ mine: Filament[] }>("/api/filaments/mine", { id, yes }),
-  paint: (design: string, { id, name, hexes }: Filament, part?: string) => ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(id ? { id } : { name, hex: hexes[0] }) }),
+  paint: (design: string, colour: Filament, part?: string, keepParts = false) => {
+    const { id, name, hexes } = colour;
+    const paint = colour.profile || (!id && colour.material) ? { swatch: colour } : id ? { id } : { name, hex: hexes[0] };
+    return ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(keepParts ? { keep_parts: true } : {}), ...paint });
+  },
 };
 
 export interface Message {

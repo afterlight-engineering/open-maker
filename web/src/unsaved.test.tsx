@@ -1,5 +1,6 @@
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
+import { api, Trouble } from "./api/client";
 import type { Change, Design, Version, WholeDesign } from "./api/types";
 import { forget, useBent, useChanges } from "./live/live";
 import { useMaker } from "./state";
@@ -37,6 +38,10 @@ function server() {
       asked.push("draw the code");
       return answer({ version: add({ wide: 40 }), design: design() });
     }
+    if (path === "/api/size-lock") {
+      asked.push(`lock ${more!.body}`);
+      return answer({ design: { ...design(), locked: ["wide"] } });
+    }
     if (path === "/api/check") {
       asked.push(`measure ${given!.number}`);
       return answer({ rows: [] });
@@ -69,9 +74,50 @@ const bend = (result: Awaited<ReturnType<typeof page>>, to: number) => act(async
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   act(() => forget());
   window.localStorage.clear();
   vi.unstubAllGlobals();
+});
+
+it("locks a size on the shown design without saving a version or losing the hand edit", async () => {
+  const { asked } = server();
+  const result = await page();
+  await bend(result, 30);
+  asked.length = 0;
+  await act(async () => { await result.current.maker.lock("wide", true); });
+  expect(asked).toEqual(['lock {"design":"tray","number":1,"name":"wide","locked":true}']);
+  expect(result.current.maker.now.design?.locked).toEqual(["wide"]);
+  expect(result.current.maker.now.version?.number).toBe(1);
+  expect(result.current.changes.unsaved).toBe(true);
+});
+
+it("reverts a refused lock and holds back a message sent while it was pending", async () => {
+  const { asked } = server();
+  const result = await page();
+  let refuse!: (error: Error) => void;
+  vi.spyOn(api, "sizeLock").mockImplementation(() => new Promise((_resolve, reject) => { refuse = reject; }));
+  await act(async () => { void result.current.maker.lock("wide", true); });
+  expect(result.current.maker.now.design?.locked).toEqual(["wide"]);
+  let sent!: Promise<boolean>;
+  await act(async () => { sent = result.current.maker.send("Make it taller", null, []); });
+  await act(async () => refuse(new Trouble("This version changed.")));
+  expect(await sent).toBe(false);
+  expect(asked).not.toContain("say it about 1");
+  expect(result.current.maker.now.design?.locked).toBeUndefined();
+  expect(result.current.maker.now.trouble).toBe("This version changed.");
+});
+
+it("ignores a lock reply to an older view of the same design", async () => {
+  server();
+  const result = await page();
+  const design = result.current.maker.now.design!;
+  let finish!: () => void;
+  vi.spyOn(api, "sizeLock").mockImplementation(() => new Promise((resolve) => { finish = () => resolve({ design: { ...design, locked: ["wide"] } }); }));
+  await act(async () => { void result.current.maker.lock("wide", true); });
+  await act(() => result.current.maker.open("tray"));
+  await act(async () => finish());
+  expect(result.current.maker.now.design?.locked).toBeUndefined();
 });
 
 it("saves what was changed before anybody else gets the design: the AI, the look at printing and the code", async () => {
@@ -120,6 +166,18 @@ it("measures the version that has just come, and not the one before", async () =
   await act(() => maker.open("tray"));
   await act(async () => void (await maker.program("other code")));
   expect(asked.filter((one) => one.startsWith("measure"))).toEqual(["measure 1", "measure 2"]);
+});
+
+it("measures what is saved when another printer is chosen, and makes no version", async () => {
+  const { asked } = server();
+  const result = await page();
+  await act(() => result.current.maker.check());
+  await bend(result, 30);
+  asked.length = 0;
+  await act(() => result.current.maker.printer({ name: "Bambu Lab A1 mini" }));
+  expect(asked).toEqual(["measure 1"]);
+  expect(result.current.maker.now.checks).toEqual({ design: "tray", number: 1, rows: [] }); // while it is null, the open list asks for it, and that saves
+  expect(result.current.changes.unsaved).toBe(true);
 });
 
 it("sends nothing when it can't be saved, says why, and keeps the change", async () => {

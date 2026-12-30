@@ -203,7 +203,7 @@ def test_two_designs_that_find_out_at_once_both_go_on(maker: Maker, monkeypatch:
         return "done"
 
     monkeypatch.setattr(its, "_run", run)
-    its.work(SimpleNamespace(stopped=False, session=lambda _: None, line=lambda *_: None), How())
+    its.work(Turn(maker.engine, maker.designs, maker.designs.new("Tray"), maker.plugins, "A tray"), How())
     assert tries == [False, True] and its.with_settings
 
 
@@ -837,10 +837,67 @@ def test_the_example_in_the_instructions_draws() -> None:
     from open_maker.engine.program import validate_source
 
     code = INSTRUCTIONS.read_text(encoding="utf-8").split("```python\n", 1)[1].split("```", 1)[0]
-    assert set(validate_source(code)) == {"width", "height"}
+    assert {name: size["kind"] for name, size in validate_source(code).items()} == {"width": "length", "height": "length"}
 
 
 @draws
 def test_the_example_in_the_instructions_really_draws(engine: Native) -> None:
     code = INSTRUCTIONS.read_text(encoding="utf-8").split("```python\n", 1)[1].split("```", 1)[0]
     assert engine.draw(code).triangles
+
+
+@draws
+def test_draw_reports_worker_memory_and_offers_one_lighter_build_only_when_needed(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.engine import box
+
+    turn = Turn(maker.engine, maker.designs, maker.designs.new("Tray"), maker.plugins, "A tray")
+    monkeypatch.setattr(box.Box, "_memory", lambda _: 600 * 1024**2)
+    plain = json.loads(turn.use("draw", {"program": TRAY}).text)
+    assert plain["peak_mib"] == 600 and "optimise" not in plain
+    monkeypatch.setattr(box.Box, "_memory", lambda _: 1700 * 1024**2)
+    heavy = json.loads(turn.use("resize", {"sizes": {"width": 50}}).text)
+    assert heavy["peak_mib"] == 1700 and "optimise" in heavy
+    assert turn.design.shown == heavy["version"]
+
+
+@draws
+@pytest.mark.parametrize("outcome", ["lighter", "heavier", "lost hole", "moved hole", "changed slider", "failed"])
+def test_one_lighter_build_must_earn_its_version(maker: Maker, monkeypatch: pytest.MonkeyPatch, outcome: str) -> None:
+    from open_maker.engine import box
+
+    turn = Turn(maker.engine, maker.designs, maker.designs.new("Tray"), maker.plugins, "A tray with a hole")
+    first = TRAY.replace("20, p[\"high\"])", '20, p["high"]) - Cylinder(4, 50)')
+    monkeypatch.setattr(box.Box, "_memory", lambda _: 1750 * 1024**2)
+    assert not turn.use("draw", {"program": first}).failed
+    program = {
+        "lost hole": TRAY,
+        "moved hole": first.replace("Cylinder(", "Pos(5, 0, 0) * Cylinder("),
+        "changed slider": first.replace('"max": 80', '"max": 70'),
+        "failed": "bad",
+    }.get(outcome, first + "\n")
+    monkeypatch.setattr(box.Box, "_memory", lambda _: (1800 if outcome == "heavier" else 800) * 1024**2)
+    reply = turn.use("draw", {"program": program, "optimise": 1, "title": "unwanted rename"})
+    if outcome == "lighter":
+        assert not reply.failed and json.loads(reply.text)["peak_mib"] == 800
+        assert turn.design.shown == 2
+    else:
+        assert "kept" in reply.text.lower() and turn.design.shown == 1
+    assert turn.design.title == "Tray"
+    assert turn.use("draw", {"program": first, "optimise": 1}).failed
+    assert len(turn.design.versions) == (2 if outcome == "lighter" else 1)
+
+
+@draws
+def test_memory_failure_recovers_at_the_requested_sizes(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.engine import box
+
+    turn = Turn(maker.engine, maker.designs, maker.designs.new("Tray"), maker.plugins, "Wider tray")
+    assert not turn.use("draw", {"program": TRAY}).failed
+    monkeypatch.setattr(box.Box, "_memory", lambda _: 2100 * 1024**2)
+    failed = turn.use("resize", {"sizes": {"width": 60}})
+    assert failed.failed and "construction" in failed.text and "draw" in failed.text
+    assert turn.design.shown == 1
+    monkeypatch.setattr(box.Box, "_memory", lambda _: 700 * 1024**2)
+    kept = json.loads(turn.use("draw", {"program": TRAY + "\n"}).text)
+    assert kept["sizes"]["width"] == 60 and turn.design.shown == 2
+    assert "optimise" in instructions(maker.plugins)

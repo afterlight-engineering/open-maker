@@ -114,14 +114,23 @@ def _written(writer, part, path: str) -> bool:  # noqa: ANN001
 def _step(shapes: list, path: str) -> bool:
     """The exact shapes, each with its name, for other CAD programs and for workshops that mill, cut or bend."""
 
+    from OCP.BRep import BRep_Tool  # pyright: ignore[reportAttributeAccessIssue]
     from OCP.IFSelect import IFSelect_ReturnStatus
     from OCP.Interface import Interface_Static
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_VERTEX  # pyright: ignore[reportAttributeAccessIssue]
 
     writer = STEPControl_Writer()
     Interface_Static.SetCVal_s("write.step.unit", "MM")
     for name, shape in shapes:
         Interface_Static.SetCVal_s("write.step.product.name", name)
+        # An average can understate a seam's actual uncertainty and lose a face
+        # on import. Report the native tolerances in mm without editing the solid.
+        tolerance = max(BRep_Tool.MaxTolerance_s(shape.wrapped, kind) for kind in (TopAbs_EDGE, TopAbs_VERTEX))
+        if 0 < tolerance <= EXPORT_STEPS[0][0]:
+            writer.SetTolerance(tolerance)
+        else:
+            writer.UnsetTolerance()
         if writer.Transfer(shape.wrapped, STEPControl_AsIs) != IFSelect_ReturnStatus.IFSelect_RetDone:
             return False
     return writer.Write(path) == IFSelect_ReturnStatus.IFSelect_RetDone
@@ -152,7 +161,6 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
     return shape
 
 
-MOST_PARTS = 12
 SAID = ("lies_on", "opens", "on", "bends")  # about a part, beside its shape
 
 
@@ -162,8 +170,8 @@ def _export_parts(given: dict, output: str, rough: bool = False) -> list:
     ``{"Box": box, "Lid": {"shape": lid, "lies_on": "top", "opens": {"up": 40}}}``. Open Maker itself looks whether that makes sense.
     """
 
-    if not 1 <= len(given) <= MOST_PARTS:
-        raise ValueError(f"A design has 1 to {MOST_PARTS} parts, not {len(given)}")
+    if not given:
+        raise ValueError("A design needs at least one part.")
     told, triangles = [], []
     for at, (name, one) in enumerate(given.items()):
         more = one if isinstance(one, dict) else {"shape": one}
@@ -212,6 +220,8 @@ class Rounding:
         """Another drawing."""
 
         self.left_sharp = 0
+        self.smaller = 0
+        self.first_reduction: tuple[float, float] | None = None
         self.until: float | None = None
 
     def apply(self) -> None:
@@ -266,7 +276,12 @@ class Rounding:
             """With the largest corners that fit, when those asked for do not."""
 
             def __init__(inner, width, height, radius, *more, **named) -> None:  # noqa: ANN001, ANN002, ANN003, N805
-                super().__init__(width, height, min(radius, 0.499 * min(width, height)), *more, **named)
+                fitted = min(radius, 0.499 * min(width, height))
+                super().__init__(width, height, fitted, *more, **named)
+                if fitted < radius:
+                    self.smaller += 1
+                    if self.first_reduction is None:
+                        self.first_reduction = float(radius), float(fitted)
 
         return RectangleRounded
 
@@ -312,6 +327,8 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         if sizes is None and request.get("step") and not _step(_named(given, request["name"]), request["step"]):
             raise ValueError("build123d could not write the STEP file")
         result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts}
+        if ROUNDING_HERE.first_reduction is not None:
+            result["smaller"] = [ROUNDING_HERE.smaller, *ROUNDING_HERE.first_reduction]
     except Exception as exc:  # Child sends a structured, parent-sanitised failure only.  # noqa: BLE001
         result = {"ok": False, "exception": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
     beside = result_path.with_suffix(".new")

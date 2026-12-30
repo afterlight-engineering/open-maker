@@ -333,3 +333,22 @@ def test_compare_follows_a_queued_slice_and_a_cache_hit(maker: Maker, engine: Lo
     assert maker.post("/api/printing/status", ticket)["result"]["use"] == "strong"
     assert maker.post("/api/printing/slice", {**request, "use": "looks"})["job"] == first["job"]
     assert maker.post("/api/check/supports", request)["use"] == "looks"
+
+
+def test_automatic_brim_repacking_matches_review_and_batch(maker: Maker, engine: Local) -> None:
+    design = kept_in(maker, (Part("Panel", box_of((0, 0, 0), (250, 100, 4))), Part("Peg", box_of((0, 0, 4), (6, 6, 34)))))
+    request = {"design": design.id, "number": 1}
+    plan = maker.post("/api/printing/plates", request)
+    assert [(p["name"], p["plate"]) for p in plan["arrangement"]["placements"]] == [("Panel", 1), ("Peg", 2)]
+    batch = maker.post("/api/printing/slice", {**request, "all_plates": True})
+    assert [(f["plate"], f["parts"], f["brim"]) for f in batch["files"]] == [(1, ["Panel"], False), (2, ["Peg"], True)]
+    assert [run[3] for run in engine.runs] == [False, True]
+
+
+def test_download_rechecks_replaced_mesh_in_same_version(maker: Maker, engine: Local) -> None:
+    design = a_block(maker, 20, 20, 10)
+    row = maker.post("/api/printing/slice", {"design": design.id, "number": 1})
+    (design.folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (10, 20, 10))))
+    with pytest.raises(MakerError) as error, maker.slicing.download(row["job"]):
+        pytest.fail("The old download must be refused.")
+    assert error.value.code == "slicing_changed"

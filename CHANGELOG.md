@@ -2,6 +2,9 @@
 
 ## Not released yet
 
+- **More than twelve parts.** Give each piece a name. Large assemblies still need to fit within the time and memory available for a drawing.
+
+- **Sliders can say what they measure.** New designs can show millimetres, degrees or percentages in any language. Counts such as the number of holes stay whole. Older designs still work. *Adjust* also tells you when a corner had to be smaller to fit.
 - **Your AI looks things up on the web.** Say "a stand for my iPhone 17 Pro" or "a lamp for a light I can buy", and it finds the real size and uses it. It works with Claude Code, Codex and your own Anthropic API key, from the start. The chat shows each search, and the pages it came from. When it may know files or notes of yours, you’re asked before it searches. You can switch it off under *Settings*, *Your AI*. [Who learns what](docs/your-data.md#when-it-looks-something-up-on-the-web)
 - **Every design has a slider for its size.** *Size* is the first one under *Adjust*, also in the designs that you have already. It makes all of it larger or smaller, from 50 to 200 %, and you can type any number from 5 to 2000. The design follows your hand, and *Undo*, *Reset* and *Save* work as with the other sliders. Your files come out in that size, and *Will it print?* looks at the design as large as you'll print it. Holes for a screw or a phone grow along too, and a line says so.
 - **Your AI chooses better sliders.** First comes what you'd change first, such as how tall or how many. Then what it has to fit, such as your phone. Walls and gaps are only there when strength or a fit depends on them.

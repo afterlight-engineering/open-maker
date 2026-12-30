@@ -133,11 +133,13 @@ def step(file: Path) -> tuple[np.ndarray, str]:
     while faces.More():
         face, place = TopoDS.Face_s(faces.Current()), TopLoc_Location()
         mesh = BRep_Tool.Triangulation_s(face, place)
-        if mesh is not None:
-            move = place.Transformation()
-            points = np.array([[at.X(), at.Y(), at.Z()] for at in (mesh.Node(number).Transformed(move) for number in range(1, mesh.NbNodes() + 1))])
-            corners = np.array([mesh.Triangle(number).Get() for number in range(1, mesh.NbTriangles() + 1)], dtype=np.int64) - 1
-            parts.append(points[corners[:, ::-1] if face.Orientation() == TopAbs_REVERSED else corners])
+        # A successful transfer can still leave one face without a triangulation.
+        if mesh is None or not mesh.NbTriangles():
+            raise Unreadable("A STEP face could not be drawn.")
+        move = place.Transformation()
+        points = np.array([[at.X(), at.Y(), at.Z()] for at in (mesh.Node(number).Transformed(move) for number in range(1, mesh.NbNodes() + 1))])
+        corners = np.array([mesh.Triangle(number).Get() for number in range(1, mesh.NbTriangles() + 1)], dtype=np.int64) - 1
+        parts.append(points[corners[:, ::-1] if face.Orientation() == TopAbs_REVERSED else corners])
         faces.Next()
     if not parts:
         raise Unreadable

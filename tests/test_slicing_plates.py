@@ -211,3 +211,19 @@ def test_incomplete_mesh_and_unreadable_excluded_areas_are_rejected(maker: Maker
     for rectangle in ((10, 10, 10, 15), (0, 0, float("nan"), 10)):
         with pytest.raises(MakerError, match="excluded"):
             plates.plan(maker.designs, design, version, USUAL, exclusions=[rectangle])
+
+
+def test_overview_positions_match_the_objects_on_each_exported_plate(maker: Maker) -> None:
+    pieces = (Part("Base", box_of((4, 5, 6), (160, 156, 8))), Part("Lid", box_of((9, 11, 9), (16, 155, 159)), "left"))
+    design = kept_in(maker, pieces)
+    version = maker.designs.version(design, 1)
+    layout = plates.plan(maker.designs, design, version, USUAL)
+    assert len(layout.placements) == 2
+    for number, (piece, pose) in enumerate(zip(pieces, layout.placements, strict=True), 1):
+        assert pose["name"] == piece.name and pose["plate"] == number
+        corners = np.asarray(piece.triangles).reshape(-1, 3)
+        middle = (corners.min(axis=0) + corners.max(axis=0)) / 2
+        shown = (corners - middle) @ np.array(pose["axes"]).reshape(3, 3).T + pose["center"]
+        (actual,) = placed(layout.model(number)[0])
+        np.testing.assert_allclose(shown.min(axis=0), actual.min(axis=0), atol=0.001)
+        np.testing.assert_allclose(shown.max(axis=0), actual.max(axis=0), atol=0.001)

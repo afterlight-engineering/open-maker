@@ -3,13 +3,18 @@ import type { Mesh } from "three";
 import type { AreaSelection, BuiltRevision, Limits } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { Pop } from "../components/Pop";
+import { Slider } from "../components/Slider";
 import type { Paint } from "../filaments/look";
 import { useEscape } from "../lib/keyboard";
 import { size } from "../lib/sizes";
 import { useTall } from "../lib/small";
-import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
+import { useMovingGeometry } from "../live/useMovingGeometry";
+import { PartsCard, roomBeside, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
+import type { PlateOverview } from "../printing/usePlates";
+import { SlicePaths } from "../printing/SlicePaths";
+import { SlicePreview, useSliceInspection, type SliceSource } from "../printing/SlicePreview";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
 import { View, type From, type Room } from "./View";
@@ -19,6 +24,10 @@ export interface StageProps {
   version: number | null;
   colour: Paint;
   room: Room;
+  plate?: readonly number[];
+  overview?: PlateOverview | null;
+  sliced?: SliceSource;
+  onCloseSlice?: () => void;
   dimmed: boolean;
   area: AreaSelection | null;
   /** Present when an AI is ready: then a spot can be chosen to talk about. */
@@ -43,7 +52,9 @@ const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["sid
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: given, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
+export function Stage({ built, version, colour, room: given, plate, overview = null, sliced, onCloseSlice, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
+  const inspection = useSliceInspection(sliced?.job, sliced?.colour ?? colour.hexes[0], sliced?.batch?.id);
+  const slice = inspection.view;
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -60,7 +71,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
     setCut(null);
     lookFrom("corner");
   };
-  const spot = useAreaSelection({ built: seen, version, area, onSelectArea: onArea, surface, facings, canvas });
+  const spot = useAreaSelection({ built: seen, version, area, onSelectArea: sliced || overview ? undefined : onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
   // On a phone the words of the bar may stand in a second row. The design stands above that as well.
   const phone = given.held === "below";
@@ -68,38 +79,53 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
   const second = phone ? Math.max(0, bar - size("--tool") - 2 * size("--x4")) : 0;
   const free = second ? { ...given, bottom: given.bottom + second, sheet: (given.sheet ?? 0) + second } : given;
   const beside = roomBeside(free, window.innerWidth, true);
-  const parts = useParts(built, beside.narrow);
-  const steps = useSteps(built, parts, rests);
+  const [pulling, setPulling] = useState(false);
+  const drawing = useMovingGeometry(built);
+  const parts = useParts(built, beside.narrow, seen ?? drawing.geometry, drawing.adjusting);
+  const assembly = parts?.changedList ? null : built;
+  const steps = useSteps(assembly, parts, rests);
   const putTogether = (open: boolean) => {
     reset();
     steps?.show(open);
   };
-  const [picking, setPicking] = useState(false);
-  const aside = roomToPick(picking, window.innerWidth);
   const around = steps?.open ? roomForSteps(free, window.innerWidth) : parts && !parts.folded ? beside.room : free;
-  const trying = useTryIt(built, { seen, room: { ...around, left: around.left + aside, briefly: (around.briefly ?? 0) + aside }, filament: colour, parts, rests: !onAsk, onAsk });
-  const { room } = trying;
+  const trying = useTryIt(built, { seen, room: around, filament: colour, parts, rests: !onAsk, onAsk });
+  const room = sliced || overview ? free : trying.room;
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
-        {spot.probe}
-        {trying.scene}
+      <View built={built} drawing={drawing} fitOnResize={!turned} pulling={pulling} colour={colour} room={room} overview={overview} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
+        sliceHeight={slice?.layers.at(-1)?.height ?? 0} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? parts} moved={trying.moved}>
+        {sliced && slice ? <SlicePaths filament={inspection.filament} layers={slice.layers} plate={sliced.plate} roles={inspection.roles} hidden={slice.hidden}
+          first={slice.only ? slice.layer : 1} last={slice.layer} current={inspection.visible} /> : !sliced && !overview ? <>{spot.probe}{trying.scene}</> : null}
       </View>
-      {spot.layer}
-      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} of={built?.of} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
-      {built ? (
+      {!sliced && !overview && spot.layer}
+      {!sliced && !overview && (steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} of={assembly?.of} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPulling={setPulling} /> : null)}
+      {overview ? (
+        <div className="foot" style={{ left: room.left, right: room.right }}>
+          <div className="foot-row"><div className="card bar">
+            <button type="button" className="text-button" onClick={() => lookFrom("top")}>Top view</button>
+            <button type="button" className="text-button" onClick={reset}>Reset view</button>
+          </div></div>
+        </div>
+      ) : sliced ? (
+        <div className="foot" style={{ left: room.left, right: room.right }}>
+          <div className="foot-row" ref={phone ? barRef : undefined}>
+            <SlicePreview batch={sliced.batch} inspection={inspection} close={onCloseSlice ?? reset} top={() => lookFrom("top")} reset={reset} />
+          </div>
+        </div>
+      ) : built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>
             <div className="tools">
             {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} /> : cut ? (
-              <div className="card bar" role="group" aria-label="Cut through">
+              <div className="card bar cut-through" role="group" aria-label="Cut through">
                 {CUTS.map(([axis, says]) => (
                   <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} data-hint={cut.axis === axis ? "Press again for the other half" : undefined} onClick={() => setCut(cut.axis === axis ? { ...cut, turned: !cut.turned } : { ...cut, axis })}>
                     {says}
                   </button>
                 ))}
-                <input type="range" min={2} max={98} value={cut.at * 100} aria-label="How far" style={{ "--at": `${((cut.at * 100 - 2) / 96) * 100}%` } as React.CSSProperties} onChange={(event) => setCut({ ...cut, at: Number(event.target.value) / 100 })} />
+                <Slider min={2} max={98} value={cut.at * 100} aria-label="How far" onChange={(event) => setCut({ ...cut, at: event.target.valueAsNumber / 100 })} />
                 <button type="button" className="done" onClick={() => setCut(null)}>Done</button>
               </div>
             ) : spot.selecting ? (

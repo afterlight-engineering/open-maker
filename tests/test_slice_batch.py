@@ -1,0 +1,151 @@
+"""One reviewed set of files for all physical plates in a design."""
+
+from __future__ import annotations
+
+from io import BytesIO
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import pytest
+from conftest import Ask
+from test_designs import box_of
+from test_local_slicing import Local
+from test_parts import Part, kept_in
+from test_plugins import until
+from test_printers import A1, MINI
+from test_slice_review import CODE, PRINT, sliced
+
+from open_maker.engine.errors import MakerError
+from open_maker.printing.registry import Registry
+from open_maker.server import Maker
+
+
+class Plates(Local):
+    stop_at = 0
+    change_at = 0
+    wrong_profile_at = 0
+    error_at = 0
+    invalid_at = 0
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.files: list[Path] = []
+        self.configurations = 0
+
+    def configure(self, **options) -> None:
+        super().configure(**options)
+        self.configurations += 1
+
+    def slice(self, files: list[Path], settings: str, supports: bool, brim: bool) -> dict:
+        n = len(self.runs) + 1
+        row = super().slice(files, settings, supports, brim)
+        if n == self.wrong_profile_at:
+            row["profile"]["nozzle"] = "0.2"
+        if n == self.error_at:
+            raise RuntimeError("private diagnostic")
+        if n == self.stop_at:
+            raise MakerError(422, "slicer_failed", "Cannot slice.")
+        if n == self.change_at:
+            self.revision_id = "changed"
+        file = files[0].with_name("plate.gcode.3mf")
+        with ZipFile(file, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("Metadata/plate_1.gcode", CODE + f"; plate {n}".encode())
+            if n == self.invalid_at:
+                archive.writestr("Metadata/plate_2.gcode", CODE)
+        self.files.append(file)
+        return {**row, "file": file.name, "layers": 2}
+
+
+@pytest.fixture
+def engine(maker: Maker) -> Plates:
+    local = Plates()
+    maker.slicers = Registry(maker.plugins, {"OrcaSlicer": lambda: local})
+    maker.post("/api/printer", {"name": A1})
+    return local
+
+
+def request_for(maker: Maker, count: int = 5) -> dict:
+    parts = tuple(Part(f"Panel {i}", box_of((0, 0, i * 4), (180, 180, i * 4 + 3))) for i in range(count))
+    design = kept_in(maker, parts, "Tall box")
+    return {"design": design.id, "number": 1, "all_plates": True, "process": {"wall_loops": 4}, "brim": True, "supports": False}
+
+
+def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Maker, engine: Plates) -> None:
+    request = request_for(maker)
+    engine.release.clear()
+    ticket = maker.post(f"{PRINT}/slice", {**request, "background": True})
+    try:
+        until(lambda: bool(engine.runs))
+        assert maker.post(f"{PRINT}/status", ticket) == {"state": "running", "plate": 1, "plates": 5}
+    finally:
+        engine.release.set()
+    until(lambda: not maker.slicing.jobs.busy)
+    status = maker.post(f"{PRINT}/status", ticket)
+    assert status["state"] == "done"
+    batch = status["result"]
+    assert batch["filename"] == "Tall-box-v1.zip"
+    rows = batch["files"]
+    assert len(rows) == len(engine.runs) == 5 and engine.configurations == 1
+    assert len({run[1:] for run in engine.runs}) == 1
+    assert len({row["job"] for row in rows}) == 5
+    for n, row in enumerate(rows, 1):
+        assert row["plate"] == n and row["plates"] == 5 and len(row["parts"]) == 1
+        assert row["filename"] == f"Tall-box-v1-plate-{n}.gcode.3mf"
+        assert ask(f"{PRINT}?preview={row['job']}")[0] == 200
+        assert ask(f"{PRINT}/download?job={row['job']}") == (200, engine.files[n - 1].read_bytes())
+    path = f"{PRINT}/download?batch={batch['batch']}"
+    for option in ("", "&format=gcode"):
+        code, data = ask(path + option)
+        assert code == 200
+        with ZipFile(BytesIO(data)) as archive:
+            assert archive.namelist() == [row["filename"].removesuffix(".3mf") if option else row["filename"] for row in rows]
+            for n, name in enumerate(archive.namelist(), 1):
+                assert archive.read(name) == (CODE + f"; plate {n}".encode() if option else engine.files[n - 1].read_bytes())
+    assert len(engine.runs) == 5
+    assert ask(path + "&format=other")[0] == 422
+    assert ask(path + "&job=" + rows[0]["job"])[0] == 422
+    assert ask(f"{PRINT}/download?batch=../missing")[0] == 404
+    for _ in range(4):
+        sliced(maker)
+    assert ask(path)[0] == 404
+    assert all(not file.exists() for file in engine.files[:5])
+    with pytest.raises(MakerError, match="expired"):
+        maker.post(f"{PRINT}/status", ticket)
+
+
+@pytest.mark.parametrize("cause", ["stop_at", "change_at", "wrong_profile_at", "error_at"])
+def test_batch_failure_discards_earlier_plates_and_identifies_the_failure(maker: Maker, engine: Plates, cause: str) -> None:
+    setattr(engine, cause, 2)
+    ticket = maker.post(f"{PRINT}/slice", {**request_for(maker), "background": True})
+    until(lambda: not maker.slicing.jobs.busy)
+    status = maker.post(f"{PRINT}/status", ticket)
+    assert status["state"] == "failed" and "Plate 2 of 5" in status["error"]["message"]
+    assert "private diagnostic" not in status["error"]["message"]
+    assert len(engine.runs) == 2 and all(not file.exists() for file in engine.files)
+    assert not maker.slicing.jobs.busy
+
+
+@pytest.mark.parametrize("cause", ["file", "printer", "archive"])
+def test_no_partial_or_stale_zip(ask: Ask, maker: Maker, engine: Plates, cause: str) -> None:
+    if cause == "archive":
+        engine.invalid_at = 2
+    batch = maker.post(f"{PRINT}/slice", request_for(maker, 2))
+    if cause == "file":
+        engine.files[-1].write_bytes(b"changed")
+    elif cause == "printer":
+        maker.post("/api/printer", {"name": MINI})
+    path = f"{PRINT}/download?batch={batch['batch']}"
+    for suffix in (["&format=gcode"] if cause == "archive" else ["", "&format=gcode"]):
+        code, data = ask(path + suffix)
+        assert code in (404, 409, 422) and "error" in data
+
+
+def test_batch_requests_are_native_only_and_cannot_also_select_a_plate(maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = request_for(maker, 2)
+    for endpoint, invalid in (("slice", {"plate": 1}), ("slice", {"all_plates": 1}), ("plates", {}), ("advice", {})):
+        with pytest.raises(MakerError):
+            maker.post(f"{PRINT}/{endpoint}", {**data, **invalid})
+    monkeypatch.setattr(maker.slicers, "open", lambda *args: pytest.fail("A plugin was opened"))
+    with pytest.raises(MakerError, match="installed slicer"):
+        maker.post(f"{PRINT}/slice", {**data, "slicer": "an external plugin"})
+    assert not engine.runs

@@ -52,7 +52,7 @@
 .theme b { overflow: hidden; padding-left: var(--x2); font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .theme small { overflow: hidden; padding-left: var(--x2); text-overflow: ellipsis; white-space: nowrap; }
 .theme[data-on] b { font-weight: 600; }
-.theme input:focus-visible ~ .theme-picture { outline: 2px solid var(--forest); outline-offset: 3px; }
+.theme input:focus-visible ~ b { color: var(--olive); }
 .theme-tick { position: absolute; top: var(--x8); right: var(--x8); }
 .theme-tick circle { fill: var(--forest); }
 .theme-tick path { fill: none; stroke: var(--on-forest); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -106,9 +106,10 @@
 .picker { display: grid; gap: var(--x12); }
 .picker-area { position: relative; height: calc(4.4 * var(--row)); border-radius: var(--r-tile); background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, var(--hue)); cursor: crosshair; touch-action: none; }
 .picker-knob { position: absolute; width: 24px; height: 24px; margin: -12px; border: 3px solid #fff; border-radius: 50%; background: var(--colour); box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
-.picker input.picker-hue[type="range"] { height: 18px; border-radius: 9px; background: linear-gradient(90deg, #f00, #ff0 16.7%, #0f0 33.3%, #0ff 50%, #00f 66.7%, #f0f 83.3%, #f00); }
-.picker input.picker-hue[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; border: 3px solid #fff; background: var(--hue); box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
-.picker input.picker-hue[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid #fff; background: var(--hue); box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
+.picker-knob:focus-visible { scale: 1.35; }
+.picker .slide::before { background: linear-gradient(90deg, #f00, #ff0 16.7%, #0f0 33.3%, #0ff 50%, #00f 66.7%, #f0f 83.3%, #f00); }
+.picker .slide::after { display: none; }
+.picker .slide > i { background: var(--hue); }
 .picker-row { display: flex; align-items: center; gap: var(--x6); }
 .picker-hex { width: 8em; background: var(--paper); }
 @media (max-width: 699px) { .settings .own { grid-template-columns: minmax(0, 1fr); } .themes { grid-template-columns: 1fr 1fr; } .own-end input { flex: 1 1 100%; order: -1; } }

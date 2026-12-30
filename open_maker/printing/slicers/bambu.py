@@ -39,6 +39,7 @@ LIMIT = 300
 _GCODE_HEADER = 256 * 1024
 _GCODE_LINE = 64 * 1024
 _OBJECT = re.compile(rb"; start printing object, unique label id: ([0-9]{1,20})")
+_OBJECT_ID = re.compile(rb"; OBJECT_ID: ([0-9]{1,20})")
 _XML_LIMIT = 4 * 1024 * 1024
 _VERSION = re.compile(r"[0-9][0-9A-Za-z.+-]{1,31}\Z")
 _VERSION_LIMIT = 65536
@@ -375,16 +376,24 @@ def verify_objects(model: bytes, file: Path) -> None:
                 raise ValueError
             if expected == 1:  # Bambu Studio omits labels on a single-object plate.
                 return
-            labels = set()
+            labels: set[int] = set()
+            # Bambu Studio may omit exclusion labels and mark toolpaths with OBJECT_ID.
+            # Keep the two numbering schemes separate so a missing object cannot pass.
+            object_ids: set[int] = set()
             with archive.open("Metadata/plate_1.gcode") as gcode:
                 while line := gcode.readline(_GCODE_LINE + 1):
                     if len(line) > _GCODE_LINE:
                         raise ValueError
-                    if match := _OBJECT.fullmatch(line.rstrip()):
+                    line = line.rstrip()
+                    if match := _OBJECT_ID.fullmatch(line):
+                        object_ids.add(int(match[1]))
+                        if len(object_ids) > expected:
+                            raise ValueError
+                    elif match := _OBJECT.fullmatch(line):
                         labels.add(int(match[1]))
                         if len(labels) > expected:
                             raise ValueError
-            if len(labels) != expected:
+            if len(labels or object_ids) != expected:
                 raise ValueError
     except (OSError, KeyError, ValueError, RuntimeError, ElementTree.ParseError, zipfile.BadZipFile) as exc:
         raise MakerError(422, "slicing_objects", "Open Maker couldn't verify every object on this plate. Open the model 3MF in your slicer and check the layout.") from exc

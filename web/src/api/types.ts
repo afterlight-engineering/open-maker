@@ -14,6 +14,10 @@ export interface Mesh {
 }
 
 export interface Size {
+  kind?: "length" | "angle" | "count" | "ratio" | "percent";
+  max_from?: string;
+  max_factor?: number;
+  max_offset?: number;
   value: number;
   min: number;
   max: number;
@@ -41,6 +45,8 @@ export interface Version {
 export interface Design {
   id: string;
   title: string;
+  /** Sizes the AI must keep. A person can still set them by hand. */
+  locked?: string[] | undefined;
   made_at: string;
   shown: number;
   versions: { number: number; why: string; made_at: string }[];
@@ -62,6 +68,8 @@ export interface Change {
 
 /** A real filament, or one of our own eight colours: then it has no maker and no `id`. */
 export interface Filament {
+  /** Restore this preset only if it is still offered for the selected printer. */
+  profile?: string;
   id: string;
   maker: string;
   /** What the maker calls it, such as “PLA Matte”. */
@@ -77,9 +85,49 @@ export interface Filament {
   density?: number;
 }
 
+export interface PrinterAppearance {
+  frame?: "gantry" | "cantilever" | "enclosed";
+  body?: string;
+  accent?: string;
+}
+
+export interface PrinterPreview {
+  /** How wide, deep and high it prints, in mm. */
+  size: number[];
+  enclosed?: boolean;
+  appearance?: PrinterAppearance;
+}
+
+export interface Printer extends PrinterPreview {
+  /** Maker and name, as on our list. Empty when it isn’t on it: then only its sizes are known. */
+  name: string;
+  kind: "filament" | "resin";
+  slicer?: string;
+}
+
+/** One on our list, with its maker’s page that this is from. */
+export type ListedPrinter = Printer & {
+  from?: string;
+  maker?: string;
+  cover?: boolean;
+  nozzles?: number[];
+  /** For these beds size is the printable square inside the bed. */
+  bed?: "round" | "polygon";
+  unavailable?: boolean;
+};
+
+/** One from the list, one by its size, or none: for a design that means the one for all designs again. */
+export type PrinterWanted = { name: string } | Printer | { size: number[]; enclosed?: boolean } | { none: true };
+
+export interface FoundInSlicers {
+  found: (Printer & { slicer: string })[];
+  /** Where it looked. */
+  looked: string[];
+}
+
 export interface Filaments {
   on: boolean;
-  makers: { name: string; lines: { line: string; colours: number }[] }[];
+  makers: { name: string; lines: { line: string; colours: number; material?: string }[] }[];
   mine: Filament[];
   sources: { name: string; by: string; link: string }[];
 }
@@ -336,6 +384,7 @@ export interface Plugin {
   words: number | null;
   programs: { name: string; starts: string }[];
   programs_allowed: boolean;
+  fills?: "slicer";
   /** What goes on with it at the moment. The server knows, so each window shows the same. */
   job: PluginJob | null;
 }
@@ -412,6 +461,10 @@ export interface Health extends Limits {
   update: Update;
   /** The plugin “Filament colours” is switched on. */
   filaments?: boolean;
+  /** The one for all designs, once somebody has chosen it. */
+  printer?: Printer | null;
+  /** The designs that are for another one, by their ids. */
+  own_printers?: Record<string, Printer>;
   /** A plugin is being fetched or removed. */
   plugins_busy?: boolean;
   /** For each plugin on our list that isn't on: the words that call for it. */

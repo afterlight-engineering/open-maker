@@ -27,9 +27,22 @@ def is_closed(triangles: Sequence[Triangle], side_by_side: bool = False) -> bool
     corners = np.asarray(triangles, dtype=np.float64)
     if corners.ndim != 3 or corners.shape[1:] != (3, 3) or not len(corners) or not np.isfinite(corners).all():
         return False
+    if not _have_area(corners).all():
+        return False
     points = corners.reshape(-1, 3)
-    faces = _welded(points).reshape(-1, 3)
-    if (faces == np.roll(faces, -1, axis=1)).any() or not _have_area(corners).all():
+    if _paired(_welded(points).reshape(-1, 3), side_by_side):
+        return True
+    # A fine rounding can have several distinct corners in one weld cell. Keep the
+    # original faces only if they pair exactly, even for parts standing together.
+    exact = _numbered(points).reshape(-1, 3)
+    if not _paired(exact, False):
+        return False
+    # Two coincident triangles facing opposite ways would also pair all their edges.
+    return len(np.unique(np.sort(exact, axis=1), axis=0)) == len(exact)
+
+
+def _paired(faces: np.ndarray, side_by_side: bool) -> bool:
+    if (faces == np.roll(faces, -1, axis=1)).any():
         return False
     # An edge as one number, for each direction it can be walked in.
     count = int(faces.max()) + 1
@@ -99,9 +112,15 @@ def _welded(points: np.ndarray) -> np.ndarray:
     """The number of each corner. Corners in the same cell of the weld grid are one."""
 
     cells = np.rint((points - points.min(axis=0)) / DEFAULT_WELD_MM).astype(np.int64)
+    return _numbered(cells)
+
+
+def _numbered(points: np.ndarray) -> np.ndarray:
+    """Give identical triples the same corner number."""
+
     numbers = np.zeros(len(points), dtype=np.int64)
     for axis in range(3):  # three sorts of plain numbers are several times faster than one of whole rows
-        _, along = np.unique(cells[:, axis], return_inverse=True)
+        _, along = np.unique(points[:, axis], return_inverse=True)
         _, numbers = np.unique(numbers * (int(along.max()) + 1) + along.reshape(-1), return_inverse=True)
         numbers = numbers.reshape(-1)
     return numbers
@@ -113,4 +132,5 @@ def _have_area(corners: np.ndarray) -> np.ndarray:
     sides = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0], corners[:, 2] - corners[:, 1]
     longest = np.max([np.einsum("ij,ij->i", side, side) for side in sides], axis=0)
     normal = np.cross(sides[0], sides[1])
-    return np.sqrt(np.einsum("ij,ij->i", normal, normal)) > np.spacing(longest)
+    area = np.sqrt(np.einsum("ij,ij->i", normal, normal))
+    return np.isfinite(area) & (area > np.spacing(longest))

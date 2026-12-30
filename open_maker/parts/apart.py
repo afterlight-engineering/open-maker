@@ -58,14 +58,32 @@ def _along(one: np.ndarray, other: np.ndarray, axis: int) -> Standing:
 
 
 def pairs(corners: Sequence[np.ndarray]) -> Pairs:
-    return {(one, other): standing(corners[one], corners[other]) for one in range(len(corners)) for other in range(one + 1, len(corners))}
+    """An axial ray can hit both parts only if their boxes overlap on the other two axes.
+
+    Keep one row of candidate tests in memory. A distant part in line still obstructs removal.
+    """
+    if not corners:
+        return {}
+    boxes = np.asarray([rays.box_of(c) for c in corners])
+    low, high = boxes[:, 0], boxes[:, 1]
+    found: Pairs = {}
+    for one in range(len(corners) - 1):
+        after = one + 1
+        common = (low[after:] <= high[one]) & (high[after:] >= low[one])
+        for offset in np.flatnonzero(common.sum(axis=1) >= 2):
+            other = after + int(offset)
+            found[one, other] = standing(corners[one], corners[other])
+    return found
 
 
 def _ahead(how: Pairs, one: int, other: int, way: str) -> tuple[float, float]:
     """How much of ``other`` is ahead when ``one`` goes there, and how much of it is left behind."""
 
+    pair = how.get((min(one, other), max(one, other)))
+    if pair is None:
+        return 0.0, 0.0
     axis = int(np.flatnonzero(WAYS[way])[0])
-    stand = how[min(one, other), max(one, other)][axis]
+    stand = pair[axis]
     # What is in the way of the first going up is what is in the way of the second going down.
     ahead = stand.up if (WAYS[way][axis] > 0) == (one < other) else stand.down
     return (ahead if ahead > max(A_LITTLE * stand.common, 0.5) else 0.0), stand.common - ahead
@@ -207,7 +225,48 @@ def opening(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int) -> tu
     else:
         moves = {"move": (np.array(WAYS[part.opens["to"]], dtype=np.float64) * part.opens["by"]).tolist()}  # type: ignore[index]
     worst = int(np.argmax(found)) if found else 0
-    return moves, parts[others[worst]].name if found and found[worst] > a_little else None
+    if found and found[worst] > a_little:
+        return moves, parts[others[worst]].name
+    return moves, _obstruction(parts, corners, at, others, sense)
+
+
+def _obstruction(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int, others: Sequence[int], sense: int) -> str | None:
+    """Test the chosen motion, including the handle and anything else it carries."""
+
+    if not others:
+        return None
+    along = sorted(carried(parts, at))
+    angles = at_first(parts)
+    start = posed(parts, corners, angles) if angles else list(corners)
+    opening = parts[at].opens
+    if opening and "to" in opening:
+        # A short stop can fit entirely between two samples. Also try the point
+        # along the slide where the centres are closest, in the displayed pose.
+        end = posed(parts, corners, angles, opening_at=(at, 1.0, sense))
+        for one in along:
+            delta = end[one][0, 0] - start[one][0, 0]
+            square = float(delta @ delta)
+            if square < TOUCH_MM**2:
+                continue
+            middle = np.mean(rays.box_of(start[one]), axis=0)
+            for other in others:
+                towards = np.mean(rays.box_of(start[other]), axis=0) - middle
+                fraction = float(towards @ delta) / square
+                if 0 < fraction < 1:
+                    there = start.copy()
+                    there[one] = start[one] + fraction * delta
+                    if in_the_same_place(there, start, one, other):
+                        return parts[other].name
+    # The parent on its own was checked above. A joint can put it in a different pose.
+    for far in (*ON_THE_WAY, 0.5):
+        if len(along) == 1 and not angles and far in ON_THE_WAY:
+            continue
+        there = posed(parts, corners, angles, opening_at=(at, far, sense))
+        for one in along:
+            for other in others:
+                if in_the_same_place(there, start, one, other):
+                    return parts[other].name
+    return None
 
 
 # Bending
@@ -222,7 +281,8 @@ def carried(parts: Sequence[Part], at: int) -> set[int]:
     return found
 
 
-def posed(parts: Sequence[Part], corners: Sequence[np.ndarray], angles: Mapping[int, float]) -> list[np.ndarray]:
+def posed(parts: Sequence[Part], corners: Sequence[np.ndarray], angles: Mapping[int, float], *,
+          opening_at: tuple[int, float, int] | None = None) -> list[np.ndarray]:
     """All of them, with some joints bent by so many degrees. The page does the same (`web/src/parts/pose.ts`)."""
 
     names, there = {part.name: one for one, part in enumerate(parts)}, []
@@ -230,6 +290,8 @@ def posed(parts: Sequence[Part], corners: Sequence[np.ndarray], angles: Mapping[
         joint: int | None = at
         while joint is not None:
             part = parts[joint]
+            if opening_at and joint == opening_at[0]:
+                mine = opened(part, mine, opening_at[1], opening_at[2])
             if part.bends and angles.get(joint):
                 mine = turned(mine, part.bends["round"], angles[joint])
             joint = names[part.on] if part.on else None
@@ -246,8 +308,14 @@ def bending(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int) -> tu
 
     bends, along = parts[at].bends, carried(parts, at)
     others = [other for other in range(len(parts)) if other not in along]
-    for angle in (bends["from"] / 2, bends["from"], bends["to"] / 2, bends["to"]):  # type: ignore[index]
-        there = posed(parts, corners, {**at_first(parts), at: angle})
+    if not bends or not others:
+        return None
+    low, high = bends["from"], bends["to"]
+    # Keep existing reported angles first. Then check the saved pose and intermediate travel.
+    samples = (low / 2, low, high / 2, high, bends["at"], low / 4, low * 0.75, high / 4, high * 0.75)
+    angles = at_first(parts)
+    for angle in dict.fromkeys(samples):
+        there = posed(parts, corners, {**angles, at: angle})
         for one in sorted(along):
             for other in others:
                 if in_the_same_place(there, corners, one, other):
