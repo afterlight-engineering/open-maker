@@ -8,6 +8,7 @@ import math
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from xml.etree import ElementTree
 
 import numpy as np
 import pytest
@@ -20,6 +21,7 @@ from open_maker.engine import Drawing
 from open_maker.engine.geometry import binary_stl
 from open_maker.mcp_server import Visitors
 from open_maker.parts import bed, save
+from open_maker.parts.measure import measured
 from open_maker.parts.named import Part
 from open_maker.printers import printer, slicers
 from open_maker.printers.fit import fit
@@ -217,6 +219,26 @@ def test_another_printer_needs_three_numbers(ask: Ask) -> None:
     assert ask("/api/health")[1]["data"]["printer"]["size"] == [300, 300, 400]
 
 
+def test_a_replaced_mesh_is_checked_and_exported_again(ask: Ask, maker: Maker) -> None:
+    design = a_block(maker, 20, 20, 20)
+    ask("/api/printer", {"name": A1})
+    assert checked(ask, design.id)["fits"]["status"] == "good"
+    (design.folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (300, 300, 300))))
+    assert "44 mm too wide" in checked(ask, design.id)["fits"]["says"]
+    packed = ask(f"/api/designs/{design.id}/1.3mf")[1]
+    model = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(packed)).read("3D/3dmodel.model"))
+    xs = [float(vertex.attrib["x"]) for vertex in model.findall(".//{*}vertex")]
+    assert max(xs) - min(xs) == 300
+
+
+def test_measurements_follow_replaced_parts() -> None:
+    small = (Part("Box", box_of((0, 0, 0), (20, 20, 20))),)
+    large = (Part("Box", box_of((0, 0, 0), (300, 300, 300))),)
+    first = measured("replaced", 1, small)
+    assert measured("replaced", 1, small) is first
+    assert measured("replaced", 1, large).corners[0].max() == 300
+
+
 def test_a_design_in_parts_is_laid_on_the_bed_of_this_printer(ask: Ask, maker: Maker) -> None:
     def middles() -> list[list[float]]:
         packed = ask(f"/api/designs/{design.id}/1.3mf")[1]
@@ -310,6 +332,27 @@ def test_a_printer_with_two_nozzles_is_as_wide_as_one_of_them_reaches(ask: Ask) 
     assert listed()["Bambu Lab H2D"]["size"] == [325, 320, 325] and listed()["Bambu Lab H2C"]["size"] == [325, 320, 320]
 
 
+def test_inherited_sizes_stay_with_the_selected_profile(ask: Ask) -> None:
+    small = {"printable_area": ["0x0", "180x0", "180x180", "0x180"], "printable_height": 180}
+    slicer("OrcaSlicer", "Garage", {"common": {**small, "printable_height": 350}}, "user/111")
+    slicer("OrcaSlicer", "Garage", {"Garage": {"inherits": "common"}, "common": small}, "user/222")
+    assert ask("/api/printer/slicers", {})[1]["data"]["found"][0]["size"] == [180, 180, 180]
+
+
+def test_matching_profiles_in_two_accounts_are_ambiguous(ask: Ask) -> None:
+    bed = {"printable_area": ["0x0", "180x0", "180x180", "0x180"], "printable_height": 180}
+    slicer("OrcaSlicer", A1, {A1: bed}, "user/111")
+    slicer("OrcaSlicer", A1, {A1: {**bed, "printable_height": 150}}, "user/222")
+    assert ask("/api/printer/slicers", {})[1]["data"]["found"] == []
+
+
+def test_user_profile_can_inherit_a_system_profile(ask: Ask) -> None:
+    bed = {"printable_area": ["0x0", "180x0", "180x180", "0x180"], "printable_height": 180}
+    slicer("OrcaSlicer", "Garage", {"standard": {"inherits": "common"}, "common": bed})
+    slicer("OrcaSlicer", "Garage", {"Garage": {"inherits": "standard"}, "common": {**bed, "printable_height": 350}}, "user/222")
+    assert ask("/api/printer/slicers", {})[1]["data"]["found"][0]["size"] == [180, 180, 180]
+
+
 def test_a_printer_of_ones_own_in_a_slicer_brings_its_size_and_not_its_name(ask: Ask) -> None:
     slicer("OrcaSlicer", "Garage printer", {"Garage printer": {"printable_area": ["-5x0", "305x0", "305x300", "-5x300"], "printable_height": "405"}}, "user/default")
     found = ask("/api/printer/slicers", {})[1]["data"]["found"]
@@ -370,7 +413,7 @@ def test_machine_profiles_stay_in_the_slicer_folder(tmp_path: Path) -> None:
     folder = tmp_path / "system/test/machine"
     folder.mkdir(parents=True)
     for name in LEADS_OUT:
-        assert slicers._page(tmp_path, name) == {}
+        assert slicers._page(tmp_path, folder, name) == {}
 
 
 @needs_links
@@ -380,4 +423,4 @@ def test_machine_profiles_cannot_link_outside_the_folder(tmp_path: Path) -> None
     source = tmp_path / "other.json"
     source.write_text('{"printable_height": 100}')
     (folder / "Linked.json").symlink_to(source)
-    assert slicers._page(tmp_path, "Linked") == {}
+    assert slicers._page(tmp_path, folder, "Linked") == {}

@@ -176,6 +176,48 @@ def test_slicing_requires_a_chosen_filament_printer_and_a_new_local_output(maker
                 assert not native.calls
 
 
+def test_a_second_slice_must_write_output_for_its_settings(maker: Maker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    native = Native()
+    registry = Registry(maker.plugins, {"example": lambda: native})
+    printer.choose(maker.settings, printer.wanted({"name": A1}))
+    model = tmp_path / "model.stl"
+    model.write_bytes(b"fixture")
+    with registry.open("example") as session:
+        first = session.slice(model, "PLA", "looks", supports=False, brim=False)
+        with monkeypatch.context() as patch:
+            patch.setattr(native, "slice", lambda *args: {**first, "file": str(first["file"])})
+            with pytest.raises(MakerError, match="expected answer"):
+                session.slice(model, "PLA", "strong", supports=True, brim=True)
+        assert first["file"].read_text() == "fixture"
+        first["file"].write_text("old")
+        assert session.slice(model, "PLA", "strong", supports=True, brim=True)["file"].read_text() == "fixture"
+
+
+def test_a_plugin_cannot_reuse_an_old_nested_slice(maker: Maker, installed: Path, tmp_path: Path) -> None:
+    script = PEER.replace('file.with_name("slice.3mf").write_bytes(b"Fixture slice")', "pass")
+    (installed / "peer.py").write_text(script.replace('"file": "slice.3mf"', '"file": "old/slice.3mf"'))
+    allow(maker.plugins, NAME)
+    printer.choose(maker.settings, printer.wanted({"name": A1}))
+    model = tmp_path / "design.3mf"
+    model.write_bytes(b"fixture")
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old/slice.3mf").write_bytes(b"previous slice")
+    with maker.slicers.open(NAME) as session, pytest.raises(MakerError, match="expected answer"):
+        session.slice(model, "PLA", "every_day", supports=True, brim=False)
+
+
+@pytest.mark.parametrize("invalid", [{"layers": 0}, {"seconds": 10, "supports_seconds": 120}])
+def test_impossible_slice_estimates_are_refused(tmp_path: Path, invalid: dict) -> None:
+    from open_maker.printing.result import checked
+
+    model = tmp_path / "model.stl"
+    model.write_bytes(b"fixture")
+    row = Native().slice([model], "normal", True, False)
+    assert checked({**row, "layers": 1, "supports_seconds": row["seconds"]}, model, set())["layers"] == 1
+    with pytest.raises(MakerError, match="expected answer"):
+        checked({**row, **invalid}, model, set())
+
+
 def test_busy_and_closed_registries_never_start_another_adapter(maker: Maker) -> None:
     started = []
 
@@ -230,10 +272,10 @@ def test_a_slicer_may_return_an_absolute_sibling_inside_a_linked_temp_directory(
     peer = Native()
     peer.output = str(alias / "slice.gcode")
     row = peer.slice([model], "normal", False, False)
-    assert checked(row, model)["file"].samefile(real / "slice.gcode")
+    assert checked(row, model, set())["file"].samefile(real / "slice.gcode")
     for key, invalid in (("seconds", True), ("layers", -1), ("grams", float("nan")), ("grams", 10**400), ("warnings", [None])):
         with pytest.raises(MakerError):
-            checked({**row, key: invalid}, model)
+            checked({**row, key: invalid}, model, set())
 
 
 def test_turning_off_a_plugin_interrupts_even_its_first_handshake(maker: Maker, installed: Path) -> None:

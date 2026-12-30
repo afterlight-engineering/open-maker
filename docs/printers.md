@@ -20,6 +20,8 @@ Only `POST /api/printer/slicers` asks which printer Bambu Studio or OrcaSlicer o
 
 The newest OrcaSlicer packs its sizes away, so there the size comes from our list. If the slicer says that a printer prints less wide, deep or high than its maker does, the slicer counts.
 
+When a printer profile inherits its size, Open Maker looks in the same account and then in the slicer's system profiles. If several accounts have a profile with the same name, Open Maker leaves it out of the suggestions. You can still choose the printer from the list or enter its dimensions.
+
 ## Where the list is from
 
 [`printers.json`](../open_maker/printers/printers.json) holds names, sizes and whether each printer uses filament or resin, with the maker’s page for each build volume. They are from 24 and 25 December 2026. The list was made for Open Maker, and no file of a slicer is in it, nor a part of one.
