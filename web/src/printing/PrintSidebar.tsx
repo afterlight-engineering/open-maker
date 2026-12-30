@@ -11,6 +11,7 @@ import { PrintPanel } from "./PrintPanel";
 import type { PrinterSetup } from "./usePrinterChoices";
 
 interface Props {
+  agent?: { panel: ReactNode; adjust: () => void; prepare: () => void } | undefined;
   placement?: { card: HTMLElement | null; path: HTMLElement | null; resume?: () => void; reveal: () => void };
   active?: boolean;
   reviewing?: boolean;
@@ -41,7 +42,7 @@ export function PrintCard({ ref, children }: { ref?: Ref<HTMLElement>; children?
   return <section ref={ref} className="card adjust print-sidebar" id="print-sidebar" aria-labelledby="print-heading" tabIndex={-1}>{children}</section>;
 }
 
-export function PrintSidebar({ onPlugins, reviewing = false, onActivity, aiReady, cli, chatSetup, placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
+export function PrintSidebar({ agent, onPlugins, reviewing = false, onActivity, aiReady, cli, chatSetup, placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
   const held = useSizes(version);
   const moving = held.sizes !== version.sizes;
   const versionKey = `${version.design}/${version.number}`;
@@ -52,7 +53,7 @@ export function PrintSidebar({ onPlugins, reviewing = false, onActivity, aiReady
   const measure = () => {
     void Promise.resolve(checks.onCheck()).then((okay) => setFailed(okay === false ? versionKey : null));
   };
-  const needsMeasurement = active && ready && checks.rows === null;
+  const needsMeasurement = !agent && active && ready && checks.rows === null;
   useEffect(() => {
     if (needsMeasurement) measure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- measure once when a version needs its checks
@@ -124,6 +125,8 @@ export function PrintSidebar({ onPlugins, reviewing = false, onActivity, aiReady
       {card && createPortal(contents, card)}
     </>;
   };
+
+  if (agent) return layout(agent.panel, { current: "Preview", adjust: agent.adjust, prepare: agent.prepare });
 
   return (
     <PrintPanel onPlugins={onPlugins} reviewing={reviewing} onActivity={onActivity} chatSetup={chatSetup} aiReady={aiReady} cli={cli} reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onArrangement={onArrangement} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}

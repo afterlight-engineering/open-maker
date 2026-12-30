@@ -136,11 +136,15 @@ def _own(kept: Any, profiles: Profiles) -> dict[str, Printer]:
     return {design: one for design, given in kept.items() if (one := sound(given, profiles))} if isinstance(kept, dict) else {}
 
 
-def chosen(settings: Settings, design: Design | None = None) -> Printer | None:
+def chosen(settings: Settings, design: Design | None = None, *, for_slice: bool = False) -> Printer | None:
     settings.again()
     overrides = settings.get("own_printers")
-    own = sound(overrides.get(design.id)) if design and isinstance(overrides, dict) else None
-    return own or sound(settings.get("printer"))
+    if design and isinstance(overrides, dict) and design.id in overrides:
+        own = sound(overrides[design.id])
+        # A missing profile must never redirect a slice or its downloads to the workshop printer.
+        if own or for_slice:
+            return own
+    return sound(settings.get("printer"))
 
 
 def choose(settings: Settings, one: Printer | None, design: Design | None = None) -> None:

@@ -25,7 +25,7 @@ from ..files import file_name
 from ..parts import bed
 from ..printers import printer
 from ..system import put
-from . import plates, process, readback, slicers, supports, toolpaths
+from . import agent, plates, process, readback, slicers, supports, toolpaths
 from .jobs import Artifact, Artifacts, Review, SliceJobs, check_size, snapshot
 from .saved import SavedSlice, changed
 from .slicers import multiplate, toolpath
@@ -57,6 +57,8 @@ class _Request:
     expected: str | None
     progress: Progress
     saved: SavedSlice | None = None
+    planned: dict[str, Any] | None = None
+    guard: Callable[[], None] | None = None
 
 
 class Slicing:
@@ -80,10 +82,12 @@ class Slicing:
     def read(self, job: str) -> bytes:
         return self.outputs.reviewed(job).data
 
-    def _check_review(self, item: Artifact) -> None:
+    def _check_review(self, item: Artifact, *, source: str | None = None) -> None:
         design = self.maker.designs.open(item.setup["design"])
         version = self.maker.designs.version(design, item.setup["number"])
-        chosen = printer.chosen(self.maker.settings, design)
+        chosen = printer.chosen(self.maker.settings, design, for_slice=True)
+        if source and source != agent.stamp(str(version.folder), item.state):
+            raise agent.changed()
         if design.shown != version.number or item.state != _review_state(design, version, chosen):
             raise MakerError(409, "slicing_changed", "The design or printer changed. Slice again.")
 
@@ -184,7 +188,70 @@ class Slicing:
         except (KeyError, ValueError, TypeError, OSError) as exc:
             raise changed() from exc
 
-    def request(self, operation: str, given: dict[str, Any], *, saved: SavedSlice | None = None) -> dict[str, Any]:
+    def agent_plan(self, given: dict[str, Any]) -> dict[str, Any]:
+        agent.validate(given)
+        setup = dict(given)
+        expected = setup.pop("expected_printer", None)
+        design = self.maker.designs.open(setup.get("design"))
+        if not design.shown or design.archived or setup.get("number", design.shown) != design.shown:
+            raise agent.changed()
+        setup["number"] = design.shown
+        chosen = printer.chosen(self.maker.settings, design, for_slice=True)
+        available = self.maker.slicers.installed()
+        result = {"design": design.id, "number": design.shown}
+        if not chosen or not chosen["name"] or chosen["kind"] != "filament":
+            return {**result, "state": "needs_input", "code": "slicer_printer"}
+        result["printer"] = setup["printer"] = chosen["name"]
+        if expected is not None and expected != chosen["name"]:
+            return {**result, "state": "needs_input", "code": "printer_changed"}
+        slicer = setup.get("slicer", chosen.get("slicer")) or next(iter(available), None)
+        if slicer not in available:
+            return {**result, "state": "needs_input", "code": "unknown_slicer", "slicers": available}
+        result["slicer"] = setup["slicer"] = slicer
+        try:
+            return {**result, **self.request("agent_plan", setup)}
+        except MakerError as exc:
+            if exc.code in ("mixed_filaments", "too_large", "excluded_area", "bad_mesh", "bad_parts", "slice_layout"):
+                return {**result, "state": "blocked", "code": exc.code}
+            if exc.code in ("slicing_presets_missing", "slicing_nozzle", "slicing_incompatible", "slicing_plate", "unsupported_bed"):
+                return {**result, "state": "needs_input", "code": exc.code, "slicers": available}
+            raise
+
+    def agent_slice(self, snapshot: dict[str, Any], selection: dict[str, Any], guard: Callable[[], None] | None = None) -> dict[str, Any]:
+        count = len(snapshot["plates"])
+        if selection.keys() == {"all_plates"} and selection["all_plates"] is True:
+            if count == 1:
+                selection = {"plate": 1}
+        elif selection.keys() != {"plate"} or type(selection["plate"]) is not int or not 1 <= selection["plate"] <= count:
+            raise MakerError(422, "choose_plate", "Choose one numbered plate or all plates.")
+        return self.request("slice", {**snapshot["setup"], **selection, "background": True}, planned=snapshot, guard=guard)
+
+    def agent_review(self, snapshot: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+        """Only the selected jobs, even when a single cached plate originally belonged to a batch."""
+        def describe(item: Artifact) -> dict[str, Any]:
+            return {key: value for key, value in item.result.items() if key != "saved"}
+
+        if "batch" in result:
+            review = self.outputs.batch(result["batch"])
+            items = review.items
+            selected = {"batch": result["batch"], "filename": review.filename, "files": [describe(item) for item in items]}
+        else:
+            item = self.outputs.reviewed(result["job"])
+            items = [item]
+            selected = describe(item)
+        self._check_review(items[0], source=snapshot["source"])
+        for item in items:
+            # A cached UI request may have omitted defaults such as material and use.
+            actual = {**item.setup, **item.result}
+            if any(actual.get(key) != value for key, value in snapshot["setup"].items()):
+                raise agent.changed()
+            row = snapshot["plates"][item.result["plate"] - 1]
+            if any(item.result[key] != row[key] for key in ("plate", "parts", "supports", "brim")):
+                raise agent.changed()
+        return {key: snapshot[key] for key in ("setup", "arrangement", "plates")} | {"result": selected}
+
+    def request(self, operation: str, given: dict[str, Any], *, saved: SavedSlice | None = None,
+                planned: dict[str, Any] | None = None, guard: Callable[[], None] | None = None) -> dict[str, Any]:
         if operation == "filaments" and given.keys() == {"slicer", "printer", "nozzle"}:
             # The Print page can inspect factory profiles before a design or printer is chosen.
             _validate(given, operation)
@@ -210,8 +277,10 @@ class Slicing:
         _validate(given, operation)
         design = self.maker.designs.open(given.get("design"))
         version = self.maker.designs.version(design, given.get("number"))
-        chosen = printer.chosen(self.maker.settings, design)
+        chosen = printer.chosen(self.maker.settings, design, for_slice=True)
         if not chosen or chosen["kind"] != "filament":
+            if planned is not None:
+                raise MakerError(409, "printer_changed", "The chosen printer changed. Check the settings again.")
             if operation == "supports":
                 return {"supports": None}
             raise MakerError(422, "slicer_printer", "Choose a filament printer before slicing.")
@@ -226,6 +295,7 @@ class Slicing:
             raise advice_changed()
         if cli and background:
             raise MakerError(409, "confirm_advice", "CLI advice needs your confirmation. Ask again without background mode.")
+        external = operation == "agent_plan" or planned is not None
         geometry = operation != "filaments"
         initial = _state(design, version, geometry)
 
@@ -233,7 +303,7 @@ class Slicing:
             if identity is not None and self.maker.ais.advice_identity() != identity:
                 raise advice_changed()
             current = self.maker.designs.open(design.id)
-            if printer.chosen(self.maker.settings, current) != chosen:
+            if printer.chosen(self.maker.settings, current, for_slice=True) != chosen:
                 raise MakerError(409, "printer_changed", "The chosen printer changed. Slice again.")
             if current.shown != version.number or _state(current, self.maker.designs.version(current, version.number), geometry) != initial:
                 raise MakerError(409, "design_changed", "The design changed. Save it and slice again.")
@@ -241,6 +311,8 @@ class Slicing:
         def work(progress: Progress) -> dict[str, Any]:
             try:
                 check()
+                if guard:
+                    guard()
                 previous = linked
                 if operation == "supports" and given.keys() <= {"design", "number", "plate", "background"}:
                     previous = self.outputs.previous(given)
@@ -256,15 +328,17 @@ class Slicing:
                     raise MakerError(422, "slice_batch", "Choose an installed slicer to slice all plates.")
                 if "layout" in setup and not self.maker.slicers.native(setup["slicer"]):
                     raise MakerError(422, "slice_layout", "Choose an installed slicer to arrange objects.")
-                with self.maker.slicers.open(setup["slicer"], design) as session:
+                if external and not self.maker.slicers.native(setup["slicer"]):
+                    raise agent.changed()
+                with self.maker.slicers.open(setup["slicer"], design, native_only=external) as session:
                     check()
-                    request = _Request(operation, setup, chosen, design, version, identity, expected, progress, saved)
+                    request = _Request(operation, setup, chosen, design, version, identity, expected, progress, saved, planned, guard)
                     result = self._run(session, request, check)
                 session.check_current()
                 check()
                 if not isinstance(result, Artifact | Review):
                     return result
-                if not saved and self.maker.slicers.native(setup["slicer"]):
+                if not saved and not external and self.maker.slicers.native(setup["slicer"]):
                     try:
                         with self.maker.designs.held(), self.maker.designs._alone():
                             store = SavedSlice(self.maker.settings.folder, design.id, version.folder)
@@ -290,6 +364,8 @@ class Slicing:
             self.maker.designs._stands_still()
             if root != self.maker.designs.folder:
                 raise MakerError(409, "moving", "Your designs moved. Open the design and try again.")
+            if guard:
+                guard()
             if cli and self.jobs.busy:
                 raise MakerError(409, "slicer_busy", "Wait for slicing to finish, then confirm the CLI account again.")
             ticket, task = self.jobs.enqueue(work, background)
@@ -357,13 +433,24 @@ class Slicing:
         design, version = request.design, request.version
         model, material = chosen["name"], given.get("material", "PLA")
         adapter = session.adapter
+        planning = operation == "agent_plan"
         if "nozzle" in given:
-            if not isinstance(adapter, slicers.Native):
+            if isinstance(adapter, slicers.Native):
+                # The session owns the adapter. Leave the shared engine and catalogue unchanged.
+                adapter.engine = replace(adapter.engine, diameter=given["nozzle"])
+            elif not ((planning or request.planned) and isinstance(adapter, Profiled) and adapter.nozzle(model) == given["nozzle"]):
                 raise MakerError(422, "slicing_nozzle", "This slicer manages its own nozzle.")
-            # The session owns the adapter. Leave the shared engine and catalogue unchanged.
-            adapter.engine = replace(adapter.engine, diameter=given["nozzle"])
         if operation == "filaments":
             return self._filaments(adapter, model, given.get("colour"))
+        report: dict[str, Any] = {}
+        if planning:
+            report = agent.checks(self.maker.designs, design, version, chosen)
+            if "state" in report:
+                return report
+            report.update(agent.resolve(session, given, design, version, chosen))
+            if "state" in report:
+                return report
+            material = given["material"]
         library = adapter if isinstance(adapter, Profiled) else None
         if not library and any(key in given for key in ("filament_profile", "plate_type", "colour")):
             raise MakerError(422, "slicing_profile", "This slicer manages its own filament and build plate.")
@@ -376,6 +463,8 @@ class Slicing:
                               colour=given.get("colour"), arranged=plates.Layout.arranged)
             if isinstance(adapter, slicers.Native) and edits.get("sparse_infill_density") == 100:
                 adapter.check_infill(model, material, edits)
+            if planning:
+                adapter.settings(chosen, material, given["use"], process=edits)
             revision = library.revision(model, material)
             width, depth, height = library.volume(model)
             x, y, z = room.size
@@ -392,7 +481,7 @@ class Slicing:
         # Only reuse calculations for the same validated inputs. Still read and
         # check the file on disk, and give the reopened review fresh job IDs.
         stamp = b""
-        if revision and operation in ("plates", "slice") and self.maker.slicers.native(given["slicer"]):
+        if revision and not request.planned and operation in ("plates", "slice") and self.maker.slicers.native(given["slicer"]):
             state = _review_state(design, version, chosen)
             setup = {k: v for k, v in given.items() if k != "background"}
             inputs = [state, setup, session.info, revision, room, exclusions, edits]
@@ -413,13 +502,22 @@ class Slicing:
                            exclusions=exclusions, brim_width=edits.get("brim_width", 5.0))
         listing = plan.listing()
         current()
-        if operation == "plates":
+        if operation == "plates" or planning or request.planned:
             layout = {"plates": listing, "nozzle": library.nozzle(model) if library else None,
                       "arrangement": {"size": room.size, "spacing": bed.APART_MM, "exclusions": exclusions,
                                       "placements": plan.placements} if plan.placements else None}
-            if stamp:
-                self._last_layout = stamp, deepcopy(layout)
-            return layout
+            if operation == "plates":
+                if stamp:
+                    self._last_layout = stamp, deepcopy(layout)
+                return layout
+            bound = agent.capture(given, layout, str(version.folder), _review_state(design, version, chosen), revision, session.info["version"])
+            if planning:
+                return {**report, **given, "state": "ready", "engine_version": session.info["version"],
+                        "plates": bound["plates"], "_snapshot": bound}
+            if bound != request.planned:
+                raise agent.changed()
+            if request.guard:
+                request.guard()
         plate = given.get("plate")
         if operation == "advice":
             from . import advice
@@ -462,9 +560,11 @@ class Slicing:
                     raise MakerError(422, "slice_failed", "No file was produced.")
                 _add_plate(pending, item)
             except MakerError as exc:
-                raise MakerError(exc.status, exc.code, f"Plate {number} of {len(listing)} failed. {exc}") from exc
+                raise MakerError(exc.status, exc.code, f"Plate {number} of {len(listing)} failed. {exc}",
+                                 fields={"plate": str(number), "plates": str(len(listing))}) from exc
             except Exception as exc:  # noqa: BLE001 - report which plate failed without exposing local diagnostics
-                raise MakerError(422, "slice_failed", f"Plate {number} of {len(listing)} failed. Check the plate and try again.") from exc
+                raise MakerError(422, "slice_failed", f"Plate {number} of {len(listing)} failed. Check the plate and try again.",
+                                 fields={"plate": str(number), "plates": str(len(listing))}) from exc
         current()
         return Review(pending, file_name(request.design.title, request.version.number, "gcode.3mf"))
 
