@@ -114,7 +114,7 @@ export function SliceSettings({ selected, suggestions, process, editable, option
       <p className="hint"><button type="button" className="link" aria-description="Restore these settings"
         data-hint="Restore these settings" onClick={() => choose(selected)}>{selected.name}</button> · <span>{selected.reason}</span></p>
     ) : <div className="slice-presets" role="group" aria-label={editable ? "Suggested presets" : "Print presets"}>
-      {presets.map((preset) => <button key={preset.name} type="button" aria-pressed={preset === selected} onClick={() => choose(preset)}>{preset.name}</button>)}
+      {presets.map((preset) => <button key={preset.name} type="button" aria-pressed={preset.name === selected.name} onClick={() => choose(preset)}>{preset.name}</button>)}
     </div>}
     {editable ? <>
       {presets.length > 1 ? <p className="hint">{selected.reason}</p> : null}

@@ -5,9 +5,11 @@ import { paint } from "../lib/colours";
 import { BEFORE } from "../lib/first";
 import type { StageProps } from "../viewer/Stage";
 
-vi.mock("../viewer/Stage", () => ({ Stage: ({ colour, plate, sliced }: StageProps) => <>
+vi.mock("../viewer/Stage", () => ({ Stage: ({ colour, plate, sliced, overview }: StageProps) => <>
   <p data-plate={plate?.join(",")} data-colour={colour.hexes.join(",")} data-lid={colour.parts?.Lid?.hexes[0]}>Design preview</p>
-  {sliced ? <p>Showing layers</p> : null}
+  {sliced?.job ? <p>Showing layers</p> : null}
+  {sliced && !sliced.job && !overview && <p>Loading on an empty plate</p>}
+  {(overview || sliced?.arranged) && <p>Showing arranged parts</p>}
 </> })); // jsdom has no WebGL
 
 const printer = { name: "Bambu Lab A1", size: [256, 256, 256], kind: "filament" };
@@ -613,6 +615,67 @@ it("waits for a busy slicer without offering the unsliced design or starting a j
   expect(calls.map(({ path }) => path)).not.toContain("/api/printing/slice");
 });
 
+it("opens a saved 3MF on the empty plate without replaying the design or slicing animation", async () => {
+  openDesign(false, false, false, true);
+  const original = fetch;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    const data = (answer: unknown) => Response.json({ ok: true, data: answer });
+    if (path === "/api/printing/plates") return data({
+      plates: [{ plate: 1, parts: [] }],
+      arrangement: { size: printer.size, placements: [{ name: "Tray", plate: 1, center: [128, 128, 3], axes: [] }] },
+    });
+    if (path === "/api/printing/slice") return data({ ticket: "local" });
+    if (path === "/api/printing/status") {
+      if (JSON.parse(String(options?.body)).saved) await pending;
+      return data({ state: "done", result: {
+        saved: "file", job: "slice", filename: "Tray.gcode.3mf", seconds: 75, layers: 20, grams: 4, warnings: [],
+      } });
+    }
+    return original(path, options);
+  });
+  await press("Prepare");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slice" })).toBeEnabled());
+  await press("Slice");
+  await screen.findByText("Showing layers", {}, { timeout: 3000 });
+  cleanup();
+  render(<App />);
+  await screen.findByRole("progressbar", { name: "Opening saved slice…" });
+  expect(screen.getByText("Loading on an empty plate")).toBeVisible();
+  release();
+  await screen.findByText("Showing layers");
+  expect(screen.queryByText("Showing arranged parts")).toBeNull();
+});
+
+it("returns to the local Print page when the tab reloads", async () => {
+  openDesign(false, false, false, true);
+  await screen.findByRole("region", { name: "Adjust" });
+  if (!screen.queryByRole("navigation", { name: "Open Maker" })) await press("Show the list");
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Open Maker" })).getByRole("button", { name: "Print" }));
+  await screen.findByText("Slice on this computer");
+  window.dispatchEvent(new Event("pagehide"));
+  cleanup();
+  render(<App />);
+  expect(await screen.findByText("Slice on this computer")).toBeVisible();
+});
+
+it("reloads Prepare before slicing and remembers the settings page", async () => {
+  openDesign(false, false, false, true);
+  await press("Prepare");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
+  cleanup();
+  render(<App />);
+  await waitFor(() => expect(step("Prepare")).toHaveAttribute("aria-current", "step"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
+  await press("Slice settings");
+  await button("Reinforced");
+  cleanup();
+  render(<App />);
+  expect(await button("Reinforced")).toBeVisible();
+  expect(step("Prepare")).toHaveAttribute("aria-current", "step");
+});
+
 it.each(["done", "expired", "stale"])("rejoins a running slice after page reload without sending a second job (%s)", async (outcome) => {
   openDesign(false, false, false, true);
   const original = fetch;
@@ -667,6 +730,23 @@ it.each(["done", "expired", "stale"])("rejoins a running slice after page reload
   await waitFor(() => expect(status).toHaveBeenLastCalledWith({ design: "tray", number: 4, saved: "saved-output" }));
   expect(await screen.findByText("Showing layers", {}, { timeout: 2000 })).toBeVisible();
   expect(status).toHaveBeenLastCalledWith({ design: "tray", number: 4, saved: "saved-output" });
+  fireEvent.click(step("Prepare"));
+  await button("Reinforced");
+  cleanup();
+  render(<App />);
+  await waitFor(() => expect(step("Prepare")).toHaveAttribute("aria-current", "step"));
+  expect(await button("Reinforced")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("Showing layers")).toBeNull();
+  await waitFor(() => expect(step("Preview")).toBeEnabled());
+  fireEvent.click(step("Adjust"));
+  cleanup();
+  status.mockClear();
+  render(<App />);
+  await waitFor(() => expect(step("Adjust")).toHaveAttribute("aria-current", "step"));
+  expect(status).not.toHaveBeenCalled();
+  expect(screen.queryByText("Showing layers")).toBeNull();
+  fireEvent.click(step("Preview"));
+  expect(await screen.findByText("Showing layers")).toBeVisible();
   expect(submit).toHaveBeenCalledTimes(1);
 });
 

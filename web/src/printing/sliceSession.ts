@@ -8,6 +8,7 @@ import type { PlateLayout } from "./usePlates";
 const key = "open-maker.slicing.v1";
 export interface SliceSession {
   saved?: string;
+  colour?: string;
   ticket: string;
   design: string;
   version: number;
@@ -29,6 +30,23 @@ export interface SliceSession {
 }
 
 const versionKey = (design: string, version: number) => key + "/" + design + "/" + version;
+
+type View = "adjust" | "prepare" | "settings" | "preview";
+
+// Navigation belongs to this tab. A saved file can outlive it.
+export function lastView(design: string, version: number, setup: string | undefined): View | undefined {
+  try {
+    const record = sessionStorage.getItem(versionKey(design, version) + "/view");
+    if (!record) return;
+    const [view, previous] = JSON.parse(record);
+    if (view === "settings" && previous !== setup) return "prepare";
+    if (view === "adjust" || view === "prepare" || view === "settings" || view === "preview") return view;
+  } catch { /* Storage is optional. */ }
+}
+
+export function rememberView(design: string, version: number, view: View, setup?: string) {
+  try { sessionStorage.setItem(versionKey(design, version) + "/view", JSON.stringify([view, setup])); } catch { /* Storage is optional. */ }
+}
 
 export function pendingSlice(design?: string, version?: number): SliceSession | undefined {
   try {

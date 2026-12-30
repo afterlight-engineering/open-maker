@@ -12,7 +12,7 @@ import type { PlateOverview } from "./usePlates";
 import "./slice-preview.css";
 
 export interface SliceSource {
-  job: string;
+  job?: string | undefined;
   arranged?: PlateOverview | undefined;
   nozzle?: number | undefined;
   colour?: string;

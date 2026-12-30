@@ -661,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/printing" and query.keys() == {"thumbnail"}:
                 self._send(200, "image/png", maker.slicing.thumbnail(query["thumbnail"]))
             elif path == "/api/printing" and "preview" in query and query.keys() <= {"preview", "layer"}:
-                self._json(200, envelope(data=maker.slicing.preview(query["preview"], query.get("layer"))))
+                self._send(200, "application/json; charset=utf-8", maker.slicing.preview_bytes(query["preview"], query.get("layer")))
             elif path == "/api/printing/download" and query.keys() - {"format"} in ({"job"}, {"batch"}) and query.get("format", "gcode") == "gcode":
                 download = maker.slicing.download_batch if "batch" in query else maker.slicing.download
                 key = query["batch"] if "batch" in query else query["job"]

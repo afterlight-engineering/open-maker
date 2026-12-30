@@ -2,6 +2,7 @@ import type { PlateCheck } from "./useSlicePlan";
 
 export interface SliceActivity {
   busy: boolean;
+  opening?: { job: string | undefined; colour: string; nozzle: number | undefined } | undefined;
   status: string;
   setup: string;
   values: string;

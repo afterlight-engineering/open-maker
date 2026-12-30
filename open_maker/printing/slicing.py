@@ -19,7 +19,7 @@ from typing import IO, TYPE_CHECKING, Any, get_args
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from ..ai import advice_changed
-from ..engine.errors import MakerError
+from ..engine.errors import MakerError, envelope
 from ..files import file_name
 from ..parts import bed
 from ..printers import printer
@@ -64,12 +64,14 @@ class Slicing:
         self.jobs = SliceJobs()
         self.outputs = Artifacts()
         self._preview = toolpaths.Preview()
+        self._overview: tuple[str, bytes] | None = None
         self._confirmation: tuple[str, bytes, AdviceIdentity, float] | None = None
 
     def close(self) -> None:
         self.jobs.close()
         self.maker.slicers.close()
         self.outputs.close()
+        self._overview = None
 
     def read(self, job: str) -> bytes:
         return self.outputs.reviewed(job).data
@@ -100,9 +102,23 @@ class Slicing:
     def preview(self, job: str, layer: str | None) -> dict[str, Any]:
         item = self.outputs.reviewed(job)
         self._check_review(item)
-        result = self._preview.read(item.data, item.result["filename"], job, layer)
+        result = self._preview.read(item.data, item.result["filename"], item.preview_key, layer)
         self._check_review(item)
         return dict(result)
+
+    def preview_bytes(self, job: str, layer: str | None) -> bytes:
+        # Keep one compact response, never the millions of Python coordinates.
+        # Individual layers still use the seek index and their own commands.
+        item = self.outputs.reviewed(job)
+        cached = self._overview
+        if layer is None and cached and cached[0] == item.preview_key:
+            self._check_review(item)
+            return cached[1]
+        payload = envelope(data=self.preview(job, layer))
+        body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
+        if layer is None:
+            self._overview = (item.preview_key, body) if len(body) <= 32 * 1024**2 else None
+        return body
 
     @contextmanager
     def download(self, job: str, *, gcode: bool = False) -> Iterator[tuple[str, IO[bytes], int]]:

@@ -101,6 +101,30 @@ def test_review_retains_the_exact_slice_and_reads_one_layer(ask: Ask, maker: Mak
     assert len(engine.runs) == 1
 
 
+def test_reopening_identical_bytes_reuses_only_the_overview(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+    row = sliced(maker)
+    preview = f"{PRINT}?preview="
+    original = ask(preview + row["job"])
+    assert original[0] == 200
+    request = {"design": row["design"], "number": row["number"]}
+    reopened = maker.post(f"{PRINT}/status", {**request, "saved": row["saved"]})["result"]
+    read = maker.slicing._preview.read
+    calls = []
+
+    def watch(*args):
+        calls.append(args[-1])
+        return read(*args)
+
+    monkeypatch.setattr(maker.slicing._preview, "read", watch)
+    assert ask(preview + reopened["job"]) == original
+    assert calls == []
+    assert ask(preview + reopened["job"] + "&layer=1")[0] == 200
+    engine.output = CODE.replace(b"Outer wall", b"Inner wall")
+    other = maker.post(f"{PRINT}/slice", {**request, "supports": True})
+    assert ask(preview + other["job"])[1]["data"] != original[1]["data"]
+    assert calls == ["1", None]
+
+
 def test_an_ambiguous_archive_never_becomes_a_review(maker: Maker, engine: Review) -> None:
 
     engine.output, engine.name = packed(2), "out.gcode.3mf"

@@ -22,7 +22,7 @@ import { SliceReview } from "./SliceReview";
 import type { SliceFile } from "./SliceDownload";
 import { useChatSetup, type ChatSetup } from "./useChatSetup";
 import { usePlateEditor, usePlates, type PlateOverview } from "./usePlates";
-import { completeSlice, forgetSlice, pendingSlice, rememberSlice, type SliceSession } from "./sliceSession";
+import { completeSlice, forgetSlice, lastView, pendingSlice, rememberSlice, rememberView, type SliceSession } from "./sliceSession";
 import { rejoin, usePrinting, whenAvailable, type Slice } from "./usePrinting";
 import "./printing.css";
 
@@ -85,6 +85,7 @@ interface Props {
 }
 
 export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, cli, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
+  const [destination] = useState(() => lastView(design, version, reviewKey));
   const [recovery, setRecovery] = useState(() => {
     const saved = active && !reviewing && !chatSetup ? pendingSlice(design, version) : undefined;
     return saved && saved.design === design && saved.version === version && saved.reviewKey === reviewKey ? saved : undefined;
@@ -95,6 +96,13 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
   const designColour = mainOf(useColour(design));
   const originalColour = (initialColour || designColour).toLowerCase();
   const { slicers, slicer, setSlicer, refreshSlicers, step, setStep, setProgress, measure, native, inspectSlicer, progress, edit, resume, problem } = usePrinting(design, version, originalColour, !!filaments, recovery?.slicer || initialSlicer || printerSetup.model?.slicer, active, !!recovery);
+  const restoringSetup = recovery?.saved && destination !== "preview" && destination !== undefined;
+  const inPreview = !restoringSetup && (step === "slicing" || step === "review");
+  const [restoreSettings, setRestoreSettings] = useState(!recovery && destination === "settings");
+  useLayoutEffect(() => {
+    if (!active || reviewing || recovery || restoreSettings) return;
+    rememberView(design, version, inPreview ? "preview" : step === "settings" ? "settings" : "prepare", reviewKey);
+  }, [active, reviewing, recovery, restoreSettings, design, version, inPreview, step, reviewKey]);
   const catalogues = NATIVE_SLICERS.filter((name) => slicers?.some((one) => one.native && one.id === name));
   const choices = usePrinterChoices(!!slicer, printerSetup, slicer, catalogues);
   const selected = choices.rows.find((one) => one.id === printer);
@@ -225,7 +233,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     : support === true ? (count > 1 ? "Supports enabled for all plates" : "Supports enabled")
     : !affected ? "" : support === false ? `Supports are off. Check the overhangs on ${affected}.`
     : count > 1 ? `Automatic supports · ${affected}` : "Automatic supports for steep overhangs";
-  const arranging = !sliceBlocked && step !== "review";
+  const arranging = !sliceBlocked && !recovery?.saved && step !== "review";
   const locked = plan.pending || step === "slicing";
   const plateSummary = plate && plate.parts.length > 0 && <p className="hint">Plate {plate.plate} · {plate.parts.join(", ")}</p>;
   const plateChoice = layoutPlates.loading ? <SliceLoading label="Arranging parts on plates…" />
@@ -339,8 +347,12 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
   const needsLayout = multipart && currentCapabilities?.input === "stl";
   const canConfigure = !needsLayout && !!target && !!slicer && !choosing && !sliceBlocked && !profileBlocked
     && !layoutPlates.loading && !layoutPlates.problem && !(native && !plate) && selected?.kind !== "resin";
+  if (restoreSettings && (canConfigure || setupError || profileError || problem || choices.problem)) {
+    setRestoreSettings(false);
+    if (canConfigure) setStep("settings");
+  }
   const switchPlate = usePlateSwitch();
-  function preview(review: Files, number = plate?.plate ?? 1) {
+  function preview(review: Files, number = plate?.plate ?? 1, scanning = false) {
     const file = multiple ? review.find((one) => one.plate === number) : review[0];
     if (!visual || !file) return;
     const batch = multiple && layoutPlates.plates ? {
@@ -351,9 +363,9 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
       }),
       choose: (next: number) => switchPlate.choose(review, next),
     } : undefined;
-    // Keep the exact pose of this plate on screen while its paths are decoded.
-    const placements = arrangement?.placements.filter((part) => part.plate === number).map((part) => ({ ...part, plate: 1 }));
-    const arranged = arrangement && placements?.length ? {
+    // Only continue an actual scan. Opening an existing file starts with the plate alone.
+    const placements = scanning && arrangement?.placements.filter((part) => part.plate === number).map((part) => ({ ...part, plate: 1 }));
+    const arranged = arrangement && placements && placements.length ? {
       size: arrangement.size, placements, selected: 1, count: 1, locked: true, slicing: 1, choose: () => {},
     } : undefined;
     onPreview?.({ job: file.job, plate: visual.size, colour, nozzle, batch, arranged });
@@ -422,8 +434,11 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     setRecovery(undefined);
     if (recovery.plate) choosePlate(recovery.plate);
     setResult({ inputs, all: recovered.length > 1, files: recovered });
-    resume();
-    preview(recovered, recovery.plate);
+    if (restoringSetup) setStep(destination === "settings" ? "settings" : "choose");
+    else {
+      resume();
+      preview(recovered, recovery.plate, !recovery.saved);
+    }
   });
   useEffect(() => {
     if (!phase) return;
@@ -466,12 +481,19 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
   const values = editable && !plan.pending && !plan.problem && !problem && !reviewProblem
     ? `${recommended ? "AI chose " : ""}${preset.name} · ${process.layer_height} mm layers · ${process.wall_loops} wall${process.wall_loops === 1 ? "" : "s"} · ${process.sparse_infill_density}% infill`
     : "";
+  // The server has already verified the file. Decode it while the editor
+  // refreshes its controls. Downloads still wait for the full setup match.
+  const opening = recovery?.saved && !restoringSetup ? recovery : undefined;
   useLayoutEffect(() => {
     onActivity?.(status ? {
+      opening: opening ? {
+        job: (recovered?.find(one => one.plate === opening.plate) ?? recovered?.[0])?.job,
+        colour: opening.colour ?? originalColour, nozzle: opening.nozzle,
+      } : undefined,
       busy: locked || !!check.note?.pending, status, setup: machineLabel, values, reason: recommended?.reason, plates: recommended?.plates,
     } : null);
     return () => onActivity?.(null);
-  }, [onActivity, status, locked, machineLabel, values, recommended, check.note?.pending]);
+  }, [onActivity, status, locked, machineLabel, values, recommended, check.note?.pending, opening, recovered, originalColour]);
   async function inspect(all: boolean, recommend = false, selectedPlate = plate) {
     if (locked || !canConfigure || (all && !multiple)) return;
     onPreview?.(null);
@@ -493,7 +515,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     let running: SliceSession | undefined;
     const reviewed = await measure({ ...values, plate: selectedPlate?.plate }, target, expected, (id) => {
       running = {
-        ticket: id, design, version, reviewKey, inputs: key, expected, printer, target, slicer, nozzle, material, brand,
+        ticket: id, design, version, reviewKey, colour, inputs: key, expected, printer, target, slicer, nozzle, material, brand,
         filament: spool?.name, picked, plateType, plate: selectedPlate?.plate, layout: layoutPlates.layout,
         plan: { preset: chosenPreset, process: chosenProcess, supports: support, brim },
       };
@@ -503,7 +525,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     if (reviewed) {
       const ready = all || !multiple ? reviewed : [...previous, ...reviewed];
       setResult({ ...request, files: ready });
-      preview(ready, selectedPlate?.plate);
+      preview(ready, selectedPlate?.plate, true);
       if (recommend && reviewed[0]) void check.review(reviewed[0]);
     }
   }
@@ -703,7 +725,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
   );
   if (!layout) return panel;
   return layout(panel, {
-    current: step === "slicing" || step === "review" ? "Preview" : "Prepare",
+    current: inPreview ? "Preview" : "Prepare",
     adjust: () => {
       stopRecovery();
       plan.cancel();

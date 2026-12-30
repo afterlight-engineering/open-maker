@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import secrets
 import stat
@@ -10,6 +11,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -126,6 +128,11 @@ class Artifact:
     result: dict[str, Any]
     setup: dict[str, Any]
     state: str
+
+    @cached_property
+    def preview_key(self) -> str:
+        # A reopened review has new job IDs but identical instructions.
+        return Path(self.result["filename"]).suffix + hashlib.sha256(self.data).hexdigest()
 
 
 def check_size(items: list[Artifact]) -> None:
