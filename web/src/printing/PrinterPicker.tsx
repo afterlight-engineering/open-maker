@@ -23,7 +23,7 @@ function describe(device: PrintDevice) {
   const { id, model, preview, kind } = device;
   const name = device.name || deviceTitle(id);
   const size = preview?.size.length ? `${preview.size.join(" × ")} mm` : "";
-  const status = device.unavailable ? "No machine profile" : kind === "resin" ? "Resin" : "";
+  const status = device.unavailable ? device.reason ?? "Unsupported setup" : kind === "resin" ? "Resin" : "";
   const bed = device.bed === "round" ? "Round bed · safe square" : device.bed === "polygon" ? "Polygonal bed · safe square" : "";
   const summary = [model !== name && model, status, bed].filter(Boolean).join(" · ");
   return { device, name, size, summary, detail: [summary, size].filter(Boolean).join(" · ") };

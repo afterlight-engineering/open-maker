@@ -4,6 +4,12 @@
 
 For newer colours, put a newer commit into [`tools/filaments.py`](../tools/filaments.py), run `python3 tools/filaments.py`, and look at what git says is different. A colour that is wrong at its source is best mended there, for everybody.
 
+## Choosing colours by hand
+
+Adjust offers the same design palette and custom colour picker with or without an installed slicer. A manual colour saves its name and hex value. It does not select a brand or material. Existing designs keep their saved appearance until edited.
+
+[Prepare](local-slicing.md) uses the selected slicer’s filament profile to match that colour. The preview can change while preparing a print. Going back to Adjust shows the saved design again.
+
 ## Which one a new design gets
 
 With each drawing the AI says what colour the thing has in the world, “lemon yellow, `#f2d43a`”, or what suits it when it has none. It never sees this list. [`match.py`](../open_maker/filaments/match.py) finds the filament that looks nearest, by CIEDE2000 and not by RGB:

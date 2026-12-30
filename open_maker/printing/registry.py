@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from ..plugins import Plugins
     from .sockets import Slice, Slicer
 
+    Factories = dict[str, Callable[[], Slicer]]
+
 
 class Session:
     def __init__(self, adapter: Slicer, choice: Callable[[], printer.Printer | None], current: Callable[[], bool]) -> None:
@@ -31,7 +33,13 @@ class Session:
         self.info: dict[str, Any] = {}
 
     def check(self) -> None:
-        if self.closed or not self._current():
+        if self.closed:
+            raise Unseen()
+        self.check_current()
+
+    def check_current(self) -> None:
+        """Recheck the selection even after the adapter has finished closing."""
+        if not self._current():
             raise Unseen()
         if self._printer != self._choice():
             raise MakerError(409, "printer_changed", "The printer changed. Check the settings again.")
@@ -61,8 +69,9 @@ class Session:
 
 
 class Registry:
-    def __init__(self, plugins: Plugins, builtins: dict[str, Callable[[], Slicer]] | None = None) -> None:
-        self._plugins, self._builtins = plugins, builtins or {}
+    def __init__(self, plugins: Plugins, builtins: Factories | None = None, *, discover: Callable[[], Factories] | None = None) -> None:
+        self._plugins, self._discover = plugins, discover
+        self._builtins = discover() if discover else builtins or {}
         self._active: dict[str, Session | None] = {}
         self._lock = threading.Lock()
         self._closed = False
@@ -71,19 +80,28 @@ class Registry:
     @property
     def default(self) -> str:
         # Only an explicit selection may start a community slicer.
-        if not self._builtins:
+        first = next(iter(self._builtins), None)
+        if not first:
             raise MakerError(422, "choose_slicer", "Choose a slicer.")
-        return next(iter(self._builtins))
+        return first
 
     def native(self, name: str) -> bool:
         return name in self._builtins
 
+    def installed(self) -> list[str]:
+        # Replace only the factory snapshot. Active jobs keep their adapter and reservation.
+        with self._lock:
+            if self._discover:
+                self._builtins = self._discover()
+            return list(self._builtins)
+
     def available(self) -> list[dict[str, Any]]:
-        listed = [{"id": name, "allowed": True, "native": True} for name in self._builtins]
-        return listed + [{"id": name, "allowed": item.allowed} for name, item in self._plugins.printing().items() if name not in self._builtins]
+        builtins = self.installed()
+        listed = [{"id": name, "allowed": True, "native": True} for name in builtins]
+        return listed + [{"id": name, "allowed": item.allowed} for name, item in self._plugins.printing().items() if name not in builtins]
 
     @contextmanager
-    def open(self, name: str, design: Design | None = None) -> Iterator[Session]:
+    def open(self, name: str, design: Design | None = None, *, native_only: bool = False) -> Iterator[Session]:
         if not isinstance(name, str):
             raise MakerError(422, "choose_slicer", "Choose a slicer.")
         with self._lock:
@@ -91,10 +109,14 @@ class Registry:
                 raise Unseen()
             if name in self._active:
                 raise MakerError(409, "slicer_busy", "This slicer is busy. Try again when it finishes.")
+            if native_only and self._discover:
+                self._builtins = self._discover()
+            factory = self._builtins.get(name)
+            if native_only and not factory:
+                raise MakerError(404, "unknown_slicer", "Choose an installed slicer.")
             self._active[name] = None  # reserve through startup and shutdown, without blocking other slicers
         session = None
         try:
-            factory = self._builtins.get(name)
             plugin = None if factory else self._plugins.printing().get(name)
 
             def current() -> bool:
@@ -114,6 +136,11 @@ class Registry:
             if here is None:
                 raise Unseen()
             session.info = {"name": text(here.get("name")), "version": text(here.get("version")), **controls.capabilities(here)}
+            if factory and name == "Bambu Studio":
+                # Every pattern on the Print panel needs less than 100% in Bambu Studio.
+                for option in session.info["options"]:
+                    if option["key"] == "sparse_infill_density":
+                        option["max"] = 99
             session.check()
             yield session
         finally:

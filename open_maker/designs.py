@@ -247,6 +247,7 @@ class Designs:
         self.began: Callable[[], None] = lambda: None  # told when the first design is saved here
         self.changed: Callable[[], None] = lambda: None  # told when one of the others changed its place
         self.carry: Callable[[Path, Path, Path], bool] = _nowhere  # takes one to another disk (folder.py), and says whether the old one may go
+        self.slice_files: Callable[[str, Path], tuple[Path, ...]] = lambda design, folder: ()
         self._walks: dict[str, Walk] = {}
         self._key = key
         self._open: dict[str, Design] = {}
@@ -660,7 +661,10 @@ class Designs:
             try:
                 beside.mkdir()
                 for one in twin.versions:
-                    shutil.copytree(inside(design.folder, str(one["number"])), beside / str(one["number"]), ignore=_links)
+                    source = inside(design.folder, str(one["number"]))
+                    generated = self.slice_files(design.id, source)
+                    skip = functools.partial(_skip, generated[0] if generated else None)
+                    shutil.copytree(source, beside / source.name, ignore=skip)
                 twin.folder = beside
                 self._save(twin, alone=self.alone(design))
                 if twin.dressed:
@@ -750,7 +754,22 @@ class Designs:
         """For good. Only when the person has said so twice."""
 
         box = self._box(key)
+        caches = []
+        with contextlib.suppress(OSError, ValueError):
+            design = _read(box, "deleted.json").get("design")
+            (project,) = _designs_in(box)
+            if isinstance(design, str) and _ID.fullmatch(design):
+                owned = [files[1:] for folder in folders_in(project)
+                         if folder.name.isdecimal() and (files := self.slice_files(design, folder))]
+                if owned and design not in self._named(whole=True):
+                    caches = owned
         self._does(lambda: take_away(box))
+        for cache in caches:
+            for path in cache:
+                with contextlib.suppress(OSError):
+                    path.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                cache[-1].parent.rmdir()
 
     def _box(self, key: Any) -> Path:
         found = next((box for box in self._all_boxes() if box.name == key), None)
@@ -1185,8 +1204,11 @@ def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, A
     return {number: one for number, one in found.items() if one["sizes"] or one["bent"] or "edits" in one}
 
 
-def _links(folder: str, names: list[str]) -> list[str]:
-    return [name for name in names if is_link(Path(folder, name))]
+def _skip(generated: Path | None, folder: str, names: list[str]) -> list[str]:
+    ignored = [name for name in names if is_link(Path(folder, name))]
+    if generated and Path(folder).resolve() == generated.parent:
+        ignored.append(generated.name)
+    return ignored
 
 
 def _dressed(folder: Path) -> dict[str, Filament]:

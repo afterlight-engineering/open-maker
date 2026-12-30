@@ -176,5 +176,13 @@ def test_only_total_a_whole_batch(maker):
     view = _recorded(*args, batch)
     assert view["total"] == 3 and view["grams"] == pytest.approx(9.6) and view["seconds"] == 360
     assert _recorded(maker.slicing, "another", 1, batch)["state"] == "missing"
-    maker.slicing.outputs.batch(batch).items[0].file.write_text("changed")
+    design = maker.designs.open(setup["design"])
+    mesh = design.folder / "1" / "part.stl"
+    original = mesh.read_bytes()
+    mesh.write_bytes(b"changed")
+    assert _recorded(*args, batch)["state"] == "stale"
+    mesh.write_bytes(original)
+    assert _recorded(*args, batch)["state"] == "recorded"
+    maker.slicing.outputs.close()
+    assert _recorded(*args, None)["state"] == "missing"
     assert _recorded(*args, batch)["state"] == "stale"

@@ -13,18 +13,16 @@ export function defaultFilamentBrand() {
   return typeof value === "string" && value ? value : BAMBULAB;
 }
 
-export function FilamentBrand({ label, value, brands, onChange, disabled = false, favourites = false, labelled = false }: {
+export function FilamentBrand({ label, value, brands, onChange, disabled = false, labelled = false }: {
   label: string;
   value: string;
   brands: string[];
   onChange: (value: string) => void;
   disabled?: boolean;
-  favourites?: boolean;
   labelled?: boolean;
 }) {
   const search = label === "Material" ? "Search materials" : "Search brands";
   const options = brands.map((name) => ({ value: name, name }));
-  if (favourites) options.unshift({ value: "mine", name: "My filaments" });
   return (
     <Choice label={label} value={value} options={options} choose={onChange} compact={!labelled}
       disabled={disabled || !options.length} placeholder="Loading…" search={options.length > 8 ? search : undefined} />

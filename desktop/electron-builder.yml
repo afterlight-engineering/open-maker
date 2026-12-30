@@ -21,6 +21,7 @@ mac:
     - from: build.noindex/open-maker
       to: open-maker
   # scripts/sign-here.mjs signs it without Apple. Another Mac opens it only after "Open Anyway" in its System Settings, under Privacy & Security.
+  # A release is signed and notarized: see signed.yml
   identity: null
   hardenedRuntime: false
   gatekeeperAssess: false

@@ -92,7 +92,7 @@ def test_local_slice_is_tied_to_exact_inputs_and_retained_for_review(ask: Ask, m
     assert first["profile"]["filament"] == "PLA Basic" and first["version"] == "1"
     assert "file" not in first and engine.profile["colour"] == "#FF0000"
     assert json.loads(engine.runs[0][1])[3] == {"wall_loops": 3}
-    assert maker.slicing.file(first["job"]).read_bytes() == b"fixture"
+    assert maker.slicing.read(first["job"]) == b"fixture"
     assert ask("/api/printing/slice", request)[1]["data"]["job"] == first["job"]
     assert len(engine.runs) == 1
     engine.revision_id = "def"
@@ -241,6 +241,28 @@ def test_printer_plate_and_material_discovery_are_local(maker: Maker, engine: Lo
     assert not engine.runs
 
 
+def test_prepare_only_fills_missing_charts_for_the_exact_product(maker: Maker, engine: Local, monkeypatch: pytest.MonkeyPatch) -> None:
+    request = {"design": a_block(maker, 25, 15, 10).id, "number": 1, "colour": "#33965c"}
+    product = {"name": "Numakers PLA+ @BBL A1", "vendor": "Numakers", "material": "PLA"}
+    installed = [{"id": "own", "name": "Own green", "hexes": ["#33965C"]}, {"id": "mix", "hexes": ["#33965c", "#000000"]}]
+    profiles = [product, dict(product, colours=installed), dict(product, name="Numakers PLA+ Custom"),
+                dict(product, vendor="Other"), dict(product, material="PETG"), dict(product, name="Generic PLA")]
+    monkeypatch.setattr(engine, "filaments", lambda model: profiles)
+    maker.filaments.switch(True)
+    found, native, *unknown = maker.post("/api/printing/filaments", request)["filaments"]
+    assert found["colour_source"] == "SpoolmanDB" and found["material"] == "PLA"
+    forest = next(one for one in found["colours"] if one["name"] == "Forest Green")
+    assert forest["hexes"] == ["#008351"] and forest["material"] == "PLA" and "bed" not in forest
+    assert found["match"]["id"] == forest["id"] and not found["match"]["close"]
+    assert native["colours"] == installed and "colour_source" not in native
+    assert native["match"] == {"id": "own", "distance": 0, "close": True}
+    assert unknown == profiles[2:]
+    maker.filaments.switch(False)
+    disabled = maker.post("/api/printing/filaments", request)["filaments"]
+    assert "colours" not in disabled[0] and disabled[1]["colours"] == installed
+    assert not engine.runs
+
+
 def test_support_comparison_reuses_the_exact_reviewed_setup(maker: Maker, engine: Local) -> None:
     maker.slicers = Registry(maker.plugins, {"Bambu Studio": lambda: engine})
     design = maker.designs.new("Bridge")
@@ -261,7 +283,7 @@ def test_support_comparison_reuses_the_exact_reviewed_setup(maker: Maker, engine
     engine.revision_id = "changed"
     assert maker.post("/api/check/supports", request)["supports"] is None
     assert len(engine.runs) == 3
-    assert maker.slicing.file(row["job"]).is_file()
+    assert maker.slicing.read(row["job"]) == b"fixture"
 
 
 def test_expired_background_slice_is_not_reported_as_ready(maker: Maker, engine: Local) -> None:
@@ -335,20 +357,203 @@ def test_compare_follows_a_queued_slice_and_a_cache_hit(maker: Maker, engine: Lo
     assert maker.post("/api/check/supports", request)["use"] == "looks"
 
 
-def test_automatic_brim_repacking_matches_review_and_batch(maker: Maker, engine: Local) -> None:
-    design = kept_in(maker, (Part("Panel", box_of((0, 0, 0), (250, 100, 4))), Part("Peg", box_of((0, 0, 4), (6, 6, 34)))))
+def test_explicit_short_bridge_comparison_measures_both_states(maker: Maker, engine: Local) -> None:
+    design = maker.designs.new("Short bridge")
+    mesh = bridge(2)
+    maker.designs.add(design, Drawing("PARAMS = {}", {}, {}, mesh, binary_stl(mesh), ()), "First")
     request = {"design": design.id, "number": 1}
-    plan = maker.post("/api/printing/plates", request)
-    assert [(p["name"], p["plate"]) for p in plan["arrangement"]["placements"]] == [("Panel", 1), ("Peg", 2)]
-    batch = maker.post("/api/printing/slice", {**request, "all_plates": True})
-    assert [(f["plate"], f["parts"], f["brim"]) for f in batch["files"]] == [(1, ["Panel"], False), (2, ["Peg"], True)]
-    assert [run[3] for run in engine.runs] == [False, True]
+    assert not maker.post("/api/printing/plates", request)["plates"][0]["supports"]
+    reviewed = maker.post("/api/printing/slice", {**request, "supports": True})
+    result = maker.post("/api/check/supports", {"job": reviewed["job"]})
+    assert result["supports"] == {"seconds": 120, "grams": 0.4, "part": "Short bridge"}
+    assert [one[2] for one in engine.runs] == [True, False]
 
 
-def test_download_rechecks_replaced_mesh_in_same_version(maker: Maker, engine: Local) -> None:
-    design = a_block(maker, 20, 20, 10)
-    row = maker.post("/api/printing/slice", {"design": design.id, "number": 1})
-    (design.folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (10, 20, 10))))
-    with pytest.raises(MakerError) as error, maker.slicing.download(row["job"]):
-        pytest.fail("The old download must be refused.")
-    assert error.value.code == "slicing_changed"
+def test_review_keeps_only_immutable_bytes(maker: Maker, engine: Local, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.printing import jobs
+
+    original = engine.slice
+    paths = []
+
+    def remember(files, *args):
+        result = original(files, *args)
+        paths.append(files[0].parent / result["file"])
+        return result
+
+    monkeypatch.setattr(engine, "slice", remember)
+    request = {"design": a_block(maker, 25, 15, 5).id, "number": 1}
+    first = maker.post("/api/printing/slice", request)
+    assert not paths[0].parent.exists()
+    data = maker.slicing.read(first["job"])
+    assert isinstance(data, bytes) and data == b"fixture"
+    assert maker.post("/api/printing/slice", request) == first
+    assert len(paths) == 1
+    monkeypatch.setattr(jobs, "MAX_RETAINED", len(data))
+    maker.post("/api/printing/slice", {**request, "use": "strong"})
+    with pytest.raises(MakerError, match="expired"):
+        maker.slicing.read(first["job"])
+    monkeypatch.setattr(jobs, "MAX_FILE", len(data) - 1)
+    with pytest.raises(MakerError, match="128 MiB"):
+        maker.post("/api/printing/slice", request)
+
+
+def test_snapshot_rejects_a_new_link_or_a_file_outside_the_job(tmp_path: Path) -> None:
+    from open_maker.printing.jobs import snapshot
+
+    root = tmp_path.resolve() / "job"
+    root.mkdir()
+    source = tmp_path.resolve() / "other.gcode"
+    source.write_bytes(b"new")
+    link = root / "out.gcode"
+    link.hardlink_to(source)
+    for path in (link, source):
+        with pytest.raises(MakerError):
+            snapshot(path, root)
+
+
+@pytest.mark.parametrize("cached", [True, False])
+def test_failed_final_check_cannot_change_review_order(maker: Maker, engine: Local, monkeypatch: pytest.MonkeyPatch, cached: bool) -> None:
+    request = {"design": a_block(maker, 25, 15, 5).id, "number": 1}
+    reviews = [maker.post("/api/printing/slice", {**request, "process": {"wall_loops": n}}) for n in range(1, 5)]
+
+    def change():
+        maker.post("/api/printer", {"name": MINI})
+
+    with monkeypatch.context() as patch:
+        patch.setattr(engine, "close", change)
+        with pytest.raises(MakerError, match="printer changed"):
+            maker.post("/api/printing/slice", {**request, "process": {"wall_loops": 1 if cached else 5}})
+    assert all(maker.slicing.read(row["job"]) == b"fixture" for row in reviews)
+    assert maker.slicing.outputs.previous(request).result == reviews[-1]
+    maker.post("/api/printer", {"name": A1})
+    maker.post("/api/printing/slice", {**request, "process": {"wall_loops": 6}})
+    with pytest.raises(MakerError, match="expired"):
+        maker.slicing.read(reviews[0]["job"])
+
+
+def test_folder_move_and_job_admission_exclude_each_other(maker: Maker, engine: Local) -> None:
+    request = {"design": a_block(maker, 25, 15, 5).id, "number": 1}
+    maker._stand_still()
+    try:
+        with pytest.raises(MakerError, match="moved"):
+            maker.post("/api/printing/slice", request)
+    finally:
+        maker.designs.moving = False
+    assert not engine.runs
+    engine.release.clear()
+    try:
+        maker.post("/api/printing/slice", {**request, "background": True})
+        until(lambda: bool(engine.runs))
+        with pytest.raises(MakerError, match="slicing finishes"):
+            maker._stand_still()
+        assert not maker.designs.moving
+    finally:
+        engine.release.set()
+    until(lambda: not maker.slicing.jobs.busy)
+
+
+def test_failed_background_jobs_release_worker_locals(maker: Maker, engine: Local, monkeypatch: pytest.MonkeyPatch) -> None:
+    import gc
+    import weakref
+
+    class Data:
+        pass
+
+    references = []
+
+    def fail(*args):
+        large = Data()
+        references.append(weakref.ref(large))
+        raise MakerError(422, "slice_failed", "Failed", traceback="private")
+
+    monkeypatch.setattr(engine, "slice", fail)
+    ticket = maker.post("/api/printing/slice", {"design": a_block(maker, 25, 15, 5).id, "number": 1, "background": True})
+    until(lambda: not maker.slicing.jobs.busy)
+    for _ in range(5):
+        assert maker.post("/api/printing/status", ticket) == {"state": "failed", "error": {"code": "slice_failed", "message": "Failed"}}
+    gc.collect()
+    assert references[0]() is None
+
+
+@pytest.mark.parametrize("provider", ["codex", "claude-code"])
+def test_cli_advice_needs_one_fresh_confirmation(maker: Maker, engine: Local, monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
+    from open_maker.ai.models import How
+
+    sent = []
+
+    def answer(turn, *, identity):
+        sent.append(turn.message)
+        return '{"use":"every_day","reason":"Standard layers."}'
+
+    monkeypatch.setattr(slicers, "Native", Local)
+    monkeypatch.setattr(engine, "base", lambda *args: Presets({"nozzle_diameter": ["0.4"]}, {}, ({"filament_type": ["PLA"]},)), raising=False)
+    monkeypatch.setattr(maker.ais, "advice_identity", lambda: (provider, How(), b"signin"))
+    monkeypatch.setattr(maker.ais, "advise", answer)
+    request = {"design": a_block(maker, 25, 15, 5).id, "number": 1, "intent": "A case"}
+    path = "/api/printing/advice"
+
+    def challenge(**changes):
+        with pytest.raises(MakerError) as error:
+            maker.post(path, {**request, **changes})
+        assert error.value.code == "confirm_advice" and error.value.fields["provider"] == provider
+        return error.value.fields["confirm_cli"]
+
+    with pytest.raises(MakerError, match="background"):
+        maker.post(path, {**request, "background": True})
+    with pytest.raises(MakerError) as error:
+        maker.post(path, {**request, "advice_provider": "codex" if provider != "codex" else "claude-code"})
+    assert error.value.code == "slicing_advice_changed"
+    request["advice_provider"] = provider
+    token = challenge()
+    challenge(intent="A lid", confirm_cli=token)
+    token = challenge()
+    from types import SimpleNamespace
+
+    from open_maker.printing import slicing
+
+    with monkeypatch.context() as patch:
+        patch.setattr(slicing, "time", SimpleNamespace(monotonic=lambda: float("inf")))
+        challenge(confirm_cli=token)
+    token = challenge()
+    with monkeypatch.context() as patch:
+        patch.setattr(maker.ais, "advice_identity", lambda: ("api-key", How(), b"other"))
+        with pytest.raises(MakerError) as error:
+            maker.post(path, request)
+        assert error.value.code == "slicing_advice_changed"
+        with pytest.raises(MakerError) as error:
+            maker.post(path, {**request, "confirm_cli": token})
+        assert error.value.code == "slicing_advice_changed"
+    assert not sent
+    assert maker.post(path, {**request, "confirm_cli": token})["use"] == "every_day"
+    challenge(confirm_cli=token)
+    assert len(sent) == 1
+
+
+def test_move_during_preparation_cancels_admission(maker: Maker, engine: Local, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from open_maker.printing import slicing
+
+    request = {"design": a_block(maker, 25, 15, 5).id, "number": 1}
+    original = slicing._state
+
+    def redirected(*args):
+        state = original(*args)
+        maker._stand_still()
+        monkeypatch.setattr(maker.designs, "folder", tmp_path / "moved")
+        maker.designs.moving = False
+        return state
+
+    monkeypatch.setattr(slicing, "_state", redirected)
+    with pytest.raises(MakerError, match="moved"):
+        maker.post("/api/printing/slice", request)
+    assert not engine.runs and not maker.slicing.jobs.busy
+
+
+def test_bambu_infill_limit_is_only_advertised_for_bambu(maker: Maker, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from open_maker.printing.slicers import bambu
+
+    monkeypatch.setattr(bambu.InstalledSlicer, "version", lambda *args: "1")
+    for name, limit in (("Bambu Studio", 99), ("OrcaSlicer", 100)):
+        adapter = slicers.Native(bambu.InstalledSlicer(name, ["slicer"], tmp_path))
+        maker.slicers = Registry(maker.plugins, {name: lambda engine=adapter: engine})
+        options = maker.post("/api/printing/open", {"slicer": name})["options"]
+        assert next(field["max"] for field in options if field["key"] == "sparse_infill_density") == limit

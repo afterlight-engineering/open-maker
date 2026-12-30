@@ -16,10 +16,17 @@ const suggestion: Preset = {
 
 it("offers preset choices without guessing values for a slicer that controls its own settings", () => {
   render(<SliceSettings selected={manual} process={manual.settings} suggestions={[]} options={options} editable={false}
-    busy={false} error="" choose={vi.fn()} change={vi.fn()}>{null}</SliceSettings>);
+    choose={vi.fn()} change={vi.fn()}>{null}</SliceSettings>);
   expect(screen.getByRole("button", { name: manual.name, pressed: true })).toBeVisible();
   expect(screen.queryByRole("slider")).toBeNull();
   expect(screen.queryByText("More settings")).toBeNull();
+});
+
+it.each([99, 100])("respects the active slicer's infill limit of %i", (max) => {
+  const infill = { key: "sparse_infill_density", label: "Infill", group: "Walls", min: 0, max, step: 1, unit: "%" };
+  render(<SliceSettings selected={manual} process={manual.settings} suggestions={[]} options={[infill]} editable
+    choose={vi.fn()} change={vi.fn()}>{null}</SliceSettings>);
+  expect(screen.getByRole("slider", { name: "Infill, slider" })).toHaveAttribute("max", String(max));
 });
 
 it("lets someone type a decimal or a three-digit speed and return to the profile default", async () => {
@@ -28,7 +35,7 @@ it("lets someone type a decimal or a three-digit speed and return to the profile
   function Editor() {
     const [process, update] = useState(manual.settings);
     return <SliceSettings selected={manual} process={process} suggestions={[]} options={options} editable
-      busy={false} error="" choose={vi.fn()} change={(next) => { update(next); change(next); }}>{null}</SliceSettings>;
+      choose={vi.fn()} change={(next) => { update(next); change(next); }}>{null}</SliceSettings>;
   }
   render(<Editor />);
   await user.click(screen.getByText("More settings"));
@@ -48,7 +55,7 @@ it("keeps invalid drafts out of the slice and reveals the field if the group was
   const submit = vi.fn();
   render(<form onSubmit={(event) => { event.preventDefault(); submit(); }}>
     <SliceSettings selected={manual} process={manual.settings} suggestions={[]} options={options} editable
-      busy={false} error="" choose={vi.fn()} change={vi.fn()}>{null}</SliceSettings>
+      choose={vi.fn()} change={vi.fn()}>{null}</SliceSettings>
     <button type="submit">Slice</button>
   </form>);
   const more = screen.getByText("More settings");
@@ -67,7 +74,7 @@ it("keeps invalid drafts out of the slice and reveals the field if the group was
 
 it("keeps a manual selection visible alongside late recommendations without duplicating settings", async () => {
   const user = userEvent.setup();
-  const props = { editable: true, busy: false, suggestions: [suggestion], options, error: "", choose: vi.fn(), change: vi.fn() };
+  const props = { editable: true, suggestions: [suggestion], options, choose: vi.fn(), change: vi.fn() };
   const display = (selected: Preset) => <SliceSettings {...props} selected={selected} process={selected.settings}>{null}</SliceSettings>;
   const { rerender } = render(display(manual));
   expect(screen.getByRole("button", { name: manual.name, pressed: true })).toBeVisible();
@@ -83,7 +90,30 @@ it("brings a recommended numeric setting into the same sliders as walls and infi
   const change = vi.fn();
   const preset = { ...suggestion, settings: { ...manual.settings, overrides: { outer_wall_speed: 52 } } };
   render(<SliceSettings selected={preset} suggestions={[preset]} process={preset.settings} options={options} editable
-    busy={false} error="" choose={vi.fn()} change={change}>{null}</SliceSettings>);
+    choose={vi.fn()} change={change}>{null}</SliceSettings>);
   expect(screen.getByRole("slider", { name: "Outer wall speed, slider" })).toHaveValue("52");
   expect(screen.queryByRole("spinbutton", { name: "Outer wall speed" })).toBeNull();
+});
+
+it("shows the inherited value without submitting it and restores it after clearing", async () => {
+  const user = userEvent.setup();
+  const change = vi.fn();
+  function Editor() {
+    const [process, update] = useState(manual.settings);
+    return <SliceSettings selected={manual} process={process} suggestions={[]} options={[{ ...options[2]!, inherited: 180 }]} editable
+      choose={vi.fn()} change={(next) => { update(next); change(next); }}>{null}</SliceSettings>;
+  }
+  render(<Editor />);
+  await user.click(screen.getByText("More settings"));
+  const speed = screen.getByRole("spinbutton", { name: "Outer wall speed" });
+  expect(speed).toHaveValue(180);
+  expect(change).not.toHaveBeenCalled();
+  await user.clear(speed);
+  await user.type(speed, "120");
+  await user.tab();
+  expect(speed).toHaveValue(120);
+  await user.clear(speed);
+  await user.tab();
+  expect(speed).toHaveValue(180);
+  expect(change).toHaveBeenLastCalledWith({ ...manual.settings, overrides: {} });
 });

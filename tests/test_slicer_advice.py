@@ -34,7 +34,9 @@ def ask(maker: Maker, presets: Presets, *, identity: ai.AdviceIdentity | None = 
     design = a_block(maker, 10, 20, 30)
     maker.designs.say(design, {"who": "you", "text": "Private conversation"})
     design.sessions["claude-code"] = "Private session"
-    return advice.suggest(maker, maker.designs.version(design, 1).size_mm, 1, A1, presets, "A miniature", identity=identity)
+    checks = {"plates": [{"objects": 1, "supports": True, "brim": False, "contact_mm2": 200, "steep_overhang_mm2": 0,
+                          "parts": ["Private part"]}], "selected_plate": 1, "sizes": [[10, 20, 30]], "note": "Private note"}
+    return advice.suggest(maker, maker.designs.version(design, 1).size_mm, 1, A1, presets, "A miniature", identity=identity, checks=checks)
 
 
 def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -47,6 +49,9 @@ def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, pre
         given = json.loads(turn.message)
         assert given["goal"] == "A miniature" and given["size_mm"] == [10, 20, 30]
         assert given["printer"] == A1 and given["nozzle_mm"] == [0.2] and given["filaments"] == ["PLA"]
+        assert given["parts_on_this_plate"] == 1
+        assert given["checks"] == {"plates": [{"objects": 1, "supports": True, "brim": False, "contact_mm2": 200, "steep_overhang_mm2": 0}],
+                                   "selected_plate": 1, "sizes": [[10, 20, 30]]}
         assert set(given["choices"]) == {"looks"}
         turn.text(ANSWER)
 
@@ -54,6 +59,16 @@ def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, pre
     maker.settings.set(ai="api-key", api_key="made-up")
     assert ask(maker, presets) == {"use": "looks", "reason": "Fine layers for the visible face.", "settings": {"layer_height": "0.12", "wall_loops": "2"}}
     assert presets.process["layer_height"] == "0.1" and not maker.turns
+
+
+@pytest.mark.parametrize("checks", [
+    {"sizes": [[10, "Private part", 30]]}, {"selected_plate": "Private plate"},
+    {"plates": [{"objects": 1, "supports": "Private note", "brim": False, "contact_mm2": 200, "steep_overhang_mm2": 0}]},
+])
+def test_text_in_measurements_stops_before_asking(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch, checks: dict[str, Any]) -> None:
+    monkeypatch.setattr(maker.ais, "advise", lambda *args, **kwargs: pytest.fail("sent private text"))
+    with pytest.raises(MakerError, match="measurements"):
+        advice.suggest(maker, [10, 20, 30], 1, A1, presets, "", checks={"selected_plate": 1, "sizes": [[10, 20, 30]], "plates": [], **checks})
 
 
 @pytest.mark.parametrize("reply", [
@@ -202,3 +217,23 @@ def test_advice_identity_distinguishes_sign_in_mode_from_key() -> None:
     assert ai.advice_account(False) != ai.advice_account("False")
     assert ai.advice_account("example") == ai.advice_account("example")
     assert ai.advice_account("example") != ai.advice_account("another")
+
+
+def test_ai_can_tune_the_three_basic_values_for_the_selected_nozzle(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
+    maker.settings.set(ai="api-key", api_key="made-up")
+    basic = {"layer_height": 0.11, "wall_loops": 3, "sparse_infill_density": 18}
+
+    def work(turn: Turn, how: models.How) -> None:
+        limits = json.loads(turn.message)["limits"]
+        assert set(limits) == set(basic)
+        assert limits["layer_height"]["max"] == 0.15
+        turn.text(json.dumps({"use": "looks", "reason": "More detail.", "settings": basic}))
+
+    monkeypatch.setattr(maker.ais.key, "work", work)
+    assert ask(maker, presets)["settings"] == {"layer_height": "0.11", "wall_loops": "3", "sparse_infill_density": "18%"}
+    for invalid in ({"layer_height": 0.2}, {"wall_loops": 2.5}, {"sparse_infill_density": -1}, {"post_process": "bad"}):
+        reply = json.dumps({"use": "looks", "reason": "Detail.", "settings": {**basic, **invalid}})
+        monkeypatch.setattr(maker.ais.key, "work", lambda turn, how, answer=reply: turn.text(answer))
+        with pytest.raises(MakerError) as error:
+            ask(maker, presets)
+        assert error.value.code == "slicing_advice_invalid"

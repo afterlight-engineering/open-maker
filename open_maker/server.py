@@ -46,6 +46,7 @@ from .parts import turn as parts
 from .plugins import Plugins
 from .printers import covers, printer, slicers
 from .printing.registry import Registry
+from .printing.saved import SavedSlice
 from .printing.slicing import Slicing, factories
 from .roots import FIRST, Roots
 from .scene import says as scenes
@@ -98,12 +99,13 @@ class Maker:
         self.given = designs is not None
         where = designs or (Path(kept["folder"]) if kept else usual())
         self.designs = Designs(where, self.settings.mark_key(), kept.get("mark") if kept.get("folder") == str(where) else None)
+        self.designs.slice_files = lambda design, folder: SavedSlice.owned(self.settings.folder, design, folder)
         self.designs.one_at_a_time = self.settings.folder / "writing.lock"
         self.moving = Moving(self.engine, self.designs)
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
-        self.slicers = Registry(self.plugins, {} if hosted.on() else factories())
+        self.slicers = Registry(self.plugins, discover=None if hosted.on() else factories)
         self.slicing = Slicing(self)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
@@ -316,7 +318,17 @@ class Maker:
             if time.monotonic() > until:
                 raise MakerError(409, "busy", "Your AI is still working on it and does not stop. Try it again in a moment.")
             time.sleep(0.05)
-        return {"deleted": [self.designs.delete(design) for design in designs], "stopped": len(at_work)}
+        deleted: list[str] = []
+        for design in designs:
+            try:
+                deleted.append(self.designs.delete(design))
+            except MakerError as exc:
+                if not deleted:
+                    raise
+                # Keep the keys for Undo even if a later folder was locked.
+                removed = [one.id for one in designs[: len(deleted)]]
+                return {"deleted": deleted, "removed": removed, "trouble": str(exc), "stopped": len(at_work)}
+        return {"deleted": deleted, "stopped": len(at_work)}
 
     def _turn(self, given: dict[str, Any]) -> Turn:
         turn = self.turns.get(str(given.get("design")))
@@ -468,7 +480,11 @@ class Maker:
         if path == "/api/printing/open":
             with self.slicers.open(given.get("slicer", "")) as session:
                 return session.info
+        if path == "/api/printing/review":
+            return self.outside.review(given)
         if path == "/api/printing/status":
+            if given.keys() == {"design", "number", "saved"}:
+                return self.slicing.restore(given)
             return self.slicing.status(given.get("ticket"))
         if path in ("/api/printing/slice", "/api/printing/plates", "/api/printing/filaments", "/api/printing/advice", "/api/check/supports"):
             return self.slicing.request(path.rsplit("/", 1)[1], given)
@@ -689,15 +705,17 @@ class Handler(BaseHTTPRequestHandler):
                 raise MakerError(422, "slice_query", "Choose one slice.") from exc
             if not query and path == "/api/printing":
                 self._json(200, envelope(data={"slicers": maker.slicers.available()}))
+            elif path == "/api/printing" and query.keys() == {"thumbnail"}:
+                self._send(200, "image/png", maker.slicing.thumbnail(query["thumbnail"]))
             elif path == "/api/printing" and "preview" in query and query.keys() <= {"preview", "layer"}:
-                self._json(200, envelope(data=maker.slicing.preview(query["preview"], query.get("layer"))))
+                self._send(200, "application/json; charset=utf-8", maker.slicing.preview_bytes(query["preview"], query.get("layer")))
             elif path == "/api/printing/download" and query.keys() - {"format"} in ({"job"}, {"batch"}) and query.get("format", "gcode") == "gcode":
                 download = maker.slicing.download_batch if "batch" in query else maker.slicing.download
                 key = query["batch"] if "batch" in query else query["job"]
                 started = False
                 try:
                     with download(key, gcode="format" in query) as (name, stream, length):
-                        self._headers(200, "application/zip" if "batch" in query else "application/octet-stream", length, Content_Disposition=f'attachment; filename="{name}"')
+                        self._headers(200, "application/zip" if name.endswith(".zip") else "application/octet-stream", length, Content_Disposition=f'attachment; filename="{name}"')
                         started = True
                         shutil.copyfileobj(stream, self.wfile)
                 except (MakerError, OSError):

@@ -94,6 +94,39 @@ def test_orca_packed_profile_selection_uses_the_engine_to_apply_presets(tmp_path
     assert [one["inherits"] for one in (preset.machine, preset.process, *preset.filaments)] == [MACHINE, "Standard", "Desk PLA"]
 
 
+def test_nozzle_list_only_offers_resolvable_presets_and_rejects_unknown_sizes(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    vendor(tmp_path, "Example")
+    data = catalog._json(tmp_path / "Example.json")
+    data["machine"].append({**data["machine"][1], "name": "Missing process", "nozzle_diameter": ["0.4"]})
+    entry = catalog._models(tmp_path / "Example.json", data, "Bambu Studio", {})[MODEL]
+    assert entry.row["nozzles"] == [0.6] and not entry.row.get("unavailable")
+    engine = bambu.InstalledSlicer("Bambu Studio", [], tmp_path)
+    with pytest.raises(MakerError):
+        replace(engine, diameter=0.2).model(MODEL)
+    assert Native(engine).nozzle(MODEL) == 0.6
+
+
+def test_equal_dual_nozzles_keep_both_diameters_and_reserve_unreachable_edges(tmp_path: Path) -> None:
+    vendor(tmp_path, "Example")
+    path = tmp_path / "Example/machine/1.json"
+    machine = {**catalog._json(tmp_path / "Example.json")["machine"][1], "nozzle_diameter": ["0.4", "0.4"],
+               "extruder_printable_area": ["0x0,180x0,180x210,0x210", "20.5x0,190x0,190x210,20.5x210"],
+               "extruder_printable_height": ["210", "220"]}
+    saved(path, machine)
+    engine = bambu.InstalledSlicer("Bambu Studio", [], tmp_path)
+    native = Native(engine)
+    assert native.nozzle(MODEL) == 0.4
+    assert native.volume(MODEL) == [190, 210, 210]
+    assert sorted(native.exclusions(MODEL)) == [(0, 0, 20.5, 210), (180, 0, 190, 210)]
+    assert native.base(MODEL, "PLA").machine["nozzle_diameter"] == ["0.4", "0.4"]
+    for change in ({"nozzle_diameter": ["0.4", "0.6"]}, {"extruder_printable_area": []},
+                   {"extruder_printable_area": ["bad", "bad"]}, {"extruder_printable_height": ["210", "bad"]}):
+        saved(path, {**machine, **change})
+        assert catalog.rows(engine)[0]["unavailable"]
+
+
 def test_non_rectangular_beds_cannot_be_sliced(tmp_path: Path) -> None:
     engine = bambu.InstalledSlicer("Bambu Studio", [], tmp_path)
     vendor(tmp_path, "Example")
@@ -101,6 +134,7 @@ def test_non_rectangular_beds_cannot_be_sliced(tmp_path: Path) -> None:
         "-60x-100", "-120x0", "-60x100", "60x100", "120x0", "60x-100"], "printable_height": "180"})
     row, = catalog.rows(engine)
     assert row["unavailable"]
+    assert row["reason"] == "Unsupported bed layout"
     with pytest.raises(MakerError):
         Native(engine).exclusions(MODEL)
 
@@ -110,6 +144,7 @@ def test_unmatched_vendor_model_is_visible_but_cannot_slice(tmp_path: Path) -> N
     (tmp_path / "Example/machine/1.json").unlink()
     row, = catalog.rows(bambu.InstalledSlicer("Bambu Studio", [], tmp_path))
     assert row["unavailable"] and row["size"] == [] and row["name"] == MODEL
+    assert row["reason"] == "No machine profile"
 
 
 def test_orca_preset_can_inherit_from_the_system_filament_library() -> None:

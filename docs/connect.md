@@ -14,6 +14,24 @@ You don't have to start Open Maker first. If it isn't running, your agent starts
 
 If you want to remove Open Maker, disconnect your agents first.
 
+## Slice a saved design
+
+With OrcaSlicer or Bambu Studio installed on the same computer, choose your filament printer in Open Maker and save the design. Here are three requests you can try.
+
+- “Plan a slice of my tray for the Bambu Lab A1 in PLA. Which parts go on each plate? Stop after planning.”
+- “Slice only plate 2 of my box and lid. Leave the design alone and show me the preview.”
+- “Slice all plates of my stand. Tell me the time, grams and warnings. Leave the window closed.”
+
+The agent uses the saved version and automatic placement. Tell it about a particular nozzle, material or plate surface you want. For copies, hand placements or a setup you saved in the browser, use [Prepare](local-slicing.md) instead. Checking the installed slicer's version can start it. Slicing runs locally. Your agent can see the printer model, setup, part names, estimates and warnings, just as it can see the design you ask it to read.
+
+The preview opens on the computer that sliced the file, in the app or a browser. If you're busy, use the notice when you're ready. Download the result while it's open. Agent slices are temporary. Nothing goes to the printer.
+
+The [agent guide](../open_maker/ai/how-to-slice.md) is available as the MCP resource `open-maker://how-to-slice`. If your agent can draw but doesn't have `plan_slice`, `slice` and `slice_status`, update Open Maker, restart it and start a new agent session.
+
+## Which connections we've tried
+
+These results cover connecting and designing. They predate the slicing tools.
+
 | | Have we tried it? |
 | --- | --- |
 | **Claude Code** | Yes, with version 2.1.355 on 23 December 2026 |

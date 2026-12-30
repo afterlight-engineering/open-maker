@@ -16,7 +16,7 @@ from conftest import LEADS_OUT, Ask, needs_links
 from test_designs import box_of
 from test_parts import kept_in
 
-from open_maker import checks
+from open_maker import ai, checks
 from open_maker.engine import Drawing
 from open_maker.engine.geometry import binary_stl
 from open_maker.mcp_server import Visitors
@@ -282,6 +282,128 @@ def test_the_check_of_the_ai_goes_by_the_same_printer(maker: Maker, ask: Ask) ->
     ask("/api/printer", {"name": MINI})
     rows = json.loads(Turn(maker.engine, maker.designs, a_block(maker, 300, 20, 10), maker.plugins, "").use("check", {}).text)
     assert "120 mm too wide for a Bambu Lab A1 mini" in next(row["says"] for row in rows if row["id"] == "fits")
+
+
+X2D = {"name": "Bambu Lab X2D", "size": [256, 256, 256], "kind": "filament"}
+
+
+def test_chat_can_change_only_this_design_to_an_installed_printer(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(printer, "native", lambda source: (None, [{**X2D, "slicer": source, "nozzles": [0.4]}]))
+    design, other = a_block(maker, 210, 210, 30), maker.designs.new("Other")
+    printer.choose(maker.settings, one(MINI))
+    printer.choose(maker.settings, one(A1), other)
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Do it for x2d, same dimensions")
+    assert "printer" in {tool["name"] for tool in turn.tools} and "`printer`" in ai.instructions(maker.plugins)
+    found = turn.use("printer", {"model": "x2d"})
+    assert not found.failed and "Bambu Lab X2D" in found.text and "256 × 256 × 256" in found.text
+    assert printer.chosen(maker.settings, design) == one(MINI) and turn.events.empty()
+
+    chosen = turn.use("printer", {"model": "x2d", "choose": True})
+    assert not chosen.failed and "OrcaSlicer" in chosen.text and "unchanged" in chosen.text
+    profile = {**X2D, "slicer": "OrcaSlicer"}
+    assert printer.about(maker.settings) == {"printer": one(MINI), "own_printers": {design.id: profile, other.id: one(A1)}}
+    assert turn.events.get_nowait()[0] == "line"
+    assert turn.events.get_nowait() == ("printer", {"design": design.id, "printer": profile})
+    assert not turn.made and design.shown == len(design.versions) == 1
+    assert list(maker.designs.version(design, 1).size_mm) == [210, 210, 30]
+    assert next(row["status"] for row in json.loads(turn.use("check", {}).text) if row["id"] == "fits") == "good"
+
+    explicit = turn.use("printer", {"model": "Bambu Lab X2D", "slicer": "Bambu Studio", "choose": True})
+    assert not explicit.failed and "Bambu Studio" in explicit.text
+    assert printer.chosen(maker.settings, design) == {**X2D, "slicer": "Bambu Studio"}
+    assert "Bambu Studio" in turn.use("printer", {"model": "X2D", "choose": True}).text
+
+
+def test_chat_can_switch_slicers_without_changing_the_current_model(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(printer, "native", lambda source: (None, [{**X2D, "slicer": source}]))
+    design = maker.designs.new("Tray")
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Use Bambu Studio instead")
+    switch = {"slicer": "Bambu Studio", "choose": True}
+    assert turn.use("printer", switch).failed
+    printer.choose(maker.settings, {**X2D, "slicer": "OrcaSlicer"}, design)
+    assert not turn.use("printer", switch).failed
+    assert printer.chosen(maker.settings, design) == {**X2D, "slicer": "Bambu Studio"}
+    assert turn.use("printer", {"choose": True}).failed
+    assert printer.chosen(maker.settings) is None
+
+
+def test_chat_never_guesses_a_printer_or_accepts_untrusted_sizes(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [X2D, {**X2D, "name": "Other X2D"}, {**X2D, "name": MINI, "unavailable": True}]
+    monkeypatch.setattr(printer, "native", lambda source: (None, [{**row, "slicer": source} for row in rows] if source == "OrcaSlicer" else []))
+    design = maker.designs.new("Tray")
+    printer.choose(maker.settings, one(A1), design)
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Switch printers")
+    for given in ({"model": "x2d"}, {"model": "A1"}, {"model": "A1 mini"}, {"model": "X2"}, {"model": ""},
+                  {"model": "Bambu Lab X2D", "slicer": "Bambu Studio"}, {"model": "Bambu Lab X2D", "slicer": "other"},
+                  {"model": "Bambu Lab X2D", "size": [500] * 3}, {"model": "Bambu Lab X2D", "design": "other"},
+                  {"model": "Bambu Lab X2D", "choose": "yes"}, {"model": []}):
+        assert turn.use("printer", {"choose": True, **given}).failed
+    assert not turn.failures and turn.events.empty() and printer.chosen(maker.settings, design) == one(A1)
+
+
+def test_chat_asks_which_slicer_when_they_disagree_and_keeps_unknown_labels_local(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    def profiles(source):
+        size = [210, 210, 215] if source == "OrcaSlicer" else [210, 210, 215.5]
+        return None, [{**X2D, "name": "Example A908", "size": size, "slicer": source}]
+
+    monkeypatch.setattr(printer, "native", profiles)
+    design = maker.designs.new("Tray")
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Use the A908")
+    result = turn.use("printer", {"model": "A908", "choose": True})
+    assert result.failed and "which slicer" in result.text and not printer.chosen(maker.settings, design)
+    selected = turn.use("printer", {"model": "A908", "choose": True, "slicer": "Bambu Studio"})
+    assert not selected.failed and "215.5" in selected.text and "Example" not in selected.text
+    assert printer.chosen(maker.settings, design) == profiles("Bambu Studio")[1][0]
+
+
+def test_prepare_queues_bounded_changes_for_only_the_shown_version(maker: Maker) -> None:
+    design = a_block(maker, 20, 30, 10)
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Make a copy on the second plate and change the walls")
+    assert "prepare" in {tool["name"] for tool in turn.tools} and "`prepare`" in ai.instructions(maker.plugins)
+    for edit in [
+        {"slice": "selected"}, {"slice": "all"},
+        {"layout": {"action": "add"}},
+        {"layout": {"action": "duplicate", "plate": 2}},
+        {"layout": {"action": "move", "object": "Block", "copy": 2, "plate": 2, "x": 70, "y": 61.5}},
+        {"nozzle": 0.6},
+        {"process": {"wall_loops": 4, "fuzzy_skin": "external", "sparse_infill_density": 21}, "supports": False, "brim": True},
+    ]:
+        reply = turn.use("prepare", edit)
+        assert not reply.failed and "review" in reply.text
+        assert turn.events.get_nowait()[0] == "line"
+        assert turn.events.get_nowait() == ("prepare", {"design": design.id, "number": 1, "edit": edit})
+    assert not turn.made and design.shown == len(design.versions) == 1
+    assert not printer.chosen(maker.settings, design)
+
+
+def test_prepare_rejects_unsupported_or_ambiguous_edits(maker: Maker) -> None:
+    turn = Turn(maker.engine, maker.designs, a_block(maker, 20, 20, 15), maker.plugins, "Prepare")
+    for edit in [
+        {"slice": "send"}, {"slice": "all", "supports": False}, {"slice": True},
+        {}, {"send": True}, {"nozzle": True}, {"nozzle": 0}, {"supports": "false"}, {"layout": []},
+        {"process": {}}, {"process": {"post_process": "whoami"}}, {"process": {"wall_loops": 9}},
+        {"layout": {"action": "erase"}}, {"layout": {"action": "add", "plate": 2}},
+        {"layout": {"action": "move"}}, {"layout": {"action": "move", "x": 1}},
+        {"layout": {"action": "move", "x": -1, "y": 1}}, {"layout": {"action": "move", "plate": True}},
+        {"layout": {"action": "duplicate", "copy": 0}}, {"layout": {"action": "duplicate", "object": 1}},
+        {"layout": {"action": "duplicate", "plate": 65}}, {"nozzle": 0.4, "brim": True},
+    ]:
+        assert turn.use("prepare", edit).failed, edit
+    assert turn.events.empty() and not turn.failures
+    empty = Turn(maker.engine, maker.designs, maker.designs.new("Empty"), maker.plugins, "Prepare")
+    assert empty.use("prepare", {"nozzle": 0.4}).failed and empty.events.empty()
+
+
+def test_only_chat_can_use_installed_printer_profiles(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(printer, "native", lambda source: pytest.fail("Looked for local profiles"))
+    for watched in (False, True):
+        if watched:
+            monkeypatch.setenv("OPEN_MAKER_HOSTED", "1")
+            assert "`printer`" not in ai.instructions(maker.plugins)
+        turn = Turn(maker.engine, maker.designs, maker.designs.new("Tray"), maker.plugins, "", watched=watched)
+        assert not {"printer", "prepare"} & {tool["name"] for tool in turn.tools}
+        assert turn.use("prepare", {"layout": {"action": "add"}}).failed
+        assert turn.use("printer", {"model": "x2d", "choose": True}).failed
 
 
 # A slicer on this computer

@@ -1,3 +1,4 @@
+import type { SetupEdit } from "../printing/useChatSetup";
 import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
 import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, Outside, Permission, Plugin, PrinterWanted, Question, Update, Version, WholeDesign } from "./types";
@@ -7,7 +8,7 @@ import { isHosted, setHosted } from "../lib/hosted";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
-  constructor(message: string, readonly silent = false, readonly code = "") {
+  constructor(message: string, readonly silent = false, readonly code = "", readonly fields?: Record<string, string>) {
     super(message);
   }
 }
@@ -23,8 +24,8 @@ export async function ask<T>(path: string, body?: object, signal: AbortSignal | 
   } catch {
     throw new Trouble(gone(), true);
   }
-  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; traceback?: string } } | null;
-  if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code);
+  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; fields?: Record<string, string>; traceback?: string } } | null;
+  if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code, said?.error?.fields);
   return said.data;
 }
 
@@ -69,7 +70,7 @@ export const api = {
   rename: (design: string, title: string) => ask<{ design: Design }>("/api/rename", { design, title }),
   duplicate: (design: string) => ask<AllDesigns & { design: string }>("/api/designs/duplicate", { design }),
   archive: (designs: string[], archived: boolean) => ask<AllDesigns>("/api/designs/archive", { designs, archived }),
-  delete: (designs: string[]) => ask<AllDesigns & { deleted: string[]; stopped: number }>("/api/designs/delete", { designs }),
+  delete: (designs: string[]) => ask<AllDesigns & { deleted: string[]; stopped: number; removed?: string[]; trouble?: string }>("/api/designs/delete", { designs }),
   deleted: () => ask<{ deleted: Deleted[] }>("/api/deleted", {}),
   bringBack: (deleted: string[]) => ask<AllDesigns & { back: string[] }>("/api/deleted/back", { deleted }),
   removeForGood: (deleted: string[]) => ask<{ deleted: Deleted[] }>("/api/deleted/remove", { deleted }),
@@ -156,6 +157,8 @@ export type Heard =
   | { kind: "version"; design: Design; version: Version }
   | { kind: "checked"; number: number; rows: CheckRow[] }
   | { kind: "filament"; design: Design }
+  | { kind: "prepare"; design: string; number: number; edit: SetupEdit }
+  | { kind: "printer"; design: string; printer: NonNullable<Health["printer"]> }
   | { kind: "scene"; design: Design }
   | { kind: "questions"; questions: Question[] }
   | ({ kind: "permission" } & Permission)

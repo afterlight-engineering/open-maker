@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { AllDesigns, Deleted as One } from "../api/types";
 import { ago } from "../lib/words";
+import { clearDesignSlices } from "../printing/sliceSession";
 import { said } from "../state";
 
 /** What was deleted, to bring back or to remove for good. Nothing goes from here by itself. */
@@ -18,8 +19,15 @@ export function Deleted({ count, onAll, onBack }: { count: number; onAll: (all: 
   }, [count]);
   const attempt = (work: () => Promise<unknown>) => void work().then(() => { setWrong(""); setAsked([]); }, (error: unknown) => setWrong(said(error)));
   const remove = (keys: string[]) => attempt(async () => {
-    setOnes((await api.removeForGood(keys)).deleted);
-    onAll(await api.designs());
+    const { deleted } = await api.removeForGood(keys);
+    setOnes(deleted);
+    const all = await api.designs();
+    for (const { design, key } of ones ?? []) {
+      if (keys.includes(key) && !deleted.some(one => one.design === design) && !all.designs.some(one => one.id === design)) {
+        clearDesignSlices(design);
+      }
+    }
+    onAll(all);
   });
   const sure = (keys: string[], says: string) => (
     <p className="sure" role="alert">{says} This can’t be undone. <button type="button" className="done red" onClick={() => remove(keys)}>Remove for good</button> <button type="button" className="done" onClick={() => setAsked([])}>Keep</button></p>

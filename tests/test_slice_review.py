@@ -7,13 +7,16 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
-from conftest import Ask
+from conftest import Ask, lead
 from test_designs import box_of
 from test_local_slicing import Local
 from test_printers import A1, MINI, a_block
 
 from open_maker.engine import Drawing
+from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
+from open_maker.printing import plates
+from open_maker.printing.jobs import Artifacts
 from open_maker.printing.registry import Registry
 from open_maker.server import Maker
 
@@ -85,8 +88,11 @@ def test_review_retains_the_exact_slice_and_reads_one_layer(ask: Ask, maker: Mak
          "moves": [["Outer wall", 1], ["Travel", 1]]},
         {"height": 0.4, "paths": {"Sparse infill": [20, 25, 0.4, 25, 25, 0.4]}, "moves": [["Sparse infill", 1]]},
     ]
-    assert result["data"] == {"layers": layers}
-    assert ask(preview + "&layer=2")[1]["data"] == {"layers": layers[1:]}
+    assert result["data"] == {"layers": layers, "endings": [
+        {"count": 2, "moves": [[1, 8, "G1 X20 Y20 E0.3"], [2, 9, "G1 Y25"]]},
+        {"count": 1, "moves": [[1, 14, "G1 X25 E0.2"]]},
+    ]}
+    assert ask(preview + "&layer=2")[1]["data"] == {"layers": layers[1:], "commands": [[1, 14, "G1 X25 E0.2"]]}
     for bad in ("&layer=3", "&layer=0", "&layer=", "&preview=second", "&path=x"):
         assert ask(preview + bad)[0] == 422
     for bad in ("&format=other", "&job=second", "&format=", "&file=x"):
@@ -96,11 +102,67 @@ def test_review_retains_the_exact_slice_and_reads_one_layer(ask: Ask, maker: Mak
     assert len(engine.runs) == 1
 
 
-def test_an_ambiguous_archive_has_no_single_plate_preview_or_extraction(ask: Ask, maker: Maker, engine: Review) -> None:
+def test_refresh_reuses_layout_until_the_inputs_change(maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+    design = a_block(maker, 25, 15, 10)
+    request = {"design": design.id, "number": 1}
+    layout = maker.post(f"{PRINT}/plates", request)
+    first = maker.post(f"{PRINT}/slice", {**request, "background": False})
+    restore = {**request, "saved": first["saved"]}
+    plan = plates.plan
+    calls = []
+
+    def watch(*args, **kwargs):
+        calls.append(kwargs)
+        return plan(*args, **kwargs)
+
+    monkeypatch.setattr(plates, "plan", watch)
+    assert maker.post(f"{PRINT}/status", restore)["state"] == "done"
+    assert maker.post(f"{PRINT}/plates", request) == layout
+    assert not calls
+    move = {"name": design.title, "plate": 1, "x": 50, "y": 60}
+    shifted = maker.post(f"{PRINT}/plates", {**request, "layout": [move]})
+    assert shifted["arrangement"] != layout["arrangement"] and len(calls) == 1
+    engine.revision_id = "changed"
+    with pytest.raises(MakerError, match="saved slice"):
+        maker.post(f"{PRINT}/status", restore)
+    assert len(calls) == 2
+    engine.revision_id = "abc"
+    (design.folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (20, 20, 20))))
+    with pytest.raises(MakerError, match="saved slice"):
+        maker.post(f"{PRINT}/status", restore)
+    assert len(calls) == 3 and len(engine.runs) == 1
+
+
+def test_reopening_identical_bytes_reuses_only_the_overview(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+    row = sliced(maker)
+    preview = f"{PRINT}?preview="
+    original = ask(preview + row["job"])
+    assert original[0] == 200
+    request = {"design": row["design"], "number": row["number"]}
+    reopened = maker.post(f"{PRINT}/status", {**request, "saved": row["saved"]})["result"]
+    read = maker.slicing._preview.read
+    calls = []
+
+    def watch(*args):
+        calls.append(args[-1])
+        return read(*args)
+
+    monkeypatch.setattr(maker.slicing._preview, "read", watch)
+    assert ask(preview + reopened["job"]) == original
+    assert calls == []
+    assert ask(preview + reopened["job"] + "&layer=1")[0] == 200
+    engine.output = CODE.replace(b"Outer wall", b"Inner wall")
+    other = maker.post(f"{PRINT}/slice", {**request, "supports": True})
+    assert ask(preview + other["job"])[1]["data"] != original[1]["data"]
+    assert calls == ["1", None]
+
+
+def test_an_ambiguous_archive_never_becomes_a_review(maker: Maker, engine: Review) -> None:
+
     engine.output, engine.name = packed(2), "out.gcode.3mf"
-    job = sliced(maker)["job"]
-    assert ask(f"{PRINT}?preview={job}")[0] == 422
-    assert ask(f"{PRINT}/download?job={job}&format=gcode")[0] == 422
+    with pytest.raises(MakerError) as failure:
+        sliced(maker)
+    assert failure.value.code == "preview_format"
 
 
 @pytest.mark.parametrize("change", ["file", "printer", "version"])
@@ -108,7 +170,7 @@ def test_review_rejects_an_outdated_job(ask: Ask, maker: Maker, engine: Review, 
     row = sliced(maker)
     job = row["job"]
     if change == "file":
-        maker.slicing.file(job).write_bytes(CODE + b"G1 X0")
+        (maker.designs.open(row["design"]).folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (20, 20, 20))))
     elif change == "printer":
         maker.post("/api/printer", {"name": MINI})
     else:
@@ -121,14 +183,12 @@ def test_review_rejects_an_outdated_job(ask: Ask, maker: Maker, engine: Review, 
 
 def test_a_slow_download_outlives_eviction_without_blocking_slicing(ask: Ask, maker: Maker, engine: Review) -> None:
     job = sliced(maker)["job"]
-    path = maker.slicing.file(job)
     with maker.slicing.download(job) as (name, stream, size):
         for _ in range(4):
             sliced(maker)
         assert ask(f"{PRINT}/download?job={job}")[0] == 404
         assert name == "Block-v1.gcode" and size == len(CODE) and stream.read() == CODE
-        assert path.is_file()
-    assert not path.is_file()
+    assert stream.closed
 
 
 def test_hosted_cannot_read_a_retained_file(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -147,7 +207,7 @@ def test_installed_model_names_stay_out_of_advice(maker: Maker, engine: Review, 
     from open_maker.printers import printer
     from open_maker.printing import advice, slicers
 
-    monkeypatch.setattr(printer, "chosen", lambda *args: {"name": "My custom model", "kind": "filament", "size": [256, 256, 256]})
+    monkeypatch.setattr(printer, "chosen", lambda *args, for_slice=False: {"name": "My custom model", "kind": "filament", "size": [256, 256, 256]})
     monkeypatch.setattr(maker.ais, "advice_identity", lambda: "test")
     monkeypatch.setattr(slicers, "Native", Review)
     monkeypatch.setattr(engine, "base", lambda *_: {}, raising=False)
@@ -170,13 +230,13 @@ def test_download_names_the_selected_plate_and_streams_only_the_gcode(server, ma
     assert reply.getheader("Cache-Control") == "no-store"
 
 
-def test_a_file_changed_during_preview_is_rejected(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_design_changed_during_preview_is_rejected(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
     job = sliced(maker)["job"]
     read = maker.slicing._preview.read
 
-    def changed(path: Path, layer: str | None):
-        result = read(path, layer)
-        path.write_bytes(b"replaced")
+    def changed(data: bytes, name: str, key: str, layer: str | None):
+        result = read(data, name, key, layer)
+        maker.post("/api/printer", {"name": MINI})
         return result
 
     monkeypatch.setattr(maker.slicing._preview, "read", changed)
@@ -203,7 +263,6 @@ def test_repainting_another_plate_refreshes_the_review_even_with_identical_slice
 def test_completed_ticket_stops_reporting_a_stale_review(maker: Maker, engine: Review) -> None:
     from test_plugins import until
 
-    from open_maker.engine.errors import MakerError
 
     ticket = maker.post(f"{PRINT}/slice", {"design": a_block(maker, 25, 15, 10).id, "number": 1, "background": True})
     until(lambda: not maker.slicing.jobs.busy)
@@ -212,3 +271,86 @@ def test_completed_ticket_stops_reporting_a_stale_review(maker: Maker, engine: R
     with pytest.raises(MakerError) as error:
         maker.post(f"{PRINT}/status", ticket)
     assert error.value.code == "slicing_changed"
+
+
+def test_final_advice_uses_the_retained_file_and_one_fresh_cli_confirmation(
+        maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from open_maker.turn import Turn
+
+    engine.output, engine.name = packed(), "out.gcode.3mf"
+    row = sliced(maker)
+    assert row["readback"]["layers"] == 2
+    assert row["readback"]["status"] == "incomplete"
+    calls = []
+
+    def advise(turn: Turn, *, identity: tuple) -> str:
+        assert identity[0] == "codex" and not turn.tools and not turn.watched
+        assert "G1 " not in turn.message and row["job"] not in turn.message and "Block" not in turn.message
+        facts = json.loads(turn.message)["plates"][0]
+        assert facts["readback"] == row["readback"] and facts["expected_layers"] == 2
+        calls.append(facts)
+        return '{"note":"Check the missing wall count in the slicer."}'
+
+    monkeypatch.setattr(maker.ais, "advice_identity", lambda: ("codex", None, None))
+    monkeypatch.setattr(maker.ais, "advise", advise)
+    request = {"job": row["job"], "advice_provider": "codex"}
+    with pytest.raises(MakerError) as first:
+        maker.post(f"{PRINT}/advice", request)
+    assert first.value.code == "confirm_advice" and first.value.fields and not calls
+    confirmed = {**request, "confirm_cli": first.value.fields["confirm_cli"]}
+    assert maker.post(f"{PRINT}/advice", confirmed) == {"note": "Check the missing wall count in the slicer."}
+    for wrong in (confirmed, {**confirmed, "readback": {}}, {**confirmed, "background": True},
+                  {**confirmed, "advice_provider": "claude-code"}, {**confirmed, "job": "gone"}):
+        with pytest.raises(MakerError):
+            maker.post(f"{PRINT}/advice", wrong)
+    assert len(calls) == len(engine.runs) == 1
+
+
+@pytest.mark.parametrize("archive", [True, False])
+def test_latest_slice_reopens_without_running_the_engine(maker: Maker, engine: Review, archive: bool) -> None:
+    if archive:
+        engine.output, engine.name = packed(), "out.gcode.3mf"
+    design = a_block(maker, 25, 15, 10)
+    request = {"design": design.id, "number": 1}
+    first = maker.post(f"{PRINT}/slice", request)
+    file = design.folder / "1" / ("sliced.gcode.3mf" if archive else "sliced.gcode")
+    assert file.read_bytes() == engine.output
+    maker.slicing.outputs = Artifacts()
+    maker.slicing._last_slice = None
+    restore = {**request, "saved": first["saved"]}
+    again = maker.post(f"{PRINT}/status", restore)["result"]
+    assert maker.slicing.read(again["job"]) == engine.output
+    assert again["job"] != first["job"]
+    engine.revision_id = "changed"
+    with pytest.raises(MakerError):
+        maker.post(f"{PRINT}/status", restore)
+    engine.revision_id = "abc"
+    file.write_bytes(b"unexpected file")
+    with pytest.raises(MakerError):
+        maker.post(f"{PRINT}/status", restore)
+    assert len(engine.runs) == 1
+
+
+def test_reopen_when_the_project_root_uses_a_path_alias(maker: Maker, engine: Review, tmp_path: Path) -> None:
+    design = a_block(maker, 25, 15, 10)
+    alias = tmp_path / "linked-root"
+    lead(alias, tmp_path)
+    maker.designs.folder = alias / "designs"
+    design.folder = maker.designs.folder / design.id
+    request = {"design": design.id, "number": 1}
+    first = maker.post(f"{PRINT}/slice", request)
+    maker.slicing.outputs = Artifacts()
+    again = maker.post(f"{PRINT}/status", {**request, "saved": first["saved"]})["result"]
+    assert maker.slicing.read(again["job"]) == engine.output
+    assert len(engine.runs) == 1
+
+
+def test_slice_cannot_replace_an_unrelated_file(maker: Maker, engine: Review) -> None:
+    design = a_block(maker, 25, 15, 10)
+    target = design.folder / "1" / "sliced.gcode"
+    target.write_bytes(b"mine")
+    result = maker.post(f"{PRINT}/slice", {"design": design.id, "number": 1})
+    assert target.read_bytes() == b"mine"
+    assert result["saved"] is False and maker.slicing.read(result["job"]) == CODE

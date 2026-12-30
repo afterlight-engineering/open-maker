@@ -2,6 +2,8 @@
 
 ## Not released yet
 
+- **The app for the Mac opens at once.** Apple has checked it, so there's no *Open Anyway* in the System Settings anymore. It's signed by Wular Ltd.
+
 - **More than twelve parts.** Give each piece a name. Large assemblies still need to fit within the time and memory available for a drawing.
 
 - **Sliders can say what they measure.** New designs can show millimetres, degrees or percentages in any language. Counts such as the number of holes stay whole. Older designs still work. *Adjust* also tells you when a corner had to be smaller to fit.

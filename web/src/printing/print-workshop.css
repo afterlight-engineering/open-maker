@@ -1,3 +1,26 @@
-.workshop-default { display: grid; gap: var(--x16); max-width: 40ch; }
-.workshop-default h2 { font-size: var(--text-head); }
-.workshop-default p { line-height: 1.5; }
+.print-workshop .scroll { gap: var(--x24); }
+.workshop-default, .printer-profiles, .profile-editor, .slicer-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--x12);
+  max-width: 38rem;
+}
+.workshop-default { padding-bottom: var(--x16); }
+.printer-profiles { padding-bottom: var(--x24); border-bottom: 1px solid var(--rule); }
+.workshop-default p, .printer-profiles p, .slicer-guide p { color: var(--soft); line-height: 1.5; }
+.slicer-actions { display: flex; flex-wrap: wrap; gap: var(--x12); font-size: var(--text-small); }
+.slicer-guide .link { display: inline-flex; align-items: center; gap: var(--x4); }
+.workshop-default summary, .print-panel details:has(.slicer-guide) summary { cursor: pointer; font-weight: 500; }
+.slicer-guide { justify-items: start; font-size: var(--text-small); }
+details .slicer-guide { padding-top: var(--x8); }
+.profile-heading, .profile-actions { display: flex; align-items: center; gap: var(--x8); flex-wrap: wrap; justify-content: space-between; }
+.profile-actions { justify-content: flex-end; }
+.profile-actions .link { margin-right: auto; }
+.profile-editor [role="alert"] { color: var(--red); }
+.profile-name { display: grid; font-size: var(--text-tiny); color: var(--soft); background: var(--tile); border-radius: var(--r-tile); padding: var(--x8) var(--x12); }
+.profile-name input { min-width: 0; font: inherit; font-size: var(--text); color: var(--ink); font-weight: 600; padding: 0; background: none; border: none; }
+.profile-row { display: flex; align-items: center; gap: var(--x12); padding: var(--x12); border-radius: var(--r-tile); background: var(--tile); text-align: left; }
+.profile-row:hover { background: var(--tile-over); }
+.profile-row > :first-child { width: 3.5rem; height: 3.5rem; object-fit: contain; flex: none; }
+.profile-row span { display: grid; flex: 1; min-width: 0; gap: var(--x4); overflow-wrap: anywhere; }
+.profile-row small { font-size: var(--text-small); color: var(--soft); }

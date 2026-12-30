@@ -110,7 +110,8 @@ def _plate(slicing: Any, item: Any) -> Row:
     """Only compare opposite supports settings for an identical owner fingerprint."""
     row = item.result
     delta = None
-    other = slicing.outputs.lookup(item.fingerprint, not row["supports"], reviewing=False)
+    opposite = slicing.outputs.lookup(item.fingerprint, not row["supports"])
+    other = opposite.result if opposite else None
     if other and all(is_number(r.get(k)) for r in (row, other) for k in ("seconds", "grams")):
         compare = import_module("open_maker.printing.supports").compare
         off, on = (other, row) if row["supports"] else (row, other)
@@ -146,8 +147,6 @@ def _recorded(slicing: Any, design: str, number: int, batch: object) -> Row:
             row = item.result
             if (row["design"], row["number"], row["plate"]) != (design, number, index) or not item.fingerprint:
                 return missing
-            if not item.present() or item.expired:
-                return {"state": "stale"}
             slicing._check_review(item)
             plates.append(_plate(slicing, item))
         first = items[0].result

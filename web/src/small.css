@@ -29,7 +29,6 @@
   .from-below > :is(.adjust, .chat) { flex: 1; min-height: 0; border-radius: 0; background: none; box-shadow: none; }
   .from-below :is(.chat > .head, .adjust:not(.print-sidebar) > .head:not(:has(.unsaved, .dots)), .adjust > .head > :is(b, .icon-button)) { display: none; }
   .from-below > .print-sidebar > .head { display: none; } /* Print is named in the sheet, and Adjust is in the title strip. */
-  .from-below .print-panel { gap: var(--x12); }
   .from-below .print-estimate { padding-block: var(--x6); }
   .from-below .adjust > .head { height: auto; min-height: var(--press-small); padding: 0 var(--x16); }
   .from-below .adjust > .body { padding: var(--x4) var(--x16) calc(var(--x16) + var(--foot)); overscroll-behavior: contain; }
@@ -66,13 +65,14 @@
 
   /* over it the design is alone. What one does with it comes back when the sheet is away */
   .maker { --covered: calc(var(--tool) + 2 * var(--x4) + var(--x8) + var(--foot)); }
-  .maker[data-sheet] .foot { display: none; }
+  .maker[data-sheet] .foot:not(:has(.plate-controls)) { display: none; }
+  .maker[data-sheet] .plate-position { max-height: max(7rem, calc(100dvh - var(--covered) - var(--bar) - var(--tool) - 3rem)); }
   .foot { bottom: calc(var(--covered) + var(--x8)); padding: 0 var(--x8); }
   .foot .bar { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
   /* the signs in one row, and the words in the next */
   @container (max-width: 460px) {
     .foot [role="toolbar"]:has(> .with-sign ~ .with-sign ~ .with-sign)::before { content: ""; order: 1; flex-basis: 100%; }
-    .foot [role="toolbar"] > .with-sign { order: 2; }
+    .foot [role="toolbar"]:not(.plate-controls) > .with-sign { order: 2; }
   }
   .told { bottom: calc(var(--covered) + var(--tool) + 3 * var(--x8)); }
   .maker[data-sheet] .told { bottom: calc(var(--covered) + var(--x8)); }
@@ -90,16 +90,18 @@
   .maker:not([data-sheet], :has(.stays[data-works])):has(.stage > .steps, .tryit) .from-below { display: none; } /* one is at something else, and that needs the room. What the AI does or asks lies over it */
   .maker:has(.stage > .steps, .tryit) { --covered: var(--foot); }
 
+  /* Give the command reader the space normally used by the phone actions. */
+  .maker:not([data-sheet]):has(.foot-row > .gcode-panel) .stays:not([data-works]) { padding: 0 0 calc(var(--foot) + 1px); }
+  .maker:not([data-sheet]):has(.foot-row > .gcode-panel) .stays:not([data-works]) > * { display: none; }
+
   /* what a finger presses */
   :is(input:not([type="range"], [type="checkbox"], [type="radio"]), textarea) { font-size: 16px; }
   .bar .text-button { justify-content: center; min-width: 44px; }
-  .choice > button, .filaments .choice > button, .files-bar .choice > button { height: var(--tool); min-width: 44px; }
+  .choice > button, .files-bar .choice > button { height: var(--tool); min-width: 44px; }
   .colours > div { margin: 0 calc(-1 * var(--x12)); }
   .colours label { flex: 1; width: auto; height: 44px; }
   .parts li > .colours > div { flex-wrap: wrap; }
   .parts li > .colours label { flex: 1 0 25%; }
-  .filaments [role="radiogroup"] { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
-  .filaments [role="radio"] { height: 44px; }
   :is(.adjust, .parts, .your-ai, .how) .link, .settings summary, .talk summary { min-height: 44px; }
   :is(.settings, .talk) summary { line-height: 44px; }
   .your-ai .link { min-width: 44px; justify-content: center; }

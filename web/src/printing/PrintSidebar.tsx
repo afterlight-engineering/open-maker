@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Filament, Version } from "../api/types";
 import { CheckList, type Checks } from "../components/Checks";
 import { Icon, IconButton } from "../components/Icon";
+import { EstimatedFit } from "../printers/MyPrinter";
 import { useSizes } from "../live/live";
 import type { SliceSource } from "./SlicePreview";
 import { PrintPath } from "./PrintPath";
@@ -10,8 +11,14 @@ import { PrintPanel } from "./PrintPanel";
 import type { PrinterSetup } from "./usePrinterChoices";
 
 interface Props {
+  agent?: { panel: ReactNode; adjust: () => void; prepare: () => void } | undefined;
   placement?: { card: HTMLElement | null; path: HTMLElement | null; resume?: () => void; reveal: () => void };
   active?: boolean;
+  reviewing?: boolean;
+  cli?: ComponentProps<typeof PrintPanel>["cli"];
+  aiReady?: boolean | undefined;
+  onActivity?: ComponentProps<typeof PrintPanel>["onActivity"];
+  chatSetup?: ComponentProps<typeof PrintPanel>["chatSetup"];
   fixing?: boolean;
   version: Version;
   reviewKey?: string;
@@ -23,10 +30,11 @@ interface Props {
   onBack: (slicer: string) => void;
   slicer?: string | undefined;
   previewing?: string;
-  onColour?: (one: Filament) => void;
+  onColour?: ComponentProps<typeof PrintPanel>["onColour"];
   onArrangement?: ComponentProps<typeof PrintPanel>["onArrangement"];
   onDownload?: ComponentProps<typeof PrintPanel>["onDownload"];
   onPreview?: ((source: SliceSource | null) => void) | undefined;
+  onPlugins?: () => void;
   onFold: () => void;
 }
 
@@ -34,7 +42,7 @@ export function PrintCard({ ref, children }: { ref?: Ref<HTMLElement>; children?
   return <section ref={ref} className="card adjust print-sidebar" id="print-sidebar" aria-labelledby="print-heading" tabIndex={-1}>{children}</section>;
 }
 
-export function PrintSidebar({ placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
+export function PrintSidebar({ agent, onPlugins, reviewing = false, onActivity, aiReady, cli, chatSetup, placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
   const held = useSizes(version);
   const moving = held.sizes !== version.sizes;
   const versionKey = `${version.design}/${version.number}`;
@@ -45,22 +53,59 @@ export function PrintSidebar({ placement, active = true, fixing = false, reviewK
   const measure = () => {
     void Promise.resolve(checks.onCheck()).then((okay) => setFailed(okay === false ? versionKey : null));
   };
-  const needsMeasurement = active && ready && checks.rows === null;
+  const needsMeasurement = !agent && active && ready && checks.rows === null;
   useEffect(() => {
     if (needsMeasurement) measure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- measure once when a version needs its checks
   }, [needsMeasurement, versionKey]);
-  const rows = ready ? checks.rows ?? [] : [];
-  const issues = rows.filter((row) => row.status === "look");
+  const estimated = !printerSetup.model && !printerSetup.workshop;
+  const measured = ready ? checks.rows ?? [] : [];
+  // A generic build volume cannot confirm or rule out a fit on the user's printer.
+  const rows = estimated ? measured.filter(row => !/^fits(-\d+)?$/.test(row.id)) : measured;
+  // A removable support is a slice setting. Keep design repairs separate.
+  const concerns = rows.filter((row) => row.status === "look");
+  const overhang = (row: typeof rows[number]) => /^hangs(-\d+)?$/.test(row.id);
+  const repairs = concerns.filter((row) => !overhang(row));
   const passed = rows.filter((row) => row.status === "good");
-  const blocked = issues.some(({ id }) => /^(solid|fits)(-\d+)?$/.test(id));
-  const needsSupports = issues.some(({ id }) => /^hangs(-\d+)?$/.test(id));
+  const heading = <h3 id="print-checks-heading">Print checks</h3>;
+  const blocked = repairs.some(({ id }) => /^(solid|fits)(-\d+)?$/.test(id));
+  const needsSupports = concerns.some(overhang);
   const status = fixing ? "Fixing the design…" : moving || unsaved ? "Save these changes to check the new shape."
     : checks.busy ? "Updating the design…" : failed === versionKey && !rows.length ? "Print checks couldn’t finish." : "Checking the design…";
   const card = placement?.card;
   useEffect(() => {
     if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
   }, [card]);
+
+  function printChecks(supports: boolean | undefined) {
+    const issues = supports === false ? concerns : repairs;
+    const allPassed = !estimated && passed.length > 0 && !issues.length;
+    return <section className="print-checks" data-passed={allPassed || undefined} aria-labelledby="print-checks-heading">
+      {estimated && <EstimatedFit />}
+      {!allPassed && <div className="print-check-heading">
+        {heading}
+        <span aria-live="polite">{issues.length ? `${issues.length} to review` : null}</span>
+      </div>}
+      {rows.length ? <>
+        {issues.length ? <div className="checks print-issues" aria-label="Checks to review">
+          <CheckList rows={issues} />
+          {repairs.length > 0 && <button type="button" className="quiet-press" onClick={() =>
+            checks.onFix(["Please fix these print checks together.", ...repairs.map(row => row.label + " — " + row.says)].join("\n"))}>Ask to fix</button>}
+        </div> : null}
+        {passed.length ? <details className="print-preflight">
+          <summary>
+            {allPassed && heading}
+            <Icon name="good" size="small" /><span>{passed.length} passed</span>
+            <Icon name="down" size="small" />
+          </summary>
+          <div className="checks"><CheckList rows={passed} /></div>
+        </details> : null}
+      </> : <div className="print-check-progress">
+        <p role="status">{status}</p>
+        {ready && failed === versionKey ? <button type="button" className="quiet-press" onClick={() => { setFailed(null); measure(); }}>Retry checks</button> : null}
+      </div>}
+    </section>;
+  }
 
   // Keep the same print when its controls move between the sidebar and the phone sheet, or fold away.
   const layout: NonNullable<ComponentProps<typeof PrintPanel>["layout"]> = (panel, path) => {
@@ -81,30 +126,15 @@ export function PrintSidebar({ placement, active = true, fixing = false, reviewK
     </>;
   };
 
+  if (agent) return layout(agent.panel, { current: "Preview", adjust: agent.adjust, prepare: agent.prepare });
+
   return (
-    <PrintPanel reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onArrangement={onArrangement} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
-      material={filament?.material || "PLA"} colour={filament?.hexes[0]} filament={filament} filaments={filaments}
+    <PrintPanel onPlugins={onPlugins} reviewing={reviewing} onActivity={onActivity} chatSetup={chatSetup} aiReady={aiReady} cli={cli} reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onArrangement={onArrangement} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
+      material={filament?.material || "PLA"} colour={filament?.hexes[0]} designFilament={filament} filaments={filaments}
       multipart={!!version.mesh.parts?.length} supports={needsSupports} sliceBlocked={!ready || !rows.length || blocked} initialPrinter={preferred?.printer} initialSlicer={preferred?.slicer || slicer}
       onChooseDevice={(kind, id) => setSelection((before) => ({
         ...(before.design === version.design ? before : { design: version.design, printer: "", slicer: "" }), [kind]: id,
       }))}
-      checks={<section className="print-checks" aria-labelledby="print-checks-heading">
-        <div className="print-check-heading">
-          <h3 id="print-checks-heading">Print checks</h3>
-          <span aria-live="polite">{issues.length ? `${issues.length} to review` : null}</span>
-        </div>
-        {rows.length ? <>
-          {issues.length ? <div className="checks print-issues" aria-label="Checks to review">
-            <CheckList rows={issues} onFix={checks.onFix} />
-          </div> : null}
-          {passed.length ? <details className="print-preflight">
-            <summary><Icon name="good" size="small" /><span>{passed.length} passed</span><Icon name="down" size="small" /></summary>
-            <div className="checks"><CheckList rows={passed} /></div>
-          </details> : null}
-        </> : <div className="print-check-progress">
-          <p role="status">{status}</p>
-          {ready && failed === versionKey ? <button type="button" className="quiet-press" onClick={() => { setFailed(null); measure(); }}>Retry checks</button> : null}
-        </div>}
-      </section>} />
+      checks={printChecks} />
   );
 }

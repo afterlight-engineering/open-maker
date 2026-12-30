@@ -19,6 +19,8 @@ from .process import FIELDS
 from .slicers import placement
 
 Rectangle = tuple[float, float, float, float]
+MAX_INSTANCES = 64
+MAX_COPY_TRIANGLES = 600_000  # Limit the extra mesh data a small request can add to the 3MF files.
 
 
 @dataclass(frozen=True)
@@ -33,11 +35,31 @@ class Layout:
 
     def listing(self) -> list[dict[str, Any]]:
         result = []
+        measured: dict[str, tuple[bool, bool]] = {}
         for number, plate in enumerate(self.beds, 1):
-            choices = [placement.options(mesh) for _, mesh, _ in plate.parts]
-            names = [name for name, _, _ in plate.parts] if self.named_parts else []
+            for name, mesh, _ in plate.parts:
+                if name not in measured:
+                    measured[name] = placement.options(mesh)
+            choices = [measured[name] for name, _, _ in plate.parts]
+            names = [name for name, _, _ in plate.parts] if self.named_parts or len(self.placements) > 1 else []
             result.append({"plate": number, "parts": names, "supports": any(support for support, _ in choices),
                            "brim": any(brim for _, brim in choices)})
+        return result
+
+    def checks(self, listing: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """One preset covers a batch. Share measurements without names or mesh data."""
+        measured: dict[str, tuple[float, float]] = {}
+        result = []
+        for plate, row in zip(self.beds, listing, strict=True):
+            contact = steep = 0.0
+            for name, mesh, _ in plate.parts:
+                if name not in measured:
+                    measured[name] = placement.areas(mesh)
+                foot, overhang = measured[name]
+                contact += foot
+                steep += overhang
+            result.append({"objects": len(plate.parts), "contact_mm2": round(contact, 2), "steep_overhang_mm2": round(steep, 2),
+                           "supports": row["supports"], "brim": row["brim"]})
         return result
 
     def index(self, plate: object) -> int:
@@ -51,7 +73,7 @@ class Layout:
     def model(self, plate: object, *, stl: bool = False) -> tuple[bytes, int]:
         index = self.index(plate)
         if stl:
-            if self.named_parts:
+            if self.named_parts or len(self.placements) != 1:
                 raise MakerError(422, "slice_parts", "This slicer needs a single STL. Export the multipart model as a 3MF.")
             (_, triangles, place), = self.beds[index].parts
             moved = _placed(triangles, place)
@@ -83,7 +105,33 @@ def _filament(design: Design, plate: bed.Laid, named_parts: bool) -> Filament | 
     return choices[0]
 
 
-def plan(designs: Designs, design: Design, version: Version, room: Room, *, brim: bool | None = False,
+def _moved(layout: bed.Laid, moves: object) -> bed.Laid:
+    """Every instance refers to a whole, already oriented object from this version."""
+    sources = {name: (mesh, place) for name, mesh, place in layout.parts}
+    if not isinstance(moves, list) or not 1 <= len(moves) <= MAX_INSTANCES:
+        raise MakerError(422, "slice_layout", f"Arrange between 1 and {MAX_INSTANCES} objects.")
+    parts = []
+    plates: set[int] = set()
+    for move in moves:
+        if (not isinstance(move, dict) or move.keys() != {"name", "plate", "x", "y"}
+                or not isinstance(move["name"], str) or move["name"] not in sources
+                or type(move["plate"]) is not int or not 1 <= move["plate"] <= len(moves)
+                or not is_number(move["x"]) or not is_number(move["y"])):
+            raise MakerError(422, "slice_layout", "Choose a part, a plate and its X and Y position.")
+        name = move["name"]
+        mesh, place = sources[name]
+        plates.add(move["plate"])
+        parts.append((name, mesh, place._replace(bed=move["plate"] - 1, x=move["x"], y=move["y"])))
+    if len(plates) != max(plates):
+        raise MakerError(422, "slice_layout", "Place an object on each plate or remove empty plates.")
+    if {name for name, _, _ in parts} != sources.keys():
+        raise MakerError(422, "slice_layout", "Keep at least one copy of every part.")
+    if sum(len(mesh) for _, mesh, _ in parts) - sum(len(mesh) for _, mesh, _ in layout.parts) > MAX_COPY_TRIANGLES:
+        raise MakerError(422, "slice_layout", "Too many copies of this detailed model. Try fewer copies.")
+    return bed.Laid(parts, len(plates), layout.too_large)
+
+
+def plan(designs: Designs, design: Design, version: Version, room: Room, *, brim: bool | None = False, moves: object = None,
          exclusions: Sequence[Rectangle] = (), brim_width: float = 5.0) -> Layout:
     if room.kind != "filament" or not all(is_number(side) and side > 0 for side in room.size):
         raise MakerError(422, "unsupported_bed", "Choose a filament printer with a rectangular bed.")
@@ -99,64 +147,89 @@ def plan(designs: Designs, design: Design, version: Version, room: Room, *, brim
         raise MakerError(422, "bad_mesh", "Each part must be a closed solid. Save a new version before slicing.")
     named_parts = bool(version.parts)
     margin = brim_width if brim else 0
-    layout = _arrange(pieces, room, margin, named_parts)
+    layout, rotation, shift = _arrange(pieces, room, margin, named_parts)
     needs = {name for name, triangles, _ in layout.parts if placement.needs_brim(triangles)} if brim is None and brim_width else set()
     if needs:
-        # Start from the unbrimmed plates. Only repack a plate if one of its parts needs a brim.
-        groups: list[list[named.Part]] = [[] for _ in range(layout.beds)]
-        for part, (_, _, place) in zip(pieces, layout.parts, strict=True):
-            groups[place.bed].append(part)
-        beds = []
-        for group in groups:
-            margin = brim_width if any(part.name in needs for part in group) else 0
-            arranged = _arrange(group, room, margin, named_parts)
-            if margin and any(name not in needs for name in arranged.too_large):
-                # A wide part fits alone without a brim. Give the smaller parts their own plate.
-                for required in (False, True):
-                    separate = [part for part in group if (part.name in needs) == required]
-                    edge = brim_width if required else 0
-                    beds.extend(_checked(_arrange(separate, room, edge, named_parts), room, edge, exclusions))
-            else:
-                beds.extend(_checked(arranged, room, margin, exclusions))
-    else:
-        beds = _checked(layout, room, margin, exclusions)
-    # Use the final plate numbers after brim repacking. The viewer already has the mesh.
+        if named_parts:
+            layout = _repack(pieces, layout, room, needs, brim_width)
+        else:
+            layout, rotation, shift = _arrange(pieces, room, brim_width, named_parts)
+    if moves is not None:
+        layout = _moved(layout, moves)
+    brimmed = {place.bed for name, _, place in layout.parts if brim or name in needs}
+    width, depth, height = room.size
+    beds = [bed.Laid([], 1, []) for _ in range(layout.beds)]
+    occupied: list[list[Rectangle]] = [[] for _ in beds]
+    bounds: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    sides = {piece.name: piece.lies_on for piece in pieces}
     placements = []
-    if named_parts:
-        lying = {part.name: part.lies_on for part in pieces}
-        for number, plate in enumerate(beds, 1):
-            for name, triangles, place in plate.parts:
-                axes = np.asarray(bed.TURNED[lying[name]])
-                if place.quarter:
-                    axes = np.stack([-axes[1], axes[0], axes[2]])
-                center = [round(place.x, 3), round(place.y, 3), float(np.asarray(triangles)[..., 2].max()) / 2]
-                placements.append({"name": name, "plate": number, "axes": axes.ravel().tolist(), "center": center})
+    for name, triangles, place in layout.parts:
+        # Check exactly the translations that the 3MF writer emits, in physical bed coordinates.
+        if name not in bounds:
+            points = np.asarray(triangles).reshape(-1, 3)
+            bounds[name] = points.min(axis=0), points.max(axis=0)
+        low, high = bounds[name]
+        offset = (round(place.x, 3), round(place.y, 3))
+        margin = brim_width if place.bed in brimmed else 0
+        left, front = low[:2] + offset - margin
+        right, back = high[:2] + offset + margin
+        if layout.too_large or left < 0 or front < 0 or right > width or back > depth or high[2] > height:
+            raise MakerError(422, "too_large", "The design does not fit on this printer with the chosen settings.")
+        if any(left < x1 and right > x0 and front < y1 and back > y0 for x0, y0, x1, y1 in exclusions):
+            raise MakerError(422, "excluded_area", "Part of the layout crosses an excluded area. Move it to another position.")
+        if any(max(left - x1, x0 - right, front - y1, y0 - back) < bed.APART_MM - 0.001
+               for x0, y0, x1, y1 in occupied[place.bed]):
+            raise MakerError(422, "slice_layout", f"Keep objects and their brims at least {bed.APART_MM:g} mm apart.")
+        occupied[place.bed].append((left, front, right, back))
+        axes = np.asarray(bed.TURNED[sides[name]]) if version.parts else rotation
+        if place.quarter:
+            axes = np.stack([-axes[1], axes[0], axes[2]])
+        placements.append({"name": name, "plate": place.bed + 1, "axes": axes.ravel().tolist(),
+                           "center": [*offset, float(high[2]) / 2], "size": (high - low).tolist(),
+                           **({"offset": shift[:2].tolist()} if shift is not None else {})})
+        # Every file starts at the same bed origin, even on the second plate.
+        beds[place.bed].parts.append((name, triangles, place._replace(bed=0)))
     return Layout(design.title, room, beds, [_filament(design, plate, named_parts) for plate in beds], named_parts, placements)
 
 
-def _arrange(pieces: Sequence[named.Part], room: Room, margin: float, named_parts: bool) -> bed.Laid:
+def _arrange(pieces: Sequence[named.Part], room: Room, margin: float, named_parts: bool) -> tuple[bed.Laid, np.ndarray, np.ndarray | None]:
+    rotation = np.eye(3)
+    shift = None
     if not named_parts:
         # A print-in-place design stays together, including gaps between its moving pieces.
         width, depth, height = room.size
         corners = np.asarray(pieces[0].triangles)
         result = fit(corners, (width - 2 * margin, depth - 2 * margin, height))
         if result.turn:
-            turned = apart.turned(corners, ((0, 0, 0), (0, 0, 1)), result.turn)
+            rotation = apart.turned(rotation, ((0, 0, 0), (0, 0, 1)), result.turn).T
+            turned = corners @ rotation.T
+            if result.turn % 90:
+                # Turning an asymmetric shape may also move the middle of its bounding box.
+                middle = (corners.min(axis=(0, 1)) + corners.max(axis=(0, 1))) / 2
+                shift = middle @ rotation.T - (turned.min(axis=(0, 1)) + turned.max(axis=(0, 1))) / 2
             pieces = (named.Part(pieces[0].name, [cast(Triangle, tuple(map(tuple, face))) for face in turned.tolist()]),)
-    return bed.laid(pieces, room.size, margin=margin)
+    return bed.laid(pieces, room.size, margin=margin), rotation, shift
 
 
-def _checked(layout: bed.Laid, room: Room, margin: float, exclusions: Sequence[Rectangle]) -> list[bed.Laid]:
-    width, depth, height = room.size
-    beds = [bed.Laid([], 1, []) for _ in range(layout.beds)]
-    for name, triangles, place in layout.parts:
-        points = _placed(triangles, place).reshape(-1, 3)
-        left, front = points[:, :2].min(axis=0) - margin
-        right, back = points[:, :2].max(axis=0) + margin
-        if layout.too_large or left < 0 or front < 0 or right > width or back > depth or points[:, 2].max() > height:
-            raise MakerError(422, "too_large", "The design does not fit on this printer with the chosen settings.")
-        if any(left < x1 and right > x0 and front < y1 and back > y0 for x0, y0, x1, y1 in exclusions):
-            raise MakerError(422, "excluded_area", "Part of the layout crosses an excluded area. Arrange the model in your slicer.")
-        # Every file starts at the same bed origin, even on the second plate.
-        beds[place.bed].parts.append((name, triangles, place._replace(bed=0)))
-    return beds
+def _repack(pieces: Sequence[named.Part], layout: bed.Laid, room: Room, needs: set[str], brim_width: float) -> bed.Laid:
+    # Reserve brim space only on plates with a part that needs it.
+    groups: list[list[named.Part]] = [[] for _ in range(layout.beds)]
+    for part, (_, _, place) in zip(pieces, layout.parts, strict=True):
+        groups[place.bed].append(part)
+    arranged = []
+    for group in groups:
+        margin = brim_width if any(part.name in needs for part in group) else 0
+        plate = bed.laid(group, room.size, margin=margin)
+        if margin and any(name not in needs for name in plate.too_large):
+            # A wide part fits alone without a brim. Give the smaller parts their own plate.
+            for required in (False, True):
+                separate = [part for part in group if (part.name in needs) == required]
+                arranged.append(bed.laid(separate, room.size, margin=brim_width if required else 0))
+        else:
+            arranged.append(plate)
+    parts = []
+    count = 0
+    for plate in arranged:
+        parts.extend((name, mesh, place._replace(bed=place.bed + count)) for name, mesh, place in plate.parts)
+        count += plate.beds
+    return bed.Laid(parts, count, [name for plate in arranged for name in plate.too_large])
