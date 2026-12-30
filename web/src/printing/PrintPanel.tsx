@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Choice } from "../components/Choice";
 import type { Filament } from "../api/types";
 import { matchedShade, otherBrands, profileFor, shortName, type FilamentProfile } from "../filaments/FilamentProfiles";
@@ -18,11 +18,26 @@ import { SliceReview } from "./SliceReview";
 import type { SliceFile } from "./SliceDownload";
 import { useChatSetup, type ChatSetup } from "./useChatSetup";
 import { usePlateEditor, usePlates, type PlateOverview } from "./usePlates";
-import { usePrinting } from "./usePrinting";
+import { usePrinting, type Slice } from "./usePrinting";
 import "./printing.css";
 
 import type { PrintPathProps } from "./PrintPath";
 import type { SliceSource } from "./SlicePreview";
+
+type Files = (Slice & SliceFile)[];
+
+// The viewer holds its callback while the sidebar can change settings or close.
+function usePlateSwitch() {
+  type Switch = (review: Files, plate: number) => void;
+  const current = useRef<Switch>(undefined);
+  return {
+    choose: (review: Files, plate: number) => current.current?.(review, plate),
+    listen(select: Switch) {
+      current.current = select;
+      return () => { current.current = undefined; };
+    },
+  };
+}
 
 interface Props {
   layout?: (panel: ReactNode, path: PrintPathProps) => ReactNode;
@@ -58,7 +73,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
   const [printer, setPrinter] = useState(initialPrinter || "");
   const designColour = mainOf(useColour(design));
   const originalColour = (initialColour || designColour).toLowerCase();
-  const { slicers, slicer, setSlicer, step, setStep, measure, native, inspectSlicer, progress, edit, problem } = usePrinting(design, version, originalColour, !!filaments, initialSlicer || printerSetup.model?.slicer);
+  const { slicers, slicer, setSlicer, step, setStep, measure, native, inspectSlicer, progress, edit, resume, problem } = usePrinting(design, version, originalColour, !!filaments, initialSlicer || printerSetup.model?.slicer);
   const catalogues = NATIVE_SLICERS.filter((name) => slicers?.some((one) => one.native && one.id === name));
   const choices = usePrinterChoices(!!slicers, printerSetup, slicer, catalogues);
   const selected = choices.rows.find((one) => one.id === printer);
@@ -208,9 +223,8 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
     })) : undefined,
   });
   const settings = settingsFor(preset.use, process);
-  // Selecting another member of a batch changes the view, not the slice inputs.
-  type Files = NonNullable<Awaited<ReturnType<typeof measure>>>;
-  const [result, setResult] = useState<{ inputs: string; all: boolean; files?: Files }>();
+  // Each reviewed job belongs to a plate within the same layout and settings.
+  const [result, setResult] = useState<{ inputs: string; all: boolean; files: Files }>();
   const slicing = step === "slicing" && progress.state === "running" ? (result?.all ? progress.plate ?? 1 : plate?.plate) : undefined;
   useLayoutEffect(() => {
     if (!arranging || !arrangement || !plate || !onArrangement) return;
@@ -222,32 +236,43 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
     });
     return () => onArrangement(null);
   }, [arranging, arrangement, plate, layoutPlates.beds, locked, choosePlate, onArrangement, slicing, step]);
-  const keyFor = (all: boolean, values = settings) => JSON.stringify([reviewKey, all ? { ...values, plate: undefined } : values,
-    target, bed, slicer, materialBrand, colour, catalogue?.id, layoutPlates.plates]);
-  const inputs = keyFor(result?.all ?? false);
+  const keyFor = (values = settings) => JSON.stringify([reviewKey, { ...values, plate: undefined },
+    target, bed, slicer, materialBrand, colour, catalogue?.id, layoutPlates.plates, arrangement?.placements]);
+  const inputs = keyFor();
+  const multiple = native && count > 1;
   const files = result?.inputs === inputs ? result.files : undefined;
-  const slice = files?.length === 1 ? files[0] : files?.find((one) => one.plate === plate?.plate);
-  const preview = (review: Files, number = plate?.plate ?? 1) => {
-    const file = review.length === 1 ? review[0] : review.find((one) => one.plate === number);
-    if (!visual || !file) return;
-    const batch = file.bundle && {
-      id: file.bundle.id, selected: number,
-      plates: review.map((one) => ({ name: one.parts?.join(", ") ?? "", warning: !!one.warnings.length })),
-      choose: (next: number) => { choosePlate(next); preview(review, next); },
-    };
-    onPreview?.({ job: file.job, plate: visual.size, colour, nozzle, batch });
-  };
+  const slice = multiple ? files?.find((one) => one.plate === plate?.plate) : files?.[0];
   const needsLayout = multipart && currentCapabilities?.input === "stl";
   const canConfigure = !needsLayout && !!target && !!slicer && !choosing && !sliceBlocked && !profileBlocked
     && !layoutPlates.loading && !layoutPlates.problem && !(native && !plate) && selected?.kind !== "resin";
+  const switchPlate = usePlateSwitch();
+  function preview(review: Files, number = plate?.plate ?? 1) {
+    const file = multiple ? review.find((one) => one.plate === number) : review[0];
+    if (!visual || !file) return;
+    const batch = multiple && layoutPlates.plates ? {
+      id: file.bundle?.id ?? review[0]!.job, selected: number,
+      plates: layoutPlates.plates.map(({ plate, parts }) => {
+        const ready = review.find((one) => one.plate === plate);
+        return { name: parts.join(", "), ready: !!ready, warning: !!ready?.warnings.length,
+          placements: arrangement?.placements.filter((part) => part.plate === plate) };
+      }),
+      choose: (next: number) => switchPlate.choose(review, next),
+    } : undefined;
+    // Keep the exact pose of this plate on screen while its paths are decoded.
+    const placements = arrangement?.placements.filter((part) => part.plate === number).map((part) => ({ ...part, plate: 1 }));
+    const arranged = arrangement && placements?.length ? {
+      size: arrangement.size, placements, selected: 1, count: 1, locked: true, slicing: 1, choose: () => {},
+    } : undefined;
+    onPreview?.({ job: file.job, plate: visual.size, colour, nozzle, batch, arranged });
+  }
   const download = step === "review" && canConfigure && slice ? slice : null;
   // The menu stays accessible while the phone sheet is folded away.
   useLayoutEffect(() => {
     onDownload?.(download);
     return () => onDownload?.(null);
   }, [download, onDownload]);
-  const returnToLayers = files && slice && canConfigure && !plan.pending
-    ? () => { setStep("review"); preview(files); } : undefined;
+  const returnToLayers = files && slice && canConfigure && !locked
+    ? () => { resume(); preview(files); } : undefined;
   const changeSetup = () => { onPreview?.(null); setStep("choose"); };
   const changeSettings = () => { plan.cancel(); onPreview?.(null); edit(); };
   // A saved colour can change while the local slicer is still working.
@@ -258,7 +283,6 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
       if (!target) setStep("choose");
     }
   });
-  const multiple = native && count > 1;
   const printerName = deviceTitle(printer, choices.rows);
   const recommended = plan.advice?.layout === layoutPlates.layout ? plan.advice : undefined;
   const useAdvice = !!aiReady && native && editable && !plan.manual && !recommended;
@@ -277,11 +301,11 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
     if (useAdvice && !plan.problem && plate && !returnToLayers) void plan.recommend(plate.plate, layoutPlates.layout);
   };
   const activity = plan.pending ? "Preparing the slice…" : step !== "slicing" ? ""
-    : progress.state === "waiting" ? "Waiting for the slicer…" : result?.all
-      ? `Slicing plate ${progress.plate ?? 1} of ${count}…` : "Slicing…";
+    : progress.state === "waiting" ? "Waiting for the slicer…" : multiple
+      ? `Slicing plate ${slicing} of ${count}…` : "Slicing…";
   const status = plan.pending ? "Checking part sizes, bed contact and overhangs for this setup…"
     : plan.problem || problem || reviewProblem || (step === "review" && slice
-      ? (slice.bundle ? `Plate ${slice.plate} ready · ${slice.layers} layers` : `Slice ready · ${slice.layers} layers`)
+      ? (multiple ? `Plate ${slice.plate} ready · ${slice.layers} layers` : `Slice ready · ${slice.layers} layers`)
       : activity || (canConfigure ? adviceStatus : ""));
   const machineLabel = [slicer, printerName, nozzle && nozzle + " mm nozzle", material].filter(Boolean).join(" · ");
   const values = editable && !plan.pending && !plan.problem && !problem && !reviewProblem
@@ -293,7 +317,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
     } : null);
     return () => onActivity?.(null);
   }, [onActivity, status, locked, machineLabel, values, recommended]);
-  const inspect = async (all: boolean, recommend = false) => {
+  async function inspect(all: boolean, recommend = false, selectedPlate = plate) {
     if (locked || !canConfigure || (all && !multiple)) return;
     onPreview?.(null);
     let values = settings;
@@ -302,15 +326,26 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, onActivity, 
       if (!choice) return;
       values = settingsFor(choice.use, choice.settings);
     }
-    const request = { inputs: keyFor(all, values), all };
+    const key = keyFor(values);
+    const previous = files && key === inputs ? files : [];
+    const request = { inputs: key, all, files: previous };
     setResult(request);
-    const expected = all ? layoutPlates.plates : (multipart || layoutPlates.layout) && plate ? [plate] : undefined;
-    const reviewed = await measure(values, target, expected);
+    const expected = all ? layoutPlates.plates : (multiple || multipart || layoutPlates.layout) && selectedPlate ? [selectedPlate] : undefined;
+    const reviewed = await measure({ ...values, plate: selectedPlate?.plate }, target, expected);
     if (reviewed) {
-      setResult({ ...request, files: reviewed });
-      preview(reviewed);
+      const ready = all || !multiple ? reviewed : [...previous, ...reviewed];
+      setResult({ ...request, files: ready });
+      preview(ready, selectedPlate?.plate);
     }
-  };
+  }
+  // Use the current settings when the viewer asks to switch. Ignore requests from old reviews.
+  useLayoutEffect(() => switchPlate.listen((review, next) => {
+    const selected = layoutPlates.plates?.find((one) => one.plate === next);
+    if (step !== "review" || !canConfigure || review !== files || !selected || next === plate?.plate) return;
+    choosePlate(next);
+    if (review.some((one) => one.plate === next)) preview(review, next);
+    else void inspect(false, false, selected);
+  }));
   const missingSlicer = slicers && !slicers.length;
   const modelFile = <a className="quiet-press" href={below(`/api/designs/${design}/${version}.3mf`)} download>Download 3MF</a>;
   const chatProblem = useChatSetup(chatSetup, {

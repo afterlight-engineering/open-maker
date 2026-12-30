@@ -9,38 +9,64 @@ import { SizeSlider } from "../components/SizeSlider";
 import type { PlateOverview } from "./usePlates";
 import "./plate-editor.css";
 
-function PartActions({ edit, name, full }: { edit: NonNullable<PlateOverview["edit"]>; name: string; full: boolean }) {
+function PartActions({ overview, title }: { overview: PlateOverview; title: string }) {
+  const { edit, placements, count, size } = overview;
+  const { menu, index, pick, applyAction, loading, remove, empty, focused, clear } = edit!;
+  const item = placements[index]!;
+  const full = placements.length >= 64;
+  const name = empty ? `Duplicate on plate ${count}` : "Duplicate";
+  const canDelete = placements.some((part, i) => i !== index && part.name === item.name);
+  const canMove = placements.some((part, i) => i !== index && part.plate === item.plate) && (empty || count < 64);
   const list = useRef<HTMLDivElement>(null);
-  const scope = useRef<HTMLSpanElement>(null);
-  const { menu, index, pick, applyAction, loading } = edit;
+  const scope = useRef<HTMLButtonElement>(null);
   const close = () => pick(index);
-  useEscape(close, !!menu);
-  usePressElsewhere(!!menu, [list], close);
+  useEscape(menu ? close : () => clear?.(), !!menu || !!focused);
+  usePressElsewhere(!!menu, [list, scope], close);
   useEffect(() => {
     if (menu) first(list.current);
   }, [menu]);
   useEffect(() => {
-    if (loading || full) return;
-    function copy(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat || event.isComposing || event.key.toLowerCase() !== "c"
-        || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (loading) return;
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      const copy = modifier && event.key.toLowerCase() === "c" && !full;
+      const deleting = !modifier && focused && canDelete && (event.key === "Delete" || event.key === "Backspace");
+      if (!copy && !deleting) return;
       if (scope.current?.closest("[inert]") || document.querySelector("dialog[open]") || !window.getSelection()?.isCollapsed) return;
       if (event.target instanceof Element && event.target.closest("textarea,input,select,[contenteditable],[role=textbox]")) return;
       event.preventDefault();
-      applyAction({ action: "duplicate" });
+      if (deleting) remove();
+      else applyAction({ action: "duplicate" });
     }
-    document.addEventListener("keydown", copy);
-    return () => document.removeEventListener("keydown", copy);
-  }, [applyAction, loading, full]);
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, [applyAction, loading, full, remove, focused, canDelete]);
 
   return <>
-    <span hidden ref={scope} />
+    <button hidden={!focused} className="text-button plate-selection" type="button" ref={scope} aria-haspopup="menu" aria-expanded={!!menu}
+      disabled={loading} onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        pick(index, menu ? undefined : { x: box.left, y: box.top });
+      }}>
+      <span>{title}</span><Icon name="up" size="small" />
+    </button>
     {menu && <Floating list={list} label="Object actions" of="part"
       where={(size, viewport) => aboveOrBelow({ left: menu.x, right: menu.x, top: menu.y, bottom: menu.y }, size, viewport, "below")}
       onKeyDown={(event) => { if (event.key === "Tab") close(); }}>
       <button type="button" role="menuitem" disabled={loading || full} aria-label={name}
         onClick={() => applyAction({ action: "duplicate" })}>
         <b>{name}</b><kbd>{keys("C")}</kbd>
+      </button>
+      <button type="button" role="menuitem" disabled={loading} onClick={() => applyAction({ action: "move", x: size[0] / 2, y: size[1] / 2 })}>
+        Centre on plate
+      </button>
+      <button type="button" role="menuitem" disabled={loading || !canMove} onClick={() => applyAction({ action: "move", plate: empty ? count : count + 1 })}>
+        {empty ? `Move to plate ${count}` : "Move to new plate"}
+      </button>
+      <button type="button" role="menuitem" disabled={loading || !canDelete} onClick={remove} aria-label="Delete copy"
+        data-hint={!canDelete ? "Keep one of each design part" : undefined}>
+        <b>Delete copy</b><kbd>⌫</kbd>
       </button>
     </Floating>}
   </>;
@@ -64,7 +90,6 @@ export function PlateEditor({ overview, views }: { overview: PlateOverview; view
     return { name, value: String(i), note: `Plate ${part.plate}` };
   });
   return <div className="plate-editor">
-    <PartActions edit={edit} full={items.length >= 64} name={empty ? `Duplicate on plate ${beds}` : "Duplicate"} />
     {error && <p className="card plate-error" role="alert">{error}</p>}
     {open && <section className="card plate-position" aria-label="Object position">
       {items.length > 1 && <Choice label="Object" options={options} value={String(index)} choose={(id) => edit.pick(Number(id))} disabled={disabled} />}
@@ -88,6 +113,7 @@ export function PlateEditor({ overview, views }: { overview: PlateOverview; view
     </section>}
     <div className="card bar plate-controls" role="toolbar" aria-label="Build plates">
       {views}
+      <PartActions overview={overview} title={options[index]!.name} />
       <button type="button" className="text-button with-sign" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="adjust" size="small" /> Position
       </button>

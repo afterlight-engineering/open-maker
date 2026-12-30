@@ -1,6 +1,7 @@
 """Copies and plate moves must use the same positions in Prepare and the exported slice."""
 
 import os
+from io import BytesIO
 from zipfile import ZipFile
 
 import numpy as np
@@ -136,7 +137,7 @@ def test_off_center_copies_keep_their_positions_in_the_actual_sliced_file(maker:
         batch = maker.post("/api/printing/slice", dict(request, all_plates=True))
         first, second = batch["files"]
         for row, wanted in [(first, [[52, 69, 72, 99], [136, 105, 156, 135]]), (second, [[72, 75, 92, 105]])]:
-            with ZipFile(maker.slicing.file(row["job"])) as archive:
+            with ZipFile(BytesIO(maker.slicing.read(row["job"]))) as archive:
                 plate = understood(archive.read("Metadata/plate_1.json"))
                 np.testing.assert_allclose(sorted(part["bbox"] for part in plate["bbox_objects"]), wanted, atol=0.001)
     finally:

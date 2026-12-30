@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import tab from "../../index.html?raw";
 import type { AboutAI, Design, Health, Update } from "../api/types";
@@ -443,4 +443,75 @@ it("draws the small pictures of the tree after all the others, as they are less 
   await Promise.all([pictureOf("first", 1, "", true), pictureOf("in-the-tree", 1, "", true), pictureOf("tile", 1, ""), pictureOf("another-tile", 1, "")]);
   expect(asked).toEqual(["first", "tile", "another-tile", "in-the-tree"]); // the first one was begun when nobody else was there
   vi.unstubAllGlobals();
+});
+
+it("opens the copy after Duplicate from the bar, the list at the left and My projects, and stays where it is on failure", async () => {
+  across(1400);
+  const listed = (id: string, title: string): Listed => ({ id, title, versions: 1, shown: 1, busy: false, changed_at: "2026-12-23T10:00:00Z", root: "first", path: "", archived: false, size_mm: null, news: false });
+  const whole = (id: string, title: string) => ({
+    design: { id, title, made_at: "", shown: 1, versions: [{ number: 1, why: "First", made_at: "" }] },
+    version: { design: id, number: 1, size_mm: [40, 20, 10], sizes: {}, schema: {}, notes: [], code: "", ours: true, why: "First", made_at: "", mesh: { vertices: [], indices: [] } },
+    talk: [],
+    busy: false,
+    permission: null,
+  });
+  let all = [listed("tray-1", "Tray 1")];
+  let nextCopy: { id: string; title: string } | { error: string } = { id: "tray-2", title: "Tray 2" };
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.endsWith(".stands")) return new Response(null, { status: 404 });
+    if (path === "/api/health") return new Response(JSON.stringify({ ok: true, data: { ...health, ais: [] } }), { status: 200 });
+    if (path === "/api/ai/look") return new Response(JSON.stringify({ ok: true, data: { ais: [] } }), { status: 200 });
+    if (path === "/api/designs") return new Response(JSON.stringify({ ok: true, data: { ...NOTHING, designs: all } }), { status: 200 });
+    if (path === "/api/settle") return new Response(JSON.stringify({ ok: true, data: { number: 1 } }), { status: 200 });
+    if (path === "/api/designs/duplicate") {
+      if ("error" in nextCopy) return new Response(JSON.stringify({ ok: false, error: { message: nextCopy.error } }), { status: 507 });
+      all = [listed(nextCopy.id, nextCopy.title), ...all];
+      return new Response(JSON.stringify({ ok: true, data: { ...NOTHING, designs: all, design: nextCopy.id } }), { status: 200 });
+    }
+    const found = all.find((one) => `/api/designs/${one.id}` === path);
+    if (found) return new Response(JSON.stringify({ ok: true, data: whole(found.id, found.title) }), { status: 200 });
+    return new Response(JSON.stringify({ ok: false, error: { message: `Nothing at ${path}` } }), { status: 404 });
+  }));
+
+  window.localStorage.setItem("open-maker.design", "tray-1");
+  render(<App />);
+  expect(await screen.findByRole("textbox", { name: "Name of the design" })).toHaveValue("Tray 1");
+
+  // 1. From the open project's menu in the top bar: failure keeps Tray 1 open and shows the error, success opens Tray 2.
+  nextCopy = { error: "“Tray 1” could not be duplicated. Is the disk full?" };
+  fireEvent.click(await screen.findByRole("button", { name: "More for Tray 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("could not be duplicated");
+  expect(screen.getByRole("textbox", { name: "Name of the design" })).toHaveValue("Tray 1");
+
+  nextCopy = { id: "tray-2", title: "Tray 2" };
+  fireEvent.click(screen.getByRole("button", { name: "More for Tray 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Name of the design" })).toHaveValue("Tray 2"));
+
+  // 2. From the sidebar over the open design: Duplicate opens Tray 3 and folds the sidebar away.
+  nextCopy = { id: "tray-3", title: "Tray 3" };
+  fireEvent.click(screen.getByRole("button", { name: "Show the list" }));
+  const nav = screen.getByRole("navigation", { name: "Open Maker" });
+  fireEvent.click(within(nav).getByRole("button", { name: "More for Tray 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Name of the design" })).toHaveValue("Tray 3"));
+  expect(screen.queryByRole("navigation", { name: "Open Maker" })).toBeNull();
+
+  // 3. From My projects: failure keeps My projects open and shows the error, success opens Tray 4 in the editor.
+  fireEvent.click(screen.getByRole("button", { name: "Show the list" }));
+  fireEvent.click(screen.getByRole("button", { name: "My projects" }));
+  expect(await screen.findByRole("heading", { name: "My projects" })).toBeVisible();
+
+  nextCopy = { error: "“Tray 1” could not be duplicated. Is the disk full?" };
+  fireEvent.click(screen.getAllByRole("button", { name: "More for Tray 1" }).at(-1)!);
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("could not be duplicated");
+  expect(screen.getByRole("heading", { name: "My projects" })).toBeVisible();
+
+  nextCopy = { id: "tray-4", title: "Tray 4" };
+  fireEvent.click(screen.getAllByRole("button", { name: "More for Tray 1" }).at(-1)!);
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "My projects" })).toBeNull());
+  expect(screen.getByRole("textbox", { name: "Name of the design" })).toHaveValue("Tray 4");
 });

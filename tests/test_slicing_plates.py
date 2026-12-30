@@ -89,10 +89,10 @@ def test_short_bridges_and_small_or_tall_feet() -> None:
     assert placement.options(box_of((0, 0, 0), (22, 22, 22))) == (False, False)
     assert placement.options(box_of((0, 0, 0), (15, 15, 50))) == (False, True)
     assert placement.options(box_of((0, 0, 0), (8, 8, 4))) == (False, True)
-    gap = np.array([[False, True, True, False], [False, True, True, True]])
-    solid = ~gap
-    assert placement._short(gap, solid, 5).tolist() == [[False, True, True, False], [False] * 4]
-    assert not placement._short(gap, solid, 6).any()
+    # A short overhang with an open end has no second wall to bridge to.
+    column = box_of((0, 0, 0), (5, 15, 10))
+    roof = box_of((0, 0, 10), (15, 15, 15))
+    assert placement.options(column + roof)[0] is True
 
 
 def bridge(gap: int) -> list:
@@ -113,6 +113,14 @@ def bridge(gap: int) -> list:
 def test_only_the_long_bridge_needs_support() -> None:
     assert placement.options(bridge(2))[0] is False
     assert placement.options(bridge(3))[0] is True
+
+
+@pytest.mark.parametrize("width", [15, 22, 25, 38, 50, 70])
+@pytest.mark.parametrize("span", [9.99, 10, 10.01])
+def test_bridge_limit_uses_millimetres_across_grid_sizes(width: float, span: float) -> None:
+    mesh = np.array(bridge(2)) * [span / 10, width / 15, 1]
+    for turned in (mesh, mesh @ np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1]])):
+        assert placement.options(turned.tolist())[0] is (span > 10)
 
 
 def test_placement_follows_each_printed_part(maker: Maker) -> None:

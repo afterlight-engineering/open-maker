@@ -74,13 +74,27 @@ describe("taking a design along", () => {
     await more("Tray", "Duplicate");
     await waitFor(() => expect(around.onSave).toHaveBeenCalledTimes(2));
     expect([taken, asked]).toEqual([[], []]);
+    expect(around.onOpen).not.toHaveBeenCalled();
   });
 
-  it("makes a second one of a design that has nothing drawn yet", async () => {
+  it("makes a second one of a design that has nothing drawn yet, and opens it", async () => {
     const asked = server({ "/api/designs/duplicate": { ...all, design: "tray-2" } });
     render(<Mine designs={[one("Tray", { versions: 0, shown: 0 })]} open="tray" />);
     await more("Tray", "Duplicate");
     await waitFor(() => expect(asked).toEqual([["/api/designs/duplicate", { design: "tray" }]]));
+    expect(around.onOpen).toHaveBeenCalledExactlyOnceWith("tray-2");
+  });
+
+  it("opens the new design after duplicating from the list, and stays put when it fails", async () => {
+    server({ "/api/settle": { number: 2 }, "/api/designs/duplicate": { error: "“Vase” could not be duplicated. Is the disk full?" } });
+    render(<Mine designs={[one("Vase")]} />);
+    await more("Vase", "Duplicate");
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be duplicated");
+    expect(around.onOpen).not.toHaveBeenCalled();
+
+    server({ "/api/settle": { number: 2 }, "/api/designs/duplicate": { ...all, design: "vase-2" } });
+    await more("Vase", "Duplicate");
+    await waitFor(() => expect(around.onOpen).toHaveBeenCalledExactlyOnceWith("vase-2"));
   });
 });
 

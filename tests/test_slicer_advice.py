@@ -34,8 +34,9 @@ def ask(maker: Maker, presets: Presets, *, identity: ai.AdviceIdentity | None = 
     design = a_block(maker, 10, 20, 30)
     maker.designs.say(design, {"who": "you", "text": "Private conversation"})
     design.sessions["claude-code"] = "Private session"
-    return advice.suggest(maker, design, maker.designs.version(design, 1), A1, presets, "A miniature", ["Private part"], identity=identity,
-                          checks={"supports": True, "brim": False, "plate_count": 1, "sizes": [[10, 20, 30]]})
+    checks = {"plates": [{"objects": 1, "supports": True, "brim": False, "contact_mm2": 200, "steep_overhang_mm2": 0,
+                          "parts": ["Private part"]}], "selected_plate": 1, "sizes": [[10, 20, 30]], "note": "Private note"}
+    return advice.suggest(maker, maker.designs.version(design, 1).size_mm, 1, A1, presets, "A miniature", identity=identity, checks=checks)
 
 
 def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -48,7 +49,9 @@ def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, pre
         given = json.loads(turn.message)
         assert given["goal"] == "A miniature" and given["size_mm"] == [10, 20, 30]
         assert given["printer"] == A1 and given["nozzle_mm"] == [0.2] and given["filaments"] == ["PLA"]
-        assert given["checks"] == {"supports": True, "brim": False, "plate_count": 1, "sizes": [[10, 20, 30]]}
+        assert given["parts_on_this_plate"] == 1
+        assert given["checks"] == {"plates": [{"objects": 1, "supports": True, "brim": False, "contact_mm2": 200, "steep_overhang_mm2": 0}],
+                                   "selected_plate": 1, "sizes": [[10, 20, 30]]}
         assert set(given["choices"]) == {"looks"}
         turn.text(ANSWER)
 
@@ -56,6 +59,16 @@ def test_only_compatible_choices_and_measurements_reach_the_ai(maker: Maker, pre
     maker.settings.set(ai="api-key", api_key="made-up")
     assert ask(maker, presets) == {"use": "looks", "reason": "Fine layers for the visible face.", "settings": {"layer_height": "0.12", "wall_loops": "2"}}
     assert presets.process["layer_height"] == "0.1" and not maker.turns
+
+
+@pytest.mark.parametrize("checks", [
+    {"sizes": [[10, "Private part", 30]]}, {"selected_plate": "Private plate"},
+    {"plates": [{"objects": 1, "supports": "Private note", "brim": False, "contact_mm2": 200, "steep_overhang_mm2": 0}]},
+])
+def test_text_in_measurements_stops_before_asking(maker: Maker, presets: Presets, monkeypatch: pytest.MonkeyPatch, checks: dict[str, Any]) -> None:
+    monkeypatch.setattr(maker.ais, "advise", lambda *args, **kwargs: pytest.fail("sent private text"))
+    with pytest.raises(MakerError, match="measurements"):
+        advice.suggest(maker, [10, 20, 30], 1, A1, presets, "", checks={"selected_plate": 1, "sizes": [[10, 20, 30]], "plates": [], **checks})
 
 
 @pytest.mark.parametrize("reply", [

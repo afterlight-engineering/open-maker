@@ -8,7 +8,7 @@ import { isHosted, setHosted } from "../lib/hosted";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
-  constructor(message: string, readonly silent = false, readonly code = "") {
+  constructor(message: string, readonly silent = false, readonly code = "", readonly fields?: Record<string, string>) {
     super(message);
   }
 }
@@ -24,8 +24,8 @@ export async function ask<T>(path: string, body?: object, signal: AbortSignal | 
   } catch {
     throw new Trouble(gone(), true);
   }
-  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; traceback?: string } } | null;
-  if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code);
+  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; fields?: Record<string, string>; traceback?: string } } | null;
+  if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code, said?.error?.fields);
   return said.data;
 }
 

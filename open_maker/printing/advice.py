@@ -8,8 +8,9 @@ import secrets
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
-from ..designs import Design, Version
+from ..designs import Design
 from ..engine.errors import MakerError
+from ..engine.geometry import is_number
 from ..turn import Answer, Turn
 from ..words import understood
 from . import process
@@ -56,8 +57,26 @@ class AdviceTurn(Turn):
         pass
 
 
-def suggest(maker: Maker, design: Design, version: Version, printer_name: str, presets: Presets, intent: str, parts: list[str], *,
-            identity: AdviceIdentity | None = None, checks: dict[str, Any] | None = None) -> dict[str, Any]:
+def _measurements(checks: dict[str, Any]) -> dict[str, Any]:
+    """Keep names and notes local even if the plate checks gain new fields."""
+    error = MakerError(422, "slice_measurements", "Check the plate measurements before asking for advice.")
+    selected, sizes, plates = checks.get("selected_plate"), checks.get("sizes"), checks.get("plates")
+    if type(selected) is not int or not isinstance(plates, list) or not isinstance(sizes, list):
+        raise error
+    if not all(isinstance(size, list) and len(size) == 3 and all(map(is_number, size)) for size in sizes):
+        raise error
+    rows = []
+    for plate in plates:
+        numbers = ("objects", "contact_mm2", "steep_overhang_mm2")
+        flags = ("supports", "brim")
+        if not isinstance(plate, dict) or not all(is_number(plate.get(key)) for key in numbers) or not all(type(plate.get(key)) is bool for key in flags):
+            raise error
+        rows.append({key: plate[key] for key in numbers + flags})
+    return {"selected_plate": selected, "sizes": sizes, "plates": rows}
+
+
+def suggest(maker: Maker, size_mm: list[float], part_count: int, printer_name: str, presets: Presets,
+            intent: str, *, identity: AdviceIdentity | None = None, checks: dict[str, Any] | None = None) -> dict[str, Any]:
     """Send only the explicit goal and print facts. Keep profile names, paths, notes and conversation here."""
 
     available = {use: preset for use, preset in USES.items() if compatible(presets, preset)}
@@ -73,7 +92,8 @@ def suggest(maker: Maker, design: Design, version: Version, printer_name: str, p
     height = limits["layer_height"]
     height.update(min=max(low, height["min"]), max=min(high, height["max"]))
     prompt = json.dumps({
-        "goal": intent, "checks": checks, "size_mm": version.size_mm, "parts_on_this_plate": len((checks or {}).get("sizes") or parts),
+        "goal": intent, "size_mm": size_mm, "parts_on_this_plate": part_count,
+        "checks": _measurements(checks) if checks is not None else None,
         "printer": printer_name, "nozzle_mm": nozzle(presets), "filaments": materials, "choices": available, "limits": limits,
     }, ensure_ascii=False)
     scratch = Design(secrets.token_urlsafe(12), maker.settings.folder / "advice", "", "")

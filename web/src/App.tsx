@@ -253,7 +253,7 @@ export function App() {
     window.addEventListener("popstate", hears);
     return () => window.removeEventListener("popstate", hears);
   }, []);
-  const { does, line, hush } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename, onSave: maker.save });
+  const { does, line, hush } = useActions({ open: design?.id ?? null, onAll, onOpen: (one) => { if (shell.over && !shell.folded) shell.onFold(); open(one); }, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename, onSave: maker.save });
   const listed = designs?.find((one) => one.id === design?.id);
   const named = useRef<HTMLInputElement>(null);
   const versions = useRef<HTMLButtonElement>(null); // on a phone the menu presses it

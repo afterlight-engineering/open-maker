@@ -7,11 +7,14 @@ import os
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import zipfile
+import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -22,9 +25,10 @@ from ...ai import programs
 from ...designs import write
 from ...engine.errors import MakerError
 from ...paths import within
-from ...system import end
+from ...system import end, end_tree
 from ...words import understood
-from . import catalog
+from ..jobs import snapshot
+from . import catalog, mac, toolpath
 from .settings import USES, _missing, compatible, nozzle
 
 if TYPE_CHECKING:
@@ -36,10 +40,9 @@ SLICERS = {
 }
 LIMIT = 300
 _GCODE_HEADER = 256 * 1024
-_GCODE_LINE = 64 * 1024
-_OBJECT = re.compile(rb"; start printing object, unique label id: ([0-9]{1,20})")
 _XML_LIMIT = 4 * 1024 * 1024
 _VERSION = re.compile(r"[0-9][0-9A-Za-z.+-]{1,31}\Z")
+_VERSION_LIMIT = 65536
 _WARNING = re.compile(r"[a-zA-Z0-9_]{1,100}\Z")
 _LAYER = re.compile(r"^;\s*total layer(?:s)? (?:number|count)\s*[:=]\s*(\d+)\s*$", re.MULTILINE | re.IGNORECASE)
 _TIME = re.compile(r"(?:total estimated time|estimated printing time(?: \(normal mode\))?)\s*[:=]\s*([^;\r\n]+)", re.IGNORECASE)
@@ -58,14 +61,66 @@ def missing() -> MakerError:
     return MakerError(404, "slicer_missing", "Open Maker couldn't find that slicer. Download the 3MF or install Bambu Studio or OrcaSlicer.")
 
 
+def _windows_version(program: Path) -> str:
+    """The GUI executable can be silent. Keep the leading zeroes used in its sliced 3MF."""
+    if sys.platform != "win32":
+        return ""
+    import ctypes
+    import struct
+
+    api = ctypes.WinDLL("version.dll", winmode=0x800)  # LOAD_LIBRARY_SEARCH_SYSTEM32
+    size = api.GetFileVersionInfoSizeW(str(program), None)
+    if not 0 < size <= 1024 * 1024:
+        return ""
+    data = ctypes.create_string_buffer(size)
+    if not api.GetFileVersionInfoW(str(program), 0, size, data):
+        return ""
+    value, length = ctypes.c_void_p(), ctypes.c_uint()
+
+    def query(key: str) -> bool:
+        return bool(api.VerQueryValueW(data, key, ctypes.byref(value), ctypes.byref(length)) and value.value)
+
+    if query(r"\VarFileInfo\Translation") and 0 < length.value <= size and length.value % 4 == 0:
+        for language, page in struct.iter_unpack("<HH", ctypes.string_at(value, length.value)):
+            if query(rf"\StringFileInfo\{language:04x}{page:04x}\FileVersion") and 1 <= length.value <= 33:
+                return ctypes.wstring_at(value, length.value).rstrip("\0")
+    return ""
+
+
+def _orca_log_version(log: Path) -> str:
+    """Windows OrcaSlicer can report its version only in the startup log."""
+    try:
+        info = log.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > _VERSION_LIMIT:
+            return ""
+        with log.open("rb") as source:
+            data = source.read(_VERSION_LIMIT + 1)
+    except OSError:
+        return ""
+    if len(data) != info.st_size:
+        return ""
+    prefix = "cli mode, Current OrcaSlicer Version "
+    versions = {line.removeprefix(prefix) for line in data.decode("utf-8", "replace").splitlines() if line.startswith(prefix)}
+    if len(versions) != 1:
+        return ""
+    version = versions.pop()
+    return version if len(version) <= 32 and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,4}(?:[-+][0-9A-Za-z.+-]+)?", version) else ""
+
+
 @dataclass(frozen=True)
 class InstalledSlicer:
     name: str
     command: list[str]
     profiles: Path
+    mac_bundle: bool = False
     diameter: float | None = None
 
+    def verify(self) -> None:
+        if self.mac_bundle:
+            mac.verify(self.name, Path(self.command[0]))
+
     def version(self, running: Running) -> str:
+        self.verify()
         program = Path(self.command[0])
         if program.parent.name == "MacOS":
             try:
@@ -75,15 +130,25 @@ class InstalledSlicer:
                     return version
             except (OSError, ValueError, plistlib.InvalidFileException):
                 pass
+        windows_exe = sys.platform == "win32" and program.is_absolute() and program.suffix.lower() == ".exe"
         with tempfile.TemporaryDirectory(prefix="maker-version-") as folder, tempfile.TemporaryFile(dir=folder) as output:
-            running.run([*self.command, "--datadir", folder, "--help"], Path(folder), output)
+            prefix = mac.sandbox(program, Path(folder)) if self.mac_bundle else []
+            args = [*prefix, *self.command, "--datadir", folder]
+            log = Path(folder) / "version.log" if windows_exe and self.name == "OrcaSlicer" else None
+            if log:
+                args.extend(["--debug", "3", "--logfile", str(log)])
+            status = running.run([*args, "--help"], Path(folder), output)
             output.seek(0)
-            help_text = output.read(65536).decode("utf-8", "replace")
+            help_text = output.read(_VERSION_LIMIT).decode("utf-8", "replace")
+            if windows_exe and status == 0 and not help_text.strip():
+                version = (_orca_log_version(log) if log else "") or _windows_version(program)
+                if _VERSION.fullmatch(version):
+                    return version
         brand = r"OrcaSlicer" if self.name == "OrcaSlicer" else r"Bambu ?Studio"
         found = re.search(brand + r"[ -]+(?:version +)?v?([0-9]+(?:\.[0-9]+){1,4}[-+a-z0-9.]*)", help_text, re.I)
-        if not found or not _VERSION.fullmatch(found[1]):
-            raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
-        return found[1]
+        if found and _VERSION.fullmatch(found[1]):
+            return found[1]
+        raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
 
     def model(self, printer: str) -> catalog.Model:
         model = catalog.index(self.name, self.profiles).get(printer)
@@ -108,14 +173,17 @@ class InstalledSlicer:
             presets.process["brim_width"] = "5"
         return presets
 
-    def prepare(self, model: bytes, folder: Path, presets: Presets, running: Running) -> tuple[Path, Measures]:
+    def prepare(self, model: bytes, folder: Path, presets: Presets, running: Running) -> tuple[Path, bytes, Measures]:
         """A job uses fresh output in a private folder."""
         with tempfile.TemporaryDirectory(prefix="work-", dir=folder) as name:
-            output = _slice(self.command, Path(name), model, presets, running)
-            measured = measurements(output)
+            self.verify()
+            prefix = mac.sandbox(Path(self.command[0]), Path(name)) if self.mac_bundle else []
+            output = _slice([*prefix, *self.command], Path(name), model, presets, running)
+            data = snapshot(output, Path(name))
+            measured = measurements(BytesIO(data))
             target = folder / "plate.gcode.3mf"
             os.replace(output, target)
-        return target, measured
+        return target, data, measured
 
 
 def _candidates(name: str) -> list[str]:
@@ -135,6 +203,8 @@ def available(name: str) -> InstalledSlicer | None:
     command = next((found for candidate in _candidates(name) if (found := programs.find(candidate))), None)
     if command is None:
         return None
+    if sys.platform == "darwin":
+        return InstalledSlicer(name, command, Path(command[0]).parents[1] / "Resources" / "profiles", mac_bundle=True)
     folder = Path(command[0]).resolve().parent
     roots = (folder / "resources", folder.parent / "Resources", folder.parent / "share" / SLICERS[name][1])
     profiles = next((root / "profiles" for root in roots if (root / "profiles").is_dir()), folder / "resources" / "profiles")
@@ -164,6 +234,17 @@ class Running:
         self._process: subprocess.Popen | None = None
         self._closed = False
 
+    def cancelled(self) -> bool:
+        with self._lock:
+            return self._closed
+
+    def _end(self, process: subprocess.Popen) -> None:
+        end(process)
+        if sys.platform == "darwin":
+            # The leader may have exited before its helpers.
+            end_tree(process.pid, strongly=True, ended=process.poll() is not None)
+        self._process = None
+
     def run(self, args: list[str], work: Path, output: IO[bytes] | None = None) -> int:
         with self._lock:
             if self._closed:
@@ -182,15 +263,13 @@ class Running:
         finally:
             with self._lock:
                 if self._process is process:
-                    end(process)
-                    self._process = None
+                    self._end(process)
 
     def close(self) -> None:
         with self._lock:
             self._closed = True
             if self._process is not None:
-                end(self._process)
-                self._process = None
+                self._end(self._process)
 
 
 def _slice(command: list[str], work: Path, model: bytes, presets: Presets, running: Running) -> Path:
@@ -241,10 +320,11 @@ def _time(value: str) -> int:
     return int(value) if value.isdecimal() else sum(int(count) * units[unit] for count, unit in re.findall(r"(\d+)\s*([dhms])", value))
 
 
-def measurements(file: Path) -> Measures:
+def measurements(file: Path | BytesIO) -> Measures:
     """Read bounded metadata and the G-code header without extracting an archive."""
     try:
         with zipfile.ZipFile(file) as sliced:
+            toolpath.check_archive(sliced)
             info = sliced.getinfo("Metadata/slice_info.config")
             if info.file_size > _XML_LIMIT:
                 raise ValueError
@@ -268,11 +348,11 @@ def measurements(file: Path) -> Measures:
         if not layers or not 0 < int(layers[1]) < 1e6 or not 0 < seconds < 1e8 or not 0 < grams < 1e7:
             raise ValueError
         return {"seconds": seconds, "layers": int(layers[1]), "grams": grams, "warnings": warnings, "version": version if _VERSION.fullmatch(version) else ""}
-    except (OSError, KeyError, ValueError, RuntimeError, ElementTree.ParseError, zipfile.BadZipFile) as exc:
+    except (OSError, KeyError, ValueError, RuntimeError, ElementTree.ParseError, zipfile.BadZipFile, EOFError, zlib.error) as exc:
         raise MakerError(502, "slice_unreadable", "Open Maker couldn't read the sliced file's time, layers and filament weight.") from exc
 
 
-def verify_profile(file: Path, presets: Presets, model: str, material: str) -> dict[str, Any]:
+def verify_profile(file: Path | BytesIO, presets: Presets, model: str, material: str) -> dict[str, Any]:
     """Packed profiles are only fully resolved in the exported project."""
     try:
         with zipfile.ZipFile(file) as archive, archive.open("Metadata/project_settings.config") as source:
@@ -296,11 +376,11 @@ def verify_profile(file: Path, presets: Presets, model: str, material: str) -> d
               or project.get("print_settings_id") != presets.process["name"]):
             raise ValueError
         return project
-    except (OSError, KeyError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+    except (OSError, KeyError, ValueError, RuntimeError, zipfile.BadZipFile, EOFError, zlib.error) as exc:
         raise MakerError(422, "slicing_profile", "The sliced file doesn’t match the printer, nozzle, plate, process or filament profile. Review the setup and slice again.") from exc
 
 
-def verify_objects(model: bytes, file: Path) -> None:
+def verify_objects(model: bytes, file: Path | BytesIO, layers: int, cancelled: Callable[[], bool]) -> None:
     """A plate needs every build item and, for several objects, a separate G-code label for each."""
     path = "3D/3dmodel.model"
     try:
@@ -322,18 +402,8 @@ def verify_objects(model: bytes, file: Path) -> None:
             items = root.findall("{*}build/{*}item")
             if sum(item.get("printable", "1") in ("1", "true") for item in items) != expected:
                 raise ValueError
-            if expected == 1:  # Bambu Studio omits labels on a single-object plate.
-                return
-            labels = set()
-            with archive.open("Metadata/plate_1.gcode") as gcode:
-                while line := gcode.readline(_GCODE_LINE + 1):
-                    if len(line) > _GCODE_LINE:
-                        raise ValueError
-                    if match := _OBJECT.fullmatch(line.rstrip()):
-                        labels.add(int(match[1]))
-                        if len(labels) > expected:
-                            raise ValueError
-            if len(labels) != expected:
-                raise ValueError
-    except (OSError, KeyError, ValueError, RuntimeError, ElementTree.ParseError, zipfile.BadZipFile) as exc:
-        raise MakerError(422, "slicing_objects", "Open Maker couldn't verify every object on this plate. Open the model 3MF in your slicer and check the layout.") from exc
+            toolpath.verify(archive, expected, layers, cancelled)
+    except MakerError:
+        raise
+    except (OSError, KeyError, ValueError, RuntimeError, ElementTree.ParseError, zipfile.BadZipFile, EOFError, zlib.error) as exc:
+        raise MakerError(422, "slicing_objects", "Open Maker couldn't verify every object's toolpath. Try another slicer or check the layout in your slicer.") from exc

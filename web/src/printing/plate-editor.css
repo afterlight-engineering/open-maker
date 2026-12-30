@@ -11,3 +11,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .plate-position { animation: comes 0.12s ease-out; }
 }
+.plate-controls .plate-selection { background: var(--on); color: var(--olive); }
+.plate-controls .plate-selection[hidden] { display: none; }
+.plate-selection span { max-width: min(12rem, 40cqi); overflow: hidden; text-overflow: ellipsis; }

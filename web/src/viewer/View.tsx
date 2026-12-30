@@ -101,7 +101,7 @@ function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, s
   const { camera, controls, size, invalidate } = useThree();
   const store = useStore();
   const flight = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number } | null>(null);
-  const key = `${look.from}|${look.turn}|${geometry ? of : "none"}|${plate ?? ""}|${sliceHeight}|${room.held ? `${room.held} ${size.width > size.height}` : ""}`; // another design is looked at anew, and so is one on a phone that was turned, once the picture has its new shape
+  const key = `${look.from}|${look.turn}|${geometry ? of : "none"}|${plate?.slice(0, 2) ?? ""}|${sliceHeight}|${room.held ? `${room.held} ${size.width > size.height}` : ""}`; // another design is looked at anew, and so is one on a phone that was turned, once the picture has its new shape
   const shown = useRef("");
   const offset = useRef<{ x: number; y: number } | null>(null);
   const stepped = useRef(1);
@@ -219,7 +219,7 @@ function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, s
   return null;
 }
 
-function Shape({ geometry, surface, colour, cut, dimmed, dark }: ShapeProps) {
+function Shape({ geometry, surface, colour, cut, dimmed, dark, selected }: ShapeProps) {
   const scene = useScene(dark);
   const { key, ...material } = useMaterial(colour, geometry, dimmed);
   const planes = useMemo(() => (cut ? [planeOf(cut, geometry)] : []), [cut, geometry]);
@@ -229,11 +229,11 @@ function Shape({ geometry, surface, colour, cut, dimmed, dark }: ShapeProps) {
   return (
     <group scale={geometry.stretch as [number, number, number]}>
       <mesh ref={surface} geometry={geometry.surface} castShadow>
-        <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        <meshStandardMaterial key={key} {...material} emissive={selected ? "#456aff" : material.emissive} emissiveIntensity={selected ? 0.42 : material.emissiveIntensity} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
       {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
       <lineSegments geometry={geometry.edges}>
-        <lineBasicMaterial color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
+        <lineBasicMaterial color={selected ? "#4165ff" : dark && deep ? scene.edge : "#232321"} transparent opacity={selected ? 0.9 : dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
       </lineSegments>
     </group>
   );

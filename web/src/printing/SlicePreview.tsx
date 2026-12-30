@@ -2,22 +2,23 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GcodePanel, PathSlider, type Command } from "./GcodePanel";
 import { ask } from "../api/client";
-import { Choice } from "../components/Choice";
 import { Icon } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { Slider } from "../components/Slider";
 import { said } from "../state";
 import { pathColour, type SliceLayer } from "./SlicePaths";
+import type { PlateOverview } from "./usePlates";
 import "./slice-preview.css";
 
 export interface SliceSource {
   job: string;
+  arranged?: PlateOverview | undefined;
   nozzle?: number | undefined;
   colour?: string;
   plate: readonly number[];
   batch?: {
     id: string;
-    plates: { name: string; warning: boolean }[];
+    plates: { name: string; warning: boolean; ready?: boolean; placements?: PlateOverview["placements"] | undefined }[];
     selected: number;
     choose: (plate: number) => void;
   } | undefined;
@@ -53,7 +54,8 @@ function useDetail(job: string | undefined, layer: number | undefined) {
     }, 160);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [job, layer, loaded]);
-  return active;
+  // Never show commands from another file while the selected layer loads.
+  return { active, displayed: detail?.job === job && layer ? detail : undefined };
 }
 
 export function useSliceInspection(job: string | undefined, colour: string | undefined, batch?: string) {
@@ -91,7 +93,7 @@ export function useSliceInspection(job: string | undefined, colour: string | und
   const view = found && "view" in found ? found.view : undefined;
   // The overview includes every stride-th layer and always the top layer.
   const wanted = view && view.layer !== view.layers.length && view.layer % view.stride ? view.layer : undefined;
-  const detail = useDetail(job, view?.code ? view.layer : wanted);
+  const { active: detail, displayed } = useDetail(job, view?.code ? view.layer : wanted);
   const layers = view?.layers;
   const overviewRoles = useMemo(() => [...new Set(layers?.flatMap((one) => Object.keys(one.paths)))].sort(), [layers]);
   // A skipped layer gets its own draw buffers. Never re-upload the overview just to
@@ -105,7 +107,7 @@ export function useSliceInspection(job: string | undefined, colour: string | und
     setResult((previous) => previous?.job === job && previous && "view" in previous
       ? { ...previous, view: { ...previous.view, ...change } } : previous);
   };
-  return { view, roles, overviewRoles, overlay, current, visible, commands: detail?.commands, codeError: detail?.error, filament: view?.byFeature ? undefined : colour, error: found && "error" in found ? found.error : undefined, update };
+  return { view, roles, overviewRoles, overlay, current, visible, commands: displayed?.commands, commandLayer: displayed?.layer, codeError: detail?.error, filament: view?.byFeature ? undefined : colour, error: found && "error" in found ? found.error : undefined, update };
 }
 
 function pathsThrough(moves: SliceLayer["moves"], progress: number) {
@@ -120,48 +122,52 @@ function pathsThrough(moves: SliceLayer["moves"], progress: number) {
   return visible;
 }
 
-function PlateSwitch({ batch }: { batch: NonNullable<SliceSource["batch"]> }) {
-  const { plates, selected, choose } = batch;
-  const options = plates.map(({ name, warning }, i) => ({
-    value: String(i + 1), name: `Plate ${i + 1}`, note: warning ? name + " · Check warnings" : name, warning,
-  }));
-  if (plates.length > 3) return <Choice label="Review plate" options={options} value={String(selected)} choose={(value) => choose(Number(value))} />;
-  return <div className="slice-presets plate-switch" role="group" aria-label="Review plate">
-    {options.map(({ name, note, warning }, i) => <button type="button" key={name} aria-pressed={selected === i + 1}
-      aria-description={note} data-hint={note} onClick={() => choose(i + 1)}>
-      {name}{warning && <i aria-hidden="true" />}
-    </button>)}
-  </div>;
+function PlateSwitch({ source }: { source: SliceSource }) {
+  if (!source.batch) return null;
+  const { plates, selected, choose } = source.batch;
+  const [width, depth] = source.plate;
+  return <Pop button={<>Plate {selected} <Icon name="down" size="small" /></>} label="Review plate"
+    className="text-button" listClass="review-plates" anchor="toolbar">
+    {(close) => plates.map(({ name, warning, ready, placements }, i) => {
+      const number = i + 1;
+      const status = ready === false ? "Slice this plate" : warning ? "Check warnings" : "Sliced";
+      return <button key={number} type="button" aria-label={`Plate ${number}`} aria-description={`${name} · ${status}`}
+        aria-pressed={selected === number} onClick={() => { close(); if (selected !== number) choose(number); }}>
+        {placements && width && depth ? <svg aria-hidden="true" viewBox={`0 0 ${width} ${depth}`}>
+          {placements.map(({ center: [x, y], size }, j) => size && <rect key={j} x={x - size[0] / 2} y={depth - y - size[1] / 2}
+            width={size[0]} height={size[1]} rx={2} fill={source.colour || "white"} stroke="white" />)}
+        </svg> : null}
+        <span>Plate {number}<small>{name}</small></span>
+        <small>{status}</small>
+      </button>;
+    })}
+  </Pop>;
 }
 
 interface Props {
-  batch?: SliceSource["batch"];
+  source: SliceSource;
   inspection: ReturnType<typeof useSliceInspection>;
   views: ReactNode;
   codeHost: HTMLElement | null;
+  compact: boolean;
 }
 
-export function SlicePreview({ inspection, views, batch, codeHost }: Props) {
+export function SlicePreview({ inspection, views, source, codeHost, compact }: Props) {
   const { view, error, roles, current, update } = inspection;
+  const [expanded, setExpanded] = useState(false);
+  const { batch } = source;
+  const tools = !compact || expanded;
   const move = (progress: number) => update({ progress });
-  const panel = view?.code && <GcodePanel layer={view.layer} commands={inspection.commands} error={inspection.codeError}
+  const panel = view?.code && <GcodePanel layer={inspection.commandLayer ?? view.layer} pending={inspection.commandLayer !== view.layer} commands={inspection.commands} error={inspection.codeError}
     segment={Array.from(inspection.visible.values()).reduce((a, b) => a + b, 0)}
     progress={view.progress} move={move} close={() => update({ code: false })} />;
   return <>
     {codeHost && panel ? createPortal(panel, codeHost) : panel}
-    <div className="card bar slice-tools" role="toolbar" aria-label="Sliced preview">
-      {batch && <div className="slice-beds"><PlateSwitch batch={batch} /></div>}
+    <div className="slice-tools" role="toolbar" aria-label="Sliced preview">
       {view && current ? <>
-        <label className="slice-layer">
-          <span className="slice-readout"><b>Layer</b>
-            <output aria-hidden="true">{view.layer} / {view.layers.length} <span>· {current.height} mm</span></output>
-          </span>
-          <Slider min={1} max={view.layers.length} value={view.layer} aria-label="Layer"
-            aria-valuetext={`${view.layer} of ${view.layers.length}, ${current.height} millimetres`}
-            onChange={(event) => update({ layer: event.target.valueAsNumber, progress: 100 })} />
-        </label>
-        {inspection.codeError && !view.code && <p className="hint" role="alert">{inspection.codeError}</p>}
-        <div className="slice-actions">
+        {inspection.codeError && !view.code && <p className="card hint" role="alert">{inspection.codeError}</p>}
+        {tools && <div className="card bar slice-actions">
+          <PlateSwitch source={source} />
           {views}
           <Pop button={<>Toolpaths <Icon name="down" size="small" /></>} className="text-button" label="Toolpaths" listClass="slice-options" anchor="toolbar">
             {() => <>
@@ -181,9 +187,23 @@ export function SlicePreview({ inspection, views, batch, codeHost }: Props) {
               </label>)}
             </>}
           </Pop>
-          <button type="button" className="text-button" aria-pressed={view.code} onClick={() => update({ code: !view.code })}><Icon name="code" size="small" /> G-code</button>
+          <button type="button" className="text-button" aria-pressed={view.code} onClick={() => { setExpanded(false); update({ code: !view.code }); }}><Icon name="code" size="small" /> G-code</button>
+        </div>}
+        <div className="card slice-timeline">
+          <span className="slice-readout"><b>Layer</b><output aria-hidden="true">{view.layer} / {view.layers.length}</output></span>
+          <Slider min={1} max={view.layers.length} value={view.layer} aria-label="Layer"
+            aria-valuetext={`${view.layer} of ${view.layers.length}, ${current.height} millimetres`}
+            onChange={(event) => update({ layer: event.target.valueAsNumber, progress: 100 })}>
+            <span className="timeline-ticks" aria-hidden="true" />
+          </Slider>
+          <span className="slice-height">{current.height} mm</span>
+          {compact && <button type="button" className="text-button slice-more" aria-label="Layer tools"
+            aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {batch && !expanded && <span>Plate {batch.selected}</span>}<Icon name={expanded ? "close" : "adjust"} />
+          </button>}
         </div>
-      </> : <div className="slice-actions">
+      </> : <div className="card bar slice-actions">
+        <PlateSwitch source={source} />
         <p role={error ? "alert" : "status"}>{error || "Reading the sliced file…"}</p>
       </div>}
     </div>

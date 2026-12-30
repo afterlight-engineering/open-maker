@@ -30,6 +30,7 @@ class Plates(Local):
     def __init__(self) -> None:
         super().__init__()
         self.files: list[Path] = []
+        self.produced: list[bytes] = []
         self.configurations = 0
 
     def configure(self, **options) -> None:
@@ -53,6 +54,7 @@ class Plates(Local):
             if n == self.invalid_at:
                 archive.writestr("Metadata/plate_2.gcode", CODE)
         self.files.append(file)
+        self.produced.append(file.read_bytes())
         return {**row, "file": file.name, "layers": 2}
 
 
@@ -83,6 +85,7 @@ def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Ma
     status = maker.post(f"{PRINT}/status", ticket)
     assert status["state"] == "done"
     batch = status["result"]
+    assert all(not file.exists() for file in engine.files)
     assert batch["filename"] == "Tall-box-v1.zip"
     rows = batch["files"]
     assert len(rows) == len(engine.runs) == 5 and engine.configurations == 1
@@ -92,7 +95,7 @@ def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Ma
         assert row["plate"] == n and row["plates"] == 5 and len(row["parts"]) == 1
         assert row["filename"] == f"Tall-box-v1-plate-{n}.gcode.3mf"
         assert ask(f"{PRINT}?preview={row['job']}")[0] == 200
-        assert ask(f"{PRINT}/download?job={row['job']}") == (200, engine.files[n - 1].read_bytes())
+        assert ask(f"{PRINT}/download?job={row['job']}") == (200, engine.produced[n - 1])
     path = f"{PRINT}/download?batch={batch['batch']}"
     for option in ("", "&format=gcode"):
         code, data = ask(path + option)
@@ -100,7 +103,7 @@ def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Ma
         with ZipFile(BytesIO(data)) as archive:
             assert archive.namelist() == [row["filename"].removesuffix(".3mf") if option else row["filename"] for row in rows]
             for n, name in enumerate(archive.namelist(), 1):
-                assert archive.read(name) == (CODE + f"; plate {n}".encode() if option else engine.files[n - 1].read_bytes())
+                assert archive.read(name) == (CODE + f"; plate {n}".encode() if option else engine.produced[n - 1])
     assert len(engine.runs) == 5
     assert ask(path + "&format=other")[0] == 422
     assert ask(path + "&job=" + rows[0]["job"])[0] == 422
@@ -131,7 +134,8 @@ def test_no_partial_or_stale_zip(ask: Ask, maker: Maker, engine: Plates, cause: 
         engine.invalid_at = 2
     batch = maker.post(f"{PRINT}/slice", request_for(maker, 2))
     if cause == "file":
-        engine.files[-1].write_bytes(b"changed")
+        design = maker.designs.open(batch["files"][0]["design"])
+        (design.folder / "1" / "part.stl").write_bytes(b"changed")
     elif cause == "printer":
         maker.post("/api/printer", {"name": MINI})
     path = f"{PRINT}/download?batch={batch['batch']}"

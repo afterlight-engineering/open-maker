@@ -2,7 +2,7 @@ import { Html } from "@react-three/drei";
 import { useMemo, type ComponentType } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useReducedMotion } from "./motion";
-import { Matrix4, Plane, Vector3 } from "three";
+import { Matrix4, Vector3 } from "three";
 import type { Paint } from "../filaments/look";
 import { eachOf } from "../parts/each";
 import type { ShapeProps } from "../parts";
@@ -34,20 +34,45 @@ export function displayedPart({ axes: a, center: [x, y, z], offset = [0, 0] }: P
   ).multiply(new Matrix4().makeTranslation(-middle.x, -middle.y, -middle.z));
 }
 
+function makeSweep(height: number, plate: number | undefined) {
+  let phase = 0;
+  const uniforms = { y: { value: 0 }, radius: { value: Math.max(0.5, height * 0.12) } };
+  return { plate, uniforms, advance(delta: number) {
+    phase += Math.min(delta, 0.05) * 2.2;
+    uniforms.y.value = height * (0.5 - 0.5 * Math.cos(phase));
+  } };
+}
+
 // An activity light on the actual mesh, independent of layer numbers or elapsed progress.
-function useSliceLight(height: number, active: boolean) {
+function useSliceLight(height: number, plate: number | undefined) {
   const still = useReducedMotion();
-  const band = useMemo(() => [new Plane(new Vector3(0, 1, 0)), new Plane(new Vector3(0, -1, 0))], []);
-  useFrame(({ clock, invalidate }) => {
-    if (!active || still) return;
-    const y = height * (0.5 - 0.5 * Math.cos(clock.elapsedTime * 3));
-    const radius = Math.max(0.6, height * 0.065);
-    band[0]!.setComponents(0, 1, 0, radius - y);
-    band[1]!.setComponents(0, -1, 0, radius + y);
+  const sweep = useMemo(() => makeSweep(height, plate), [height, plate]);
+  useFrame(({ invalidate }, delta) => {
+    if (!sweep.plate || !height || still) return;
+    sweep.advance(delta);
     invalidate();
   });
-  return active && !still ? band : null;
+  return height && !still ? sweep.uniforms : null;
 }
+
+// Feather both sides of the light directly on the surface, including curved walls.
+const vertex = `
+  varying float elevation;
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    elevation = world.y;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }`;
+const fragment = `
+  uniform float y;
+  uniform float radius;
+  varying float elevation;
+  void main() {
+    float d = abs(elevation - y) / radius;
+    float glow = 1.0 - smoothstep(0.0, 1.0, d);
+    float core = 1.0 - smoothstep(0.0, 0.16, d);
+    gl_FragColor = vec4(0.76, 0.96, 1.0, 0.32 * glow + 0.42 * core);
+  }`;
 
 export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape }: {
   grid: ReturnType<typeof plateGrid>; overview: PlateOverview; geometry: PartGeometry;
@@ -60,7 +85,7 @@ export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape
   }) : overview.placements;
   const accent = dark ? "#748fff" : "#3655f7";
   const height = Math.max(0, ...placements.filter((p) => p.plate === overview.slicing).map((p) => 2 * p.center[2]));
-  const light = useSliceLight(height, height > 0);
+  const light = useSliceLight(height, overview.slicing);
   const parts = geometry.parts.length ? eachOf(geometry) : [];
   const byName = new Map(geometry.parts.map(({ name }, index) => [name, parts[index]!]));
   return <BuildPlate size={size}>{(sheet) => grid.positions.map((position, index) => {
@@ -71,6 +96,7 @@ export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape
       event.stopPropagation();
       if (event.delta >= 4 || overview.locked) return;
       if (!active && onPlate.length) choose(number);
+      else edit?.clear?.();
     }}>
       {sheet}
       <group rotation={[-Math.PI / 2, 0, 0]}>
@@ -101,9 +127,9 @@ export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape
               event.stopPropagation();
               overview.edit.pick(index);
             }}>
-            <Shape geometry={piece} surface={null} colour={colour.parts?.[one.name] ?? colour} cut={null} dimmed={false} dark={dark} />
+            <Shape selected={moving ? moving.index === index : !!edit?.focused && edit.index === index} geometry={piece} surface={null} colour={colour.parts?.[one.name] ?? colour} cut={null} dimmed={false} dark={dark} />
             {light && number === overview.slicing && <mesh geometry={piece.surface} scale={[...piece.stretch]}>
-              <meshBasicMaterial color="#d7f8ff" clippingPlanes={light} transparent opacity={0.66} depthWrite={false}
+              <shaderMaterial uniforms={light} vertexShader={vertex} fragmentShader={fragment} transparent depthWrite={false}
                 polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} toneMapped={false} />
             </mesh>}
           </group>;

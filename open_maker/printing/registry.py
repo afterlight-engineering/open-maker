@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from ..engine.errors import MakerError
 from ..printers import printer
 from . import process as controls
-from .result import checked, text
+from .result import checked, existing, text
 from .sockets import Unseen, Use
 from .tools import SlicerTools
 
@@ -31,7 +31,13 @@ class Session:
         self.info: dict[str, Any] = {}
 
     def check(self) -> None:
-        if self.closed or not self._current():
+        if self.closed:
+            raise Unseen()
+        self.check_current()
+
+    def check_current(self) -> None:
+        """Recheck the selection even after the adapter has finished closing."""
+        if not self._current():
             raise Unseen()
         if self._printer != self._choice():
             raise MakerError(409, "printer_changed", "The printer changed. Check the settings again.")
@@ -47,10 +53,11 @@ class Session:
             raise MakerError(422, "slice_settings", "Check the material and slice settings.")
         edits = controls.validate({} if process is None else process, self.info["options"])
         profile = text(self.adapter.settings(self._printer, material, use, process=edits))
+        before = existing(model.parent)
         self.check()
         result = self.adapter.slice([model], profile, supports, brim)
         self.check()
-        return checked(result, model)
+        return checked(result, model, before)
 
     def close(self) -> None:
         with self._closing:
@@ -113,6 +120,11 @@ class Registry:
             if here is None:
                 raise Unseen()
             session.info = {"name": text(here.get("name")), "version": text(here.get("version")), **controls.capabilities(here)}
+            if factory and name == "Bambu Studio":
+                # Every pattern on the Print panel needs less than 100% in Bambu Studio.
+                for option in session.info["options"]:
+                    if option["key"] == "sparse_infill_density":
+                        option["max"] = 99
             session.check()
             yield session
         finally:

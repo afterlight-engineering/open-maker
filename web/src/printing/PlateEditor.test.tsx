@@ -166,3 +166,45 @@ it("shifts a group clear of reserved areas or declines an impossible layout", ()
   expect(arrange({ ...bed, exclusions: [[0, 0, 45, 100]] }, 2)).toEqual([{ name: "Block", plate: 1, x: 57, y: 50 }]);
   expect(arrange({ ...bed, exclusions: [[0, 0, 95, 100]] }, 2)).toBeUndefined();
 });
+
+it("rechecks the preview when a shared brim differs from a single plate in the batch", async () => {
+  const requests = fixture();
+  const { result } = renderHook(() => {
+    const initial = usePlates(setup, false);
+    const plates = initial.plates && [...initial.plates, { plate: 2, parts: [], supports: false, brim: true }];
+    return usePlateEditor({ ...initial, plates }, setup, true, undefined, false);
+  });
+  await waitFor(() => expect(result.current.selected).toBeDefined());
+  expect(requests.at(-1)).toMatchObject({ brim: true });
+});
+
+it("offers the selected copy its own actions and protects the last instance", async () => {
+  const requests = fixture();
+  const { result } = renderHook(() => useEditor());
+  const ready = () => waitFor(() => expect(result.current.loading).toBe(false));
+  await ready();
+  const show = () => <PlateEditor overview={{ ...result.current.arrangement!, count: 1, selected: 1, locked: false, choose: vi.fn() }} views={null} />;
+  act(() => result.current.pick(0, { x: 20, y: 25 }));
+  const { rerender } = render(show());
+  expect(screen.getByRole("menuitem", { name: "Delete copy" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+  await ready();
+  rerender(show());
+  fireEvent.click(screen.getByRole("button", { name: /Block · Copy 2/ }));
+  rerender(show());
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to new plate" }));
+  await ready();
+  expect(result.current.beds).toBe(2);
+  act(() => result.current.pick(1, { x: 30, y: 40 }));
+  rerender(show());
+  fireEvent.click(screen.getByRole("menuitem", { name: "Centre on plate" }));
+  await ready();
+  expect(requests.at(-1)?.layout?.[1]).toMatchObject({ x: 100, y: 90, plate: 2 });
+  rerender(show());
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await ready();
+  expect(requests.at(-1)?.layout).toEqual([original]);
+  const before = requests.length;
+  act(() => result.current.remove());
+  expect(requests).toHaveLength(before);
+});

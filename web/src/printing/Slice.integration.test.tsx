@@ -507,3 +507,35 @@ it("reviews slice settings inside Adjust and reuses the checked setup in Prepare
   expect(advice).toHaveBeenCalledOnce();
   expect(calls.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ use: "looks" });
 });
+
+it.each(["accept", "decline", "expired"])("asks about the signed-in CLI account before sending slice advice (%s)", async (choice) => {
+  const { calls } = openDesign(false, true, false, true);
+  const confirm = vi.fn(() => choice !== "decline");
+  vi.stubGlobal("confirm", confirm);
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  const requests: object[] = [];
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    if (url === "/api/printing/open") return Response.json({ ok: true, data: { input: "3mf", options: [{ key: "wall_loops" }] } });
+    if (url !== "/api/printing/advice") return fallback(url, options);
+    requests.push(JSON.parse(String(options?.body)));
+    if (requests.length === 1 || choice === "expired") return Response.json({ ok: false,
+      error: { code: "confirm_advice", message: "Check your account.", fields: { provider: "codex", confirm_cli: "once" } } }, { status: 409 });
+    return Response.json({ ok: true, data: { use: "looks", reason: "Fine detail.", settings: { layer_height: "0.12", wall_loops: "2" } } });
+  });
+  await screen.findByRole("navigation", { name: "Print steps" });
+  fireEvent.click(step("Prepare"));
+  const start = await button("Slice");
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  if (choice !== "accept") {
+    const local = await button("Slice without AI");
+    expect(calls.some(({ path }) => path.endsWith("/slice"))).toBe(false);
+    fireEvent.click(local);
+  }
+  await screen.findByText("Showing layers");
+  expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/codex.*account.*measurements/is));
+  expect(requests[0]).not.toHaveProperty("confirm_cli");
+  expect(requests).toHaveLength(choice === "decline" ? 1 : 2);
+  if (choice !== "decline") expect(requests[1]).toEqual({ ...requests[0], confirm_cli: "once" });
+  expect(calls.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ use: choice === "accept" ? "looks" : "every_day" });
+});

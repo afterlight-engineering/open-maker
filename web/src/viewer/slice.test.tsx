@@ -1,14 +1,15 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BuiltRevision } from "../api/types";
+import { GcodePanel, type Command } from "../printing/GcodePanel";
 import { useSliceInspection } from "../printing/SlicePreview";
 import { SlicePaths } from "../printing/SlicePaths";
 import { Stage } from "./Stage";
 import type { ViewProps } from "./View";
 
 vi.mock("./View", () => ({
-  View: ({ plate, sliced }: ViewProps) =>
-    sliced ? <output aria-label="Build plate preview">{plate?.join(" × ")}</output> : null,
+  View: ({ plate, sliced, overview }: ViewProps) =>
+    overview ? <output aria-label="Arranged model">{overview.slicing ? "Scanning" : "Ready"}</output> : sliced ? <output aria-label="Build plate preview">{plate?.join(" × ")}</output> : null,
 }));
 
 beforeEach(() => {
@@ -181,10 +182,16 @@ it("restores the inspected layer when returning to a plate in the same batch", a
   const show = (index: number) => <Stage {...stage} sliced={{ job: "id" + index, plate, batch: { ...batch, selected: index } }} />;
   const { rerender } = render(show(1));
   fireEvent.change(await screen.findByRole("slider", { name: "Layer" }), { target: { value: "2" } });
+  const layer = screen.getByRole("slider", { name: "Layer" });
+  const timeline = layer.closest(".slice-timeline");
+  expect(timeline).toContainElement(screen.getByText("Layer"));
+  expect(timeline).not.toContainElement(screen.getByRole("button", { name: "Toolpaths" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review plate" }));
   fireEvent.click(screen.getByRole("button", { name: "Plate 2" }));
   expect(batch.choose).toHaveBeenCalledWith(2);
   rerender(show(2));
   expect(await screen.findByRole("slider", { name: "Layer" })).toHaveValue("3");
+  fireEvent.click(screen.getByRole("button", { name: "Review plate" }));
   expect(screen.getByRole("button", { name: "Plate 2", pressed: true })).toHaveAccessibleDescription(/Lid/);
   // Visiting Adjust and reopening Layers should preserve the other plates too.
   rerender(<Stage {...stage} />);
@@ -193,7 +200,7 @@ it("restores the inspected layer when returning to a plate in the same batch", a
   expect(await screen.findByRole("slider", { name: "Layer" })).toHaveValue("2");
 });
 
-it("scrubs source commands with the visible segments, including arcs, and clears the old layer immediately", async () => {
+it("scrubs source commands with the visible segments, including arcs, and holds the last labelled layer until the next arrives", async () => {
   const layers = [0.2, 0.4].map(height => ({ height, paths: {}, moves: [["Wall", 10]] }));
   const fetch = vi.fn(async (url: string) => Response.json({ ok: true, data: url.endsWith("layer=2")
     ? { layers: [layers[1]], commands: [[1, 21, "G1 X2"], [9, 23, "G2 X5 I1"], [10, 24, "G1 X8"]] }
@@ -208,7 +215,7 @@ it("scrubs source commands with the visible segments, including arcs, and clears
   const path = screen.getByRole("slider", { name: "Path through this layer" });
   fireEvent.pointerDown(path, { pointerId: 1 });
   fireEvent.change(path, { target: { value: "50" } });
-  expect(line.closest("li")).toHaveAttribute("aria-current", "step");
+  expect(screen.getByText("G2 X5 I1").closest("li")).toHaveAttribute("aria-current", "step");
   fireEvent.pointerUp(path, { pointerId: 1 });
   expect(screen.getByText("G2 X5 I1").closest("li")).toHaveAttribute("aria-current", "step");
   fireEvent.click(within(panel).getByRole("button", { name: "Previous command" }));
@@ -220,11 +227,29 @@ it("scrubs source commands with the visible segments, including arcs, and clears
   fireEvent.change(path, { target: { value: "0" } });
   expect(screen.getByText("G1 X2").closest("li")).not.toHaveAttribute("aria-current");
   fireEvent.change(screen.getByRole("slider", { name: "Layer" }), { target: { value: "1" } });
-  expect(screen.queryByText("G1 X2")).toBeNull();
+  expect(screen.getByText("G1 X2")).toBeVisible();
+  expect(screen.getByText("Layer 2")).toBeVisible();
+  expect(screen.getByRole("list", { name: "G-code moves" })).toHaveAttribute("aria-busy", "true");
+  expect(within(panel).getByRole("button", { name: "Next command" })).toBeDisabled();
   expect(await screen.findByText("G1 X1")).toBeVisible();
+  expect(screen.queryByText("G1 X2")).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(3);
   fireEvent.click(within(panel).getByRole("button", { name: "Close G-code" }));
   expect(screen.queryByRole("region", { name: "G-code" })).toBeNull();
+});
+
+it("keeps the same command window during a layer seek and small path changes", () => {
+  const commands: Command[] = Array.from({ length: 140 }, (_, i) => [i + 1, i + 1, "G1 X" + i]);
+  const panel = (segment: number, pending = false) => <GcodePanel layer={1} commands={commands}
+    segment={segment} error={undefined} progress={100} move={vi.fn()} close={vi.fn()} pending={pending} />;
+  const { rerender } = render(panel(97));
+  const page = () => screen.getAllByRole("listitem").map(row => row.textContent);
+  const original = page();
+  rerender(panel(96));
+  expect(page()).toEqual(original);
+  rerender(panel(0, true));
+  expect(page()).toEqual(original);
+  expect(screen.queryByRole("listitem", { current: "step" })).toBeNull();
 });
 
 it("keeps the overview buffers stable while filling in a skipped layer", async () => {
@@ -242,4 +267,41 @@ it("keeps the overview buffers stable while filling in a skipped layer", async (
   act(() => result.current.update({ layer: 2 }));
   expect(result.current.current).toEqual(layers[1]);
   expect(result.current.view!.layers).toBe(overview);
+});
+
+it("keeps only the timeline visible on a phone until the inspection tools are requested", async () => {
+  const layers = [0.2, 0.4].map(height => ({ height, paths: {}, moves: [] }));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, data: { layers } })));
+  const batch = { id: "batch", choose: vi.fn(), plates: [{ name: "Base", warning: false, ready: false }, { name: "Lid", warning: false }], selected: 2 };
+  render(<Stage {...stage} room={{ ...stage.room, held: "below" }} sliced={{ job: "lid", plate: [256, 256, 256], batch }} />);
+  const layer = await screen.findByRole("slider", { name: "Layer" });
+  expect(screen.getByText("Plate 2")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Toolpaths" })).toBeNull();
+  const tools = screen.getByRole("button", { name: "Layer tools" });
+  await userEvent.click(tools);
+  await userEvent.click(screen.getByRole("button", { name: "Review plate" }));
+  expect(screen.getByRole("button", { name: "Plate 1" })).toHaveAccessibleDescription(/Slice/);
+  await userEvent.click(screen.getByRole("button", { name: "Plate 1" }));
+  expect(batch.choose).toHaveBeenCalledWith(1);
+  await userEvent.click(screen.getByRole("button", { name: "G-code" }));
+  expect(tools).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("region", { name: "G-code" })).toBeVisible();
+  expect(layer).toBeVisible();
+});
+
+it("keeps the arranged model on the bed until the sliced paths are available", async () => {
+  let finish!: (reply: Response) => void;
+  vi.stubGlobal("fetch", () => new Promise<Response>(resolve => { finish = resolve; }));
+  const arranged = { size: [256, 256, 256] as [number, number, number], count: 1, selected: 1, locked: true, slicing: 1,
+    choose: vi.fn(), placements: [{ name: "Block", center: [100, 120, 7] as [number, number, number], plate: 1, axes: [] }] };
+  const { rerender } = render(<Stage {...stage} overview={arranged} />);
+  const sliced = { job: "slow", plate: arranged.size, arranged };
+  rerender(<Stage {...stage} sliced={sliced} />);
+  expect(screen.getByLabelText("Arranged model")).toHaveTextContent("Scanning");
+  expect(screen.queryByRole("toolbar", { name: "Build plates" })).toBeNull();
+  await act(async () => finish(Response.json({ ok: true, data: { layers: [
+    { height: 14, paths: { Wall: [0, 0, 14, 1, 1, 14] }, moves: [["Wall", 1]] },
+  ] } })));
+  expect(screen.queryByLabelText("Arranged model")).toBeNull();
+  expect(screen.getByLabelText("Build plate preview")).toBeVisible();
 });

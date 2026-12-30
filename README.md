@@ -155,6 +155,8 @@ If you make something with it, please show us in [Discussions](https://github.co
 
 If you want to build with us, [start here](CONTRIBUTING.md). A new starter design or a plugin is an afternoon of work.
 
+Everywhere we meet, on GitHub, on Discord and elsewhere, [we treat each other kindly](CODE_OF_CONDUCT.md).
+
 ## Who we are
 
 We're [Afterlight Engineering](https://afterlight.engineering), four founders in Bengaluru, India. We make personalised products. Our AI designs them and we 3D print them ourselves.

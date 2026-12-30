@@ -50,6 +50,8 @@ def _printer(home: Path, called: str) -> Printer | None:
 
     known = next((one for one in listed().values() if _plain(one["name"]) == _plain(_NOZZLE.sub("", called))), None)
     said = _said(home, called)
+    if said is None:
+        return None
     size = _size(said) if said else known and known["size"]
     return sound({"name": known["name"] if known else "", "size": size})
 
@@ -58,14 +60,30 @@ def _plain(name: str) -> str:
     return re.sub(r"[^a-z0-9+]", "", name.lower())
 
 
-def _said(home: Path, name: Any) -> dict[str, Any]:
-    """A page builds on another one and names it. What it says itself counts, and only the rest comes from there."""
+def _said(home: Path, name: Any) -> dict[str, Any] | None:
+    """Inherit from the same account or a system profile. Never guess between accounts."""
 
     said: dict[str, Any] = {}
+    users = list(home.glob("user/*/machine"))
+    systems = list(home.glob("system/*/machine"))
     for _ in range(8):
         if not name:
             break
-        page = _page(home, name)
+        for folders in (users, systems):
+            matches = ((folder, page) for folder in folders if (page := _page(home, folder, name)))
+            match = next(matches, None)
+            if match is None:
+                continue
+            if next(matches, None) is not None:
+                return None
+            folder, page = match
+            if folder in users:
+                users = [folder]
+            else:
+                users, systems = [], [folder]
+            break
+        else:
+            break
         said, name = {**{key: page[key] for key in KEYS if key in page}, **said}, page.get("inherits")
     return said
 
@@ -91,19 +109,14 @@ def _size(said: dict[str, Any]) -> list[float] | None:
     return [*max(reach), high] if reach else None
 
 
-def _page(home: Path, name: Any) -> dict[str, Any]:
+def _page(home: Path, folder: Path, name: Any) -> dict[str, Any]:
     if not isinstance(name, str) or not name or name.startswith(".") or set(name) & set('/\\:"*?<>|\0'):
         return {}
-    for folder in (*sorted(home.glob("user/*/machine")), *sorted(home.glob("system/*/machine"))):
-        try:
-            profile = within(folder, f"{name}.json")
-            if not profile.resolve().is_relative_to(home.resolve()):
-                continue
-        except (ValueError, OSError, RuntimeError):
-            continue
-        if page := _read(profile):
-            return page
-    return {}
+    try:
+        profile = within(folder, f"{name}.json")
+        return _read(profile) if profile.resolve().is_relative_to(home.resolve()) else {}
+    except (ValueError, OSError, RuntimeError):
+        return {}
 
 
 def _read(file: Path) -> dict[str, Any]:

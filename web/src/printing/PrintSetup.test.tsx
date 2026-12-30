@@ -497,13 +497,62 @@ function batchFixture(wrongPlate = false) {
   vi.mocked(fetch).mockImplementation(async (input, options) => {
     if (input === "/api/printing/plates") return Response.json({ ok: true, data: { nozzle: 0.4, plates } });
     if (input === "/api/printing/slice") {
-      requests.push({ path: input, body: JSON.parse(String(options?.body)) });
+      const body = JSON.parse(String(options?.body));
+      requests.push({ path: input, body });
+      if (body.plate) return Response.json({ ok: true, data: files[body.plate - 1] });
       return Response.json({ ok: true, data: { batch: "a/b", filename: "Tray.zip", files } });
     }
     return fallback(input, options);
   });
   return requests;
 }
+
+it("slices only missing plates from Layers with the reviewed settings and keeps individual downloads separate", async () => {
+  const requests = batchFixture();
+  const preview = vi.fn();
+  const download = vi.fn();
+  const view = render(<PrintPanel {...props} multipart aiReady onPreview={preview} onDownload={download} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const slices = () => requests.filter(({ path }) => path.endsWith("/slice")).map(({ body }) => body);
+  await screen.findByRole("button", { name: "Plate to slice" });
+  click("Slice settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Slice plate 1" }));
+  await screen.findByText("3 g");
+  const first = preview.mock.lastCall![0].batch;
+  expect(first).toMatchObject({ id: "job0", selected: 1, plates: [{ name: "Base", ready: true }, { name: "Lid", ready: false }] });
+  act(() => first.choose(2));
+  expect(download).toHaveBeenLastCalledWith(null);
+  await screen.findByText("4 g");
+  expect(slices()).toEqual([expect.objectContaining({ plate: 1, use: "strong" }), { ...(slices()[0] as object), plate: 2 }]);
+  expect(preview.mock.lastCall![0].batch).toMatchObject({ id: "job0", selected: 2, plates: [{ ready: true }, { ready: true, warning: true }] });
+  expect(screen.queryByRole("link", { name: /Download all/ })).toBeNull();
+  expect(download).toHaveBeenLastCalledWith(expect.objectContaining({ job: "job1" }));
+  act(() => preview.mock.lastCall![0].batch.choose(1));
+  expect(screen.getByText("3 g")).toBeVisible();
+  expect(download).toHaveBeenLastCalledWith(expect.objectContaining({ job: "job0" }));
+  expect(requests.filter(({ path }) => path.endsWith("/advice"))).toHaveLength(1);
+  view.rerender(<PrintPanel {...props} multipart aiReady onPreview={preview} onDownload={download} reviewKey="changed" />);
+  act(() => first.choose(2));
+  expect(slices()).toHaveLength(2);
+  expect(download).toHaveBeenLastCalledWith(null);
+});
+
+it("keeps the first reviewed plate available if slicing the next plate fails", async () => {
+  const requests = batchFixture(true);
+  const preview = vi.fn();
+  render(<PrintPanel {...props} multipart onPreview={preview} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  await screen.findByRole("button", { name: "Plate to slice" });
+  click("Slice settings"); click("Slice plate 1");
+  await screen.findByText("3 g");
+  act(() => preview.mock.lastCall![0].batch.choose(2));
+  expect(await screen.findByRole("alert")).toHaveTextContent("parts on this plate changed");
+  expect(screen.getByRole("button", { name: "Slice plate 2" })).toBeEnabled();
+  click("Plate to slice"); click("Plate 1"); click("Download sliced file");
+  expect(screen.getByText("3 g")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(requests.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(2);
+});
 
 it("reviews each plate of one batch, retaining custom settings, estimates and both ZIP options", async () => {
   const requests = batchFixture();

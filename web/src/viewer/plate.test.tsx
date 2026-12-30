@@ -134,7 +134,7 @@ it("drags the grabbed copy across beds without orbiting or submitting partial mo
   orbit.update();
   camera.updateMatrixWorld();
   const pose = { name: "Box", plate: 1, center: [100, 90, 5] as [number, number, number], size: [20,20,10] as [number,number,number], axes: [1,0,0,0,1,0,0,0,1] };
-  const edit = { pick: vi.fn(), place: vi.fn(), index: 0, applyAction: vi.fn(), slide: vi.fn(), arrange: vi.fn(), remove: vi.fn(), reset: vi.fn(),
+  const edit = { focused: true, pick: vi.fn(), place: vi.fn(), index: 0, applyAction: vi.fn(), slide: vi.fn(), arrange: vi.fn(), remove: vi.fn(), reset: vi.fn(),
     empty: true, changed: true, loading: false, margin: 0 };
   const overview = { size: [200, 180, 120] as [number, number, number], count: 2, placements: [{ ...pose, center: [35, 30, 5] as [number, number, number] }, pose], selected: 1, locked: false, choose: vi.fn(), edit };
   const grid = plateGrid(overview);
@@ -155,6 +155,9 @@ it("drags the grabbed copy across beds without orbiting or submitting partial mo
     const copy = first.props.children[1].props.children[1];
     act(() => copy.props.onPointerDown({ ...at(point), point, camera, nativeEvent: { target: canvas }, stopPropagation: vi.fn() }));
   };
+  const copies = result.current.props.children(null)[0].props.children[1].props.children;
+  expect(copies[0].props.children[0].props.selected).toBe(true);
+  expect(copies[1].props.children[0].props.selected).toBe(false);
   const rightClick = { clientX: 70, clientY: 80, nativeEvent: { preventDefault: vi.fn() }, stopPropagation: vi.fn() };
   result.current.props.children(null)[0].props.children[1].props.children[1].props.onContextMenu(rightClick);
   expect(edit.pick).toHaveBeenCalledWith(1, { x: 70, y: 80 });
@@ -199,4 +202,19 @@ it("drags the grabbed copy across beds without orbiting or submitting partial mo
   unmount();
   expect(orbit.enabled).toBe(true);
   expect(edit.place).toHaveBeenCalledTimes(1);
+});
+
+it("starts each sweep at the bed and limits motion after a stalled frame", async () => {
+  const { PlateGrid, plateGrid } = await import("./PlateGrid");
+  const { partGeometry } = await import("./geometry");
+  const pose = { name: "Box", plate: 1, center: [100, 90, 5] as [number, number, number], axes: [1,0,0,0,1,0,0,0,1] };
+  const overview = { size: [200, 180, 120] as [number, number, number], count: 1, placements: [pose], selected: 1, locked: true, slicing: 1, choose: vi.fn() };
+  const geometry = partGeometry(built(1, [20, 20, 10]).mesh);
+  const { result } = renderHook(() => PlateGrid({ grid: plateGrid(overview), overview, geometry, colour: stage.colour, dark: false, shape: () => null }));
+  const light = result.current.props.children(null)[0].props.children[1].props.children[0].props.children[1];
+  const uniforms = light.props.children.props.uniforms;
+  expect(uniforms.y.value).toBe(0);
+  renderer.frame(renderer.state, 5);
+  expect(uniforms.y.value).toBeGreaterThan(0);
+  expect(uniforms.y.value).toBeLessThan(0.1);
 });

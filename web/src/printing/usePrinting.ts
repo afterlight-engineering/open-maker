@@ -142,5 +142,10 @@ export function usePrinting(design: string, number: number, colour: string, cata
     setStep("settings");
   }
 
-  return { slicers, slicer, setSlicer, step, setStep, measure, native, inspectSlicer, progress, edit, problem: unavailable || problem };
+  function resume() {
+    setProblem("");
+    setStep("review");
+  }
+
+  return { slicers, slicer, setSlicer, step, setStep, measure, native, inspectSlicer, progress, edit, resume, problem: unavailable || problem };
 }

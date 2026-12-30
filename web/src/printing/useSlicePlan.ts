@@ -10,6 +10,22 @@ type Setup = {
   material: string; filament_profile: string | undefined; plate_type: string | undefined;
   supports: boolean; brim: boolean;
 };
+type Advice = { checks?: { plates: PlateCheck[] }; use: string; reason: string; settings: Record<string, string> };
+
+async function requestAdvice(body: Setup, signal: AbortSignal) {
+  const send = (settings: Setup & { confirm_cli?: string }) => ask<Advice>("/api/printing/advice", settings, signal);
+  try {
+    return await send(body);
+  } catch (error) {
+    if (signal.aborted || !(error instanceof Trouble) || error.code !== "confirm_advice") throw error;
+    const { provider, confirm_cli } = error.fields ?? {};
+    if ((provider !== "codex" && provider !== "claude-code") || typeof confirm_cli !== "string" || !confirm_cli) throw error;
+    const question = `Open ${provider} and check the signed-in account.\n\nSend print measurements, support and brim checks, printer model, nozzle, material types and compatible settings to that account for slice advice?`;
+    if (!window.confirm(question)) throw new Trouble("AI check cancelled. No measurements were sent to the AI.");
+    return send({ ...body, confirm_cli });
+  }
+}
+
 type Plan = { preset: Preset; process: Process; supports: boolean; brim: boolean };
 
 export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOption[]) {
@@ -56,9 +72,8 @@ export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOpt
     setPending(true);
     setProblem("");
     try {
-      const advice = await ask<{ checks?: { plates: PlateCheck[] }; use: string; reason: string; settings: Record<string, string> }>("/api/printing/advice", {
-        ...setup, plate, layout, supports: plan.supports, brim: plan.brim, process: plan.process.overrides,
-      }, controller.signal);
+      const request = { ...setup, plate, layout, supports: plan.supports, brim: plan.brim, process: plan.process.overrides };
+      const advice = await requestAdvice(request, controller.signal);
       if (controller.signal.aborted) return;
       const preset = standard.find((one) => one.use === advice.use);
       if (!preset) throw new Trouble("Choose a compatible preset manually.");

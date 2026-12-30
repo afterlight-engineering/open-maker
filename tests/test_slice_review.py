@@ -108,7 +108,7 @@ def test_review_rejects_an_outdated_job(ask: Ask, maker: Maker, engine: Review, 
     row = sliced(maker)
     job = row["job"]
     if change == "file":
-        maker.slicing.file(job).write_bytes(CODE + b"G1 X0")
+        (maker.designs.open(row["design"]).folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (20, 20, 20))))
     elif change == "printer":
         maker.post("/api/printer", {"name": MINI})
     else:
@@ -121,14 +121,12 @@ def test_review_rejects_an_outdated_job(ask: Ask, maker: Maker, engine: Review, 
 
 def test_a_slow_download_outlives_eviction_without_blocking_slicing(ask: Ask, maker: Maker, engine: Review) -> None:
     job = sliced(maker)["job"]
-    path = maker.slicing.file(job)
     with maker.slicing.download(job) as (name, stream, size):
         for _ in range(4):
             sliced(maker)
         assert ask(f"{PRINT}/download?job={job}")[0] == 404
         assert name == "Block-v1.gcode" and size == len(CODE) and stream.read() == CODE
-        assert path.is_file()
-    assert not path.is_file()
+    assert stream.closed
 
 
 def test_hosted_cannot_read_a_retained_file(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -170,13 +168,13 @@ def test_download_names_the_selected_plate_and_streams_only_the_gcode(server, ma
     assert reply.getheader("Cache-Control") == "no-store"
 
 
-def test_a_file_changed_during_preview_is_rejected(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_design_changed_during_preview_is_rejected(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
     job = sliced(maker)["job"]
     read = maker.slicing._preview.read
 
-    def changed(path: Path, layer: str | None):
-        result = read(path, layer)
-        path.write_bytes(b"replaced")
+    def changed(data: bytes, name: str, key: str, layer: str | None):
+        result = read(data, name, key, layer)
+        maker.post("/api/printer", {"name": MINI})
         return result
 
     monkeypatch.setattr(maker.slicing._preview, "read", changed)

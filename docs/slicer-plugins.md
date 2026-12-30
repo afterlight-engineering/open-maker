@@ -56,7 +56,7 @@ The [local slicing API](local-slicing.md) accepts a saved design and plate numbe
    {"file": "plate.gcode", "seconds": 2220, "layers": 74, "grams": 18.4, "supports_seconds": 12, "warnings": []}
    ```
 
-   The shared checks cover the path, file type, nonempty output and estimate fields. The adapter is responsible for the contents and the settings actually used. A model 3MF and a sliced 3MF are different files.
+   Write the output on each call. Open Maker rejects an unchanged file left in the job folder by an earlier slice. The file must be nonempty, have at least one layer and report no more time for supports than for the whole print. The adapter is responsible for the contents and the settings actually used. A model 3MF and a sliced 3MF are different files.
 
 Use MCP structured content, wrapping a scalar in `{"value": ...}`, or one text item containing JSON. A call times out after ten seconds. Open Maker never retries a failed call automatically.
 

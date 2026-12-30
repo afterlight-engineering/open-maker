@@ -12,6 +12,7 @@ import type { Parts } from "./useParts";
 
 /** What draws a design in one piece draws each part, too. */
 export interface ShapeProps {
+  selected?: boolean;
   geometry: PartGeometry;
   surface: Ref<Mesh>;
   colour: Paint;

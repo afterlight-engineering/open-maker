@@ -9,7 +9,7 @@ import zlib
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from pathlib import Path
+from io import BytesIO
 from typing import IO, NamedTuple, NotRequired, TypedDict
 from zipfile import BadZipFile, ZipFile
 
@@ -61,12 +61,12 @@ class Start(NamedTuple):
 
 
 @contextmanager
-def plate(file: Path) -> Iterator[tuple[IO[bytes], int]]:
+def plate(data: bytes, name: str) -> Iterator[tuple[IO[bytes], int]]:
     try:
-        if file.stat().st_size > MAX_BYTES:
+        if len(data) > MAX_BYTES:
             raise _size()
-        if file.suffix.lower() == ".3mf":
-            with ZipFile(file) as archive:
+        if name.lower().endswith(".3mf"):
+            with ZipFile(BytesIO(data)) as archive:
                 plates = [member for member in archive.infolist() if PLATE.fullmatch(member.filename)]
                 if len(plates) != 1:
                     raise _unsupported()
@@ -74,9 +74,9 @@ def plate(file: Path) -> Iterator[tuple[IO[bytes], int]]:
                     raise _size()
                 with archive.open(plates[0]) as handle:
                     yield handle, plates[0].file_size
-        elif file.suffix.lower() == ".gcode":
-            with file.open("rb") as stream:
-                yield stream, file.stat().st_size
+        elif name.lower().endswith(".gcode"):
+            with BytesIO(data) as stream:
+                yield stream, len(data)
         else:
             raise _unsupported()
     except MakerError:
@@ -90,21 +90,19 @@ class Preview:
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.last: tuple[Path, int, int] | None = None
+        self.last: str | None = None
         self.starts: list[Start] = []
 
-    def read(self, file: Path, layer: str | None = None) -> Stack:
-        with self.lock, plate(file) as (handle, _):
-            stat = file.stat()
-            key = file, stat.st_mtime_ns, stat.st_size
+    def read(self, data: bytes, name: str, job: str, layer: str | None = None) -> Stack:
+        with self.lock, plate(data, name) as (handle, _):
             if layer is not None and not re.fullmatch(r"[1-9][0-9]{0,3}", layer):
                 raise _unsupported()
-            if layer is None or key != self.last:
+            if layer is None or job != self.last:
                 plot = Plot()
                 _draw(handle, plot)
                 if not plot.has_extrusion:
                     raise _unsupported()
-                self.last, self.starts = key, plot.starts
+                self.last, self.starts = job, plot.starts
                 if layer is None:
                     if plot.stride == 1:
                         return {"layers": plot.layers}

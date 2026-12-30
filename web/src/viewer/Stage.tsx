@@ -55,6 +55,7 @@ const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 export function Stage({ built, version, colour, room: given, plate, overview = null, sliced, codeHost = null, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
   const inspection = useSliceInspection(sliced?.job, sliced?.colour ?? colour.hexes[0], sliced?.batch?.id);
   const { view: slice, overlay } = inspection;
+  const waiting = sliced && !slice && !inspection.error ? sliced.arranged : null;
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
@@ -97,8 +98,8 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} overview={overview} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
-        sliceHeight={slice?.layers.at(-1)?.height ?? 0} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
+      <View built={built} colour={colour} room={room} overview={waiting ?? overview} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
+        sliceHeight={sliced?.arranged ? Math.max(...sliced.arranged.placements.map((part) => part.center[2] * 2)) : slice?.layers.at(-1)?.height ?? 0} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
         {sliced && slice ? <>
           <SlicePaths nozzle={sliced.nozzle} filament={inspection.filament} layers={slice.layers} plate={sliced.plate} roles={inspection.overviewRoles}
             hidden={slice.hidden} first={slice.only ? slice.layer : 1} last={slice.layer} current={overlay ? new Map() : inspection.visible} />
@@ -117,7 +118,7 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
       ) : sliced ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" ref={barRef}>
-            <SlicePreview codeHost={codeHost} batch={sliced.batch} inspection={inspection} views={plateViews} />
+            <SlicePreview compact={phone} codeHost={codeHost} source={sliced} inspection={inspection} views={plateViews} />
           </div>
         </div>
       ) : built ? (
