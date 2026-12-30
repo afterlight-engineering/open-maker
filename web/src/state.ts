@@ -72,8 +72,9 @@ export function heard(now: Now, event: Heard): Now {
     case "after":
       return saying({ after: event.says });
     case "line": {
-      const lines = (answer.lines ?? []).filter((line) => line.status !== "now");
-      return saying({ lines: [...lines, { says: event.says, status: event.status }] });
+      // One about the web comes twice: before it happens, and with what came back.
+      const lines = (answer.lines ?? []).filter((line) => line.status !== "now" && !(event.links && line.says === event.says && line.asks === event.asks));
+      return saying({ lines: [...lines, { says: event.says, status: event.status, ...(event.links ? { links: event.links } : {}), ...(event.asks ? { asks: event.asks } : {}) }] });
     }
     case "version":
       return { ...saying({ versions: [...(answer.versions ?? []), event.version.number] }), design: event.design, version: event.version, checks: null };
@@ -84,7 +85,7 @@ export function heard(now: Now, event: Heard): Now {
     case "trouble":
       return saying({ trouble: event.message });
     case "permission":
-      return { ...now, permission: { id: event.id, wants: event.wants, options: event.options } };
+      return { ...now, permission: { id: event.id, wants: event.wants, why: event.why, options: event.options } };
     case "permission_over":
       return now.permission?.id === event.id ? { ...now, permission: null } : now;
   }

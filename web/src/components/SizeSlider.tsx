@@ -6,6 +6,8 @@ interface SizeSliderProps {
   label: string;
   unit: string;
   size: { value: number; min: number; max: number; step: number };
+  /** How far one may go by typing, when that is further than the slider goes. */
+  ends?: { min: number; max: number; step: number };
   /** What it is now, also in the middle of a movement. */
   value: number;
   disabled?: boolean;
@@ -30,7 +32,7 @@ export function digits(sizes: { min: number; max: number; step: number; value: n
 }
 
 /** One size: its name, a number to type in, and a slider. The design moves along with the hand; when it lets go, that is a version. */
-export function SizeSlider({ label, unit, size, value, disabled = false, onMove, onDone }: SizeSliderProps) {
+export function SizeSlider({ label, unit, size, ends = size, value, disabled = false, onMove, onDone }: SizeSliderProps) {
   const [knob, setKnob] = useState<number | null>(null); // while it is held it stays under the finger, also between two steps
   const [typed, setTyped] = useState<string | null>(null);
   const [limit, setLimit] = useState("");
@@ -67,8 +69,8 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
   const leave = () => began.current !== null && done(last.current);
   /** Never refused: brought to the nearest that is possible, and said so. */
   const within = (asked: number) => {
-    setLimit(asked > size.max ? "Most" : asked < size.min ? "Least" : "");
-    return onStep(asked, size);
+    setLimit(asked > ends.max ? "Most" : asked < ends.min ? "Least" : "");
+    return onStep(asked, ends);
   };
 
   const type = (text: string) => {
@@ -76,7 +78,7 @@ export function SizeSlider({ label, unit, size, value, disabled = false, onMove,
     setTyped(text);
     setLimit("");
     const asked = read(text);
-    if (asked >= size.min && asked <= size.max) go(onStep(asked, size));
+    if (asked >= size.min && asked <= size.max) go(onStep(asked, ends));
   };
   const back = () => {
     setTyped(null);

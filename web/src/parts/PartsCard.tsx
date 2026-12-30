@@ -1,15 +1,18 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import type { CheckRow } from "../api/types";
+import type { CheckRow, Version } from "../api/types";
+import { percentOf } from "../byhand/edits";
 import { Icon, IconButton } from "../components/Icon";
 import { sample, type Paint } from "../filaments/look";
 import { onRelease } from "../lib/release";
 import { measures } from "../lib/words";
-import { letGo } from "../live/live";
+import { letGo, usePercent } from "../live/live";
 import type { Parts } from "./useParts";
 import "./parts.css";
 
 export interface PartsCardProps {
   parts: Parts;
+  /** The version that they are of. While all of it is being made larger, so is each of them. */
+  of?: Version | null | undefined;
   left: number;
   below: boolean;
   /** Reset and Save, when they stand nowhere else. */
@@ -25,10 +28,12 @@ const nothing = () => {};
 const seen = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: "nearest" });
 
 /** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. */
-export function PartsCard({ parts, left, below, unsaved, rests, colour, colouring, onPicking = nothing }: PartsCardProps) {
+export function PartsCard({ parts, of = null, left, below, unsaved, rests, colour, colouring, onPicking = nothing }: PartsCardProps) {
   const [painting, setPainting] = useState<string | null>(null);
   const { list, about, fresh, hidden, lit, apart, open, bent, joints } = parts;
   const style = { left } as CSSProperties;
+  const larger = usePercent(of) / percentOf(of?.edits);
+  const its = (sides: readonly number[]) => measures(sides.map((side) => side * larger));
   if (parts.folded) {
     return (
       <button type="button" className="card pill parts-pill" data-below={below || undefined} style={style} onClick={() => parts.fold(false)}>
@@ -52,9 +57,9 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
                 <i className="sample" style={{ background: sample(colour.parts?.[part.name] ?? colour) }} />
               </button>
             ) : null}
-            <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
+            <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${its(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
               <b>{part.name}</b>
-              <span>{measures(part.size_mm)}</span>
+              <span>{its(part.size_mm)}</span>
             </button>
             {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
             <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} data-hint={hidden.has(at) ? "Show it" : "Hide it"} data-more={hidden.has(at) ? undefined : "To see what’s behind it. Your download still has it"} onClick={() => parts.hide(at)}>
@@ -89,7 +94,7 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
           ))}
         </div>
       ) : null}
-      <Fit rows={fresh ? (about?.together ?? []) : []} />
+      <Fit rows={fresh && larger === 1 ? (about?.together ?? []) : []} />
     </section>
   );
 }

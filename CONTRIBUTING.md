@@ -2,6 +2,8 @@
 
 You're very welcome here, even if you've never contributed to someone else's project before.
 
+We treat each other kindly here. [How we treat each other](CODE_OF_CONDUCT.md) says what that means, and whom to write to if something goes wrong.
+
 ## Three things you can do in an afternoon
 
 1. **Add a starter design.** The designs on the start page come from our server, not from this repository. Yours should be a program with two to six sizes, and it has to work for every size you allow. Post it in [Discussions](https://github.com/afterlight-engineering/open-maker/discussions) with a picture. Before we add a design to the list, `tools/our_designs.py` draws it and checks whether it will print.
@@ -18,6 +20,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 | `open_maker/parts` | A design in several parts: how they come apart, whether they fit, how they lie on the bed. See [docs/parts.md](docs/parts.md) | How anything is drawn |
 | `open_maker/engine/box_linux.py`, `ask_linux.py`, `trash_linux.py` | What Linux does in its own way: the walls of the box, the window for a folder, and the Trash | Everything else |
 | `open_maker/engine/box_windows.py`, `system.py` | What Windows does in its own way: the walls of the box, and locks, processes and paths | Everything else |
+| `open_maker/edits` | What somebody changed by hand after the program and its sizes. So far that is *Size*: all of it larger or smaller. `shape.py` goes into the locked box as text, together with the program. The page's side is `web/src/byhand` | AIs, pages, folders |
 | `open_maker/steps` | How a design in several parts is put together, one step after the other, and what one needs for it. See [docs/steps.md](docs/steps.md) | How anything is drawn |
 | `open_maker/box` | The one file that runs a design's program. Put nothing beside it | Everything else |
 | `open_maker/box_reading` | The programs that read somebody's PDF or 3D file, in a box of their own (`engine/reading.py`) | Everything else |

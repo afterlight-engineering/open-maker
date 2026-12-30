@@ -2,7 +2,7 @@
 number that it measured.
 
 It is a first look and no promise. It does not measure how thin a wall is or how strong the part will be, and it knows
-nothing about your printer except how large its bed is.
+nothing about your printer except how large a thing it prints.
 """
 
 from __future__ import annotations
@@ -14,22 +14,23 @@ import numpy as np
 from . import pieces
 from .engine.closed import open_edges
 from .engine.stl import Triangle
+from .printers.fit import fit
+from .printers.printer import USUAL, Room, in_mm
 
-BED_MM = (256.0, 256.0, 256.0)
 ON_THE_BED_MM = 0.05
 STEEPEST = float(np.cos(np.radians(44)))  # what leans out further than 46 degrees hangs: at 45 a drawn edge may be a little over
 A_LITTLE_MM2 = 15.0  # hanging, which any printer bridges
 STEADY = 0.06  # of its shadow on the bed, less than this and a part easily comes loose
 
 
-def look(triangles: list[Triangle], bed: tuple[float, float, float] = BED_MM) -> list[dict[str, str]]:
+def look(triangles: list[Triangle], room: Room = USUAL) -> list[dict[str, str]]:
     corners = np.asarray(triangles, dtype=np.float64)
-    low, high = corners.reshape(-1, 3).min(axis=0), corners.reshape(-1, 3).max(axis=0)
+    low = corners.reshape(-1, 3).min(axis=0)
     across = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     twice = np.linalg.norm(across, axis=1)
     area, down = twice / 2, -across[:, 2] / np.maximum(twice, 1e-12)
     on_the_bed = (corners[:, :, 2] < low[2] + ON_THE_BED_MM).all(axis=1)
-    return [_solid(triangles), _pieces(triangles), _fits(high - low, bed), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down)]
+    return [_solid(triangles), _pieces(triangles), _fits(corners, room), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down)]
 
 
 def _row(name: str, label: str, good: bool, says: str) -> dict[str, str]:
@@ -78,11 +79,16 @@ def _pieces(triangles: list[Triangle]) -> dict[str, str]:
     return _row("pieces", "Pieces", True, f"{count}, with {where}.")
 
 
-def _fits(size: Any, bed: tuple[float, float, float]) -> dict[str, str]:
-    x, y, z = (float(side) for side in size)
-    fits = z <= bed[2] and ((x <= bed[0] and y <= bed[1]) or (y <= bed[0] and x <= bed[1]))
-    room, own = (" × ".join(f"{side:g}" for side in sides) for sides in (bed, (round(x, 1), round(y, 1), round(z, 1))))
-    return _row("fits", "Fits the printer", fits, f"{own} mm, {'in' if fits else 'and larger than'} a printer of {room} mm.")
+def _fits(corners: Any, room: Room) -> dict[str, str]:
+    found, own = fit(corners, room.size), in_mm(np.round(np.ptp(corners.reshape(-1, 3), axis=0), 1))
+    if not found.over:
+        return _row("fits", "Fits the printer", True, f"{own}, in {room.says}{', turned by a quarter' if found.turn else ''}.")
+    if found.goes:
+        helps = f"Turned by {found.turn} degrees on the bed, it fits."
+    else:
+        helps = f"Turned by a quarter, it is still {found.still}. " if found.still else "" if found.on_its_side else "Turning it doesn't help. "
+        helps += "Laid on another side it fits, but then other places may hang in the air." if found.on_its_side else "Make it smaller, or ask for several parts that go together."
+    return _row("fits", "Fits the printer", False, f"{own}, {found.over} for {room.says}. {helps}")
 
 
 def _stands(area: Any, on_the_bed: Any, down: Any) -> dict[str, str]:

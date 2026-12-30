@@ -1,12 +1,12 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentType, type ReactNode, type Ref, type RefObject } from "react";
-import { AdditiveBlending, GreaterDepth, LessEqualDepth, Matrix4, Vector3, type Group, type Intersection, type Material, type Mesh, type Raycaster } from "three";
+import { AdditiveBlending, Box3, GreaterDepth, LessEqualDepth, Matrix4, Vector3, type Group, type Intersection, type Material, type Mesh, type Raycaster } from "three";
 import type { AreaSelection } from "../api/types";
 import type { Paint } from "../filaments/look";
 import type { PartGeometry } from "../viewer/geometry";
 import { approach, easeInOut, useReducedMotion } from "../viewer/motion";
 import { eachOf, nearest } from "./each";
-import { beginnings, lifted, posesOf, shade, spreadOf } from "./pose";
+import { beginnings, grown, lifted, posesOf, shade, spreadOf } from "./pose";
 import { together, type Spread } from "./spread";
 import type { Parts } from "./useParts";
 
@@ -25,6 +25,8 @@ interface SeveralProps extends ShapeProps {
   shape: ComponentType<ShapeProps>;
   spreadRef: RefObject<Spread>;
   area: AreaSelection | null;
+  /** How much larger its mesh is than the version that `parts` knows. */
+  larger: number;
   /** The chosen spot. It goes with its part. */
   spot: ReactNode;
 }
@@ -32,7 +34,7 @@ interface SeveralProps extends ShapeProps {
 const OPENS_SECONDS = 0.7;
 
 /** The parts, each where the slider and the lid have it. `geometry` is the whole design, put together. Draws only while something moves. */
-export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, spreadRef, area, shape, spot }: SeveralProps) {
+export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, spreadRef, area, shape, spot, larger }: SeveralProps) {
   const { list, about, hidden, lit, light, walk } = parts;
   const invalidate = useThree((state) => state.invalidate);
   const still = useReducedMotion();
@@ -47,20 +49,22 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
   useEffect(() => {
     asked.current = true;
     invalidate();
-  }, [invalidate, parts.apart, parts.open, parts.bent, about, geometry, hidden, walk]);
+  }, [invalidate, parts.apart, parts.open, parts.bent, about, geometry, hidden, walk, larger]);
   useEffect(() => walk?.listen(() => { asked.current = true; invalidate(); }), [walk, invalidate]);
 
   useFrame((_, delta) => {
     if (!asked.current) return;
     const now = shown.current;
     const boxes = each.map((one) => one.own);
+    const whole = boxes.reduce((sum, box) => sum.union(box), new Box3()); // like those of the parts, before all of it is stretched
     const stand = (poses: Matrix4[], { far, shift }: Spread, there?: boolean[]) => {
       posesRef.current = poses;
       for (const { at, group } of placesRef.current) put(group, poses[at]!, there?.[at]);
-      spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y) };
+      const [x, y, z] = shift.toArray().map((one, axis) => one * geometry.stretch[axis]!) as [number, number, number];
+      spreadRef.current = { far, shift: new Vector3(x, z, -y) };
     };
     if (walk) {
-      const { poses, there, ...spread } = walk.stand(boxes, geometry.box);
+      const { poses, there, ...spread } = walk.stand(boxes, whole, larger);
       now.bent = list.map(() => 0); // afterwards they bend again, softly
       asked.current = false;
       return stand(poses, spread, there);
@@ -70,9 +74,9 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
     now.apart = follows(now.apart, parts.apart, 0.002);
     now.bent = list.map((_, at): number => follows(now.bent[at] ?? 0, parts.bent[at] ?? 0, 0.1));
     now.open = list.map((_, at): number => (still ? Number(parts.open.has(at)) : approach(now.open[at] ?? 0, Number(parts.open.has(at)), step, OPENS_SECONDS)));
-    const there = posesOf(geometry.parts, about?.parts, now.apart, now.open.map(easeInOut), now.bent);
-    const poses = now.apart > 0 ? lifted(boxes, there, geometry.box.min.z) : there;
-    stand(poses, spreadOf(boxes, poses, geometry.box));
+    const there = posesOf(geometry.parts, about ? grown(about.parts, larger) : undefined, now.apart, now.open.map(easeInOut), now.bent);
+    const poses = now.apart > 0 ? lifted(boxes, there, whole.min.z) : there;
+    stand(poses, spreadOf(boxes, poses, whole));
     asked.current = now.apart !== parts.apart || now.open.some((open, at) => open !== Number(parts.open.has(at))) || now.bent.some((bent, at) => bent !== (parts.bent[at] ?? 0));
     invalidate(); // once more at the end, for the eye that follows
   });

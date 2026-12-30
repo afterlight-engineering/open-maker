@@ -119,6 +119,8 @@ def main() -> None:
         "## Colours of filaments\n\nThe colours, materials and temperatures in [`filaments.json`](open_maker/filaments/filaments.json) come from [SpoolmanDB](https://github.com/Donkie/SpoolmanDB) by Donkie and everybody who added to it ([MIT](open_maker/filaments/LICENCE-SpoolmanDB.txt)). "
         "They were compared with the [Open Filament Database](https://openfilamentdatabase.org) by SimplyPrint and everybody who added to it (MIT), from which nothing was taken, and with the makers' own pages: [how far they agree](docs/filaments.md). "
         "The names of makers and colours belong to those makers, who have nothing to do with Open Maker.\n\n"
+        "## Printers\n\nThe names and sizes in [`printers.json`](open_maker/printers/printers.json) were put together for Open Maker from the makers' own pages: [where each is from](docs/printers.md). No file of a slicer is in it. "
+        "The names of makers and printers belong to those makers, who have nothing to do with Open Maker.\n\n"
         "## Plugins\n\nThese are on from the start, so their pages come with Open Maker, in [`marketplace/theirs`](open_maker/marketplace/theirs). They are unchanged, and the text of each licence lies beside them.\n\n"
         f"{plugins()}\n\nAll others on the list are fetched only when you install them, and each keeps its own licence.\n",
         encoding="utf-8",

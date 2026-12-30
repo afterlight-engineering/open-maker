@@ -28,8 +28,10 @@ class Spot:
     facing: str
     what: str = ""  # the edge, the hole or the face that was pressed, as the page found it in the mesh
 
-    def in_words(self) -> str:
-        spans = ", ".join(f"{axis} from {a:g} to {b:g}" for axis, a, b in zip("xyz", self.low, self.high, strict=True))
+    def in_words(self, larger: float = 1.0) -> str:
+        """``larger``: how much Size makes of what the program draws."""
+
+        spans = ", ".join(f"{axis} from {a / larger:g} to {b / larger:g}" for axis, a, b in zip("xyz", self.low, self.high, strict=True))
         looks = f" Its surface faces {self.facing}." if self.facing in FACINGS else ""
         did = f"They pressed one part of the design, and it is this one: {self.what}. It lies in {spans}" if self.what else f"They drew a box around one spot of the design: {spans}"
         return f"{did} (mm, in the program's own coordinates).{looks} Their message is about this spot."

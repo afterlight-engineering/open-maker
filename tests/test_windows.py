@@ -296,6 +296,28 @@ def test_qwen_code_is_started_with_its_own_node(monkeypatch: pytest.MonkeyPatch)
     assert programs.find("qwen") == [str(its / "qwen-code" / "node" / "node.exe"), str(its / "qwen-code" / "lib" / "cli-entry.js")]
 
 
+def test_nobody_else_on_this_computer_can_change_what_a_plugin_starts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Everybody may make a folder in ``C:\\`` and in ``C:\\ProgramData``, and there npx and uvx look, too."""
+
+    node = tmp_path / "nodejs"
+    (node / "node_modules" / "npm" / "bin").mkdir(parents=True)
+    (node / "node_modules" / "npm" / "bin" / "npx-cli.js").touch()
+    (node / "npx.cmd").write_text('@ECHO OFF\nSET "NODE_EXE=%~dp0\\node.exe"\n"%NODE_EXE%" "%NPX_CLI_JS%" %*\n')
+    a_program(node / "node", SHOWS)
+    a_program(node / "uvx", SHOWS)
+    monkeypatch.setenv("PATH", str(node))
+    work = tmp_path / "work"
+    starts = programs.for_a_plugin({"command": "cmd", "args": ["/c", "npx", "-y", "-p", "a@1.0.0", "a"], "env": {}}, work)
+    assert starts == {"command": str(node / "node.exe"), "args": [str(node / "node_modules" / "npm" / "bin" / "npx-cli.js"), "-y", "-p", "a@1.0.0", "a"], "env": {}}
+    assert (work / "package.json").read_text() == "{}\n"  # npx looks no further up
+    starts = programs.for_a_plugin({"command": "uvx", "args": ["b==1.0"], "env": {"QUIET": "1"}}, work)
+    assert Path(starts["command"]) == node / "uvx.exe" and starts["args"] == ["b==1.0"] and starts["env"] == {"UV_NO_CONFIG": "1", "QUIET": "1"}
+    missing = {"command": "not-here", "args": ["x"], "env": {}}
+    assert programs.for_a_plugin(missing, work) == missing
+    wrapped = {"command": "cmd", "args": ["/c", "not-here", "x"], "env": {}}
+    assert programs.for_a_plugin(wrapped, work) == missing
+
+
 NPM = """@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%" MORE "%dp0%\\lib\\gemini.js" %*\r\n"""
 PNPM = """@SETLOCAL\r\n@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe" MORE "%~dp0\\lib\\gemini.js" %*\r\n) ELSE (\r\n  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n  node MORE "%~dp0\\lib\\gemini.js" %*\r\n)\r\n"""
 

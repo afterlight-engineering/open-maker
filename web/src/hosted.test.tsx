@@ -73,6 +73,37 @@ describe("Your AI, where it is included", () => {
   });
 });
 
+describe("the web", () => {
+  const settings = (its: Partial<Health>, onChanged = vi.fn()) => (
+    <>
+      <IncludedAI health={{ ...health, ...its }} does={does} onChanged={onChanged} />
+      <Settings health={{ ...health, ...its }} section="leaves" onSection={vi.fn()} ai={null} onChanged={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />
+    </>
+  );
+
+  it("isn't spoken of where the server lets no AI search", () => {
+    const { container } = render(settings({ ais: [{ ...ai, looks_up: true }] }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(container).not.toHaveTextContent(/the web|search/i);
+  });
+
+  it("has its switch where the server does", async () => {
+    const [looksUp, onChanged] = [vi.spyOn(api, "looksUp").mockResolvedValue({ on: false }), vi.fn()];
+    const { container, rerender } = render(settings({ looks_up: true, ais: [{ ...ai, looks_up: true }] }, onChanged));
+    expect(screen.getByRole("checkbox", { name: /Let it look things up on the web/ })).toBeChecked();
+    expect(container).not.toHaveTextContent(/US cent|bills you/); // it is included
+    await userEvent.click(screen.getByRole("checkbox"));
+    expect(looksUp).toHaveBeenCalledExactlyOnceWith(false);
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+    rerender(settings({ looks_up: false }));
+    expect(screen.getByText("Nothing. It’s switched off under Usage.")).toBeVisible();
+    rerender(settings({ looks_up: true }));
+    expect(screen.getByText(/This model can’t search the web right now/, { selector: ".hint" })).toBeVisible(); // the server says that it does, and has just refused
+    rerender(settings({ looks_up: true, own_key: true, ais: [{ ...theirs, looks_up: true }] }));
+    expect(screen.getAllByText(/bills you one US cent for each/)).toHaveLength(2);
+  });
+});
+
 describe("the settings", () => {
   const show = (section: "ai" | "leaves", its: Health) => render(<Settings health={its} section={section} onSection={vi.fn()} ai={null} onChanged={vi.fn()} onFolder={vi.fn()} onClose={vi.fn()} />);
 

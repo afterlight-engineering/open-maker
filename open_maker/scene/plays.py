@@ -177,7 +177,7 @@ class Plays:
             self._designs.keep_with(self._designs.open(play.key[0]), play.key[1], _file(play), as_json(play.ways))
 
     def _solids(self, play: Play, version: Version, sizes: dict[str, float]) -> list[ways.Solid]:
-        rough = self._engine.rough(version.code, {**version.sizes, **sizes}, play.stopped.is_set)
+        rough = self._engine.rough(version.code, {**version.sizes, **sizes}, play.stopped.is_set, version.edits)
         if rough is None or play.stopped.is_set():
             raise _StoppedError
         return ways.solids(np.asarray(rough.triangles, dtype=np.float64), [(part["name"], part["triangles"]) for part in rough.parts])

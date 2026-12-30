@@ -5,6 +5,7 @@ line none of the others counts:
     OPEN_MAKER_HOSTED=1
     ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL   the AI that is included. This key is never shown, never kept and never told to the page
     OPEN_MAKER_OWN_KEY=1                    a person may use a key of their own instead
+    OPEN_MAKER_LOOKS_UP=1                   the AI may search the web. Only once whoever stands before it lets Anthropic's own search through and counts it
     OPEN_MAKER_ACCOUNT_OUT=/you             where the word "Account" in the window leads
     OPEN_MAKER_TYPED=/typed                 where the window asks once for what somebody typed before they signed in. It's sent by itself
     OPEN_MAKER_BELOW=/design                the browser sees the page below this address, and whatever stands in front takes it away again
@@ -49,6 +50,7 @@ SECONDS = 3.0  # so long may it take to hear what is left
 GONE = {
     "/api/folder", "/api/folder/ask", "/api/folder/plan", "/api/folder/use", "/api/folders/show", "/api/roots/ask", "/api/roots/add", "/api/files/folder",
     "/api/update", "/api/updates", "/api/updates/look", "/api/ours", "/api/plugins/install", "/api/plugins/remove", "/api/plugins/allow", "/api/outside",
+    "/api/printer/slicers", "/api/printing", "/api/printing/open",
 }  # fmt: skip
 # What is said in the place of a sentence that speaks of a disk, a drive or the Terminal, by the code of the error.
 INSTEAD = {
@@ -70,6 +72,12 @@ def on() -> bool:
 
 def own_key() -> bool:
     return on() and os.environ.get("OPEN_MAKER_OWN_KEY") == "1"
+
+
+def looks_up() -> bool:
+    """Whether an AI can look anything up on the web here at all. Where it can't, the page has no switch for it either (ai/looking_up.py)."""
+
+    return not on() or os.environ.get("OPEN_MAKER_LOOKS_UP") == "1"
 
 
 def below() -> str:

@@ -1,3 +1,4 @@
+import type { Edit } from "../byhand/edits";
 import type { PartOfDesign } from "../parts/pose";
 import type { Feature } from "../viewer/features";
 
@@ -32,6 +33,8 @@ export interface Version {
   code: string;
   /** This Open Maker wrote its program, so it may be drawn again. */
   ours: boolean;
+  /** What was changed by hand after its program: how large all of it is. It is in the mesh already. */
+  edits?: Edit[] | undefined;
   mesh: Mesh;
 }
 
@@ -49,10 +52,12 @@ export interface Design {
   unsaved?: Record<string, Change>;
 }
 
-/** What differs from a version: its sizes, and the joints by the names of their parts, in degrees. */
+/** What differs from a version: its sizes, how large all of it is, and the joints by the names of their parts, in degrees. */
 export interface Change {
   sizes: Record<string, number>;
   bent: Record<string, number>;
+  /** Only when all of it is larger or smaller than the version. */
+  edits?: Edit[] | undefined;
 }
 
 /** A real filament, or one of our own eight colours: then it has no maker and no `id`. */
@@ -149,6 +154,10 @@ export interface Deleted {
 export interface Line {
   says: string;
   status: "now" | "done" | "failed";
+  /** Only of a line about the web: the addresses that a search brought back, or the one that was opened. */
+  links?: string[];
+  /** What the AI wants to know from the page that was opened. */
+  asks?: string;
 }
 
 export interface Question {
@@ -244,6 +253,8 @@ export interface AboutAI {
   says: string;
   /** One of us has made designs with it. */
   tried?: boolean;
+  /** It can look things up on the web here. */
+  looks_up?: boolean;
   /** Its own, when its makers agreed to that: a picture as an address of its own. */
   logo?: string;
   /** The page that says how to get it. */
@@ -420,6 +431,8 @@ export interface Health extends Limits {
   account?: { out: string };
   /** Where the page asks, once, for what somebody typed before they signed in. */
   typed?: string;
+  /** An AI that can may look things up on the web. Missing on a server where none can (`open_maker/hosted.py`): then there is no switch for it. */
+  looks_up?: boolean;
 }
 
 /** One of our own to begin with, and its pictures: by day, by night, and its shadow alone. */
@@ -434,6 +447,8 @@ export interface OurDesign {
 export interface Permission {
   id: string;
   wants: string;
+  /** A sentence of Open Maker's own to put before it, when it is not the agent that asks. */
+  why?: string;
   options: { id: string; says: string; kind: "allow_once" | "allow_always" | "reject_once" | "reject_always" }[];
 }
 

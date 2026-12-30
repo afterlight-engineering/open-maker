@@ -11,6 +11,7 @@ from ..designs import Design, Designs, Version
 from ..engine import picture
 from ..engine.geometry import binary_stl
 from ..engine.stl import Triangle
+from ..printers.printer import Room
 from ..spot import Spot
 from . import apart, look, rays, save
 from .measure import measured
@@ -30,11 +31,11 @@ def told(version: Version) -> dict[str, Any]:
     return {"parts": [{"name": part["name"], "size_mm": part["size_mm"], "lies_on": part["lies_on"]} for part in version.parts]} if version.parts else {}
 
 
-def rows(designs: Designs, design: Design, version: Version) -> list[dict[str, str]]:
-    """Will it print?"""
+def rows(designs: Designs, design: Design, version: Version, room: Room) -> list[dict[str, str]]:
+    """Will it print, in a printer with this much room?"""
 
     parts = _parts(designs, design, version)
-    return look.rows(parts, measured(design.id, version.number, parts)) if parts else checks.look(designs.triangles(design, version))
+    return look.rows(parts, measured(design.id, version.number, parts), room) if parts else checks.look(designs.triangles(design, version), room)
 
 
 def sheet(designs: Designs, design: Design, version: Version, *, orthographic: bool = False) -> tuple[bytes, str]:
@@ -84,6 +85,6 @@ def stands(designs: Designs, design: Design, version: Version) -> bytes:
     return binary_stl([tuple(map(tuple, face)) for one in there for face in one.tolist()])
 
 
-def three_mf(designs: Designs, design: Design, version: Version) -> bytes:
+def three_mf(designs: Designs, design: Design, version: Version, room: Room) -> bytes:
     parts = _parts(designs, design, version)
-    return save.three_mf(parts, design.title, filament=design.filament, dressed=design.dressed) if parts else files.three_mf(designs.triangles(design, version), design.title, design.filament)
+    return save.three_mf(parts, design.title, room.size, design.filament, design.dressed) if parts else files.three_mf(designs.triangles(design, version), design.title, design.filament)

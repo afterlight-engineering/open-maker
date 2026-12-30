@@ -148,7 +148,7 @@ describe("a slider", () => {
 
   it("looks how the design moves when a hand comes near, and not when it only crosses the panel", async () => {
     const { container } = render(page({ ...at(1, 40), code: "a new one" }));
-    const place = container.querySelectorAll(".one-size")[1]!;
+    const place = container.querySelectorAll(".one-size")[2]!; // the first is how large all of it is
     fireEvent.pointerEnter(place);
     act(() => vi.advanceTimersByTime(80));
     fireEvent.pointerLeave(place);

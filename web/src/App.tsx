@@ -194,7 +194,7 @@ export function App() {
     window.addEventListener("popstate", hears);
     return () => window.removeEventListener("popstate", hears);
   }, []);
-  const { does, line, hush } = useActions({ open: design?.id ?? null, onAll, onOpen: open, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename, onSave: maker.save });
+  const { does, line, hush } = useActions({ open: design?.id ?? null, onAll, onOpen: (one) => { if (shell.over && !shell.folded) shell.onFold(); open(one); }, onGone: () => { maker.begin(); setPanel(null); }, onRename: maker.rename, onSave: maker.save });
   const listed = designs?.find((one) => one.id === design?.id);
   const named = useRef<HTMLInputElement>(null);
   const versions = useRef<HTMLButtonElement>(null); // on a phone the menu presses it
@@ -464,7 +464,7 @@ export function App() {
       <Bring brought={brought} files={files} onArrived={() => { back(); setFolded((is) => ({ ...is, chat: false })); }} />
       {panel === "help" ? <Help commands={commands} onClose={() => setPanel(null)} /> : null}
     </Window>
-    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={health.hosted ? <IncludedAI health={health} does={maker.ai} onChanged={() => void maker.refresh()} /> : <YourAI ais={health.ais} does={maker.ai} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
+    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={health.hosted ? <IncludedAI health={health} does={maker.ai} onChanged={() => void maker.refresh()} /> : <YourAI ais={health.ais} does={maker.ai} looksUp={health.looks_up} onLooksUp={(on) => api.looksUp(on).then(maker.refresh)} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
     </AroundTheBox>
   );
 }

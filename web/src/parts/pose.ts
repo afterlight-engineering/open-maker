@@ -6,7 +6,7 @@ export interface PartOfDesign {
   triangles: number;
   size_mm: number[];
   lies_on: string;
-  opens: object | null;
+  opens: { to: string; by: number } | { turn: number; round: number[][] } | null;
   /** The part that carries it: when that one moves, this one goes along. */
   on?: string | null;
   bends?: Bends | null;
@@ -33,8 +33,18 @@ export interface Moves {
   opens: { move: number[] } | { turn: number; point: number[]; along: number[] } | null;
 }
 
+/** How they move when all of them are so much larger. */
+export const grown = (moves: Moves[], by: number): Moves[] => {
+  if (by === 1) return moves;
+  const far = (three: number[]) => three.map((one) => one * by);
+  return moves.map(({ opens, ...one }) => ({
+    ...one, move: far(one.move),
+    opens: opens && ("turn" in opens ? { ...opens, point: far(opens.point) } : { move: far(opens.move) }),
+  }));
+};
+
 /** Where a part is: `apart` is the slider, and `open` how far it is opened. Both go from 0 to 1. */
-export function poseOf(moves: Moves | undefined, apart: number, open: number): Matrix4 {
+export function poseOf(moves: Moves | undefined, apart: number, open: number, travel?: number): Matrix4 {
   const pose = new Matrix4();
   if (!moves) return pose;
   if (moves.opens && open > 0) {
@@ -44,7 +54,12 @@ export function poseOf(moves: Moves | undefined, apart: number, open: number): M
       pose.makeTranslation(at)
         .multiply(new Matrix4().makeRotationAxis(vector(along).normalize(), (turn * open * Math.PI) / 180))
         .multiply(new Matrix4().makeTranslation(at.negate()));
-    } else pose.makeTranslation(vector(moves.opens.move).multiplyScalar(open));
+    } else {
+      // The measured direction belongs to the version. The current mesh already includes Size.
+      const slide = vector(moves.opens.move);
+      if (travel !== undefined) slide.setLength(travel);
+      pose.makeTranslation(slide.multiplyScalar(open));
+    }
   }
   const gone = Math.min(1, Math.max(0, (apart - moves.begins) / (moves.ends - moves.begins || 1)));
   return pose.premultiply(new Matrix4().makeTranslation(vector(moves.move).multiplyScalar(gone)));
@@ -58,7 +73,10 @@ export function posesOf(parts: PartOfDesign[], moves: Moves[] | undefined, apart
   const isBent = parts.some((part, at) => part.bends && bent[at]);
   const [straight, away] = isBent ? [Math.min(1, apart / STRAIGHTENS), Math.max(0, (apart - STRAIGHTENS) / (1 - STRAIGHTENS))] : [0, apart];
   const left = 1 - straight * straight * (3 - 2 * straight);
-  const own = parts.map((part, at) => (part.bends ? turned(part.bends.round, (bent[at] ?? 0) * left) : poseOf(moves?.[at] && { ...moves[at], move: [0, 0, 0] }, 0, open[at] ?? 0)));
+  const own = parts.map(({ bends, opens }, at) => {
+    if (bends) return turned(bends.round, (bent[at] ?? 0) * left);
+    return poseOf(moves?.[at] && { ...moves[at], move: [0, 0, 0] }, 0, open[at] ?? 0, opens && "by" in opens ? opens.by : undefined);
+  });
   const names = new Map(parts.map((part, at) => [part.name, at]));
   const off = parts.map((_, at) => (moves?.[at] ? poseOf({ ...moves[at], opens: null }, away, 0) : new Matrix4()));
   return parts.map((_, at) => {
@@ -82,6 +100,12 @@ const turned = ([from, to]: number[][], degrees: number) => {
 
 /** The same parts between two drawings, for the time that a hand is on a slider: the joints go along with the shape. */
 export const partsBetween = (from: PartOfDesign[], to: PartOfDesign[], share: number) => from.map((part, at): PartOfDesign => {
+  const a = part.opens;
+  const b = to[at]?.opens;
+  if (a && b && "by" in a && "by" in b && a.to === b.to && part.name === to[at]?.name) {
+    const by = a.by + (b.by - a.by) * share;
+    return by > 0 ? { ...part, opens: { to: a.to, by } } : part;
+  }
   const other = to[at]?.bends;
   return part.bends && other ? { ...part, bends: { ...part.bends, round: part.bends.round.map((point, end) => point.map((one, axis) => one + (other.round[end]![axis]! - one) * share)) } } : part;
 });

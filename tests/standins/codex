@@ -26,10 +26,25 @@ def say(**line):
     print(json.dumps(line), flush=True)
 
 
+if "too new" in words and "--strict-config" in given:
+    print("Error loading config.toml: unknown configuration field `web_search` in -c/--config override", file=sys.stderr)
+    sys.exit(1)
 say(type="thread.started", thread_id="one")
 if "fail" in words.rsplit("The person says:", 1)[-1]:
     say(type="turn.failed", error={"message": "The model is overloaded."})
     sys.exit(1)
+if json.loads(config["web_search"]) == "cached" or "all the same" in words:
+    for number, item in enumerate(json.loads(os.environ.get("STANDIN_LOOKS_UP", "[]"))):
+        if item == "wait":
+            import time
+
+            time.sleep(60)
+        say(type="item.started", item={"id": f"w{number}", "type": "web_search", "query": "", "action": {"type": "other"}})
+        say(type="item.completed", item={"id": f"w{number}", "type": "web_search", "query": "", "action": {"type": "other"}, **item})
+if "only look" in words:
+    say(type="item.completed", item={"type": "agent_message", "text": "Looked."})
+    say(type="turn.completed", usage={})
+    sys.exit(0)
 server = {key.rsplit(".", 1)[-1]: json.loads(value) for key, value in config.items() if key.startswith("mcp_servers.maker.")}
 allowed = {name: os.environ[name] for name in (*server["env_vars"], *(["SYSTEMROOT"] if sys.platform == "win32" else []))}  # Windows starts nothing without that one, so Codex adds it
 tools = subprocess.Popen([server["command"], *server["args"]], env=allowed, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)

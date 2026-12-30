@@ -11,7 +11,7 @@
         in-use.json          the scene that you asked your AI for (scene/says.py)
         1/part.py            the program that draws version 1
         1/part.stl           version 1 as a mesh
-        1/version.json       its sizes, how its joints were left, and what it says about itself
+        1/version.json       its sizes, how its joints were left, how large all of it is, and what it says about itself
         1/part.step          its exact shape, once somebody saved it that way
         1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
         1/steps.json         how it is put together, once an AI has said it (steps/kept.py)
@@ -58,6 +58,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .edits import Edit, data, kept
 from .engine import Drawing
 from .engine.box import MAX_STL_BYTES
 from .engine.errors import MakerError
@@ -146,6 +147,7 @@ class Version:
     folder: Path
     parts: list[dict[str, Any]] = field(default_factory=list)  # empty: it is in one. As the program says them
     bent: dict[str, float] = field(default_factory=dict)  # the joints that somebody left otherwise, by the names of their parts
+    edits: tuple[Edit, ...] = ()  # what was changed by hand, after the program and its sizes: how large all of it is (edits)
 
     @property
     def posed(self) -> list[dict[str, Any]]:
@@ -180,7 +182,9 @@ class Design:
     filament: Filament | None = None  # what it is shown in. It changes nothing in the shape
     painted: bool = False  # the person chose it, so no AI changes that
     dressed: dict[str, Filament] = field(default_factory=dict)  # the parts that have one of their own, by name. ``by_hand``: the person chose it
-    unsaved: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since
+    unsaved: dict[str, dict[str, Any]] = field(default_factory=dict)  # for the number of a version: its "sizes" and joints ("bent") that were changed by hand since, and its "edits" when those were
+    web: bool = False  # an AI has looked something up for it. So its program and what the AI said may hold words from a website
+    may_search: tuple[bytes, bool] | None = field(default=None, compare=False)  # the notes the AI got (as a digest) and the person's answer, only for this run
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     seen: tuple[str, ...] = field(default=(), repr=False, compare=False)  # its files as this Open Maker read or wrote them last
 
@@ -238,7 +242,7 @@ class Designs:
         self._gate = threading.RLock()  # held for each change, and for the whole of a move
         self.one_at_a_time: Path | None = None  # a file that whoever changes a design holds: an app and the Terminal may both have an Open Maker running
         self._holds = 0  # how often this one holds it, under the gate
-        self._meshes: OrderedDict[tuple[str, int], list[Triangle]] = OrderedDict()
+        self._meshes: OrderedDict[tuple[str, int], tuple[bytes, list[Triangle]]] = OrderedDict()
         self._sizes: dict[tuple[str, int, str], list[float] | None] = {}  # how large each one is in all, for the list
 
     # The folders
@@ -352,7 +356,7 @@ class Designs:
             if there == design.seen or not there[0]:
                 return
             now_ = self._load(design.id, design.folder)
-            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "seen"):
+            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "web", "seen"):
                 setattr(design, what, getattr(now_, what))
         except MakerError:
             pass  # damaged there, and whole here: then what is here is written
@@ -464,7 +468,7 @@ class Designs:
         design = Design(design_id, folder / design_id, title, now())
         with self._lock:
             self._open[design_id] = design
-        self._save(design)
+        self._save(design, alone=True)
         self._tell(None, design.folder)
         self.began()
         return design
@@ -510,7 +514,7 @@ class Designs:
             ]
             # Only a number: this file may be from anybody, and what stands here goes to a program.
             sessions = {str(ai): session for ai, session in dict(kept.get("sessions", {})).items() if isinstance(session, str) and CONVERSATION.fullmatch(session)}
-            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), seen=seen)
+            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), kept.get("web") is True, seen=seen)
         except (KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_design", "This design's files are damaged.") from exc
 
@@ -548,9 +552,46 @@ class Designs:
         write(design.folder / "colours.json", as_json({"format": FORMAT, "parts": dressed}))
         design.seen = _as_it_lies(design.folder)
 
-    def _save(self, design: Design) -> None:
+    @writes
+    def brings(self, design: Design) -> None:
+        """A file, a folder, or an agent with tools of its own comes into it. Kept before anything else happens, and for good: an AI
+        remembers what it has read, also when that is gone."""
+
+        with design.lock:
+            design.may_search = None  # a yes was for what was in it then
+            self._save(design, alone=False)
+
+    @writes
+    def meets_the_web(self, design: Design) -> None:
+        """An AI is about to look something up for it. Kept before that, and for good, so that it holds after a crash, too."""
+
+        with design.lock:
+            if not design.web:
+                design.web = True
+                self._save(design)
+
+    def alone(self, design: Design) -> bool:
+        """Nothing has come into it but what was said and drawn here (ai/looking_up.py). In doubt it isn't: only our mark says so, because
+        the folder of somebody else can say anything. The mark is made with the talk, so a talk that was changed from outside has none.
+        Read each time, because a second Open Maker may have this design open, too."""
+
+        try:
+            said = _read(design.folder, "design.json").get("alone")
+        except MakerError:
+            return False
+        return isinstance(said, str) and said.isascii() and hmac.compare_digest(said, self._mark_of_alone(design))
+
+    def _mark_of_alone(self, design: Design) -> str:
+        said = b""
+        with contextlib.suppress(OSError):
+            said = inside(design.folder, "talk.json").read_bytes()
+        return self._mark(f"alone {design.id} {hashlib.sha256(said).hexdigest()}")
+
+    def _save(self, design: Design, alone: bool | None = None) -> None:
         kept = {what: value for what, value in design.describe().items() if what != "dressed"}
-        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions}))
+        if self.alone(design) if alone is None else alone:
+            kept["alone"] = self._mark_of_alone(design)
+        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions, **({"web": True} if design.web else {})}))
         design.seen = _as_it_lies(design.folder)
 
     def _size_of(self, design: Design) -> list[float] | None:
@@ -583,14 +624,14 @@ class Designs:
         words = numbered[1] if numbered and numbered[1].casefold() in titles else design.title
         title = next(says for number in itertools.count(2) if (says := f"{words[: MAX_TITLE - 5].rstrip()} {number}").casefold() not in titles)
         with design.lock:
-            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed)
+            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed, web=design.web)
             place, beside = design.folder.parent / twin.id, design.folder.parent / f".{twin.id}"
             try:
                 beside.mkdir()
                 for one in twin.versions:
                     shutil.copytree(inside(design.folder, str(one["number"])), beside / str(one["number"]), ignore=_links)
                 twin.folder = beside
-                self._save(twin)
+                self._save(twin, alone=self.alone(design))
                 if twin.dressed:
                     self._dress(twin, twin.dressed)
                 patiently(lambda: os.rename(beside, place))
@@ -875,11 +916,11 @@ class Designs:
     # Its versions
 
     @writes
-    def change(self, design: Design, number: int, sizes: dict[str, float], bent: dict[str, float]) -> None:
+    def change(self, design: Design, number: int, sizes: dict[str, float], bent: dict[str, float], edits: list[Edit] | None = None) -> None:
         """What somebody changed by hand and hasn't saved. It waits here until they do, or until nothing differs any more."""
 
         with design.lock:
-            design.unsaved = {one: change for one, change in design.unsaved.items() if one != str(number)} | ({str(number): {"sizes": sizes, "bent": bent}} if sizes or bent else {})
+            design.unsaved = {one: change for one, change in design.unsaved.items() if one != str(number)} | ({str(number): {"sizes": sizes, "bent": bent, **({"edits": data(edits)} if edits is not None else {})}} if sizes or bent or edits is not None else {})
             self._save(design)
 
     @writes
@@ -892,7 +933,7 @@ class Designs:
             made_at = now()
             size, parts = size_mm(drawn.triangles), named.kept(drawn.parts)
             folder = design.folder / str(number)
-            about = {"format": FORMAT, "units": "mm", "up": "z", "parts": parts, **({"bent": bent} if bent else {}), "number": number, "made_at": made_at, "why": why, "sizes": drawn.sizes, "size_mm": size, "notes": list(drawn.notes), "schema": drawn.schema, "mark": self._mark(drawn.program)}
+            about = {"format": FORMAT, "units": "mm", "up": "z", "parts": parts, **({"bent": bent} if bent else {}), **({"edits": data(drawn.edits)} if drawn.edits else {}), "number": number, "made_at": made_at, "why": why, "sizes": drawn.sizes, "size_mm": size, "notes": list(drawn.notes), "schema": drawn.schema, "mark": self._mark(drawn.program)}
             write(folder / "part.py", drawn.program)
             write(folder / "part.stl", drawn.stl)
             write(folder / "version.json", as_json(about))
@@ -900,8 +941,8 @@ class Designs:
             design.shown = number
             design.unsaved.pop(str(saves), None)
             self._save(design)
-            self._keep(design.id, number, list(drawn.triangles))
-            return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {})
+            self._keep(design.id, number, hashlib.sha256(drawn.stl).digest(), list(drawn.triangles))
+            return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {}, drawn.edits)
 
     @writes
     def keep_with(self, design: Design, number: int, name: str, content: bytes | str) -> None:
@@ -916,6 +957,20 @@ class Designs:
         write(design.folder / self.SCENE, as_json(scene))
 
     def version(self, design: Design, number: Any) -> Version:
+        folder = design.folder
+        try:
+            return self._version(design, number)
+        except MakerError:
+            if not design.lock.acquire(timeout=5):
+                raise
+            design.lock.release()
+            if design.folder != folder:
+                return self._version(design, number)  # it was just being moved, and nothing is wrong with it
+            if not is_design(folder) and (deleted := self._missing(design.id)):
+                raise deleted from None  # and here it was just being deleted
+            raise
+
+    def _version(self, design: Design, number: Any) -> Version:
         if type(number) is not int or not any(one["number"] == number for one in design.versions):
             raise MakerError(404, "unknown_version", "This design has no such version.")
         folder = design.folder / str(number)
@@ -923,10 +978,11 @@ class Designs:
         try:
             code = inside(folder, "part.py").read_text(encoding="utf-8")
             inside(folder, "part.stl")  # so that it is known before somebody sees the design
+            edits = tuple(kept(about.get("edits")))
             return Version(
                 number, code, dict(about["schema"]), {str(name): float(value) for name, value in dict(about["sizes"]).items()}, [float(side) for side in about["size_mm"]],
                 [str(note) for note in about.get("notes", [])], str(about.get("made_at", "")), str(about.get("why", "")),
-                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts")), _numbers(about.get("bent")),
+                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts"), edits), _numbers(about.get("bent")), edits,
             )  # fmt: skip
         except Leads as exc:
             raise _it_leads() from exc
@@ -960,19 +1016,21 @@ class Designs:
 
     def triangles(self, design: Design, version: Version) -> list[Triangle]:
         slot = (design.id, version.number)
+        raw = version.stl
+        digest = hashlib.sha256(raw).digest()
         with self._lock:
-            if slot in self._meshes:
+            if (previous := self._meshes.get(slot)) and previous[0] == digest:
                 self._meshes.move_to_end(slot)
-                return self._meshes[slot]
+                return previous[1]
         try:
-            triangles = read_stl_bytes(version.stl)[1]
+            triangles = read_stl_bytes(raw)[1]
         except (OSError, ValueError) as exc:
             raise MakerError(404, "unknown_version", "This version's mesh is damaged.") from exc
-        return self._keep(*slot, triangles)
+        return self._keep(*slot, digest, triangles)
 
-    def _keep(self, design_id: str, number: int, triangles: list[Triangle]) -> list[Triangle]:
+    def _keep(self, design_id: str, number: int, digest: bytes, triangles: list[Triangle]) -> list[Triangle]:
         with self._lock:
-            self._meshes[design_id, number] = triangles
+            self._meshes[design_id, number] = digest, triangles
             while len(self._meshes) > MESHES_IN_MEMORY:
                 self._meshes.popitem(last=False)
         return triangles
@@ -994,11 +1052,14 @@ class Designs:
         """``instead_of``: the last answer, when this one goes on with it. If something was said since, both stay."""
 
         with design.lock:
+            alone = self.alone(design)
             self._keep_a_damaged_talk(design.folder)
             talk, ours = self.talk(design), self.is_ours(design)
             words = as_json([*(talk[:-1] if instead_of and talk[-1:] == [instead_of] else talk), *said])
             write(design.folder / "talk.json", words)
             write(design.folder / "talk.mark", self._mark(words) if ours else "")  # what somebody else began never becomes ours
+            if alone:
+                self._save(design, alone=True)  # with a new mark. If it ends before that, it counts as one that something came into
 
     def is_ours(self, design: Design) -> bool:
         """Whether all of it was drawn and said in this Open Maker. Otherwise somebody else had it, and may have written there what they want."""
@@ -1053,12 +1114,12 @@ def _numbers(said: Any) -> dict[str, float]:
     return {str(name): float(value) for name, value in said.items() if is_number(value)} if isinstance(said, dict) else {}
 
 
-def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, float]]]:
+def _unsaved(said: Any, versions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Of the versions that there are. If it is damaged, the design is as it was saved."""
 
     numbers = {str(one["number"]) for one in versions}
-    found = {number: {"sizes": _numbers(one.get("sizes")), "bent": _numbers(one.get("bent"))} for number, one in said.items() if number in numbers and isinstance(one, dict)} if isinstance(said, dict) else {}
-    return {number: one for number, one in found.items() if one["sizes"] or one["bent"]}
+    found = {number: {"sizes": _numbers(one.get("sizes")), "bent": _numbers(one.get("bent")), **({"edits": data(edits)} if (edits := kept(one.get("edits"))) or one.get("edits") == [] else {})} for number, one in said.items() if number in numbers and isinstance(one, dict)} if isinstance(said, dict) else {}
+    return {number: one for number, one in found.items() if one["sizes"] or one["bent"] or "edits" in one}
 
 
 def _links(folder: str, names: list[str]) -> list[str]:
