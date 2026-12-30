@@ -433,7 +433,8 @@ def test_otherwise_it_is_the_browser_as_ever(why: str, app: Any, maker: Maker, m
     said = Visitors(server).use("open_window", {"design": design})
     assert "in their browser" in said.text and f"open/{design}?word=" in app.browser[0]
     assert app.starts == 0
-    server.server_close()
+    if why == "own folders":  # The app fixture stops its own servers before closing their sockets.
+        server.server_close()
 
 
 @draws

@@ -48,9 +48,8 @@ export function useSlicers(initial = "", active = true) {
     setScan(count => count + 1);
   }
   // Returning from Plugins should pick up a newly enabled slicer without resetting a working setup.
-  const paused = !active && !slicers?.length;
   useEffect(() => {
-    if (paused) return;
+    if (!active) return;
     let current = true;
     void ask<{ slicers: SlicerDevice[] }>("/api/printing").then(({ slicers }) => {
       if (!current) return;
@@ -66,7 +65,7 @@ export function useSlicers(initial = "", active = true) {
       if (current) setProblem(said(error));
     }).finally(() => { if (current) setLooking(false); });
     return () => { current = false; };
-  }, [scan, paused]);
+  }, [scan, active]);
   return { slicers, slicer, setSlicer, problem, refresh, looking, scan };
 }
 
@@ -183,7 +182,7 @@ export function usePrinting(design: string, number: number, colour: string, cata
       return files;
     } catch (error) {
       if (!signal.aborted) {
-        if (tracking.current) forgetSlice(tracking.current);
+        if (tracking.current) forgetSlice(design, number, tracking.current);
         setProblem(!native && error instanceof Trouble && error.code === "plugin_refused"
           ? "Choose a matching printer and filament profile in the slicer, then try again." : said(error));
         setStep("settings");
@@ -194,7 +193,7 @@ export function usePrinting(design: string, number: number, colour: string, cata
   }
 
   function edit(message = "") {
-    if (tracking.current) forgetSlice(tracking.current);
+    if (tracking.current) forgetSlice(design, number, tracking.current);
     tracking.current = undefined;
     current.current?.abort();
     current.current = null;

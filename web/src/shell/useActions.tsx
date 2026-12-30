@@ -145,10 +145,13 @@ export function useActions({ open, onAll, onOpen, onGone, onRename, onSave }: Ar
     },
     delete: (ones) => void attempt(async () => {
       const all = await api.delete(ones.map((one) => one.id));
-      const mine = ones.find((one) => one.id === open);
+      const removed = all.removed;
+      const gone = removed ? ones.filter((one) => removed.includes(one.id)) : ones;
+      const mine = gone.find((one) => one.id === open);
       if (mine) onGone();
       setTold({
-        says: `${named(ones)} deleted.${all.stopped ? " Your AI has stopped." : ""}`,
+        says: `${named(gone)} deleted.${all.trouble ? " " + all.trouble + " No other designs were deleted." : ""}${all.stopped ? " Your AI has stopped." : ""}`,
+        bad: !!all.trouble,
         undo: async () => {
           const back = await api.bringBack(all.deleted);
           if (mine && back.back.includes(mine.id)) opens.current(mine.id);

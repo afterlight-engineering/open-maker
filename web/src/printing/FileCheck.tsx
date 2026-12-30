@@ -10,6 +10,11 @@ type Note = { id: string; pending?: boolean; text?: string; failed?: boolean };
 
 export function useFileCheck(file: File | undefined, cli?: AdviceCli) {
   const [note, setNote] = useState<Note>();
+  const [provider, setProvider] = useState(cli);
+  if (provider !== cli) {
+    setProvider(cli);
+    setNote(undefined);
+  }
   const current = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => current.current?.abort(), [cli]);
   // Start only from an explicit slice or review action. Opening Preview never sends data.

@@ -130,6 +130,26 @@ def test_when_it_cannot_be_deleted_it_is_still_there(maker: Maker, monkeypatch: 
     assert files(vase.folder) == before and maker.designs.deleted() == [] and titles(maker) == ["Vase"]
 
 
+def test_a_partial_delete_reports_what_can_be_undone(ask: Ask, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    vase, tray, mug = (made(maker, title) for title in ("Vase", "Tray", "Mug"))
+    delete = maker.designs.delete
+
+    def locked(design: Design) -> str:
+        if design.id == tray.id:
+            raise MakerError(507, "not_deleted", "Tray could not be deleted.")
+        return delete(design)
+
+    monkeypatch.setattr(maker.designs, "delete", locked)
+    status, said = ask("/api/designs/delete", {"designs": [vase.id, tray.id, mug.id]})
+    assert status == 200
+    result = said["data"]
+    assert result["removed"] == [vase.id] and result["trouble"] == "Tray could not be deleted."
+    assert result["deleted"] == [maker.designs.deleted()[0]["key"]] and titles(maker) == ["Mug", "Tray"]
+    assert ask("/api/deleted/back", {"deleted": result["deleted"]})[1]["data"]["back"] == [vase.id]
+    assert titles(maker) == ["Mug", "Tray", "Vase"]
+    assert ask("/api/designs/delete", {"designs": [tray.id, mug.id]})[0] == 507
+
+
 def test_an_ai_that_works_on_it_is_stopped_first(ask: Ask, maker: Maker) -> None:
     vase = made(maker, "Vase")
     turn = Turn(maker.engine, maker.designs, vase, maker.plugins, "Taller")
