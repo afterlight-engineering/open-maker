@@ -12,6 +12,8 @@
 
 **Tell your AI once what it should always know,** for example which plastic you print with. Write it under *Settings*, *My workshop*. It's saved as `For my AI.txt` in the first folder of the list, and your AI gets it with every message.
 
+**Your printer** is kept in Open Maker's settings. On an explicit request to import a printer, Open Maker reads which printer Bambu Studio or OrcaSlicer is set to, and how large it prints. Your AI gets the chosen dimensions and, for listed printers, the model. Nothing else from these files leaves your computer. [More about that](printers.md)
+
 **What you attach** goes to your AI and to nobody else. Files are copied into the design's folder. From a photo we only keep the picture, without the place, the time or the camera. A folder isn't copied. Your AI can read it for this one design, until you remove its card or close Open Maker. [Here's what it never reads.](../SECURITY.md)
 
 **You don't need an account.** Open Maker doesn't collect any statistics, and we never see what you type or design, unless you ask us to print it.

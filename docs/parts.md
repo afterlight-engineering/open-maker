@@ -8,7 +8,7 @@ A program may give back a `dict`, each part with its name: `{"Box": box, "Lid": 
 - `part.stl` holds all parts one after the other, and `version.json` says which triangles are whose. An older Open Maker opens such a design as a whole.
 - What a program says about its parts is read in `parts/named.py`, and nothing of it is believed unread: only names, numbers and a few words come through.
 - `open_maker/parts` measures with straight lines through the meshes: which way a part comes off and in which order, where two are in the same place, and how much air is between them. 0.2 to 0.4 mm on every side is good. It knows only the ways along x, y and z, so a thread or a snap takes the way with the least in it.
-- The 3MF has each part as an object with its name. What doesn't fit on the bed lies beside it. The bed is `BED_MM` in `checks.py`, and a parameter everywhere else. The STEP file has each part as a product with its name.
+- The 3MF has each part as an object with its name. What doesn't fit on the bed lies beside it. The bed is that of the [printer](printers.md) that somebody chose, or `USUAL` in `printers/printer.py`. The STEP file has each part as a product with its name.
 - `web/src/parts` is the page's side: `useParts` knows what is hidden, lit, open and apart, `Several` puts the parts there, `PartsCard` is the list. All parts share the corners of the whole on the graphics card (`each.ts`), so the design moves along with a slider as one in one part does.
 - Our own designs in several parts stand in the signed list under `in_parts`, which an Open Maker without parts doesn't read.
 

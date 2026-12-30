@@ -35,6 +35,7 @@ from open_maker.parts import apart, bed, fit, look, named, save
 from open_maker.parts.measure import Measured, measure
 from open_maker.parts.named import Part
 from open_maker.parts.proven import together
+from open_maker.printers.printer import USUAL
 from open_maker.server import Maker
 
 SPACES = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
@@ -434,14 +435,14 @@ def test_they_lie_side_by_side_and_on_as_few_beds_as_they_need() -> None:
     def blocks(*sizes: tuple[float, float]) -> tuple[Part, ...]:
         return tuple(Part(f"Part {at}", box_of((0, 0, 0), (wide, deep, 5))) for at, (wide, deep) in enumerate(sizes, 1))
 
-    room = (256.0, 256.0, 256.0)
+    room = USUAL.size
     assert apart_on_the_bed(blocks((60, 60), (60, 60), (20, 90), (5, 5)), room).beds == 1
     assert apart_on_the_bed(blocks(*[(80, 80)] * 9), room).beds == 1
     assert apart_on_the_bed(blocks((20, 250), (250, 20), (250, 200)), room).beds == 1  # only if one of them is turned
     two = apart_on_the_bed(blocks((200, 200), (200, 200), (30, 30)), room)
-    assert two.beds == 2 and "print them in 2 goes" in bed.says(two, room)
+    assert two.beds == 2 and "print them in 2 goes" in bed.says(two, USUAL)
     assert apart_on_the_bed(blocks((10, 10), (300, 20)), room).too_large == ["Part 2"]
-    assert "“Part 2” is larger" in bed.says(bed.laid(blocks((10, 10), (300, 20)), room), room)
+    assert "“Part 2” is larger" in bed.says(bed.laid(blocks((10, 10), (300, 20)), room), USUAL)
 
 
 # What one saves
