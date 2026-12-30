@@ -56,17 +56,23 @@ interface PickIncludedProps {
 export function PickIncluded({ ai, left, label = "Your AI", onModel, onOpen, backTo, opener }: PickIncludedProps) {
   const now = answering(ai, left);
   return (
-    <Pop backTo={backTo} opener={opener} className="pick which" fits listClass="models left-open" label={label} more="Choose which model draws for you" onOpen={() => { askAgain(); onOpen(); }} button={<><span>{now?.name}</span> <Icon name="down" size="small" /></>}>
+    <Pop anchor="picker" backTo={backTo} opener={opener} className="pick which" listClass="models" label={label} more="Choose which model draws for you" onOpen={() => { askAgain(); onOpen(); }} button={<><span>{now?.name}</span> <Icon name="down" size="small" /></>}>
       {(close) => (
         <>
           <div className="rows-that-scroll">
             {named(ai).map((one) => {
               const [over, back] = [left?.over?.includes(one.id) === true, left?.away?.[one.id]];
               const away = back !== undefined;
+              const paid = over && left?.paid?.includes(one.id);
+              const about = away ? ["Unavailable right now", back].filter(Boolean).join(", ") :
+                one.maker && one.takes ? `About ${inCredits(one.takes)} per design` : one.about;
               return (
-                <button key={one.id} type="button" aria-pressed={one === now} disabled={over || away} onClick={() => { close(); if (one.id !== ai.model) onModel(one.id); }}>
-                  <span className="two-lines"><b>{one.name}{one.maker ? <i> {one.maker}</i> : null}</b>{away || one.about ? <small>{away ? ["Unavailable right now", back].filter(Boolean).join(", ") : one.about}</small> : null}</span>
-                  {over ? <small>{left?.paid?.includes(one.id) ? "Paid credits only" : "No credits left"}</small> : one === now ? <Icon name="good" size="small" /> : null}
+                <button key={one.id} type="button" aria-description={one.good_for} aria-pressed={one === now} disabled={over || away} onClick={() => { close(); if (one.id !== ai.model) onModel(one.id); }}>
+                  <span className="two-lines">
+                    <b>{one.name}{one.maker ? <i> {one.maker}</i> : null}</b>
+                    {about ? <small>{about}</small> : null}
+                  </span>
+                  {paid ? <small className="paid">Paid<span className="unseen"> credits required</span></small> : over ? <small>No credits left</small> : one === now ? <Icon name="good" size="small" /> : null}
                 </button>
               );
             })}

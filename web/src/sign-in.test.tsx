@@ -151,7 +151,8 @@ describe("signing in to Open Maker", () => {
     expect(onDone).not.toHaveBeenCalled();
     now = { ...now, signed_in: true, waits: false };
     await act(() => vi.advanceTimersByTimeAsync(1100));
-    expect(await screen.findByRole("link", { name: "Buy credits" })).toHaveAttribute("href", "https://open-maker.app/pricing");
+    expect(await screen.findByRole("button", { name: "Start designing" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Buy credits|Upgrade/ })).toBeNull();
     expect(await screen.findByRole("dialog", { name: "You’re signed in" })).toHaveTextContent("Hello Anaya. Your credits work here and on the web.Maker plan 1,340 credits · Renews 26 January");
     expect(onDone).toHaveBeenCalledOnce();
   });
@@ -222,8 +223,8 @@ it("in the app the row at the end leads to our website, and signing out keeps th
   expect(await screen.findByText("Anaya")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Your account" }));
   expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "https://open-maker.app/account");
-  expect(screen.getByRole("link", { name: "Buy credits" })).toHaveAttribute("href", "https://open-maker.app/pricing");
-  expect(screen.getByRole("link", { name: "Upgrade plan" })).toHaveAttribute("href", "https://open-maker.app/pricing");
+  expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "https://open-maker.app/pricing");
   expect(screen.queryByText("Get the app")).toBeNull();
   for (const one of screen.getAllByRole("link")) expect(one).toHaveAttribute("target", "_blank");
   await userEvent.click(screen.getByRole("button", { name: "Sign out" }));

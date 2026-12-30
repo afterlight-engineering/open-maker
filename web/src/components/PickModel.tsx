@@ -57,6 +57,7 @@ export function PickModel({ ai, onModel, only, onThinking, backTo, opener }: Pic
     <Pop
       backTo={backTo}
       opener={opener}
+      anchor="picker"
       className="pick"
       listClass="models"
       label={choice ? "The model" : "Thinking"}

@@ -32,9 +32,10 @@ export function AccountRow({ health, onSettings, onGone, onSignedOut = () => und
   if (!health?.account) return null;
   if (!me) return waits ? <div className="group me"><button type="button" className="me-row" aria-label="Your account" aria-busy="true" disabled><i className="face" /> <span className="me-name"><i className="me-quiet" /></span></button></div> : null;
   const { out, me: inApp } = health.account;
-  const pricing = onWebsite(health.account, PRICING);
+  const upgrade = canUpgrade(me);
+  const manage = me.sells && !upgrade;
   const [left, plan] = [allLeft(health.left, me), me.plan || "Free"];
-  const called = me.called || me.name || me.address?.split("@")[0] || "Your account";
+  const called = me.called || me.name || me.address?.split("@")[0] || "Account";
   const first = creditsOf(me, health.left)[0]; // their own, or the free ones while they have no other
   const link = (sign: SignName, says: string, href: string, more?: ReactNode, away = inApp !== undefined) => (
     <a className="row" href={href} {...(away ? { target: "_blank", rel: "noopener noreferrer" } : {})}><Sign name={sign} /> <b>{says}</b>{more}</a>
@@ -42,7 +43,10 @@ export function AccountRow({ health, onSettings, onGone, onSignedOut = () => und
   return (
     <div className="group me">
       <Pop className="me-row" listClass="me-menu" label="Your account" hint={me.address ?? "Your account"} onOpen={() => { setWrong(""); setHelps(false); askAgain(); }}
-        button={<><Face me={me} /> <span className="me-name"><b>{called}</b><i> · {plan}</i></span></>}>
+        button={<>
+          <Face me={me} /> <span className="me-name"><b>{called}</b><i> · {plan}</i></span>
+          <i className="me-end"><Icon name="up" size="small" />{left === undefined || !first || first.free ? null : <Ring share={first.left / Math.max(1, first.of)} says={`${inCredits(left)} left`} />}</i>
+        </>}>
         {(close) => {
           const goes = (section?: Section) => () => { close(); onGone(); onSettings(section); };
           return (
@@ -54,9 +58,8 @@ export function AccountRow({ health, onSettings, onGone, onSignedOut = () => und
               <button type="button" aria-expanded={helps} onClick={() => setHelps(!helps)}><Sign name="help" /> <b>Help</b><Icon name={helps ? "down" : "fold"} size="small" /></button>
               {helps ? <div className="me-help">{link("designs", "Guide", `${CODE}#readme`, undefined, true)}{link("community", "Questions", `${CODE}/issues`, undefined, true)}{link("say", "Contact us", CONTACT)}</div> : null}
               {link("say", "Send feedback", `${CONTACT}?subject=Feedback%20about%20Open%20Maker`)}
-              <hr />
-              {me.sells ? canUpgrade(me) ? <span className="me-up">{link("plan", "Upgrade plan", pricing, undefined, true)}</span> : link("plan", "Manage plan", `${out}/billing`) : null}
-              {me.sells ? link("credits", "Buy credits", pricing, undefined, true) : null}
+              {!inApp || manage ? <hr /> : null}
+              {manage ? link("plan", "Manage plan", `${out}/billing`) : null}
               {inApp ? null : link("app", "Get the app", OUR_APP, <small>Mac, Windows and Linux</small>)}
               <hr />
               <button type="button" onClick={() => void (inApp ? api.signOut().then(() => { close(); onSignedOut(); return true; }, () => false) : logsOut(out)).then((good) => setWrong(good ? "" : WRONG))}><Sign name="leave" /> <b>{inApp ? "Sign out" : "Log out"}</b></button>
@@ -65,7 +68,7 @@ export function AccountRow({ health, onSettings, onGone, onSignedOut = () => und
           );
         }}
       </Pop>
-      <span className="me-end"><Icon name="up" size="small" />{left === undefined || !first || first.free ? null : <Ring share={first.left / Math.max(1, first.of)} says={`${inCredits(left)} left`} />}</span>
+      {upgrade ? <a className="me-up" href={onWebsite(health.account, PRICING)} target="_blank" rel="noopener noreferrer">Upgrade</a> : null}
     </div>
   );
 }

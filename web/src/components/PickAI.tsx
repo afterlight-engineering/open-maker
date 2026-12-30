@@ -46,7 +46,7 @@ export function PickAI({ ais, does, onSettings, backTo }: PickAIProps) {
     if (one.state === "untested" || one.state === "failed") await does.test(one.id);
   };
   return (
-    <Pop backTo={backTo} className={`pick${ai?.included && usable(ai) ? " whose" : ""}`} listClass="ais" label="Your AI" more={wrong(ai) ? ai!.says : ai ? "It draws for you. Press to choose another" : "Open Maker draws with an AI of yours"} onOpen={() => { setAsked(""); void does.look().catch(() => undefined); }} button={<><Kind ai={ai} /> <span>{ai?.name ?? "Choose your AI"}</span> {wrong(ai) ? <><Icon name="look" size="small" /><span className="unseen">{WORDS[ai!.state]}</span></> : null} <Icon name="down" size="small" /></>}>
+    <Pop anchor="picker" backTo={backTo} className={`pick${ai?.included && usable(ai) ? " whose" : ""}`} listClass="ais" label="Your AI" more={wrong(ai) ? ai!.says : ai ? "It draws for you. Press to choose another" : "Open Maker draws with an AI of yours"} onOpen={() => { setAsked(""); void does.look().catch(() => undefined); }} button={<><Kind ai={ai} /> <span>{ai?.name ?? "Choose your AI"}</span> {wrong(ai) ? <><Icon name="look" size="small" /><span className="unseen">{WORDS[ai!.state]}</span></> : null} <Icon name="down" size="small" /></>}>
       {(close) => (
         <>
           {here.map((one) => one.included && one.state === "signed_out" ? <Ours key={one.id} ai={one} close={close} /> : (

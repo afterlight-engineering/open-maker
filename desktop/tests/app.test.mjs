@@ -38,6 +38,49 @@ test("Get started opens sign-in, and skipping leaves the account button availabl
   await app.close();
 });
 
+test("the model picker follows its button and fits all seven Thinking levels", async () => {
+  const { app, page } = await start();
+  const health = await page.evaluate(async () => (await (await fetch("/api/health")).json()).data);
+  const thinking = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+  const codex = { id: "codex", name: "Codex", chosen: true, state: "ready", model: "", thinking: "medium", models: [{ id: "", name: "GPT", thinking }] };
+  health.ais = [codex];
+  await page.route("**/api/health", (route) => route.fulfill({ json: { ok: true, data: health } }));
+  await page.route("**/api/ai/look", (route) => route.fulfill({ json: { ok: true, data: { ais: [codex] } } }));
+  await page.route("**/api/ai", (route) => {
+    codex.thinking = route.request().postDataJSON().thinking;
+    codex.state = "failed";
+    codex.says = "You’ve reached your limit. ".repeat(6);
+    return route.fulfill({ json: { ok: true, data: { ais: [codex] } } });
+  });
+  await page.reload();
+  const button = page.getByRole("button", { name: "The model" });
+  const picker = page.getByRole("group", { name: "The model" });
+  const fits = () => picker.evaluate((list) => {
+    const box = list.getBoundingClientRect();
+    const by = list.previousElementSibling.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight && Math.abs(by.top - box.bottom - 8) < 1 &&
+      [...list.querySelectorAll(".choice button")].every((one) => {
+        const row = one.getBoundingClientRect();
+        return row.left >= box.left && row.right <= box.right && one.scrollWidth <= one.clientWidth;
+      });
+  });
+  await button.click();
+  assert.equal(await picker.locator(".choice button").count(), 7);
+  await until("all seven choices inside the picker above the button", fits);
+  await picker.getByRole("button", { name: "Ultra" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.getByText("Try it again").waitFor();
+  await until("the picker follows its button", fits);
+  await page.keyboard.press("Escape");
+  await button.click();
+  await picker.getByRole("button", { name: "Persistent", pressed: true }).waitFor();
+  await until("the picker opens above the button with the message in place", fits);
+  await picker.getByRole("button", { name: "Low" }).click();
+  await picker.getByRole("button", { name: "Low", pressed: true }).waitFor();
+  await app.close();
+});
+
 test("one window shows Open Maker's own page, and everything opens in it", async () => {
   const { app, page, trial } = await start();
   await menu(app, "Settings…");

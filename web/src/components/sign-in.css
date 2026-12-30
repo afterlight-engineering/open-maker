@@ -36,8 +36,7 @@ dialog.sign-in {
 .sign-in .again { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 18px; font-size: 14px; color: var(--body); }
 .sign-in :is(.again button, .plain, footer a):hover { text-decoration: underline; text-underline-offset: 3px; }
 .sign-in section > .primary { margin-top: 28px; }
-.sign-in .plain, .sign-in .credit-actions { margin-top: 12px; }
-.sign-in .credit-actions a { flex: 1 0 140px; min-height: 42px; border-radius: 13px; font-size: 15px; }
+.sign-in .plain { margin-top: 12px; }
 .sign-in .plain { min-height: 40px; color: var(--body); font-weight: 500; }
 .sign-in section:has(> .primary + .plain) h1 { font-size: clamp(38px, 4vw, 54px); }
 .sign-in ul { display: grid; gap: 12px; padding: 18px; margin: 20px 0 0; border-radius: 14px; background: var(--tile); font-size: 14px; }

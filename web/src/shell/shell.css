@@ -65,18 +65,11 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 /* Who is signed in, where there is an account: one row at the very end, and its list goes upwards from there. What the list stands in cuts off all that is wider, so it lets this one out. */
 .list:has(.me-menu), .window > [data-group] > [data-panel]:has(.me-menu), .window > [data-group] > [data-panel]:has(.me-menu) > div { overflow: visible !important; }
 .window > [data-group] > [data-panel]:has(.me-menu) { position: relative; z-index: 20; }
-.sidebar-credits { display: grid; gap: var(--x8); padding: var(--x12) 0; border-top: 1px solid var(--rule); }
-.credit-balance { padding-left: var(--x8); font-size: var(--text-small); color: var(--body); font-variant-numeric: tabular-nums; }
-.sidebar-credits .credit-actions a { flex: 1 0 auto; width: auto; height: 38px; padding: 0 var(--x8); border-radius: var(--r-tile); }
-.sidebar-credits .credit-actions .done { background: var(--paper); }
-.sidebar-credits .credit-actions .done:hover { background: var(--tile-over); }
-.me { position: relative; align-items: center; border-radius: var(--r-tile); }
-.list .me-row { flex: 0 1 auto; gap: var(--x8); width: auto; min-width: 0; padding: 0 0 0 var(--x8); }
-.list .me-row, .list .me-row:hover { background: none; }
-.me-row::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-tile); }
-.me:has(> .me-row:hover) { background: var(--over); }
-.me:has(> .me-row[aria-expanded="true"]) { background: var(--on); }
-.me-end { display: flex; align-items: center; gap: var(--x8); margin-left: auto; padding: 0 var(--x8) 0 var(--x4); }
+.me { align-items: center; }
+.list .me-row { flex: 1; gap: var(--x8); min-width: 0; padding: 0 var(--x8); }
+.list .me-row[aria-expanded="true"] { background: var(--on); }
+.me-end { display: flex; align-items: center; gap: var(--x6); }
+.list .me-up { width: auto; padding: 0 var(--x8); color: var(--blue); font-size: var(--text-small); }
 .list .me-name { display: flex; }
 .me-name b { overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
 .me-name i { flex: none; color: var(--soft); font-style: normal; font-weight: 400; white-space: pre; }
@@ -96,9 +89,6 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .pop .me-is { padding-bottom: var(--x8); color: var(--soft); overflow-wrap: anywhere; }
 .list .me-menu .me-help a { padding-left: calc(var(--x12) + var(--icon) + var(--x12)); }
 .me-help .icon { display: none; }
-.list .me-up a { background: var(--ink); color: var(--paper); }
-.list .me-up a:hover { filter: brightness(1.15); }
-.list .me-up a .icon { color: inherit; }
 
 /* Usage: what is left, and what each model takes */
 .usage { display: grid; justify-items: start; }

@@ -18,8 +18,8 @@ interface PopProps {
   stays?: boolean;
   /** It may be long: then it ends at the edge of the window, and scrolls. */
   fits?: boolean;
-  /** Float a selector out of a scrolling panel, or clear both rows of a toolbar. */
-  anchor?: "field" | "toolbar";
+  /** Float a list beside its button, or clear both rows of a toolbar. */
+  anchor?: "field" | "toolbar" | "picker";
   /** Where the focus goes after a choice. Without it, back to the button. */
   backTo?: RefObject<HTMLElement | null> | undefined;
   /** For somebody else who opens it: a command. */
@@ -85,9 +85,10 @@ export function Pop({ button, label, hint, more, className = "", listClass = "",
       const bounds = toolbar?.getBoundingClientRect() ?? button;
       if (anchor === "field") menu.style.width = `${Math.max(button.width, 200)}px`;
       const width = menu.offsetWidth;
-      const left = toolbar ? button.left + (button.width - width) / 2 : button.left;
+      const left = anchor === "field" ? button.left : button.left + (button.width - width) / 2;
+      const height = anchor === "picker" ? menu.scrollHeight : menu.offsetHeight;
       const spot = aboveOrBelow({ left, right: left + width, top: bounds.top, bottom: bounds.bottom },
-        { width, height: menu.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, toolbar ? "above" : "below");
+        { width, height }, { width: window.innerWidth, height: window.innerHeight }, anchor === "field" ? "below" : "above");
       // When a list opens upwards, shrinking it on each keystroke would move the search field.
       if (anchor === "field" && spot.top < button.top && !menu.style.height && menu.querySelector("input")) {
         menu.style.height = `${menu.offsetHeight}px`;
@@ -101,6 +102,9 @@ export function Pop({ button, label, hint, more, className = "", listClass = "",
     const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
     resize?.observe(menu);
     resize?.observe(toolbar ?? trigger);
+    // A message under the composer can move the button without resizing it.
+    const box = trigger.closest(".box");
+    if (box) resize?.observe(box);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => {

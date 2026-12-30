@@ -5,13 +5,10 @@ import { useEscape } from "../lib/keyboard";
 import { canSignIn, opensSignIn } from "../lib/signIn";
 import { useMe, useWaitsForMe } from "../lib/me";
 import { LookSwitch } from "../start/LookSwitch";
-import { CreditActions } from "../components/Credits";
-import { inCredits } from "../components/PickIncluded";
-import { allLeft } from "../lib/credits";
 import { AccountRow } from "./Account";
 import { DesignMenu, Rename } from "./DesignMenu";
 import { byRightButton } from "./More";
-import { onWebsite, PRICING, SHOP, type Place, type Section } from "./places";
+import { SHOP, type Place, type Section } from "./places";
 import { Relaunch, type Relaunches } from "./Relaunch";
 import { Sign, Soon, type SignName } from "./signs";
 import { Thumb } from "./Thumb";
@@ -43,7 +40,6 @@ interface SidebarProps {
 export function Sidebar({ shell: { folded, over, onFold }, place, health, designs, folders, open, does, onNew, onOpen, onGo, onSettings, onSignedOut, relaunches }: SidebarProps) {
   const list = useRef<HTMLElement>(null);
   const me = useMe();
-  const balance = allLeft(health?.left, me);
   const known = [me !== null, useWaitsForMe()].some(Boolean);
   const [renaming, setRenaming] = useState<string | null>(null);
   const recent = designs?.filter((one) => !one.archived).slice(0, LAST) ?? [];
@@ -94,12 +90,6 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
       ) : null}
       <div className="end">
         {relaunches ? <Relaunch of={relaunches} /> : null}
-        {health?.account && me?.sells ? (
-          <div className="sidebar-credits">
-            {balance === undefined ? null : <span className="credit-balance">{inCredits(balance)} left</span>}
-            <CreditActions href={onWebsite(health.account, PRICING)} />
-          </div>
-        ) : null}
         {health?.account && known ? <AccountRow onSignedOut={onSignedOut} health={health} onSettings={onSettings} onGone={() => over && onFold()} /> : (
           <>
             <div className="last-row">

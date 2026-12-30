@@ -7,7 +7,6 @@ import { useEscape } from "../lib/keyboard";
 import { useMe } from "../lib/me";
 import { APP_PRICING } from "../shell/places";
 import { said } from "../state";
-import { CreditActions } from "./Credits";
 import { Icon, OpenMaker } from "./Icon";
 import { inCredits } from "./PickIncluded";
 import { Sunrise } from "./Sunrise";
@@ -201,7 +200,6 @@ function Done({ lasts, onClose }: { lasts: boolean; onClose: () => void }) {
       {all.length ? <ul>{all.map((one) => <li key={one.name}><b>{one.name}</b> <span>{inCredits(one.left)}{one.ends ? ` · ${one.ends}` : ""}</span></li>)}</ul> : null}
       {lasts ? null : <p className="hint">This sign-in lasts until you close the app.</p>}
       <button type="button" className="primary" onClick={onClose}>Start designing</button>
-      <CreditActions href={APP_PRICING} />
     </>
   );
 }

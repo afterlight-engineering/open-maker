@@ -158,10 +158,10 @@ describe("the account", () => {
     expect(screen.queryByRole("img", { name: "34 credits left" })).toBeNull();
     expect(calls.map(({ path }) => path)).toEqual(["/-/me"]); // whoever gives the page is asked, and not the Open Maker behind it
     await userEvent.click(sign);
-    expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage34 credits left Help Send feedback Upgrade plan Buy credits Get the appMac, Windows and Linux Log out");
+    expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage34 credits left Help Send feedback Get the appMac, Windows and Linux Log out");
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
-    expect(screen.getByRole("link", { name: "Buy credits" })).toHaveAttribute("href", "/pricing");
-    expect(screen.getByRole("link", { name: /Upgrade plan/ })).toHaveAttribute("href", "/pricing");
+    expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing");
     await userEvent.click(screen.getByRole("button", { name: /Usage/ }));
     expect(onSettings).toHaveBeenCalledWith("ai");
     expect(onGone).toHaveBeenCalledOnce();
@@ -212,7 +212,7 @@ describe("the account", () => {
     expect(sign).toHaveTextContent("Anaya · Plus");
     expect(sign.querySelector("img")).toHaveAttribute("src", "/account/picture");
     await userEvent.click(sign);
-    expect(screen.getByRole("link", { name: "Upgrade plan" })).toHaveAttribute("href", "/pricing");
+    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing");
   });
 
   it("the largest plan is there to manage", async () => {
@@ -276,11 +276,10 @@ describe("the account", () => {
     expect(end()).toEqual(["me-row"]);
     expect(screen.getByRole("button", { name: "Your account" })).toBeDisabled();
     expect(await screen.findByText("Anaya")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Upgrade plan" })).toHaveAttribute("href", "/pricing");
-    expect(screen.getByRole("link", { name: /Buy credits/ })).toHaveAttribute("href", "/pricing");
-    expect(end()).toEqual(["strong", "done", "me-row"]);
-    expect(screen.getByText("34 credits left").closest(".end")).toContainElement(screen.getByRole("link", { name: "Upgrade plan" }));
-    expect(document.querySelector(".places")).not.toHaveTextContent(/Upgrade plan|Buy credits/);
+    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing");
+    expect(end()).toEqual(["me-row", "me-up"]);
+    expect(document.querySelector(".end")).not.toHaveTextContent(/credits left|Buy credits/);
+    expect(document.querySelector(".places")).not.toHaveTextContent(/Upgrade|Buy credits/);
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
 
@@ -288,11 +287,11 @@ describe("the account", () => {
     render(<Sidebar {...list} health={its} />);
     box({}, undefined, undefined, true);
     await there();
-    for (const name of ["Upgrade plan", "Buy credits"]) {
-      const link = screen.getByRole("link", { name });
-      expect(link.closest(".end")).toBeInTheDocument();
-      expect(link.closest("button")).toBeNull();
-    }
+    const link = screen.getByRole("link", { name: "Upgrade" });
+    expect(link.parentElement).toBe(screen.getByRole("button", { name: "Your account" }).parentElement);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
     expect(document.querySelector(".box")).not.toHaveTextContent(/credits left|Upgrade plan|Buy credits/);
   });
 
@@ -349,6 +348,16 @@ describe("the box", () => {
     expect(within(list).getAllByRole("button").map((one) => one.textContent)).toEqual(["Claude One", "Brio ExampleQuick", "Claude Two Anthropic"]);
     expect(list).toHaveTextContent("Free credits101 credits left");
     expect(list).not.toHaveTextContent(/Upgrade plan|Buy credits/);
+  });
+
+  it("marks paid models separately from models that ran out of credits", async () => {
+    box({ ais: several, left: { ...pots(0, 1, ["one", "two"]), paid: ["two"] } });
+    await userEvent.click(screen.getByRole("button", { name: "Your AI" }));
+    const paid = screen.getByRole("button", { name: /Claude Two.*Paid/ });
+    expect(paid).toBeDisabled();
+    expect(within(paid).getByText("Paid")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Claude One/ })).toHaveTextContent("No credits left");
+    expect(screen.getByRole("button", { name: /Brio/ })).toBeEnabled();
   });
 
   it("shows who answers when there is too little left for the chosen one", async () => {
