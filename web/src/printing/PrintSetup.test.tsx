@@ -786,6 +786,7 @@ it("shows a visible loading bar while checking the plate layout", async () => {
     return fallback(input, options);
   });
   render(<PrintPanel {...props} />);
+  await waitFor(() => expect(finish).toBeDefined());
   expect(await screen.findByRole("progressbar", { name: "Arranging parts on plates…" })).toBeVisible();
   finish();
   await waitFor(() => expect(screen.getByRole("button", { name: "Slice" })).toBeEnabled());
