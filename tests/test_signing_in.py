@@ -71,6 +71,7 @@ def test_whoever_has_no_ai_sees_ours_and_signs_in_once(door: Door, ask: Ask, mak
     assert "You’re signed in" in signs_in(ask, door)
     after, health = ours(ask), ask("/api/health")[1]["data"]
     assert (after["state"], after["chosen"], after["included"]) == ("ready", True, True)
+    assert health["account"].pop("session")
     assert health["account"] == {"out": f"{door.address}/account", "me": "/api/me"}
     assert "hosted" not in health  # this is still their own computer
     ask("/api/ai/look", {})
@@ -465,3 +466,44 @@ def test_windows_keeps_it_and_forgets_it() -> None:
     assert one.write("omapp_" + "y" * 43) and CredentialStore("a test").read() == "omapp_" + "y" * 43
     one.forget()
     assert one.read() == ""
+
+
+def test_a_waiting_message_never_follows_someone_into_a_new_account(door: Door, ask: Ask, maker: Maker) -> None:
+    signs_in(ask, door)
+    # As when another design is still being drawn.
+    with maker._one:
+        waiting = maker.say({"message": "A tray"})
+        ask("/api/sign-out", {})
+        signs_in(ask, door)
+    events_ = list(waiting)
+    assert not any("/ai/" in path for _, path, _ in door.heard)
+    assert any(kind == "trouble" and "again" in what["message"] for kind, what in events_)
+    assert any(kind == "text" for kind, _ in say(ask))
+
+
+def test_an_offline_profile_and_credits_belong_only_to_their_sign_in(door: Door, ask: Ask, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    signs_in(ask, door)
+    ask("/api/ai/look", {})
+    assert ask("/api/me")[1]["data"]["called"] == "Anaya"
+    first = ask("/api/health")[1]["data"]
+    assert first["left"]["pots"]
+
+    def offline(*args: Any, **kwargs: Any) -> None:
+        raise OSError
+
+    monkeypatch.setattr("open_maker.ai.ours_ai.at_the_door", offline)
+    assert ask("/api/me")[1]["data"]["called"] == "Anaya"
+    # Another instance using the same settings has replaced the pass.
+    maker.ais.ours.safe.write("omapp_" + "b" * 43)
+    assert ask("/api/me")[1]["data"] is None
+    after = ask("/api/health")[1]["data"]
+    assert "left" not in after and after["account"] != first["account"]
+
+
+def test_a_message_from_an_older_window_needs_confirmation_after_an_account_change(ask: Ask, door: Door) -> None:
+    signs_in(ask, door)
+    session = ask("/api/health")[1]["data"]["account"]["session"]
+    ask("/api/sign-out", {})
+    signs_in(ask, door)
+    assert ask("/api/say", {"message": "A tray", "session": session})[0] == 409
+    assert not any("/ai/" in path for _, path, _ in door.heard)

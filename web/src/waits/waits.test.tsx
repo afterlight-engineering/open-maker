@@ -13,12 +13,12 @@ const file: Card = { id: "a1b2c3d4e5f6", name: "sketch.png", kind: "picture", sa
 /** Two designs, and an AI that is done when the test says so. */
 function server() {
   const said: { message: string; design: string; files?: string[] }[] = [];
-  const state = { talk: {} as Record<string, Said[]>, busy: new Map<string, string>(), refuses: "", here: [file], removed: [] as string[], update: "", reads: Promise.resolve() };
+  const state = { session: "", talk: {} as Record<string, Said[]>, busy: new Map<string, string>(), refuses: "", here: [file], removed: [] as string[], update: "", reads: Promise.resolve() };
   const lines = new Map<string, (events: string, last: boolean) => void>();
   const design = (id: string) => ({ id, title: TITLES[id], made_at: "", shown: 0, versions: [] });
   vi.stubGlobal("fetch", vi.fn(async (path: string, more?: { body: string }) => {
     const answer = (data: object) => new Response(JSON.stringify({ ok: true, data }));
-    if (path === "/api/health") return answer({ ais: [AI], message_chars: 60, takes: { files: 10, bytes: { text: 100 }, kinds: { txt: "text" }, folder: true }, update: { state: state.update }, examples_state: "here" });
+    if (path === "/api/health") return answer({ ais: [{ ...AI, included: !!state.session }], account: { session: state.session }, message_chars: 60, takes: { files: 10, bytes: { text: 100 }, kinds: { txt: "text" }, folder: true }, update: { state: state.update }, examples_state: "here" });
     if (path === "/api/say") {
       const given = JSON.parse(more!.body) as (typeof said)[number];
       if (state.refuses || state.busy.has(given.design)) return new Response(JSON.stringify({ ok: false, error: { message: state.refuses || "Your AI is still working on this design." } }), { status: 409 });
@@ -40,7 +40,7 @@ function server() {
     if (path.endsWith("/files")) return answer({ files: [] });
     const id = /^\/api\/designs\/(\w+)$/.exec(path)?.[1];
     if (id) return answer({ design: design(id), version: null, talk: [...(state.talk[id] ?? []), ...(state.busy.has(id) ? turn(id) : [])], busy: state.busy.has(id), permission: null });
-    return answer({ ais: [AI] });
+    return answer({ ais: [{ ...AI, included: !!state.session }] });
   }));
   /** As the server keeps it at the end of a turn. */
   const turn = (id: string, answer?: Partial<Said>): Said[] => [{ who: "you", text: state.busy.get(id) ?? "" }, { who: "ai", text: "Done.", ...(answer ? { ...answer, at: new Date().toISOString() } : {}) }];
@@ -212,6 +212,20 @@ describe("what one writes while the AI is at work", () => {
     await waitFor(() => expect(its.said).toHaveLength(2));
     expect(its.said.at(-1)).toMatchObject({ message: "make it red", design: "cup" });
     expect(screen.queryByText(/A message waits/)).toBeNull();
+  });
+
+  it("keeps a queued follow-up for review when a different account opens the design", async () => {
+    its.state.session = "first";
+    const page = await atWork();
+    await write("make it taller");
+    page.unmount();
+    its.state.session = "second";
+    its.over();
+    render(<Page />);
+    await waitFor(() => expect(row()).toHaveTextContent(/make it taller.*Not sent yet/));
+    expect(its.said).toHaveLength(1);
+    await press("Send now");
+    await waitFor(() => expect(its.said.at(-1)).toMatchObject({ message: "make it taller", session: "second" }));
   });
 
   it("is still there when the page was loaded again, and goes then", async () => {

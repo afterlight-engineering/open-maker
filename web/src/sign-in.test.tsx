@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AboutAI, Health, SigningIn } from "./api/types";
@@ -6,8 +6,9 @@ import { PickAI } from "./components/PickAI";
 import { LocalSignIn, SignIn } from "./components/SignIn";
 import { WhyNot } from "./components/WhyNot";
 import { YourAI } from "./components/YourAI";
-import { asksAt, forgetMe, useMe } from "./lib/me";
+import { askAgain, asksAt, forgetMe, useMe } from "./lib/me";
 import { opensSignIn, shutsSignIn, useSignIn } from "./lib/signIn";
+import { useMaker } from "./state";
 import { AccountRow } from "./shell/Account";
 
 const ours: AboutAI = { id: "open-maker", name: "Open Maker", chosen: true, included: true, state: "signed_out", says: "Sign in to use it." };
@@ -240,4 +241,37 @@ it("forgets who was signed in as soon as nobody is", async () => {
   expect(await screen.findByText("Anaya")).toBeInTheDocument();
   act(() => asksAt(undefined));
   expect(screen.getByText("nobody")).toBeInTheDocument();
+});
+
+it("retries a missing profile after reconnecting and clears it when the sign-in changes", async () => {
+  const Who = () => <p>{useMe()?.called ?? "nobody"}</p>;
+  render(<Who />);
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true, data: null }));
+  await act(async () => asksAt("/api/me", "first"));
+  expect(screen.getByText("nobody")).toBeVisible();
+  act(askAgain);
+  expect(await screen.findByText("Anaya")).toBeVisible();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true, data: null }));
+  await act(async () => asksAt("/api/me", "second"));
+  expect(screen.getByText("nobody")).toBeVisible();
+});
+
+it("drops Open Maker credit warnings when choosing a personal provider and checks again on return", async () => {
+  const ready = { ...ours, state: "ready" as const };
+  let chosen = ready.id;
+  let credits = 0;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/api/ai") chosen = (JSON.parse(String(init?.body)) as { id: string }).id;
+    const ais = [ready, claude].map((ai) => ({ ...ai, chosen: ai.id === chosen }));
+    const left = chosen === ready.id ? { share: credits } : undefined;
+    const data = path === "/api/health" ? { ...health, ais, left, update: {} } : { ais, designs: [], roots: [] };
+    return Response.json({ ok: true, data });
+  }));
+  const { result } = renderHook(() => useMaker());
+  await waitFor(() => expect(result.current.now.health?.left?.share).toBe(0));
+  await act(async () => result.current.ai.change({ id: claude.id }));
+  expect(result.current.now.health?.left).toBeUndefined();
+  credits = 0.5;
+  await act(async () => result.current.ai.change({ id: ready.id }));
+  await waitFor(() => expect(result.current.now.health?.left?.share).toBe(0.5));
 });

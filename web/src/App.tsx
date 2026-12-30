@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { api } from "./api/client";
@@ -200,7 +200,7 @@ export function App() {
     // Sign-in is complete. Discovering other local AI tools can take several seconds.
     void api.aiLook().then(refresh).catch(() => undefined);
   }, [refresh]);
-  useEffect(() => asksAt(health?.account?.me), [health?.account?.me]);
+  useLayoutEffect(() => asksAt(health?.account?.me, health?.account?.session), [health?.account?.me, health?.account?.session]);
   // It was open while Open Maker became a newer one over there. As soon as nothing goes on here, it comes anew. What stands in the fields comes back.
   useEffect(() => {
     if (older && !now.working && !now.drawing && !now.settling) window.location.reload();
@@ -314,7 +314,11 @@ export function App() {
       void api.refreshCredits().then(refresh).catch(() => undefined);
     };
     window.addEventListener("focus", back);
-    return () => window.removeEventListener("focus", back);
+    window.addEventListener("online", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      window.removeEventListener("online", back);
+    };
   }, [account, refresh]);
   useNotices(designs, open);
   const folder = (stayed: boolean) => {

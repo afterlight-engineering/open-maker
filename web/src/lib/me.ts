@@ -39,6 +39,7 @@ function brought(): Me | null {
 
 let me: Me | null = brought();
 let inApp: string | undefined;
+let session: string | undefined;
 const where = () => inApp ?? document.documentElement.dataset.me;
 let asked = me !== null;
 let failed = false;
@@ -75,12 +76,13 @@ const listen = (tell: () => void) => {
 /** Once more: after an answer there is less left than before. */
 export const askAgain = () => {
   const at = where();
-  if (at && me) void ask(at);
+  if (at && (me || failed)) void ask(at);
 };
 
 /** In the app: somebody has signed in, or out again. */
-export function asksAt(at: string | undefined) {
-  if (at === inApp) return;
+export function asksAt(at: string | undefined, signIn?: string) {
+  if (at === inApp && signIn === session) return;
+  session = signIn;
   request++;
   inApp = at;
   [me, asked, failed] = [null, at !== undefined, false];

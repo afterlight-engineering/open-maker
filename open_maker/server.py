@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, quote, unquote
 from . import SOURCE, __version__, brought, files, hosted, outside, spot
 from .ai import AIs, looking_up
 from .ai.api_key import ApiKey
+from .ai.ours_ai import Session
 from .ai.tools import ASKED_AT, ToolDoor
 from .designs import Design, Designs, Version, is_link, now
 from .edits import Edit, wanted
@@ -121,7 +122,7 @@ class Maker:
         self.roots = Roots(self.settings, self.designs, shown)
         self.folder.sweep()
         self.port = 0  # the server that shows it says which one
-        self.left = hosted.Left(lambda **how: (self.ais.included or self.ais.key).client(**how))
+        self.left = hosted.Left(self.ais.key.client)
         self._one = threading.Lock()  # held while the AI that is included works on a message
 
     def about(self) -> dict[str, Any]:
@@ -138,10 +139,10 @@ class Maker:
     def _ours(self) -> dict[str, Any]:
         """Open Maker in the app: what is left, and where the account is, for whoever has signed in to it."""
 
-        if hosted.on() or not self.ais.ours.key():
+        if hosted.on() or not (session := self.ais.ours.session()):
             return {}
-        left = self.left.about() if self.ais.included else None
-        return {"account": {"out": f"{DOOR}/account", "me": "/api/me"}, **({"left": left} if left else {})}
+        left = session.left.about() if self.ais.included else None
+        return {"account": {"out": f"{DOOR}/account", "me": "/api/me", "session": session.number}, **({"left": left} if left else {})}
 
     def whole(self, design: Design) -> dict[str, Any]:
         """A design as the page opens it."""
@@ -173,7 +174,11 @@ class Maker:
         if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE:
             raise MakerError(422, "bad_message", f"Write a message of 1 to {MAX_MESSAGE} letters.")
         (ai, how), where = self.ais.for_a_turn(), spot.spot(given.get("spot"))
-        self._not_used_up(ai)
+        if "session" in given and (not isinstance(ai, Session) or given["session"] != ai.number):
+            raise MakerError(409, "signed_out", "Your sign-in changed. Check the account and send your message again.")
+        balance = ai.left if isinstance(ai, Session) else self.left
+        if getattr(ai, "included", False):
+            self._not_used_up(balance)
         items = self.brought.check(given.get("files"))
         design = self.designs.new(message, *_folder(given)) if given.get("design") is None else self.designs.open(given["design"])
         if given.get("shown") is not None:
@@ -203,8 +208,11 @@ class Maker:
                 turn.fail("Your AI stopped unexpectedly. Send the message again." + ("" if hosted.on() else " The Terminal shows why."))
             finally:
                 if included and alone:
-                    turn.ends_with(*self.left.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": how.model}, included.client))  # the page asks as soon as this message is over
-                    self._one.release()
+                    try:
+                        if not isinstance(included, Session) or included.owner.session() is included:
+                            turn.ends_with(*balance.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": how.model}))
+                    finally:
+                        self._one.release()
                 turn.seconds = round(time.monotonic() - begun)
                 if turn.stopped and not turn.trouble:
                     turn.fail("You stopped it.")
@@ -228,14 +236,15 @@ class Maker:
                 return True
         return False
 
-    def _not_used_up(self, ai: Any) -> None:
+    @staticmethod
+    def _not_used_up(balance: hosted.Left) -> None:
         """Before anything is begun, so that the words stay where they were typed."""
 
-        if getattr(ai, "included", False) and (self.left.share == 0 or self.left.full):
-            self.left.ask()  # it may have begun anew meanwhile
-            if self.left.full:
-                raise MakerError(409, "full", self.left.full)
-            if self.left.share == 0:
+        if balance.share == 0 or balance.full:
+            balance.ask()  # it may have begun anew meanwhile
+            if balance.full:
+                raise MakerError(409, "full", balance.full)
+            if balance.share == 0:
                 raise MakerError(409, "used_up", "You've used all of your credits.")
 
     @staticmethod
@@ -436,7 +445,10 @@ class Maker:
             if given.get("credits") is not True:
                 self.ais.look()
             if self.ais.included:
-                self.left.ask()  # somebody opened the page
+                if hosted.on():
+                    self.left.ask()
+                elif session := self.ais.ours.session():
+                    session.left.ask()
             return {"ais": self.ais.describe()}
         if path == "/api/ai/looks-up":
             if not hosted.looks_up():
@@ -548,7 +560,6 @@ class Maker:
             self.settings.set(ai_before=before)
         self.ais.change({"id": ours.id})
         self.ais.anew(ours.id)
-        self.left.share, self.left.more, self.left.full = None, None, ""
 
     def _resized(self, design: Design, before: Version, sizes: dict[str, float], bent: dict[str, float], edits: Sequence[Edit]) -> Version:
         """One version with everything that somebody changed by hand. Bending alone changes no shape, so nothing is drawn for it."""

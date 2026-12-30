@@ -492,7 +492,7 @@ export interface Health extends Limits {
   /** How much of the free use is left, from 0 to 1. Missing when nobody has said it, and with a key of one's own. */
   left?: Left;
   /** Where the account is on our website, and in the app (`me`) where the page asks who is signed in. */
-  account?: { out: string; me?: string };
+  account?: { out: string; me?: string; session?: string };
   /** Where the page asks, once, for what somebody typed before they signed in. */
   typed?: string;
   /** An AI that can may look things up on the web. Missing on a server where none can (`open_maker/hosted.py`): then there is no switch for it. */

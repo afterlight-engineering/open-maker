@@ -138,6 +138,7 @@ export const api = {
 };
 
 export interface Message {
+  session?: string;
   message: string;
   design?: string;
   shown?: number;

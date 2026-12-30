@@ -168,14 +168,13 @@ class Left:
     def __init__(self, client: Callable[..., Any]) -> None:
         self._client = client
 
-    def ask(self, after: Mapping[str, str] | None = None, of: Callable[..., Any] | None = None) -> tuple[str, int]:
-        """Whoever stands in front of the AI knows it. Anything but a plain answer means that nothing is said about it. ``after``: the headers of the message that
-        is over now, and ``of`` how the one is asked who answered it: somebody may have chosen another AI meanwhile. Then it comes back with a line about it, mostly an empty one, and how many credits it took."""
+    def ask(self, after: Mapping[str, str] | None = None) -> tuple[str, int]:
+        """Refresh this account's balance. After a message, also report what it cost."""
 
         import anthropic
 
         try:
-            said = (of or self._client)(timeout=SECONDS).get("/v1/left", cast_to=dict[str, Any], options={"headers": after} if after else {})
+            said = self._client(timeout=SECONDS).get("/v1/left", cast_to=dict[str, Any], options={"headers": after} if after else {})
             pots, over = said.get("pots"), said.get("over")
             self.share = float(said["share"]) if _is_share(said["share"]) else None
             plain = isinstance(pots, list) and isinstance(over, list) and all(isinstance(one, str) for one in over) and all(isinstance(one, dict) and isinstance(one.get("name"), str) and _is_whole(one.get("left")) and _is_whole(one.get("of")) for one in pots)

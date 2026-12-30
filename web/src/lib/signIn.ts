@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from "react";
 import type { Health } from "../api/types";
 
+/** Only messages for the signed-in local provider belong to its current session. */
+export const creditSession = (health: Health | null) => health?.ais.some((ai) => ai.chosen && ai.included) ? health.account?.session : undefined;
+
 export const canSignIn = (health: Health | null) => !!health && !health.hosted && !health.account && health.ais?.some((one) => one.included);
 
 

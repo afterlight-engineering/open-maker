@@ -8,6 +8,7 @@ import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permis
 import { goesTo, hasAddresses, inTheAddress } from "./lib/address";
 import { BEFORE, keepUnsent, wordsAtFirst } from "./lib/first";
 import { isAhead, isHosted } from "./lib/hosted";
+import { creditSession } from "./lib/signIn";
 import { giveBack } from "./lib/typed";
 
 /** Everything the page knows. The server has the truth: after each step it says what there is now. */
@@ -165,7 +166,12 @@ export function useMaker() {
     change(has);
   }, [change]);
 
-  const setAIs = useCallback((ais: AboutAI[]) => setNow((before) => (before.health ? { ...before, health: { ...before.health, ais } } : before)), []);
+  const setAIs = useCallback((ais: AboutAI[]) => setNow((before) => {
+    if (!before.health) return before;
+    const switchedAway = before.health.ais.some((ai) => ai.chosen && ai.included)
+      && !ais.some((ai) => ai.chosen && ai.included && ai.state !== "signed_out");
+    return { ...before, health: { ...before.health, ais, left: switchedAway ? undefined : before.health.left } };
+  }), []);
 
   const refresh = useCallback(async () => {
     try {
@@ -384,7 +390,7 @@ export function useMaker() {
     }
     const { design, version } = now;
     const talk = now.expects ? [] : now.talk;
-    const body: Message = { message };
+    const body: Message = { message, session: creditSession(now.health) };
     if (design) body.design = design.id;
     else Object.assign(body, into);
     if (version) body.shown = version.number;
@@ -458,8 +464,20 @@ export function useMaker() {
     refresh,
     send,
     ai: {
-      look: () => api.aiLook().then(({ ais }) => setAIs(ais)),
-      change: (what: Parameters<typeof api.ai>[0]) => api.ai(what).then(({ ais }) => setAIs(ais)),
+      look: async () => {
+        const { ais } = await api.aiLook();
+        setAIs(ais);
+        if (ais.some((ai) => ai.chosen && ai.included)) await refreshQuietly();
+      },
+      change: async (what: Parameters<typeof api.ai>[0]) => {
+        const previous = latest.current.health?.ais.find((ai) => ai.chosen);
+        const { ais } = await api.ai(what);
+        setAIs(ais);
+        if (!previous?.included && ais.some((ai) => ai.chosen && ai.included)) {
+          await api.refreshCredits().catch(() => null);
+          await refreshQuietly();
+        }
+      },
       test: (id: string) => api.aiTest(id).then(({ ais }) => setAIs(ais)),
     },
     clear: () => change({ trouble: null }),

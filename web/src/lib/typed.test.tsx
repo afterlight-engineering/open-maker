@@ -73,3 +73,16 @@ it("keeps the words of a field that goes in the moment in which it gets them bac
   renderHook(() => useTyped("box:tray", "", later));
   expect(later).not.toHaveBeenCalled();
 });
+
+it("keeps a newer draft when an earlier message comes back, even after switching designs", async () => {
+  const Field = await page();
+  const { giveBack } = await import("./typed");
+  const open = render(<Field of="box:tray" />);
+  fireEvent.change(field(), { target: { value: "New draft" } });
+  giveBack("box:tray", "Earlier message");
+  expect(field()).toHaveValue("New draft");
+  open.unmount();
+  giveBack("box:tray", "Earlier message");
+  render(<Field of="box:tray" />);
+  expect(field()).toHaveValue("New draft");
+});

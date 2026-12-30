@@ -9,6 +9,7 @@ export interface Waiting {
   /** What goes along. One without a number of its own is gone: Open Maker started again since. */
   files: Card[];
   at: number;
+  session?: string;
   /** It doesn't go off by itself any more: somebody has to press. */
   held?: boolean;
 }
@@ -54,7 +55,7 @@ function listen(one: () => void) {
 export const useThose = (design: string | null): Waiting[] => useSyncExternalStore(listen, () => (design && all[design]) || NONE);
 export const useAll = (): All => useSyncExternalStore(listen, () => all);
 
-export const wait = (design: string, text: string, files: Card[]) => change(design, (ones) => [...ones, { key: `${Date.now()}-${++numbers}`, text, files, at: Date.now() }]);
+export const wait = (design: string, text: string, files: Card[], session?: string) => change(design, (ones) => [...ones, { key: `${Date.now()}-${++numbers}`, text, files, session, at: Date.now() }]);
 
 /** From now on these need somebody who presses. */
 export const hold = (design: string, which: (one: Waiting) => boolean = () => true) => change(design, (ones) => ones.map((one) => (which(one) ? { ...one, held: true } : one)));
@@ -70,10 +71,10 @@ export function takeAway(design: string, key: string): Waiting | undefined {
  * Takes out what goes as one message now: the first ones, as many as fit. Whoever sends has to take them first, so that two windows
  * never send the same. `held`: also those that somebody has to press for.
  */
-export function claim(design: string, letters: number, files: number, held: boolean): Waiting[] {
+export function claim(design: string, letters: number, files: number, held: boolean, session?: string): Waiting[] {
   let mine: Waiting[] = [];
   change(design, (ones) => {
-    const may = ones.filter((one) => held || !one.held);
+    const may = ones.filter((one) => held || (!one.held && one.session === session));
     let [long, many] = [-2, 0];
     const over = may.findIndex((one, at) => {
       long += one.text.length + 2;

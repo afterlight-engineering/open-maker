@@ -279,7 +279,7 @@ class AIs:
         state, says = self._state(id_)
         if state in ("missing", "no_key", "signed_out"):
             raise MakerError(409, "ai_not_ready", says if state == "signed_out" or hosted.on() else f"{self._about(id_)['name']}: {says}")
-        return self.all[id_], self._how(id_)
+        return (self.ours.for_message() if id_ == OURS else self.all[id_]), self._how(id_)
 
     def look_up(self, on: Any) -> None:
         """Whether an AI may look things up on the web. Claude Code asks for each search. The others don't, so they are stopped when this is switched off."""
