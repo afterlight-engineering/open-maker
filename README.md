@@ -47,16 +47,9 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 **Or download the app.** It's the same Open Maker, in a window of its own.
 
 > [!WARNING]
-> **Macs and Windows will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. That will come. For now, open it like this. You only have to do it once.
+> **Windows will stop the app the first time.** It doesn't have Microsoft's signature yet, so Windows doesn't know us. When it says *Windows protected your PC*, press **More info**, then **Run anyway**. You only have to do it once. Don't want to see that at all? `npx open-maker` from above worked without it when we tried it.
 >
-> | | On a Mac | On Windows |
-> | --- | --- | --- |
-> | **You'll see** | "Open Maker" Not Opened | Windows protected your PC |
-> | **1** | Press **Done**, not *Move to Trash* | Press **More info** |
-> | **2** | Open **System Settings**, then **Privacy & Security**, and scroll down | Press **Run anyway** |
-> | **3** | Next to Open Maker, press **Open Anyway**, then **Open**. Your Mac may ask for your password | |
->
-> Don't want to see that at all? On a Mac, `npx open-maker` from above works without it. On Windows it did when we tried it.
+> On a Mac the app opens at once. Apple has checked it.
 
 <p align="center">
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>

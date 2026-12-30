@@ -207,7 +207,7 @@ def test_installed_model_names_stay_out_of_advice(maker: Maker, engine: Review, 
     from open_maker.printers import printer
     from open_maker.printing import advice, slicers
 
-    monkeypatch.setattr(printer, "chosen", lambda *args: {"name": "My custom model", "kind": "filament", "size": [256, 256, 256]})
+    monkeypatch.setattr(printer, "chosen", lambda *args, for_slice=False: {"name": "My custom model", "kind": "filament", "size": [256, 256, 256]})
     monkeypatch.setattr(maker.ais, "advice_identity", lambda: "test")
     monkeypatch.setattr(slicers, "Native", Review)
     monkeypatch.setattr(engine, "base", lambda *_: {}, raising=False)

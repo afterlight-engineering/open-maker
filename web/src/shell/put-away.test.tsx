@@ -99,6 +99,25 @@ describe("taking a design along", () => {
 });
 
 describe("deleting", () => {
+  it.each(["tray", "vase"])("only undoes the completed part of a failed deletion with %s open", async (open) => {
+    const asked = server({
+      "/api/designs/delete": { ...all, deleted: ["k1"], removed: ["vase"], trouble: "Tray could not be deleted.", stopped: 0 },
+      "/api/deleted/back": { ...all, back: ["vase"] },
+    });
+    function Page() {
+      const { does, line } = useActions({ open, ...around });
+      return <><button onClick={() => does.delete([one("Vase"), one("Tray"), one("Mug")])}>Delete selected</button>{line}</>;
+    }
+    render(<Page />);
+    await userEvent.click(screen.getByRole("button", { name: "Delete selected" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Vase.*deleted.*Tray could not be deleted/);
+    expect(around.onGone).toHaveBeenCalledTimes(open === "vase" ? 1 : 0);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(around.onAll).toHaveBeenCalledTimes(2));
+    expect(asked.at(-1)).toEqual(["/api/deleted/back", { deleted: ["k1"] }]);
+    expect(around.onOpen).toHaveBeenCalledTimes(open === "vase" ? 1 : 0);
+  });
+
   it("goes at once, and Undo brings it back and opens it again", async () => {
     const asked = server({ "/api/designs/delete": { ...all, deleted: ["k1"], stopped: 1 }, "/api/deleted/back": { ...all, back: ["vase"] } });
     render(<Mine designs={[one("Vase"), one("Tray")]} open="vase" />);

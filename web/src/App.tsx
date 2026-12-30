@@ -52,6 +52,7 @@ import { useWaits } from "./waits";
 import { Without3D } from "./Without3D";
 import { below } from "./lib/below";
 import { lastView, pendingSlice, rememberView } from "./printing/sliceSession";
+import { AgentPanel, useAgentReview } from "./printing/AgentReview";
 import { PrintPage } from "./printing/PrintPage";
 import { SliceCheck } from "./printing/SliceAdvice";
 import type { SliceSource } from "./printing/SlicePreview";
@@ -101,18 +102,19 @@ export function App() {
   const [reads, setReads] = useState<number | null>(null); // the same while somebody reads the last answer
   const [tall, staysRef] = useTall(); // what stays below while the sheet is away
   const [printRequest, setPrintRequest] = useState<{ revision: string; fix: boolean; sending: boolean } | null>(null);
-  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null }, small !== null, phone && !talk.at(-1)?.trouble, printRequest?.fix === true);
   const [spot, setSpot] = useState<AreaSelection | null>(null);
   /** Print or the hosted checks are open. Another request brings the checks into view again. */
   const [checking, setChecking] = useState(0);
-  const printing = !hosted && checking > 0;
   const ownPrinter = design ? health?.own_printers?.[design.id] : undefined;
   const chosenPrinter = ownPrinter ?? health?.printer;
   // Colours and printer changes in Adjust can leave the design version unchanged.
   const printSetup = () => JSON.stringify([design?.title, design?.filament, design?.dressed, chosenPrinter]);
+  const agent = useAgentReview(version?.design, version?.number, printSetup(), maker.tell);
+  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null }, small !== null, phone && !talk.at(-1)?.trouble, printRequest?.fix === true || !!agent.current);
+  const printing = !hosted && (checking > 0 || !!agent.current);
   const [savedPreview, setSavedPreview] = useState<string>();
   const [checkSlice, setCheckSlice] = useState(true);
-  if (checkSlice && place === "make" && version && health && design) {
+  if (checkSlice && !agent.current && place === "make" && version && health && design) {
     setCheckSlice(false);
     const interrupted = pendingSlice(version.design, version.number);
     const view = lastView(version.design, version.number, printSetup());
@@ -137,7 +139,8 @@ export function App() {
   const [lastSlicer, setLastSlicer] = useState<{ design: string; name: string }>();
   const designSlicer = lastSlicer && lastSlicer.design === design?.id ? lastSlicer.name : ownPrinter?.slicer;
   const [preview, setPreview] = useState<{ revision: string; source: SliceSource } | null>(null);
-  const sliced = printing && printRevision && preview?.revision === printRevision && !now.working && !now.drawing ? preview.source : undefined;
+  const activePreview = agent.current ? agent.source : preview?.revision === printRevision ? preview.source : undefined;
+  const sliced = printing && printRevision && !now.working && !now.drawing ? activePreview : undefined;
   const onPreview = (source: SliceSource | null) => setPreview(source && printRevision ? { revision: printRevision, source } : null);
   const [lastPrintRevision, setLastPrintRevision] = useState<string | null>(null);
   if (adjustingPrint && (printing || lastPrintRevision !== printRevision || adjustingPrint !== printSetup())) setAdjustingPrint(null);
@@ -158,6 +161,7 @@ export function App() {
   if (printerChanges !== now.printerChanges || setupChanges !== now.setupChanges) {
     if (printerChanges !== now.printerChanges) setLastSlicer(undefined);
     setSetupChanges(now.setupChanges);
+    if (agent.current) agent.close();
     setPrinterChanges(now.printerChanges);
     setPreview(null);
     if (version && !hosted) {
@@ -231,7 +235,10 @@ export function App() {
     setPart((is) => section ?? is ?? "ai");
   };
   const sheet = (which: "adjust" | "chat" | null, read = false) => {
-    if (phone && sliced && which) setPreview(null);
+    if (phone && sliced && which) {
+      if (agent.show) agent.show(false);
+      else setPreview(null);
+    }
     setReads(read ? Math.max(share, MOST) : null);
     setFolded({ adjust: which !== "adjust", chat: which !== "chat" });
   };
@@ -300,7 +307,19 @@ export function App() {
   const waits = useWaits({ now, ready: usable(ai), brought, designs, onOpen: open, onSend: (text, cards) => maker.send(text, null, cards), onBehind: maker.catchUp });
   const busy = now.working || now.drawing || waits.going || Boolean(designs?.some((one) => one.busy));
   const relaunches = useRelaunch(health, busy, () => void maker.refresh());
+  const [activity, setActivity] = useState<SliceActivity | null>(null);
   const outside = useOutside({
+    printBusy: printing || !!adjustingPrint || reviewing || place === "print",
+    reviewBlocked: !!activity?.busy || now.working || gone,
+    onReview: (review, inspected) => {
+      setCheckSlice(false);
+      setChecking(0);
+      setAdjustingPrint(null);
+      setReviewRequest("");
+      setPreview(null);
+      agent.open(review, inspected);
+      setFolded({ adjust: false, chat: small ? true : null });
+    },
     open: place === "make" && part === null ? (design?.id ?? null) : null, // else something else is on the screen
     middle: (now.working && !now.visitor) || now.drawing || now.settling || changes.unsaved || brought.waiting.length > 0 || part !== null || panel !== null,
     unsaved: changes.unsaved,
@@ -308,10 +327,11 @@ export function App() {
       void api.designs().then(onAll, () => undefined);
       if (design && those.includes(design.id)) void maker.follow(design.id).catch(() => undefined);
     },
-    onOpen: async (one) => {
+    onOpen: async (one, expected) => {
       setPart(null);
       setPlace("make");
-      return (await maker.open(one)) !== null;
+      const opened = await maker.open(one);
+      return !!opened && (expected === undefined || opened.shown === expected);
     },
   });
   useStepKeys(undo, redo, place === "make" && part === null && panel === null);
@@ -341,6 +361,7 @@ export function App() {
   /** What opens there measures by itself, and what it measures is what one sees. */
   const check = async (open: number, preview = false) => {
     if (open && !(await maker.save())) return;
+    if (agent.current) agent.close();
     if (open && version && !printing) rememberView(version.design, version.number, preview ? "preview" : "prepare");
     setFolded((is) => ({ ...is, adjust: false }));
     setChecking(open);
@@ -384,15 +405,20 @@ export function App() {
   const measure = () => maker.check();
   const [codeHost, setCodeHost] = useState<HTMLDivElement | null>(null);
   const [printCard, setPrintCard] = useState<HTMLElement | null>(null);
-  const [activity, setActivity] = useState<SliceActivity | null>(null);
   const [arrangement, setArrangement] = useState<PlateOverview | null>(null);
-  const [sliceFile, setSliceFile] = useState<SliceFile | null>(null);
+  const [manualFile, setSliceFile] = useState<SliceFile | null>(null);
+  const sliceFile = agent.current?.file ?? manualFile;
   const [printPath, setPrintPath] = useState<HTMLElement | null>(null);
   const aiReady = usable(ai) && ai?.state !== "failed";
   const activityNote = useMemo(() => activity && <SliceNote activity={activity} />, [activity]);
+  const prepare = () => { agent.close(); setChecking(1); };
   const print = design && version && printRevision ? (
     <PrintSidebar
       key={now.printerChanges}
+      agent={agent.current && {
+        panel: <AgentPanel opened={agent.current} prepare={prepare} preview={() => agent.show?.(true)} />,
+        prepare, adjust: agent.close,
+      }}
       onPlugins={() => setPlace("plugins")}
       reviewKey={printSetup()}
       active={(printing || reviewing) && place === "make"}

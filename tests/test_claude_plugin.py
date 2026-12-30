@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from open_maker import __version__
+from open_maker import __version__, mcp_slices
 from open_maker.mcp_server import ABOUT, TOOLS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +78,31 @@ def test_claude_speaks_with_the_open_maker_that_is_installed(speak: Speak) -> No
     assert hello["result"]["serverInfo"] == {"name": "open-maker", "title": "Open Maker", "version": __version__}
     assert hello["result"]["instructions"] == ABOUT and tools["result"]["tools"] == TOOLS
     assert not (home / "settings").exists()  # nothing was started yet: Claude only looked
+
+
+@needs_node
+def test_claude_can_read_the_installed_slicing_guide_before_starting_a_design(speak: Speak) -> None:
+    home = speak.home  # type: ignore[attr-defined]
+    install(home)
+    uri = "open-maker://how-to-slice"
+    _, listed, page = speak(("initialize", HELLO), ("resources/list", {}), ("resources/read", {"uri": uri}))
+    assert uri in {item["uri"] for item in listed["result"]["resources"]}
+    [content] = page["result"]["contents"]
+    assert content["uri"] == uri and content["mimeType"] == "text/markdown"
+    assert content["text"] == (ROOT / "open_maker/ai/how-to-slice.md").read_text(encoding="utf-8")
+    assert uri in text("skills/design-for-3d-printing/SKILL.md")
+    assert not (home / "settings").exists()
+
+
+def test_slicing_example_uses_the_public_tool_arguments() -> None:
+    guide = (ROOT / "open_maker/ai/how-to-slice.md").read_text(encoding="utf-8")
+    calls = json.loads(guide.split("```json\n")[1].split("```")[0])
+    assert [call["name"] for call in calls] == ["plan_slice", "slice", "slice_status", "open_window"]
+    tools = {tool["name"]: tool["inputSchema"] for tool in TOOLS}
+    for call in calls:
+        name, args = call["name"], call["arguments"]
+        assert set(tools[name]["required"]) <= args.keys() <= tools[name]["properties"].keys()
+        mcp_slices.validate(name, args)
 
 
 @needs_node
@@ -151,6 +176,6 @@ def test_what_is_said_about_the_tools_is_true() -> None:
     names = {tool["name"] for tool in TOOLS} | {"how_to_get_open_maker"}
     skill = text("skills/design-for-3d-printing/SKILL.md")
     assert skill.startswith("---\nname: design-for-3d-printing\ndescription: ")
-    assert set(re.findall(r"`(\w+)`", skill)) <= names
-    assert len(TOOLS) == 12 and "Claude gets twelve tools" in text("README.md")
+    assert {"plan_slice", "slice", "slice_status", "open_window"} <= set(re.findall(r"`(\w+)`", skill)) <= names
+    assert len(TOOLS) == 15 and "Claude gets fifteen tools" in text("README.md")
     assert len(re.findall(r"^- “.+”$", text("README.md"), re.MULTILINE)) >= 3  # examples, which the directory asks for

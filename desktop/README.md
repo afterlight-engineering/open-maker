@@ -93,10 +93,11 @@ npm run win         # the app and its installer, in release.noindex
 
 It has to have a release inside, or it would never look for a new version: `python tools/release.py --code <folder>` makes one of your commit, and `OPEN_MAKER_RELEASE` names the folder for `npm run win`. For an app that is only for you, say `OPEN_MAKER_PREVIEW=1` instead. `.github/workflows/windows-installer.yml` makes the one for everybody, for each pull request, and installs, tries and removes it there.
 
+`npm run mac` signs the app without Apple, so another Mac asks before it opens it. A release is signed with the Developer ID of Wular Ltd and notarized by Apple: `release.sh` makes it with `signed.yml`, which says what that Mac needs.
+
 `tools/release.py` does all of it for a release, with `release.sh`. The list is signed twice: without the app, for the app to carry, and then with it, for everybody.
 
 ## What isn't there yet
 
 - **Microsoft's signature,** and Windows on other processors. The installer is only for ordinary (x64) ones. Without a signature Windows warns before it starts the downloaded file.
 - **Macs with Intel.** The app is only made for Apple silicon. It needs macOS 13. In the Terminal, Open Maker runs from macOS 12 on.
-- **Apple's signature.** Without it macOS doesn't open a downloaded app at once. The person has to allow it, in *System Settings*, *Privacy & Security*, with *Open Anyway* and then *Open*. [Apple says how](https://support.apple.com/en-us/102445). That is once, for the first app: the ones that the app brings by itself have no mark of a download.
