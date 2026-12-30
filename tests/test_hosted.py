@@ -330,6 +330,11 @@ def test_what_needs_a_computer_of_ones_own_can_not_be_asked_for(ask: Ask) -> Non
         assert (status, answer["error"]["code"]) == (404, "not_here"), path
 
 
+def test_the_print_panel_is_not_available_on_the_website(ask: Ask) -> None:
+    status, answer = ask("/api/printing")
+    assert status == 404 and answer["error"]["code"] == "not_here"
+
+
 def test_no_agent_is_looked_for_and_no_folder_offered(maker: Maker, ask: Ask) -> None:
     assert list(maker.ais.all) == ["api-key"] and not health(ask)["takes"]["folder"]
     assert ask("/api/ai", {"id": "agent", "command": "rm -rf /"})[0] == 422
