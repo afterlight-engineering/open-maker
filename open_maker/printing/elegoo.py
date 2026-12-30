@@ -75,6 +75,9 @@ class Saturn:
         self.model = self._model()
         self.cancelled = threading.Event()
         self._uploaded: str | None = None
+        self._clear: tuple[str, str, str] | None = None
+        self._task: tuple[str, str] | None = None
+        self.finished = False
 
     def _model(self) -> str:
         attr = sdcp.command(self.device, 1)
@@ -95,9 +98,28 @@ class Saturn:
     def close(self) -> None:
         self.cancelled.set()
 
+    def _read(self, until: float | None = None) -> tuple[PrintState, tuple[str, str]]:
+        try:
+            raw = sdcp.command(self.device, 0, until=until) if until is not None else sdcp.command(self.device, 0)
+            state = _report(raw)
+            info = raw["PrintInfo"]
+            file = info.get("Filename") or ""
+            task = info.get("TaskId", info.get("TaskID", ""))
+            if not isinstance(file, str) or not isinstance(task, (str, int)):
+                raise ValueError
+        except (MakerError, ValueError):
+            self._clear = None
+            self.finished = False
+            raise
+        identity = file.removeprefix("/local/"), str(task)
+        if self._clear != (state["state"], *identity):
+            self._clear = None
+        self.finished = state["state"] == "done" and self._task == identity
+        return state, identity
+
     def state(self) -> PrintState:
         try:
-            return _report(sdcp.command(self.device, 0))
+            return self._read()[0]
         except ValueError:
             return {"state": "unseen", "done": None, "layer": None, "layers": None, "seconds_left": None,
                     "nozzle_c": None, "bed_c": None,
@@ -115,9 +137,25 @@ class Saturn:
     def light(self, on: bool) -> None:
         raise MakerError(409, "no_light", "The Saturn has no light control here.")
 
-    def _require(self, *states: State) -> None:
-        if self.cancelled.is_set() or self.state()["state"] not in states:
+    def _require(self, *states: State) -> tuple[str, str, str]:
+        try:
+            state, identity = self._read()
+        except ValueError:
+            raise MakerError(409, "saturn_busy", "Check the current state on the Saturn before continuing.") from None
+        if self.cancelled.is_set() or state["state"] not in states:
             raise MakerError(409, "saturn_busy", "Check the current state on the Saturn before continuing.")
+        return state["state"], *identity
+
+    def confirm(self, name: str) -> None:
+        self._clear = None
+        if name != self._uploaded:
+            raise MakerError(409, "not_sent", "Send this plate again before printing.")
+        self._clear = self._require("ready", "done")
+
+    def _control(self, *states: State) -> None:
+        _, file, task = self._require(*states)
+        if self._task != (file, task):
+            raise MakerError(409, "other_print", "This print wasn't verified here. Use the controls on the Saturn.")
 
     def send(self, file: Path) -> str:
         if file.suffix != ".goo" or not 0 < file.stat().st_size <= MAX_FILE:
@@ -133,6 +171,7 @@ class Saturn:
         name = sdcp.upload(self.device, content, cancelled)
         if cancelled.is_set():
             raise MakerError(409, "old_print", "This plate changed during the upload.")
+        self._clear = None
         self._uploaded = name
         return name
 
@@ -141,6 +180,10 @@ class Saturn:
         if not word or name != self._uploaded:
             raise MakerError(403, "confirm_print", "Send the plate and confirm this print.")
         self._require("ready", "done")
+        if self._clear is None:
+            raise MakerError(409, "plate_changed", "Check the plate, resin and lid again before starting.")
+        self._clear = None
+        self._task = None
         self._uploaded = None
         sdcp.command(self.device, 128, {"Filename": f"/local/{name}", "StartLayer": 0})
 
@@ -149,25 +192,25 @@ class Saturn:
             raise MakerError(409, "not_sent", "Send the plate before printing.")
         until = time.monotonic() + 60
         while time.monotonic() < until and not self.cancelled.is_set():
-            raw = sdcp.command(self.device, 0, until=until)
             try:
-                state = _report(raw)
+                state, identity = self._read(until)
             except ValueError:
                 break
-            if state["state"] in ("heating", "printing", "paused", "done") and raw["PrintInfo"].get("Filename") in (name, f"/local/{name}"):
+            if state["state"] in ("heating", "printing", "paused", "done") and identity[0] == name:
+                self._task = identity
                 return state
             if state["state"] not in ("ready", "done") or self.cancelled.wait(1):
                 break
         raise MakerError(409, "start_unverified", "Check the Saturn. It did not confirm this plate is printing.")
 
     def pause(self) -> None:
-        self._require("printing", "heating")
+        self._control("printing", "heating")
         sdcp.command(self.device, 129)
 
     def go_on(self) -> None:
-        self._require("paused")
+        self._control("paused")
         sdcp.command(self.device, 131)
 
     def stop(self) -> None:
-        self._require("heating", "printing", "paused")
+        self._control("heating", "printing", "paused")
         sdcp.command(self.device, 130)

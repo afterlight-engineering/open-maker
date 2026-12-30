@@ -340,3 +340,17 @@ def test_a_file_of_a_slicer_that_is_none_breaks_nothing(ask: Ask, text: bytes) -
     file.parent.mkdir(parents=True)
     file.write_bytes(text)
     assert ask("/api/printer/slicers", {})[1]["data"]["found"] == []
+
+
+def test_a_replaced_mesh_is_checked_again(ask: Ask, maker: Maker) -> None:
+    design = a_block(maker, 20, 20, 20)
+    assert ask("/api/printer", {"name": A1})[0] == 200
+    assert checked(ask, design.id)["fits"]["status"] == "good"
+    (design.folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (300, 300, 300))))
+    assert checked(ask, design.id)["fits"]["status"] == "look"
+
+
+def test_a_nozzle_must_reach_both_dimensions() -> None:
+    profile = {"printable_area": ["0x0", "350x0", "350x320", "0x320"], "printable_height": "325",
+               "extruder_printable_area": ["0x0,310x0,310x400,0x400"]}
+    assert slicers._size(profile) == [310, 320, 325]

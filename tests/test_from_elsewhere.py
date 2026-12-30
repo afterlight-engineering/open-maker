@@ -36,7 +36,7 @@ BAD = {
     "other kinds": '{"format": 1, "title": {}, "made_at": [], "shown": "x", "versions": {"a": 1}, "sessions": 5, "filament": [1], "unsaved": [[]], "parts": {"a": {"hexes": 7}}}',
     "null everywhere": '{"format": 1, "title": null, "made_at": null, "shown": null, "versions": [null], "sessions": null, "filament": null, "unsaved": null, "parts": null, "sizes": null, "size_mm": null, "schema": null, "notes": null}',
 }
-FILES = ("design.json", "talk.json", "colours.json", "1/version.json", "1/steps.json", Designs.SCENE, "files/" + ID + "/.about.json")
+FILES = ("design.json", "talk.json", "colours.json", "1/version.json", "1/steps.json", "1/slice-example.mac", Designs.SCENE, "files/" + ID + "/.about.json")
 
 
 def block(maker: Maker, title: str) -> Design:

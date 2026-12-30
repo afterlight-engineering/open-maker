@@ -182,6 +182,14 @@ def test_changed_mesh_cannot_use_an_old_report_or_download(ask: Ask, maker: Make
     ticket = ask(ESTIMATE, {**given, "background": True})[1]["data"]
     until(lambda: ask("/api/slicing/status", ticket)[1]["data"]["state"] == "done")
     url = ask("/api/slicing/status", ticket)[1]["data"]["result"]["download"]
+    assert ask("/api/check", given)[1]["data"]["rows"][-3:] != resin_checks.pending()
+    large = a_block(maker, 300, 300, 300)
+    mesh.write_bytes(maker.designs.version(large, 1).stl)
+    rows = ask("/api/check", given)[1]["data"]["rows"]
+    assert next(row for row in rows if row["id"] == "fits")["status"] == "look"
+    assert rows[-3:] == resin_checks.pending()
+    assert ask(url)[0] == 404
+    assert ask(ESTIMATE, given)[1]["error"]["code"] == "too_large"
     mesh.write_bytes(b"broken")
     assert ask(url)[0] == 404
     assert ask(ESTIMATE, given)[1]["error"]["code"] == "bad_mesh"

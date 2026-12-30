@@ -240,7 +240,7 @@ class Designs:
         self.one_at_a_time: Path | None = None  # a file that whoever changes a design holds: an app and the Terminal may both have an Open Maker running
         self._holds = 0  # how often this one holds it, under the gate
         self.resin_checks = Reports()
-        self._meshes: OrderedDict[tuple[str, int], list[Triangle]] = OrderedDict()
+        self._meshes: OrderedDict[tuple[str, int], tuple[bytes, list[Triangle]]] = OrderedDict()
         self._sizes: dict[tuple[str, int, str], list[float] | None] = {}  # how large each one is in all, for the list
 
     # The folders
@@ -902,7 +902,7 @@ class Designs:
             design.shown = number
             design.unsaved.pop(str(saves), None)
             self._save(design)
-            self._keep(design.id, number, list(drawn.triangles))
+            self._keep(design.id, number, hashlib.sha256(drawn.stl).digest(), list(drawn.triangles))
             return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {})
 
     @writes
@@ -962,19 +962,21 @@ class Designs:
 
     def triangles(self, design: Design, version: Version) -> list[Triangle]:
         slot = (design.id, version.number)
+        raw = version.stl
+        digest = hashlib.sha256(raw).digest()
         with self._lock:
-            if slot in self._meshes:
+            if (previous := self._meshes.get(slot)) and previous[0] == digest:
                 self._meshes.move_to_end(slot)
-                return self._meshes[slot]
+                return previous[1]
         try:
-            triangles = read_stl_bytes(version.stl)[1]
+            triangles = read_stl_bytes(raw)[1]
         except (OSError, ValueError) as exc:
             raise MakerError(404, "unknown_version", "This version's mesh is damaged.") from exc
-        return self._keep(*slot, triangles)
+        return self._keep(*slot, digest, triangles)
 
-    def _keep(self, design_id: str, number: int, triangles: list[Triangle]) -> list[Triangle]:
+    def _keep(self, design_id: str, number: int, digest: bytes, triangles: list[Triangle]) -> list[Triangle]:
         with self._lock:
-            self._meshes[design_id, number] = triangles
+            self._meshes[design_id, number] = digest, triangles
             while len(self._meshes) > MESHES_IN_MEMORY:
                 self._meshes.popitem(last=False)
         return triangles

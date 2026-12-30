@@ -170,6 +170,7 @@ def test_the_page_controls_a_simulated_print_over_stdio(ask: Ask, maker: Maker, 
     assert ask("/api/printing/start", {**given, "word": word})[0] == 403
     assert ask("/api/printing")[1]["data"]["panel"]["state"]["state"] == "heating"
 
+    assert not maker.updates._idle()
     clock.write_text("5", encoding="utf-8")
     assert ask("/api/printing/pause", {"panel": panel})[0] == 200
     assert ask("/api/printing")[1]["data"]["panel"]["state"]["state"] == "paused"
@@ -178,6 +179,7 @@ def test_the_page_controls_a_simulated_print_over_stdio(ask: Ask, maker: Maker, 
     clock.write_text("10", encoding="utf-8")
     assert ask("/api/printing")[1]["data"]["panel"]["state"]["state"] == "done"
 
+    assert maker.updates._idle()
     driver = maker.printing._panel
     assert driver is not None and driver.printer is not None and driver.slicer is not None
     assert ask("/api/printing/close", {"panel": panel})[0] == 200
@@ -285,3 +287,33 @@ def test_switching_off_an_open_printer_closes_its_process_immediately(
     assert ask("/api/plugins/switch", {"name": "pretend-printer", "yes": False})[0] == 200
     assert panel.printer.client.process.poll() is not None
     assert maker.printing._panel is None
+
+
+def test_a_changed_print_file_invalidates_the_confirmation(ask: Ask, maker: Maker, local_printing: tuple[Path, Path, Path]) -> None:
+    panel = _open(ask)
+    given = {"panel": panel, "job": _slice(ask, maker, panel)}
+    assert ask("/api/printing/send", given)[0] == 200
+    word = ask("/api/printing/confirm", {**given, "plate_empty": True})[1]["data"]["word"]
+    current = maker.printing._panel
+    assert current and current.prepared
+    current.prepared.slice["file"].write_bytes(b"changed")
+    assert ask("/api/printing/start", {**given, "word": word})[0] == 409
+    assert ask("/api/printing")[1]["data"]["panel"]["job"] is None
+    assert _slice(ask, maker, panel) != given["job"]
+
+
+def test_plugin_slices_only_the_checked_design(ask: Ask, maker: Maker, local_printing: tuple[Path, Path, Path]) -> None:
+    panel = _open(ask)
+    assert ask("/api/printer", {"name": A1})[0] == 200
+    large = a_block(maker, 300, 300, 300)
+    small = a_block(maker, 20, 20, 20)
+    request = {"panel": panel, "number": 1, "material": "PLA", "use": "every_day"}
+    assert ask("/api/printing/slice", {**request, "design": large.id})[0] == 422
+    job = ask("/api/printing/slice", {**request, "design": small.id})[1]["data"]["job"]
+    given = {"panel": panel, "job": job["id"]}
+    assert ask("/api/printer", {"design": large.id, "name": "Bambu Lab A1 mini"})[0] == 200
+    assert ask("/api/printing/send", given)[0] == 200
+    word = ask("/api/printing/confirm", {**given, "plate_empty": True})[1]["data"]["word"]
+    (small.folder / "1" / "part.stl").write_bytes(maker.designs.version(large, 1).stl)
+    assert ask("/api/printing/start", {**given, "word": word})[0] == 409
+    assert ask("/api/printing/confirm", {**given, "plate_empty": True})[0] == 409

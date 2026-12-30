@@ -30,6 +30,7 @@ CONTENT = GOO[:-8] + bytes(sdcp.CHUNK) + GOO[-8:]
 
 
 class Peer(ThreadingHTTPServer):
+    task = "first"
     step = 0
     filename = ""
     reject = False
@@ -80,8 +81,8 @@ class Handler(BaseHTTPRequestHandler):
                 if cmd == 1:
                     result = {"Topic": f"sdcp/attributes/{BOARD}", "Attributes": {"ResolutionX": 11520, "ResolutionY": 5120}}
                 elif cmd == 0:
-                    info = {"Status": peer.step, "CurrentLayer": 20, "TotalLayer": 80, "CurrentTicks": 1500,
-                            "TotalTicks": 16500, "Filename": "wrong.goo" if peer.wrong_file else peer.filename}
+                    info = {"Status": peer.step, "TaskId": peer.task, "CurrentLayer": 20, "TotalLayer": 80, "CurrentTicks": 1500,
+                            "TotalTicks": 16500, "Filename": "wrong.goo" if peer.wrong_file and peer.step else peer.filename}
                     result = {"Topic": f"sdcp/status/{BOARD}", "Status": {
                         "CurrentStatus": [0 if peer.step in (0, 8, 9) else 1], "PrintInfo": info}}
                 else:
@@ -235,7 +236,7 @@ def test_lost_connection_never_reports_ready(monkeypatch: pytest.MonkeyPatch, pe
         saturn.pause()
 
 
-def test_close_during_send_discards_the_upload(ask: Ask, prepared: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_close_during_send_discards_the_upload(ask: Ask, maker: Maker, prepared: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     begun, finish = threading.Event(), threading.Event()
     replies = []
 
@@ -249,12 +250,15 @@ def test_close_during_send_discards_the_upload(ask: Ask, prepared: dict[str, Any
     worker.start()
     try:
         assert begun.wait(5)
+        assert not maker.updates._idle()
         assert ask(ROOT + "/send", prepared)[0] == 409
         assert ask(ROOT + "/close", prepared)[0] == 200
+        assert maker.print_busy
     finally:
         finish.set()
         worker.join(10)
     assert replies[0][0] == 409
+    assert not maker.print_busy
     assert ask(ROOT)[1]["data"]["panel"] is None
 
 
@@ -292,3 +296,39 @@ def test_expires_discovery_and_rejects_network_addresses(monkeypatch: pytest.Mon
     for value in (token, DEVICE.address, {}, None):
         with pytest.raises(MakerError):
             discovery.select(value)
+
+
+def test_confirmation_requires_an_idle_and_unchanged_saturn(ask: Ask, prepared: dict[str, Any], peer: Peer) -> None:
+    assert ask(ROOT + "/send", prepared)[0] == 200
+    given = {**prepared, **dict.fromkeys(elegoo.CHECKS, True)}
+    peer.step = 3
+    assert ask(ROOT + "/confirm", given)[0] == 409
+    peer.step = 0
+    word = ask(ROOT + "/confirm", given)[1]["data"]["word"]
+    peer.step, peer.filename = 9, "another.goo"
+    assert ask(ROOT + "/start", {**prepared, "word": word})[0] == 409
+    assert 128 not in peer.commands
+
+
+def test_a_refused_start_can_be_sent_and_confirmed_again(ask: Ask, prepared: dict[str, Any], peer: Peer) -> None:
+    given = {**prepared, **dict.fromkeys(elegoo.CHECKS, True)}
+    for refused in (True, False):
+        peer.reject = refused
+        assert ask(ROOT + "/send", prepared)[0] == 200
+        word = ask(ROOT + "/confirm", given)[1]["data"]["word"]
+        assert ask(ROOT + "/start", {**given, "word": word})[0] == (409 if refused else 200)
+    assert peer.commands.count(128) == 2
+
+
+def test_controls_and_aftercare_belong_to_the_verified_task(ask: Ask, prepared: dict[str, Any], peer: Peer) -> None:
+    assert ask(ROOT + "/send", prepared)[0] == 200
+    word = ask(ROOT + "/confirm", {**prepared, **dict.fromkeys(elegoo.CHECKS, True)})[1]["data"]["word"]
+    assert ask(ROOT + "/start", {**prepared, "word": word})[0] == 200
+    peer.task = "another"
+    assert ask(ROOT + "/pause", prepared)[0] == 409
+    peer.step = 6
+    assert ask(ROOT + "/go-on", prepared)[0] == 409
+    assert ask(ROOT + "/stop", {**prepared, "confirmed": True})[0] == 409
+    peer.step = 9
+    assert ask(ROOT)[1]["data"]["panel"]["after"] == []
+    assert not {129, 130, 131}.intersection(peer.commands)
