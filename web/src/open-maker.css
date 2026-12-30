@@ -455,8 +455,8 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 @media (prefers-reduced-motion: no-preference) { [data-whole="yes"] { animation: comes 0.35s ease-out; } }
 .credit-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--x8); }
 .credit-actions a { height: 34px; padding: 0 var(--x12); border-radius: 999px; gap: var(--x6); font-size: var(--text-small); }
-.credit-actions .strong { background: var(--account-action); color: var(--account-text); }
-.credit-actions .strong:hover { background: color-mix(in srgb, var(--account-action) 87%, var(--account-text)); }
+.credit-actions .strong { background: var(--ink); color: var(--paper); }
+.credit-actions .strong:hover { background: color-mix(in srgb, var(--ink) 87%, var(--paper)); }
 .credit-actions .done { color: var(--body); }
 .credit-actions .done ellipse { fill: #ffe9a8; }
 .used-up p span { display: block; color: var(--soft); }

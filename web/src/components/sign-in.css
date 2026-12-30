@@ -23,7 +23,7 @@ dialog.sign-in {
 .sign-in input:focus { border-color: var(--ink); background: var(--paper); box-shadow: var(--low); }
 .sign-in input[inputmode="numeric"] { font-size: 24px; text-align: center; height: 62px; letter-spacing: .23em; }
 .sign-in :is(.primary, .alternate) { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border-radius: 13px; font-size: 16px; font-weight: 550; text-decoration: none; }
-.sign-in .primary { background: var(--account-action); color: var(--account-text); }
+.sign-in .primary { background: var(--ink); color: var(--paper); }
 .sign-in .primary:hover { filter: brightness(1.16); }
 .sign-in .alternate { margin-top: 28px; background: #fff; color: #1f1f1f; border: 1px solid #747775; font: 500 15px/20px Roboto, Arial, sans-serif; }
 .sign-in .alternate:hover { background: #f2f2f2; }
@@ -44,7 +44,7 @@ dialog.sign-in {
 .sign-in li { display: flex; justify-content: space-between; gap: 12px; }
 .sign-in li b { font-weight: 500; }
 .sign-in li span { color: var(--soft); text-align: right; }
-.sign-in aside { position: relative; overflow: hidden; background: #ffe1ae; }
+.sign-in aside { position: relative; overflow: hidden; background: var(--paper); }
 .sign-in aside svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 @media (max-height: 760px) {
   .sign-in .sign-in-body { gap: 20px; }

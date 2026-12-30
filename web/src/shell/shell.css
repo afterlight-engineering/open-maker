@@ -56,9 +56,9 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .last .thumb { border-radius: var(--r); background: var(--deep); }
 .last .thumb img { mask-image: none; }
 .end { margin-top: auto; padding-top: var(--x16); }
-.list .sign-in-button { justify-content: center; gap: var(--x8); margin-top: var(--x8); min-height: 42px; height: auto; padding: var(--x8); background: var(--account-action); color: var(--account-text); text-align: center; }
+.list .sign-in-button { justify-content: center; gap: var(--x8); margin-top: var(--x8); min-height: 42px; height: auto; padding: var(--x8); background: var(--ink); color: var(--paper); text-align: center; }
 .list .sign-in-button .icon { color: inherit; }
-.list .sign-in-button:hover { background: color-mix(in srgb, var(--account-action) 87%, var(--account-text)); }
+.list .sign-in-button:hover { background: color-mix(in srgb, var(--ink) 87%, var(--paper)); }
 .last-row { display: flex; align-items: center; gap: var(--x4); }
 .last-row > button:first-child { flex: 1; }
 .list .last-row > .look { flex: none; width: auto; }
@@ -96,7 +96,7 @@ html, body, .window, .window > [data-group], .window > [data-group] > [data-pane
 .pop .me-is { padding-bottom: var(--x8); color: var(--soft); overflow-wrap: anywhere; }
 .list .me-menu .me-help a { padding-left: calc(var(--x12) + var(--icon) + var(--x12)); }
 .me-help .icon { display: none; }
-.list .me-up a { background: var(--account-action); color: var(--account-text); }
+.list .me-up a { background: var(--ink); color: var(--paper); }
 .list .me-up a:hover { filter: brightness(1.15); }
 .list .me-up a .icon { color: inherit; }
 
