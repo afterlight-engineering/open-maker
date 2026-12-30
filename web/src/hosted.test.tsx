@@ -423,6 +423,26 @@ describe("the whole window", () => {
     expect(asked.filter((path) => !path.startsWith("/design/api/"))).toEqual([]);
   });
 
+  it("keeps plugins added by the server under Added when the list refreshes", async () => {
+    vi.stubGlobal("innerWidth", 1440);
+    const away = { ...plugin, name: "mill", title: "Mill", needs_a_computer: true, installed: false, on: false };
+    let available = false;
+    vi.stubGlobal("fetch", vi.fn((path: string) => {
+      if (path.endsWith("/health")) return answer(health);
+      if (path.endsWith("/ai/look")) return answer({ ais: health.ais });
+      if (path.endsWith("/plugins")) return answer({ plugins: available ? [plugin, away] : [away] });
+      return answer({ designs: [], roots: [{ id: "first", name: "Open Maker", shown: "/data", there: true }], deleted_ones: 0, reading: false, folders: [] });
+    }));
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Plugins" }));
+    await screen.findByRole("article", { name: "Mill" });
+    available = true;
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    const toggle = await screen.findByRole("switch", { name: "Screws" });
+    expect(toggle.closest("section")).toHaveAttribute("aria-label", "Added");
+    expect(screen.getByRole("article", { name: "Mill" }).closest("section")).toHaveAttribute("aria-label", "In the app");
+  });
+
   it("shows the plugins that need a computer after the others, and each of them only leads to the app", async () => {
     vi.stubGlobal("innerWidth", 1440);
     const away = { ...plugin, name: "mill", title: "Mill", description: "Connects your AI to a mill.", by: "Bo", needs_a_computer: true, installed: false, on: false, newer: false };
