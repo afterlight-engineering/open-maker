@@ -8,6 +8,8 @@ import { cliNames, SliceAdvice } from "./SliceAdvice";
 import { useSlicePlan, type AdviceCli } from "./useSlicePlan";
 import { said } from "../state";
 import { SliceSettings, type ProcessOption } from "./SliceSettings";
+import { SlicerGuide } from "./SlicerGuide";
+import { describeProfile, savedPrinters, type PrinterProfile } from "./PrinterProfiles";
 import { usePrinterChoices, type PrinterSetup } from "./usePrinterChoices";
 import { mainOf, useColour } from "../lib/colours";
 import { Device, Swatch, colourName } from "./PrintOptions";
@@ -96,6 +98,13 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
     setPreviousBed(bed);
     if (!choosing) setPrinter("");
   }
+  const setups = savedPrinters();
+  const [loaded, setLoaded] = useState<PrinterProfile>();
+  const [profileProblem, setProfileProblem] = useState("");
+  function custom() {
+    setLoaded(undefined);
+    setProfileProblem("");
+  }
   const [requested, setMaterial] = useState(originalMaterial);
   const [brand, setBrand] = useState("");
   const [profileName, setProfileName] = useState("");
@@ -122,7 +131,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
   if (previousPalette !== palette) {
     setPreviousPalette(palette);
     chooseFilament(null);
-    setProfileName("");
+    setProfileName(loaded?.printer === target && loaded.slicer === slicer ? loaded.filament : "");
   }
   const nearest = spool?.colours && (matchedShade(spool) ?? closestShade(originalColour, spool.colours));
   const exact = nearest?.hexes[0]?.toLowerCase() === originalColour ? nearest : undefined;
@@ -132,6 +141,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
   useLayoutEffect(() => { onColour?.(catalogue); }, [catalogue, onColour]);
   const changeProfile = (next: FilamentProfile | undefined) => {
     if (!next || next === spool) return;
+    custom();
     setMaterial(next.material);
     setProfileName(next.name);
     chooseFilament(null);
@@ -145,12 +155,13 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
     ? spool.plates.length ? `${manualPlate} doesn’t match this filament. Choose a compatible build plate.` : "No compatible build plates. Choose another filament profile."
     : "";
   const checkingProfile = native && !!target && !!selected && !selected.unavailable && selected.kind !== "resin";
-  const profileError = currentCapabilities?.error || plateError || (profiles && !spool
+  const mismatch = loaded && profiles && (spool?.name !== loaded.filament || (plateType ?? "") !== loaded.plate);
+  const profileError = currentCapabilities?.error || plateError || (mismatch && "This saved filament or plate is unavailable. Edit the profile in Print or choose Custom.") || (profiles && !spool
     ? profiles.length ? `No profile for ${material} on this printer. Choose a supported material.` : "No compatible filament profiles. Choose another printer or slicer."
     : "");
-  const profileBlocked = selected?.unavailable || (native && (!selected || !currentCapabilities || !!profileError)) || (!native && step === "settings" && (!currentCapabilities || !!currentCapabilities.error));
+  const profileBlocked = !!profileProblem || selected?.unavailable || (native && (!selected || !currentCapabilities || !!profileError)) || (!native && step === "settings" && (!currentCapabilities || !!currentCapabilities.error));
   const editable = currentCapabilities?.editable === true;
-  const setup = checkingProfile && spool && !plateError && !choosing && !choices.loading
+  const setup = checkingProfile && spool && !profileError && !profileProblem && !choosing && !choices.loading
     ? { design, number: version, printer: target, nozzle, slicer, material, filament_profile: spool.name, plate_type: plateType } : null;
   const initial = usePlates(setup, sliceBlocked);
   const mixedBrims = initial.plates?.some((one) => one.brim) && initial.plates.some((one) => !one.brim);
@@ -176,20 +187,37 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
     : plate && layoutPlates.plates && layoutPlates.plates.length > 1 ? <Choice label="Plate to slice" value={String(plate.plate)}
       options={layoutPlates.plates.map(({ plate, parts }) => ({ value: String(plate), name: `Plate ${plate}`, note: parts.join(", "), summary: parts.join(", ") }))}
       choose={(value) => layoutPlates.choose(Number(value))} /> : plateSummary;
-  async function choosePrinter(id: string, automatic = false) {
+  async function choosePrinter(id: string, automatic = false, row?: PrinterProfile) {
     const one = (!automatic && choices.catalog?.rows.find((row) => row.id === id)) || choices.rows.find((row) => row.id === id);
-    if (!one || one.unavailable || choosing) return;
+    if ((!row && (!one || one.unavailable)) || choosing) return;
     setChoosing(true);
     setSetupError("");
     try {
-      const model = choices.offered(one, automatic);
+      if (row && !catalogues.includes(row.slicer)) {
+        setProfileProblem(`${row.slicer} is unavailable. Choose Custom or install the slicer.`);
+        return;
+      }
+      const model = row ? await choices.lookup(row.slicer, row.printer) : choices.offered(one!, automatic);
+      if (row && !model?.nozzles?.includes(row.nozzle)) {
+        setProfileProblem("This printer or nozzle is unavailable. Edit the profile in Print or choose Custom.");
+        return;
+      }
       const before = printerSetup.model ?? printerSetup.workshop;
-      const source = automatic ? (before?.slicer ? choices.catalog?.active : undefined) : choices.catalog?.viewed;
+      const source = row?.slicer ?? (automatic ? (before?.slicer ? choices.catalog?.active : undefined) : choices.catalog?.viewed);
       if (reviewing && (!model || before?.name !== model.name || before.size.join() !== model.size.join())) return;
       if (!reviewing && model && (before?.name !== model.name || before?.size.join() !== model.size.join() || (source && before?.slicer !== source))) {
         const { name, size, kind } = model;
         const nativeModel = source || model.slicer;
         await printerSetup.onChoose(nativeModel ? { name, size, kind, slicer: nativeModel } : model);
+      }
+      setProfileProblem("");
+      setLoaded(row);
+      if (row) {
+        setDiameters(before => new Map(before).set(JSON.stringify([row.slicer, row.printer]), row.nozzle));
+        setMaterial(row.material);
+        setProfileName(row.filament);
+        setPlates(before => new Map(before).set(row.printer, row.plate));
+        chooseFilament(null);
       }
       choices.browse("");
       if (source && source !== slicer) {
@@ -201,7 +229,8 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
       onChooseDevice?.("printer", id);
       onPreview?.(null);
     } catch (error) {
-      setSetupError(said(error));
+      if (row) setProfileProblem(said(error));
+      else setSetupError(said(error));
     } finally {
       setChoosing(false);
     }
@@ -368,34 +397,43 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
   const modelFile = <a className="quiet-press" href={below(`/api/designs/${design}/${version}.3mf`)} download>Download 3MF</a>;
   const chatProblem = useChatSetup(chatSetup, {
     design, version, active, step: plan.pending ? "slicing" : step, slicers, native, target, choosing, nozzles, nozzle,
-    setNozzle: (size) => setDiameters((before) => new Map(before).set(modelKey, size)),
+    setNozzle: (size) => { custom(); setDiameters((before) => new Map(before).set(modelKey, size)); },
     options: currentCapabilities?.options, layoutPlates, sliceBlocked, plan, changeSetup, changeSettings,
   });
-  const issue = chatProblem || problem || setupError || (!native && currentCapabilities?.error) || choices.problem || layoutPlates.problem ||
+  const issue = profileProblem || chatProblem || problem || setupError || (!native && currentCapabilities?.error) || choices.problem || layoutPlates.problem ||
     (needsLayout && "This plugin takes one STL. Choose OrcaSlicer or Bambu Studio for separate parts, or download the 3MF.");
   const panel = (
     <section className="print-panel" aria-label="Prepare a print">
       {issue ? <p role="alert">{issue}</p> : null}
       {!slicers && !problem ? <SliceLoading label="Looking for slicers…" /> : null}
+      {!plan.pending && step === "choose" && !!slicer && setups.length > 0 && <Choice label="Printer profile"
+        disabled={choosing} value={profileProblem ? "invalid" : loaded?.name ?? ""} placeholder="Choose a profile"
+        options={[...setups.map(row => ({ value: row.name, name: row.name, note: describeProfile(row) })), { value: "", name: "Custom" }]}
+        choose={name => {
+          const row = setups.find(one => one.name === name);
+          if (row) void choosePrinter("model:" + row.printer, false, row);
+          else custom();
+        }} />}
       {!plan.pending && step === "choose" && !!slicer && (choices.rows.length || choices.catalog) ? (
         <div className="print-machine">
           <Device name="Printer" catalog={choices.catalog} list={choices.rows} value={printer} choose={(id) => void choosePrinter(id)} disabled={choosing} />
           {nozzles && nozzle !== undefined && <Choice label="Nozzle" disabled={choosing || nozzles.length === 1}
             value={String(nozzle)} options={nozzles.map((size) => ({ name: size + " mm", value: String(size) }))}
             choose={(value) => {
+              custom();
               setDiameters((before) => new Map(before).set(modelKey, Number(value)));
               onPreview?.(null);
             }} />}
         </div>
       ) : null}
       {!plan.pending && step === "choose" && checks}
-      {missingSlicer ? <p>Install OrcaSlicer or Bambu Studio, choose a slicer in Plugins, or download the 3MF to slice it elsewhere.</p> : null}
+      {missingSlicer && <SlicerGuide installed={[]} />}
       {!plan.pending && step === "choose" && slicers?.length ? <>
-        <Device name="Slicer" disabled={choosing} list={slicers} value={slicer} choose={(id) => { if (id === slicer) return; choices.browse(""); setSetupError(""); setPrinter(""); setSlicer(id); resetPlan(); onChooseDevice?.("slicer", id); }} />
+        <Device name="Slicer" disabled={choosing} list={slicers} value={slicer} choose={(id) => { if (id === slicer) return; custom(); choices.browse(""); setSetupError(""); setPrinter(""); setSlicer(id); resetPlan(); onChooseDevice?.("slicer", id); }} />
         {plateChoice}
         {native && (!currentCapabilities || currentCapabilities.error) ? null : <MaterialPicker profiles={profiles && {
           list: profiles, selected: spool, plate: plateType,
-          choosePlate: (name) => { setPlates((before) => new Map(before).set(target, name)); resetPlan(); },
+          choosePlate: (name) => { custom(); setPlates((before) => new Map(before).set(target, name)); resetPlan(); },
           chooseMaterial: (kind) => changeProfile(profileFor(profiles, kind)),
           chooseProfile: (name) => changeProfile(profiles.find((one) => one.name === name)),
         }} catalogued={filaments === true} chosen={catalogue} hex={colour} material={material} designMaterial={originalMaterial} currentBrand={profiles ? materialBrand : brand} defaultBrand={selected?.model?.startsWith("Bambu Lab") ? "Bambu Lab" : undefined}
@@ -433,7 +471,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
         {selected?.kind === "resin" ? <p className="hint">Open this design in your resin slicer.</p> :
           sliceBlocked ? <p className="hint">Review the print checks before slicing.</p> : null}
         {selected && !target ? <p>Choose a printer model to use its slicer profile.</p> : null}
-        {checkingProfile && profileBlocked && (profileError ? <p role="alert">{profileError}</p> : <SliceLoading label="Checking the slicer profile…" />)}
+        {checkingProfile && !profileProblem && profileBlocked && (profileError ? <p role="alert">{profileError}</p> : <SliceLoading label="Checking the slicer profile…" />)}
         {plan.problem && <p role="alert">{plan.problem}</p>}
         <div className="slice-start">
           {recommended && !returnToLayers && <p className="hint">AI recommendation · {process.layer_height} mm · {process.wall_loops} walls · {process.sparse_infill_density}% infill</p>}

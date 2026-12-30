@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { GcodePanel, PathSlider, type Command } from "./GcodePanel";
+import { GcodePanel, PathSlider, type Command, type Ending } from "./GcodePanel";
 import { ask } from "../api/client";
 import { Icon } from "../components/Icon";
 import { Pop } from "../components/Pop";
@@ -27,6 +27,7 @@ export interface SliceSource {
 interface SliceView {
   code: boolean;
   layers: SliceLayer[];
+  endings?: Ending[] | undefined;
   stride: number;
   layer: number;
   only: boolean;
@@ -38,7 +39,7 @@ interface SliceView {
 type Result = { job: string; view: SliceView } | { job: string; error: string };
 
 // Keep one full-resolution layer alongside the sampled overview. While scrubbing,
-// read only the layer where the slider comes to rest.
+// show indexed moves immediately and fetch full geometry only when it settles.
 function useDetail(job: string | undefined, layer: number | undefined) {
   const [detail, setDetail] = useState<{ job: string; layer: number; data?: SliceLayer; commands?: Command[] | undefined; error?: string }>();
   const active = detail && detail.job === job && detail.layer === layer ? detail : undefined;
@@ -79,10 +80,10 @@ export function useSliceInspection(job: string | undefined, colour: string | und
   useEffect(() => {
     if (!job || job === loaded) return;
     const controller = new AbortController();
-    void ask<{ layers: SliceLayer[]; stride?: number }>(`/api/printing?preview=${encodeURIComponent(job)}`, undefined, controller.signal).then(
-      ({ layers, stride = 1 }) => {
+    void ask<{ layers: SliceLayer[]; endings?: Ending[]; stride?: number }>(`/api/printing?preview=${encodeURIComponent(job)}`, undefined, controller.signal).then(
+      ({ layers, endings, stride = 1 }) => {
         if (!controller.signal.aborted) setResult({
-          job, view: { layers, stride, code: false, layer: layers.length, only: false, progress: 100, hidden: new Set(["Travel"]), byFeature: false, ...positions.current.get(job) },
+          job, view: { layers, endings, stride, code: false, layer: layers.length, only: false, progress: 100, hidden: new Set(["Travel"]), byFeature: false, ...positions.current.get(job) },
         });
       },
       (error: unknown) => { if (!controller.signal.aborted) setResult({ job, error: said(error) }); },
@@ -158,7 +159,10 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
   const { batch } = source;
   const tools = !compact || expanded;
   const move = (progress: number) => update({ progress });
-  const panel = view?.code && <GcodePanel layer={inspection.commandLayer ?? view.layer} pending={inspection.commandLayer !== view.layer} commands={inspection.commands} error={inspection.codeError}
+  const pending = view && inspection.commandLayer !== view.layer;
+  const ending = pending && view.progress === 100 ? view.endings?.[view.layer - 1] : undefined;
+  const panel = view?.code && <GcodePanel layer={ending ? view.layer : inspection.commandLayer ?? view.layer}
+    pending={!!pending} ending={ending} commands={inspection.commands} error={inspection.codeError}
     segment={Array.from(inspection.visible.values()).reduce((a, b) => a + b, 0)}
     move={move} close={() => update({ code: false })} />;
   return <>

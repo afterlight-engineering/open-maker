@@ -127,6 +127,19 @@ class Slicing:
         return status
 
     def request(self, operation: str, given: dict[str, Any]) -> dict[str, Any]:
+        if operation == "filaments" and given.keys() == {"slicer", "printer", "nozzle"}:
+            # The Print page can inspect factory profiles before a design or printer is chosen.
+            _validate(given, operation)
+            if not isinstance(given["printer"], str):
+                raise MakerError(422, "slicer_printer", "Choose a filament printer.")
+            engine, _ = printer.native(given["slicer"])
+            if not engine:
+                raise MakerError(404, "unknown_slicer", "Choose an installed slicer.")
+            adapter = slicers.Native(replace(engine, diameter=given["nozzle"]))
+            try:
+                return self._filaments(adapter, given["printer"], None)
+            except OSError as exc:
+                raise MakerError(422, "slicing_presets_missing", "The slicer profiles could not be read. Try again.") from exc
         with self.maker._lock:
             self.maker.designs._stands_still()
             root = self.maker.designs.folder
@@ -226,6 +239,15 @@ class Slicing:
         raise MakerError(409, "confirm_advice", f"Check the signed-in account in {identity[0]}. Confirm sending the goal and print facts to that account.",
                          fields={"confirm_cli": token, "provider": identity[0]})
 
+    def _filaments(self, adapter: Slicer, model: str, colour: str | None) -> dict[str, Any]:
+        profiles = adapter.filaments(model) if isinstance(adapter, Profiled) else []
+        catalogued = self.maker.filaments.on
+        result: dict[str, Any] = {"filaments": [slicers.colours.for_design(row, colour, catalogued) for row in profiles]}
+        if isinstance(adapter, slicers.Native):
+            result["layer_height"] = adapter.layer_height(model)
+            result["defaults"] = process.defaults(adapter.engine.model(model).process())
+        return result
+
     def _run(self, session: Session, request: _Request, check: Callable[[], None]) -> dict[str, Any] | Artifact | Review:
         operation, given, chosen = request.operation, request.given, request.chosen
         design, version = request.design, request.version
@@ -236,15 +258,9 @@ class Slicing:
                 raise MakerError(422, "slicing_nozzle", "This slicer manages its own nozzle.")
             # The session owns the adapter. Leave the shared engine and catalogue unchanged.
             adapter.engine = replace(adapter.engine, diameter=given["nozzle"])
-        library = adapter if isinstance(adapter, Profiled) else None
         if operation == "filaments":
-            profiles = library.filaments(model) if library else []
-            catalogued = self.maker.filaments.on
-            result: dict[str, Any] = {"filaments": [slicers.colours.for_design(row, given.get("colour"), catalogued) for row in profiles]}
-            if isinstance(adapter, slicers.Native):
-                result["layer_height"] = adapter.layer_height(model)
-                result["defaults"] = process.defaults(adapter.engine.model(model).process())
-            return result
+            return self._filaments(adapter, model, given.get("colour"))
+        library = adapter if isinstance(adapter, Profiled) else None
         if not library and any(key in given for key in ("filament_profile", "plate_type", "colour")):
             raise MakerError(422, "slicing_profile", "This slicer manages its own filament and build plate.")
         edits = process.validate(given.get("process", {}), session.info["options"])

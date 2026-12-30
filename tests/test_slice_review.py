@@ -85,7 +85,10 @@ def test_review_retains_the_exact_slice_and_reads_one_layer(ask: Ask, maker: Mak
          "moves": [["Outer wall", 1], ["Travel", 1]]},
         {"height": 0.4, "paths": {"Sparse infill": [20, 25, 0.4, 25, 25, 0.4]}, "moves": [["Sparse infill", 1]]},
     ]
-    assert result["data"] == {"layers": layers}
+    assert result["data"] == {"layers": layers, "endings": [
+        {"count": 2, "moves": [[1, 8, "G1 X20 Y20 E0.3"], [2, 9, "G1 Y25"]]},
+        {"count": 1, "moves": [[1, 14, "G1 X25 E0.2"]]},
+    ]}
     assert ask(preview + "&layer=2")[1]["data"] == {"layers": layers[1:], "commands": [[1, 14, "G1 X25 E0.2"]]}
     for bad in ("&layer=3", "&layer=0", "&layer=", "&preview=second", "&path=x"):
         assert ask(preview + bad)[0] == 422

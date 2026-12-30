@@ -12,7 +12,7 @@ export interface PrinterSetup {
 
 const details = (model: ListedPrinter) => ({ preview: model, kind: model.kind, bed: model.bed,
   ...(model.slicer ? { slicer: model.slicer } : {}), ...(model.maker ? { maker: model.maker } : {}), ...(model.cover ? { cover: true } : {}) });
-const catalogEntry = (model: ListedPrinter): PrintDevice => ({ id: `model:${model.name}`, name: model.name || "Custom printer",
+export const catalogEntry = (model: ListedPrinter): PrintDevice => ({ id: `model:${model.name}`, name: model.name || "Custom printer",
   model: model.name, ...details(model), nozzles: model.nozzles, unavailable: model.unavailable, reason: model.reason });
 
 export interface Catalogues {
@@ -68,5 +68,14 @@ export function usePrinterChoices(enabled: boolean, setup: PrinterSetup, slicer:
     if (!automatic && device.model && active) return shown?.printers.find((one) => one.name === device.model);
     return knownModels.get(device.model);
   };
-  return { rows, first, offered, catalog, browse, problem: catalogue?.problem ?? mismatch, loading: !catalogue };
+  async function lookup(source: string, name: string) {
+    let loaded = catalogues.get(source);
+    if (!loaded) {
+      const { printers } = await api.printers(source);
+      loaded = { printers };
+      setCatalogues(all => new Map(all).set(source, { printers }));
+    }
+    return loaded.printers.find(one => one.name === name && !one.unavailable && one.kind === "filament");
+  }
+  return { rows, first, offered, catalog, browse, lookup, problem: catalogue?.problem ?? mismatch, loading: !catalogue };
 }

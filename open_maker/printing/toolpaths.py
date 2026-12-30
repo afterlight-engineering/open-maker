@@ -6,6 +6,7 @@ import math
 import re
 import threading
 import zlib
+from collections import deque
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -44,10 +45,19 @@ def _size() -> MakerError:
     return MakerError(422, "preview_size", "This sliced file is too large to preview here.")
 
 
+type Command = tuple[int, int, str]
+
+
+class Ending(TypedDict):
+    count: int
+    moves: list[Command]
+
+
 class Stack(TypedDict):
     layers: list[Layer]
     stride: NotRequired[int]
-    commands: NotRequired[list[tuple[int, int, str]]]
+    commands: NotRequired[list[Command]]
+    endings: NotRequired[list[Ending]]
 
 
 class Start(NamedTuple):
@@ -99,14 +109,16 @@ class Preview:
                 raise _unsupported()
             if layer is None or job != self.last:
                 plot = Plot()
-                _draw(handle, plot)
+                endings: list[Ending] = []
+                _draw(handle, plot, endings=endings if layer is None else None)
                 if not plot.has_extrusion:
                     raise _unsupported()
                 self.last, self.starts = job, plot.starts
                 if layer is None:
-                    if plot.stride == 1:
-                        return {"layers": plot.layers}
-                    return {"layers": plot.layers, "stride": plot.stride}
+                    result: Stack = {"layers": plot.layers, "endings": endings}
+                    if plot.stride > 1:
+                        result["stride"] = plot.stride
+                    return result
             number = int(layer)
             if not 1 <= number <= len(self.starts):
                 raise _unsupported()
@@ -180,7 +192,7 @@ class Plot:
         self.layer = {"height": height, "paths": {}, "moves": []}
         self.layers.append(self.layer)
 
-    def move(self, command: str, words: dict[str, float]) -> None:
+    def move(self, command: str, words: dict[str, float]) -> int:
         x, y, z = self.xyz
         relative = command != "G92" and self.relative
         end = (
@@ -196,10 +208,10 @@ class Plot:
             extrusion = words["E"] if self.relative_e else words["E"] - self.e
             self.e = self.e + words["E"] if command != "G92" and self.relative_e else words["E"]
         if self.layer is None or command == "G92":
-            return
+            return 0
         arc = command in ("G2", "G3")
         if not arc and start[:2] == end[:2]:
-            return
+            return 0
         role = self.role if extrusion > 0 else "Travel"
         self.has_extrusion |= extrusion > 0
         if role not in self.layer["paths"]:
@@ -226,12 +238,29 @@ class Plot:
             moves[-1] = (role, moves[-1][1] + count)
         else:
             moves.append((role, count))
+        return count
 
 
-def _draw(handle: IO[bytes], plot: Plot, *, first_line: int | None = None) -> list[tuple[int, int, str]]:
-    # Only one requested layer carries source text. The last segment of a command
-    # maps every step of a tessellated arc back to the same G2 or G3 instruction.
-    commands: list[tuple[int, int, str]] = []
+def _draw(handle: IO[bytes], plot: Plot, *, first_line: int | None = None, endings: list[Ending] | None = None) -> list[Command]:
+    # Keep the last visible moves even for layers omitted from the overview.
+    # Halving the window for large jobs bounds the index to 24,000 commands.
+    commands: list[Command] = []
+    window = 24
+    tail: deque[Command] = deque(maxlen=window)
+    moves = segments = 0
+
+    def finish_layer() -> None:
+        nonlocal tail, window
+        if endings is None or not plot.layer:
+            return
+        if len(endings) * window >= 24_000:
+            window //= 2
+            for entry in endings:
+                entry["moves"] = entry["moves"][-window:]
+            tail = deque(tail, maxlen=window)
+        endings.append({"count": moves, "moves": list(tail)})
+        tail.clear()
+
     line = (first_line or 1) - 1
     offset = 0
     while raw := handle.readline(MAX_LINE + 1):
@@ -248,6 +277,8 @@ def _draw(handle: IO[bytes], plot: Plot, *, first_line: int | None = None) -> li
         if separator and key in ("Z_HEIGHT", "Z"):
             if first_line and plot.layer:
                 break
+            finish_layer()
+            moves = segments = 0
             plot.height(value, start, line)
         elif separator and key in ("LINE_WIDTH", "WIDTH"):
             width = float(value) if re.fullmatch(r" *[0-9]{0,2}\.[0-9]+| *[0-9]{1,2}", value) else 0
@@ -266,9 +297,16 @@ def _draw(handle: IO[bytes], plot: Plot, *, first_line: int | None = None) -> li
             words = {key: float(value) for key, value in WORD.findall(move[found.end():])}
             if any(abs(value) > 1_000_000 for value in words.values()):
                 raise _unsupported()
-            before = plot.segments
-            plot.move(found[1], words)
-            if first_line and before < plot.segments:
+            # plot.segments can fall as older paths are sampled. Count each arc
+            # locally so its source line still matches the full layer.
+            count = plot.move(found[1], words)
+            if count and (first_line or endings is not None):
+                moves += 1
+                segments += count
                 command = move if len(move) <= 128 and move.isascii() and move.isprintable() else "Command unavailable"
-                commands.append((plot.segments, line, command))
+                if first_line:
+                    commands.append((segments, line, command))
+                else:
+                    tail.append((segments, line, command))
+    finish_layer()
     return commands

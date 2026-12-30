@@ -6,7 +6,8 @@ from urllib.parse import quote
 import pytest
 from conftest import LEADS_OUT, Ask, lead
 from test_ai import png
-from test_slicer_catalog import MODEL, vendor
+from test_printers import A1, a_block
+from test_slicer_catalog import MODEL, saved, vendor
 
 from open_maker.printers import printer
 from open_maker.printing import slicers
@@ -17,6 +18,8 @@ from open_maker.settings import Settings
 CHOICE = {"name": MODEL, "kind": "filament", "slicer": "OrcaSlicer", "size": [190, 210, 220]}
 COVER = "/api/printers/cover?model=" + quote(MODEL)
 ORCA = "/api/printers?slicer=OrcaSlicer"
+FILAMENTS = "/api/printing/filaments"
+SETUP = {"slicer": "OrcaSlicer", "printer": MODEL, "nozzle": 0.6}
 
 
 @pytest.fixture
@@ -42,6 +45,26 @@ def test_catalogue_and_picture_are_from_the_same_installation(ask: Ask, profiles
     assert ask(COVER + "&slicer=Bambu%20Studio&slicer=OrcaSlicer")[0] == 404
     for name in (*LEADS_OUT, "Unknown", MODEL.lower()):
         assert ask("/api/printers/cover?model=" + quote(name) + "&slicer=OrcaSlicer")[0] == 404
+
+
+def test_setup_reads_only_the_selected_native_profiles_without_a_design(ask: Ask, maker: Maker, profiles: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(maker.slicers, "open", lambda *args: pytest.fail("Opened a slicer session"))
+    saved(profiles / "filament/0.json", {"type": "filament", "name": "Basic", "filament_type": ["PLA"],
+                                         "cool_plate_temp": ["0"], "textured_plate_temp": ["55"]})
+    basic = {"name": "Basic", "material": "PLA"}
+    status, data = ask(FILAMENTS, SETUP)
+    assert status == 200
+    assert data["data"]["filaments"] == [dict(basic, plates=["Textured PEI Plate"]), {"name": "PETG", "material": "PETG"}]
+    assert data["data"]["defaults"]["top_shell_layers"] == 5
+    assert data["data"]["layer_height"]["min"] > 0
+    assert ask(FILAMENTS, dict(SETUP, slicer="Bambu Studio"))[1]["data"]["filaments"][0] == basic
+    assert printer.chosen(maker.settings) is None
+    for change in ({"slicer": "plugin"}, {"printer": [MODEL]}, {"printer": "Unknown"}, {"nozzle": True}, {"nozzle": 0.4},
+                   {"design": "missing", "number": 1}, {"number": 1}, {"colour": "#aabbcc"}):
+        assert ask(FILAMENTS, {**SETUP, **change})[0] in (404, 422)
+    design = a_block(maker, 10, 15, 20)
+    maker.post("/api/printer", {"name": A1, "design": design.id})
+    assert ask(FILAMENTS, dict(SETUP, design=design.id, number=1))[0] == 409
 
 
 def test_links_ambiguous_names_and_invalid_images_are_not_offered(ask: Ask, profiles: Path, tmp_path: Path) -> None:
@@ -91,6 +114,7 @@ def test_hosted_requests_never_inspect_profiles(ask: Ask, maker: Maker, monkeypa
     monkeypatch.setenv("OPEN_MAKER_HOSTED", "1")
     monkeypatch.setattr(slicers, "installed", lambda: pytest.fail("Hosted requests cannot inspect profiles"))
     assert ask(ORCA)[1]["data"]["printers"] == []
+    assert ask(FILAMENTS, SETUP)[0] == 404
     assert ask(COVER + "&slicer=OrcaSlicer")[0] == 404
     assert ask("/api/printer", CHOICE)[0] == 404
     maker.settings.set(printer=CHOICE)

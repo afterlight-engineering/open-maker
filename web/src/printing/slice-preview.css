@@ -71,8 +71,9 @@
 .gcode-panel header span { color: var(--soft); margin-inline: var(--x4) auto; font-variant-numeric: tabular-nums; }
 .gcode-panel .slice-progress { padding: var(--x8) var(--x16); border-top: 1px solid var(--rule); border-bottom: 0; margin: 0; }
 .gcode-panel > .hint { padding: var(--x16); }
-.slice-commands { overflow-anchor: none; position: relative; overflow: auto; overscroll-behavior: contain; margin: 0; padding: var(--x8); list-style: none; user-select: text; }
-.slice-commands li { display: flex; align-items: baseline; gap: var(--x12); min-width: max-content; padding: var(--x4) var(--x8); border-radius: var(--r); color: var(--soft); }
+.slice-commands { display: flex; flex-direction: column; overflow-anchor: none; position: relative; overflow: auto; overscroll-behavior: contain; margin: 0; padding: var(--x8); list-style: none; user-select: text; }
+.slice-commands li:first-child { margin-top: auto; }
+.slice-commands li { flex: none; display: flex; align-items: baseline; gap: var(--x12); min-width: max-content; padding: var(--x4) var(--x8); border-radius: var(--r); color: var(--soft); }
 .slice-commands li[aria-current] { background: var(--on); color: var(--ink); }
 .slice-commands span { min-width: 5ch; text-align: right; font-size: var(--text-tiny); font-variant-numeric: tabular-nums; user-select: none; }
 .slice-commands code { padding: 0; background: none; color: inherit; white-space: pre; font-size: var(--text-small); }

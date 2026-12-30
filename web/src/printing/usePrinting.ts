@@ -75,7 +75,11 @@ export function usePrinting(design: string, number: number, colour: string, cata
   const inspectSlicer = useCallback((printer: string, nozzle?: number) => {
     const id = JSON.stringify([slicer, printer, nozzle, design, number, colour, catalogued]);
     if (openedSlicer.current?.id === id) return openedSlicer.current.result;
-    const result = ask<SlicerInfo>("/api/printing/open", { slicer }).then(async (info) => {
+    // The local engine permits one session at a time, including a profile lookup.
+    const previous = openedSlicer.current?.result;
+    const result = (async () => {
+      if (previous) await previous.catch(() => undefined);
+      const info = await ask<SlicerInfo>("/api/printing/open", { slicer });
       if (!info) throw new Trouble("The slicer isn’t available. Check it in Plugins.");
       if (!native) return info;
       const profiles = await ask<Profiles>("/api/printing/filaments", { printer, nozzle, design, number, slicer, colour });
@@ -86,7 +90,7 @@ export function usePrinting(design: string, number: number, colour: string, cata
         ...(field.key === "layer_height" && limits ? limits : {}),
       }));
       return { ...info, options, filaments: profiles.filaments };
-    });
+    })();
     openedSlicer.current = { id, result };
     void result.catch(() => { if (openedSlicer.current?.result === result) openedSlicer.current = undefined; });
     return result;

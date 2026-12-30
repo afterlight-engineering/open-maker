@@ -312,3 +312,31 @@ it("keeps the arranged model on the bed until the sliced paths are available", a
   expect(screen.queryByLabelText("Arranged model")).toBeNull();
   expect(screen.getByLabelText("Build plate preview")).toBeVisible();
 });
+
+it("tracks each live scrub position with real numbered moves before detail arrives", async () => {
+  const layers = [1, 2, 3].map(height => ({ height, paths: {}, moves: [] }));
+  const endings = layers.map(({ height }) => ({ count: 80, moves: [[80, height * 100, "G1 X" + height]] }));
+  const fetch = vi.fn(async (url: string) => Response.json({ ok: true, data: url.includes("layer=")
+    ? { layers: [{ height: 2, paths: {}, moves: [["Travel", 80]] }], commands: [[1, 102, "G1 Y2"], ...endings[1]!.moves] } : { layers, endings, stride: 3 } }));
+  vi.stubGlobal("fetch", fetch);
+  render(<Stage {...stage} sliced={{ job: "live", plate: [256, 256, 256] }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "G-code" }));
+  const panel = within(screen.getByRole("region", { name: "G-code" }));
+  const scrub = screen.getByRole("slider", { name: "Layer" });
+  const tip = panel.getByRole("listitem", { current: "step" });
+  for (const n of [3, 1, 2, 1, 3, 2]) {
+    fireEvent.change(scrub, { target: { value: String(n) } });
+    expect(panel.getByText("Layer " + n)).toBeVisible();
+    const current = panel.getByRole("listitem", { current: "step" });
+    expect(current).toBe(tip);
+    expect(current).toHaveTextContent(String(n * 100));
+    expect(current).toHaveTextContent("G1 X" + n);
+    expect(panel.getByRole("slider")).toBeDisabled();
+    expect(panel.getByRole("slider")).toHaveValue("80");
+  }
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(await panel.findByText("G1 Y2")).toBeVisible();
+  expect(panel.getByRole("slider")).toBeEnabled();
+  expect(panel.getByRole("listitem", { current: "step" })).toBe(tip);
+  expect(tip).toHaveTextContent("G1 X2");
+});

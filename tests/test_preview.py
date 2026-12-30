@@ -93,3 +93,19 @@ def test_motion_commands_are_indexed_only_for_the_requested_layer(tmp_path: Path
     assert result["commands"] == [(1, 6, "G1 X2 E1"), (37, 7, "G3 X4 Y0 I1 J0 E2"), (38, 8, "G1 X5")]
     assert sum(n for _, n in result["layers"][0]["moves"]) == 38
     assert reader.read(path.read_bytes(), path.name, path.name, "1")["commands"] == [(1, 3, "G1 X1 E1")]
+
+
+def test_live_layer_endings_match_source_commands_even_when_paths_are_thinned(monkeypatch: pytest.MonkeyPatch) -> None:
+    code = b"M83\nG91\n" + b"".join(
+        f";Z:{z}\nG1 Z1\nG1 X1 E1 ; private note\nG3 X2 Y0 I1 J0 E2\nG1 X1\n".encode() for z in range(1, 12))
+    monkeypatch.setattr(toolpaths, "MAX_SEGMENTS", 110)
+    reader = toolpaths.Preview()
+    overview = reader.read(code, "part.gcode", "job")
+    assert overview["stride"] > 1
+    for layer, ending in enumerate(overview["endings"], start=1):
+        assert ending["count"] == 3
+        assert ending["moves"] == reader.read(code, "part.gcode", "job", str(layer))["commands"]
+    long = b"M83\nG91\n;Z:1\n" + b"G1 X1 E1\n" * 100
+    last = reader.read(long, "long.gcode", "two")["endings"][0]
+    assert last["count"] == 100 and len(last["moves"]) == 24
+    assert last["moves"][-1] == (100, 103, "G1 X1 E1")
