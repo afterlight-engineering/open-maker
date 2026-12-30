@@ -153,16 +153,18 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
   const setup = checkingProfile && spool && !plateError && !choosing && !choices.loading
     ? { design, number: version, printer: target, nozzle, slicer, material, filament_profile: spool.name, plate_type: plateType } : null;
   const initial = usePlates(setup, sliceBlocked);
+  const mixedBrims = initial.plates?.some((one) => one.brim) && initial.plates.some((one) => !one.brim);
+  const defaultBrim = mixedBrims ? undefined : initial.selected?.brim ?? false;
   const visual = selected?.preview;
   const materialBrand = profiles ? spool?.vendor ?? "" : catalogue?.maker || brand;
   const plan = useSlicePlan(active && !sliceBlocked && editable && !!target, {
     design, number: version, printer: target, nozzle, material,
-    supports: initial.plates?.some((one) => one.supports) ?? supports, brim: initial.plates?.some((one) => one.brim) ?? false,
+    supports: initial.plates?.some((one) => one.supports) ?? supports, brim: defaultBrim,
     slicer, filament_profile: spool?.name, plate_type: plateType,
   }, currentCapabilities?.options, cli);
   const { preset, process, supports: support, brim, reset: resetPlan } = plan;
   // A brim changes how many parts fit. Keep the settings while the server packs them again.
-  const width = brim ? process.overrides?.brim_width : undefined;
+  const width = brim !== false ? process.overrides?.brim_width : undefined;
   const layoutPlates = usePlateEditor(initial, setup, brim, width, sliceBlocked);
   const plate = layoutPlates.selected;
   const { arrangement, choose: choosePlate } = layoutPlates;
@@ -473,8 +475,10 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
           change={(next) => plan.change({ process: next })}>
           <div className="print-options">
             <label className="switch"><input type="checkbox" checked={support} onChange={(event) => plan.change({ supports: event.target.checked })} /> Supports</label>
-            <label className="switch"><input type="checkbox" checked={brim} onChange={(event) => plan.change({ brim: event.target.checked })} /> Brim</label>
+            <label className="switch"><input type="checkbox" checked={brim ?? plate?.brim ?? false} onChange={(event) => plan.change({ brim: event.target.checked })} /> Brim</label>
           </div>
+          {mixedBrims && (brim === undefined ? <small>Brim is automatic for each plate. Changing it applies to all plates.</small>
+            : <button type="button" className="link" onClick={() => plan.change({ brim: undefined })}>Use automatic brims</button>)}
         </SliceSettings>
         {multiple && !slice?.bundle ? <div className="batch-actions">
           <small>Slice one plate or use these settings for all {count} plates.</small>

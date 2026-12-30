@@ -99,7 +99,7 @@ function spaceFor(source: Placement, others: Placement[], bed: Size, margin: num
 
 type Setup = { design: string; number: number; printer: string; slicer: string; nozzle?: number };
 
-export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Setup | null, brim: boolean, width: string | number | undefined, paused: boolean) {
+export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Setup | null, brim: boolean | undefined, width: string | number | undefined, paused: boolean) {
   const key = setup && JSON.stringify([setup.design, setup.number, setup.printer, setup.slicer]);
   const [context, setContext] = useState(key);
   const [state, set] = useState<Editor>({});
@@ -112,8 +112,8 @@ export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Set
   // still has the same coordinates. Never pass a layout to a slicer plugin.
   const { empty, moving, editError } = state;
   const layout = setup ? state.layout : undefined;
-  const margin = brim ? Number(width ?? 5) : 0;
-  const repack = !!setup && !!initial.selected && (!!layout || initial.plates?.some((one) => one.brim !== brim) || width !== undefined);
+  const margin = brim !== false ? Number(width ?? 5) : 0;
+  const repack = !!setup && !!initial.selected && (!!layout || (brim !== undefined && initial.plates?.some((one) => one.brim !== brim)) || width !== undefined);
   const revised = usePlates(repack ? { ...setup, brim, process: { brim_width: width }, layout } : null, paused);
   const listing = repack ? revised : initial;
   const base = initial.arrangement;
@@ -134,7 +134,7 @@ export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Set
   const plates = useMemo(() => {
     if (listing.plates?.length || !placements) return listing.plates;
     return Array.from({ length: Math.max(...placements.map((part) => part.plate)) }, (_, i) => ({
-      plate: i + 1, parts: placements.filter((part) => part.plate === i + 1).map((part) => part.name), supports: false, brim,
+      plate: i + 1, parts: placements.filter((part) => part.plate === i + 1).map((part) => part.name), supports: false, brim: brim ?? false,
     }));
   }, [listing.plates, placements, brim]);
   const count = plates?.length ?? 0;

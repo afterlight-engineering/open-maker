@@ -336,7 +336,7 @@ class Slicing:
         if revision:
             fingerprint = hashlib.sha256(body)
             fingerprint.update(json.dumps([session.info["version"], revision, state, details, given.get("filament_profile"),
-                                           given.get("plate_type"), given.get("colour")], sort_keys=True).encode())
+                                           given.get("plate_type"), given.get("colour"), given.get("nozzle")], sort_keys=True).encode())
             key = fingerprint.hexdigest()
         if job.expected is not None and key != job.expected:
             return {"supports": None}
@@ -344,7 +344,7 @@ class Slicing:
         def run(enabled: bool) -> Artifact:
             current()
             request = {**details, "supports": enabled}
-            if not batch and (existing := self.outputs.lookup(key, enabled)):
+            if existing := self.outputs.lookup(key, enabled):
                 return existing
             with tempfile.TemporaryDirectory(prefix="open-maker-slice-") as folder:
                 source = Path(folder).resolve() / ("model.stl" if session.info["input"] == "stl" else "design.3mf")
@@ -367,6 +367,11 @@ class Slicing:
                     plate = f"-plate-{selected['plate']}" if total > 1 else ""
                     name = file_name(job.design.title, job.version.number, suffix)
                     summary["filename"] = name.removesuffix("." + suffix) + plate + "." + suffix
+                    if suffix == "gcode.3mf" and self.maker.slicers.native(given["slicer"]):
+                        # Verify the one printable member and its CRC before publishing any download.
+                        with toolpaths.plate(data, summary["filename"]) as (stream, _):
+                            while stream.read(1024 * 1024):
+                                pass
                 return Artifact(key, data, summary, setup, state)
 
         if operation == "supports":

@@ -192,11 +192,13 @@ class Artifacts:
                 review = Review([item])
                 reply = item.result.copy()
             else:
-                key = secrets.token_urlsafe(24)
+                # A repeated batch can reuse the entire reviewed set without evicting other reviews.
+                key = next((key for key, old in self._reviews.items() if old == item), None) or secrets.token_urlsafe(24)
                 review = item
                 reply = {"batch": key, "filename": review.filename, "files": [plate.result.copy() for plate in review.items]}
             check_size(review.items)
             self._reviews[key] = review
+            self._reviews.move_to_end(key)
             while len(self._reviews) > 4 or sum(len(plate.data) for plate in self._items()) > MAX_RETAINED:
                 self._reviews.popitem(last=False)
             return reply

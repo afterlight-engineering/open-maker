@@ -54,7 +54,10 @@ export function usePrinterChoices(enabled: boolean, setup: PrinterSetup, slicer:
   const rows = Array.from(knownModels.values(), catalogEntry);
   const preferred = setup.model ?? setup.workshop;
   const byModel = (model: string) => rows.find((one) => one.model === model && !one.unavailable);
-  const first = (preferred && byModel(preferred.name)) || byModel("Bambu Lab A1") || rows.find((one) => !one.unavailable);
+  const first = preferred ? byModel(preferred.name) : byModel("Bambu Lab A1") ?? rows.find((one) => !one.unavailable);
+  const mismatch = active && preferred && catalogue && !first
+    ? `${active} has no compatible profile for ${preferred.name || "your custom printer"}. Choose another printer or slicer.`
+    : undefined;
   // A saved plate can stay selected without posing as a profile offered by this slicer.
   const catalog: Catalogues | undefined = active ? {
     names, active, viewed, browse, loading: !shown, problem: shown?.problem,
@@ -65,5 +68,5 @@ export function usePrinterChoices(enabled: boolean, setup: PrinterSetup, slicer:
     if (!automatic && device.model && active) return shown?.printers.find((one) => one.name === device.model);
     return knownModels.get(device.model);
   };
-  return { rows, first, offered, catalog, browse, problem: catalogue?.problem, loading: !catalogue };
+  return { rows, first, offered, catalog, browse, problem: catalogue?.problem ?? mismatch, loading: !catalogue };
 }

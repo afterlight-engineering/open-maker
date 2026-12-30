@@ -72,6 +72,15 @@ def request_for(maker: Maker, count: int = 5) -> dict:
     return {"design": design.id, "number": 1, "all_plates": True, "process": {"wall_loops": 4}, "brim": True, "supports": False}
 
 
+def test_automatic_brims_match_each_reviewed_plate(maker: Maker, engine: Plates) -> None:
+    design = kept_in(maker, (Part("Panel", box_of((0, 0, 0), (250, 250, 4))), Part("Peg", box_of((0, 0, 4), (6, 6, 34)))))
+    request = {"design": design.id, "number": 1}
+    layout = maker.post(f"{PRINT}/plates", request)
+    assert [row["brim"] for row in layout["plates"]] == [False, True]
+    maker.post(f"{PRINT}/slice", {**request, "all_plates": True})
+    assert [run[3] for run in engine.runs] == [False, True]
+
+
 def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Maker, engine: Plates) -> None:
     request = request_for(maker)
     engine.release.clear()
@@ -104,6 +113,7 @@ def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Ma
             assert archive.namelist() == [row["filename"].removesuffix(".3mf") if option else row["filename"] for row in rows]
             for n, name in enumerate(archive.namelist(), 1):
                 assert archive.read(name) == (CODE + f"; plate {n}".encode() if option else engine.produced[n - 1])
+    assert maker.post(f"{PRINT}/slice", request) == batch
     assert len(engine.runs) == 5
     assert ask(path + "&format=other")[0] == 422
     assert ask(path + "&job=" + rows[0]["job"])[0] == 422
@@ -116,22 +126,22 @@ def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Ma
         maker.post(f"{PRINT}/status", ticket)
 
 
-@pytest.mark.parametrize("cause", ["stop_at", "change_at", "wrong_profile_at", "error_at"])
+@pytest.mark.parametrize("cause", ["stop_at", "change_at", "wrong_profile_at", "error_at", "invalid_at"])
 def test_batch_failure_discards_earlier_plates_and_identifies_the_failure(maker: Maker, engine: Plates, cause: str) -> None:
     setattr(engine, cause, 2)
-    ticket = maker.post(f"{PRINT}/slice", {**request_for(maker), "background": True})
+    request = request_for(maker)
+    ticket = maker.post(f"{PRINT}/slice", {**request, "background": True})
     until(lambda: not maker.slicing.jobs.busy)
     status = maker.post(f"{PRINT}/status", ticket)
     assert status["state"] == "failed" and "Plate 2 of 5" in status["error"]["message"]
     assert "private diagnostic" not in status["error"]["message"]
     assert len(engine.runs) == 2 and all(not file.exists() for file in engine.files)
     assert not maker.slicing.jobs.busy
+    assert maker.slicing.outputs.previous(request) is None
 
 
-@pytest.mark.parametrize("cause", ["file", "printer", "archive"])
+@pytest.mark.parametrize("cause", ["file", "printer"])
 def test_no_partial_or_stale_zip(ask: Ask, maker: Maker, engine: Plates, cause: str) -> None:
-    if cause == "archive":
-        engine.invalid_at = 2
     batch = maker.post(f"{PRINT}/slice", request_for(maker, 2))
     if cause == "file":
         design = maker.designs.open(batch["files"][0]["design"])
@@ -139,9 +149,17 @@ def test_no_partial_or_stale_zip(ask: Ask, maker: Maker, engine: Plates, cause: 
     elif cause == "printer":
         maker.post("/api/printer", {"name": MINI})
     path = f"{PRINT}/download?batch={batch['batch']}"
-    for suffix in (["&format=gcode"] if cause == "archive" else ["", "&format=gcode"]):
+    for suffix in ("", "&format=gcode"):
         code, data = ask(path + suffix)
         assert code in (404, 409, 422) and "error" in data
+
+
+def test_batch_is_published_only_after_the_last_check(maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch) -> None:
+    request = request_for(maker, 2)
+    monkeypatch.setattr(engine, "close", lambda: maker.post("/api/printer", {"name": MINI}))
+    with pytest.raises(MakerError, match="printer changed"):
+        maker.post(f"{PRINT}/slice", request)
+    assert maker.slicing.outputs.previous(request) is None
 
 
 def test_batch_requests_are_native_only_and_cannot_also_select_a_plate(maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch) -> None:

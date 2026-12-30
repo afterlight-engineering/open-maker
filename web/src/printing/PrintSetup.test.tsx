@@ -417,6 +417,40 @@ it("keeps the reviewed file while checks refresh but drops it after a rename", a
   expect(screen.getByRole("button", { name: "Reinforced" })).toHaveAttribute("aria-pressed", "true");
 });
 
+it("keeps a saved printer when the selected slicer cannot use it", async () => {
+  nativeFixture();
+  const onChoose = vi.fn(async () => {});
+  const workshop = { ...printerSetup.workshop, name: "Creality K2 Plus", size: [350, 350, 350] };
+  render(<PrintPanel {...props} printerSetup={{ workshop, onChoose }} />);
+  expect(await screen.findByText(/no compatible profile for Creality K2 Plus/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Slice settings" })).toBeDisabled();
+  expect(onChoose).not.toHaveBeenCalled();
+});
+
+it("keeps automatic brims per plate when slicing the whole design", async () => {
+  const requests = nativeFixture();
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, options) => {
+    if (String(input).endsWith("/plates")) {
+      const plates = ["Panel", "Peg"].map((part, i) => ({ plate: i + 1, parts: [part], supports: false, brim: i === 1 }));
+      return Response.json({ ok: true, data: { nozzle: 0.4, plates } });
+    }
+    return fallback(input, options);
+  });
+  render(<PrintPanel {...props} multipart />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  await waitFor(() => expect(button("Slice settings")).toBeEnabled());
+  fireEvent.click(button("Slice settings"));
+  fireEvent.click(screen.getByLabelText("Brim"));
+  fireEvent.click(button("Use automatic brims"));
+  await waitFor(() => expect(button("Slice all")).toBeEnabled());
+  fireEvent.click(button("Slice all"));
+  await waitFor(() => expect(requests.some(({ path }) => path.endsWith("/slice"))).toBe(true));
+  const body = requests.find(({ path }) => path.endsWith("/slice"))?.body;
+  expect(body).toMatchObject({ all_plates: true });
+  expect(body).not.toHaveProperty("brim");
+});
+
 it("replans separate parts when a brim changes the number of plates", async () => {
   const requests = nativeFixture();
   const fallback = vi.mocked(fetch).getMockImplementation()!;

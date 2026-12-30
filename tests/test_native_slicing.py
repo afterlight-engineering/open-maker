@@ -64,6 +64,27 @@ def test_closing_open_maker_stops_a_slicer_that_is_working(tmp_path: Path) -> No
         assert result.result(timeout=5) != 0
 
 
+def test_linux_orca_appimage_profiles_are_a_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    executable = tmp_path / "bin" / "orca-slicer"
+    executable.parent.mkdir()
+    executable.touch()
+    monkeypatch.setattr(bambu.sys, "platform", "linux")
+    monkeypatch.setattr(bambu.programs, "find", lambda name: [str(executable)])
+    profiles = tmp_path / "resources" / "profiles"
+    profiles.mkdir(parents=True)
+    # An unrelated resources folder next to bin is not an extracted AppImage.
+    if not (tmp_path / "Resources").exists():  # Only distinguish the spellings on a case-sensitive filesystem.
+        engine = bambu.available("OrcaSlicer")
+        assert engine and engine.profiles != profiles
+    (tmp_path / "AppRun").touch()
+    engine = bambu.available("OrcaSlicer")
+    assert engine and engine.profiles == profiles
+    local = executable.parent / "resources" / "profiles"
+    local.mkdir(parents=True)
+    engine = bambu.available("OrcaSlicer")
+    assert engine and engine.profiles == local
+
+
 def test_both_mac_bundle_names_and_linux_commands(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bambu.sys, "platform", "darwin")
     found = [name.replace(chr(92), "/") for name in bambu._candidates("Bambu Studio")]

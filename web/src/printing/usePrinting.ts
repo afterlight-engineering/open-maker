@@ -23,7 +23,7 @@ interface Settings {
   plate?: number;
   use: string;
   supports: boolean;
-  brim: boolean;
+  brim: boolean | undefined;
   process?: Record<string, number | string>;
   filament_profile?: string;
   plate_type?: string;

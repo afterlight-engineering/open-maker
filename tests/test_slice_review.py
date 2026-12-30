@@ -96,11 +96,13 @@ def test_review_retains_the_exact_slice_and_reads_one_layer(ask: Ask, maker: Mak
     assert len(engine.runs) == 1
 
 
-def test_an_ambiguous_archive_has_no_single_plate_preview_or_extraction(ask: Ask, maker: Maker, engine: Review) -> None:
+def test_an_ambiguous_archive_never_becomes_a_review(maker: Maker, engine: Review) -> None:
+    from open_maker.engine.errors import MakerError
+
     engine.output, engine.name = packed(2), "out.gcode.3mf"
-    job = sliced(maker)["job"]
-    assert ask(f"{PRINT}?preview={job}")[0] == 422
-    assert ask(f"{PRINT}/download?job={job}&format=gcode")[0] == 422
+    with pytest.raises(MakerError) as failure:
+        sliced(maker)
+    assert failure.value.code == "preview_format"
 
 
 @pytest.mark.parametrize("change", ["file", "printer", "version"])

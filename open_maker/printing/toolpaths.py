@@ -68,7 +68,7 @@ def plate(data: bytes, name: str) -> Iterator[tuple[IO[bytes], int]]:
         if name.lower().endswith(".3mf"):
             with ZipFile(BytesIO(data)) as archive:
                 plates = [member for member in archive.infolist() if PLATE.fullmatch(member.filename)]
-                if len(plates) != 1:
+                if len(plates) != 1 or not plates[0].file_size:
                     raise _unsupported()
                 if plates[0].file_size > MAX_BYTES:
                     raise _size()

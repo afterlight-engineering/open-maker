@@ -22,6 +22,13 @@ it("offers preset choices without guessing values for a slicer that controls its
   expect(screen.queryByText("More settings")).toBeNull();
 });
 
+it.each([99, 100])("respects the active slicer's infill limit of %i", (max) => {
+  const infill = { key: "sparse_infill_density", label: "Infill", group: "Walls", min: 0, max, step: 1, unit: "%" };
+  render(<SliceSettings selected={manual} process={manual.settings} suggestions={[]} options={[infill]} editable
+    choose={vi.fn()} change={vi.fn()}>{null}</SliceSettings>);
+  expect(screen.getByRole("slider", { name: "Infill, slider" })).toHaveAttribute("max", String(max));
+});
+
 it("lets someone type a decimal or a three-digit speed and return to the profile default", async () => {
   const user = userEvent.setup();
   const change = vi.fn();

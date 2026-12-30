@@ -207,6 +207,9 @@ def available(name: str) -> InstalledSlicer | None:
         return InstalledSlicer(name, command, Path(command[0]).parents[1] / "Resources" / "profiles", mac_bundle=True)
     folder = Path(command[0]).resolve().parent
     roots = (folder / "resources", folder.parent / "Resources", folder.parent / "share" / SLICERS[name][1])
+    # An extracted OrcaSlicer AppImage puts bin and lowercase resources side by side.
+    if sys.platform == "linux" and name == "OrcaSlicer" and folder.name == "bin" and (folder.parent / "AppRun").is_file():
+        roots += (folder.parent / "resources",)
     profiles = next((root / "profiles" for root in roots if (root / "profiles").is_dir()), folder / "resources" / "profiles")
     return InstalledSlicer(name, command, profiles)
 
