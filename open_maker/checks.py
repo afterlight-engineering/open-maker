@@ -1,8 +1,8 @@
 """A simple look at whether a shape will print. It measures the mesh, and says in plain words what it found, each time with the
 number that it measured.
 
-It is a first look and no promise. It does not measure how thin a wall is or how strong the part will be, and it knows
-nothing about your printer except how large a thing it prints.
+It is a first look and no promise. It does not measure how thin a wall is or how strong the part will be, and it uses
+the printer type and build volume.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from .engine.closed import open_edges
 from .engine.stl import Triangle
 from .printers.fit import fit
 from .printers.printer import USUAL, Room, in_mm
+from .printing import resin_checks
 
 ON_THE_BED_MM = 0.05
 STEEPEST = float(np.cos(np.radians(44)))  # what leans out further than 46 degrees hangs: at 45 a drawn edge may be a little over
@@ -30,7 +31,10 @@ def look(triangles: list[Triangle], room: Room = USUAL) -> list[dict[str, str]]:
     twice = np.linalg.norm(across, axis=1)
     area, down = twice / 2, -across[:, 2] / np.maximum(twice, 1e-12)
     on_the_bed = (corners[:, :, 2] < low[2] + ON_THE_BED_MM).all(axis=1)
-    return [_solid(triangles), _pieces(triangles), _fits(corners, room), _stands(area, on_the_bed, down), _hangs(triangles, area, on_the_bed, down)]
+    rows = [_solid(triangles), _pieces(triangles), _fits(corners, room), _stands(area, on_the_bed, down)]
+    if room.kind == "resin":
+        return rows + resin_checks.pending()
+    return [*rows, _hangs(triangles, area, on_the_bed, down)]
 
 
 def _row(name: str, label: str, good: bool, says: str) -> dict[str, str]:

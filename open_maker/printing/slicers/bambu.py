@@ -179,6 +179,7 @@ def _environment(work: Path) -> dict[str, str]:
         location = work / folder
         location.mkdir(exist_ok=True)
         environment[variable] = str(location)
+    environment["DOTNET_PROCESSOR_COUNT"] = "2"  # Limit concurrent full-resolution resin images in UVtools.
     return environment
 
 
@@ -210,7 +211,7 @@ class Running:
             raise missing() from None
         raise MakerError(403, "slicer_not_chosen", "Choose the same trusted AppImage on this computer before running it.")
 
-    def run(self, args: list[str], work: Path) -> int:
+    def run(self, args: list[str], work: Path, *, stdout: BinaryIO | None = None) -> int:
         if sys.platform == "linux" and args[0].lower().endswith(".appimage"):
             self.approve_image(Path(args[0]))
         with self._lock:
@@ -218,7 +219,7 @@ class Running:
                 raise MakerError(409, "slicing_closed", "Open Maker is closing. Open it again to slice.")
             try:
                 process = subprocess.Popen(args, cwd=work, env=_environment(work), start_new_session=True,
-                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                           stdin=subprocess.DEVNULL, stdout=stdout if stdout is not None else subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
             except (OSError, ValueError):
                 raise missing() from None

@@ -79,6 +79,9 @@ def test_each_printer_on_the_list_is_whole_and_says_where_it_is_from(ask: Ask) -
     assert resin == [{
         "name": SATURN, "size": [218.88, 122.88, 220], "kind": "resin",
         "from": "https://global.elegoo.com/products/saturn-4-ultra-12k-10inch-monochrome-lcd-resin-3d-printer",
+    }, {
+        "name": "Elegoo Saturn 4 Ultra 16K", "size": [211.68, 118.37, 220], "kind": "resin",
+        "from": "https://us.elegoo.com/products/saturn-4-ultra-16k-10inch-monochrome-lcd-resin-3d-printer",
     }]
 
 

@@ -47,7 +47,7 @@ from .plugins import Plugins
 from .printers import printer, slicers
 from .printers.fit import fit
 from .printing.jobs import Printing, Source
-from .printing.slicers import bambu
+from .printing.slicers import bambu, resin
 from .printing.slicing import Slicing
 from .roots import FIRST, Roots
 from .scene import says as scenes
@@ -443,6 +443,12 @@ class Maker:
         if path.startswith("/api/printing/"):
             return self.printing.post(path.removeprefix("/api/printing/"), given, lambda: self._print_model(given))
         if path == "/api/slicing/slicers":
+            design = self.designs.open(given["design"]) if "design" in given else None
+            if printer.room(printer.chosen(self.settings, design)).kind == "resin":
+                prusa, uv = resin.tools()
+                return {"slicers": [{"name": resin.NAME, "link": "https://www.prusa3d.com/page/prusaslicer_424/",
+                                     "installed": bool(prusa and uv), "prusa": bool(prusa), "uvtools": bool(uv),
+                                     "uvtools_link": "https://github.com/sn4k3/UVtools/releases"}], "appimage": False}
             return {"slicers": [{"name": name, "link": source[2], "installed": bambu.available(name) is not None} for name, source in bambu.SLICERS.items()], "appimage": sys.platform == "linux"}
         if path == "/api/slicing/estimate":
             return self.slicing.request(given)
@@ -672,6 +678,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data=got)) if isinstance(got, dict) else self._send(200, *got)
         elif path == "/api/filaments":
             self._json(200, envelope(data=maker.filaments.about()))
+        elif path.startswith("/api/slicing/resin/"):
+            hosted.may_ask("/api/slicing/resin")
+            self._send(200, "application/octet-stream", maker.slicing.download(path), Content_Disposition='attachment; filename="plate.goo"')
         elif path == "/api/printing":
             hosted.may_ask(path)
             self._json(200, envelope(data=maker.printing.about()))

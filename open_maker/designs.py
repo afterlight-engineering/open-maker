@@ -66,6 +66,7 @@ from .engine.stl import Triangle, read_stl_bytes
 from .filaments.filament import Filament, sound
 from .parts import named
 from .paths import next_one
+from .printing.resin_checks import Reports
 from .roots import FIRST, Root, Walk, folders_in, is_design, walk, within
 from .system import FILES, lock, patiently, put, take_away, words_in
 from .words import understood
@@ -238,6 +239,7 @@ class Designs:
         self._gate = threading.RLock()  # held for each change, and for the whole of a move
         self.one_at_a_time: Path | None = None  # a file that whoever changes a design holds: an app and the Terminal may both have an Open Maker running
         self._holds = 0  # how often this one holds it, under the gate
+        self.resin_checks = Reports()
         self._meshes: OrderedDict[tuple[str, int], tuple[bytes, list[Triangle]]] = OrderedDict()
         self._sizes: dict[tuple[str, int, str], list[float] | None] = {}  # how large each one is in all, for the list
 

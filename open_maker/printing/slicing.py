@@ -1,4 +1,4 @@
-"""Native filament slices, one job per physical plate, using the design's print orientation."""
+"""Native slices, one job per physical plate, using the design's print orientation."""
 
 from __future__ import annotations
 
@@ -15,13 +15,15 @@ import numpy as np
 from .. import files
 from ..designs import Design, Version
 from ..engine.errors import MakerError
-from ..parts import bed, save
+from ..engine.geometry import binary_stl
+from ..engine.stl import read_stl_bytes
+from ..parts import bed, named, save
 from ..parts import turn as parts
 from ..printers import printer
 from ..printers.fit import fit
-from . import advice, supports
+from . import advice, resin_checks, supports
 from .jobs import SliceJobs, Source
-from .slicers import bambu, placement
+from .slicers import bambu, placement, resin
 from .slicers.settings import USES, Presets
 from .sockets import Use
 
@@ -63,12 +65,14 @@ class Slicing:
         self.maker = maker
         self.jobs = SliceJobs()
         self.running = bambu.Running(maker.settings.mark_key())
+        self._goo: tuple[str, str, int, bytes, bytes] | None = None
         self._answers: dict[bytes, str] = {}
         self._last: dict[tuple[str, int, printer.Room, int], Selection] = {}
 
     def close(self) -> None:
         self.jobs.close()
         self.running.close()
+        self._goo = None
 
     def request(self, given: dict[str, Any], *, cost: bool = False, prepare: bool = False) -> dict[str, Any]:
         if type(given.get("background", False)) is not bool:
@@ -76,11 +80,24 @@ class Slicing:
         design = self.maker.designs.open(given.get("design"))
         version = self.maker.designs.version(design, given.get("number"))
         chosen = printer.chosen(self.maker.settings, design)
-        if chosen is None or not chosen.get("name") or chosen.get("kind") == "resin":
-            if cost:
-                return {"supports": None}
-            if chosen and chosen.get("kind") == "resin":
-                raise MakerError(422, "slicing_needs_filament", "Choose a filament printer to slice with Bambu Studio or OrcaSlicer.")
+        if cost and (not chosen or not chosen.get("name") or chosen.get("kind") == "resin"):
+            return {"supports": None}
+        if chosen and chosen.get("kind") == "resin":
+            if prepare or given.get("slicer", resin.NAME) != resin.NAME:
+                raise MakerError(422, "slicing_needs_filament", "Use PrusaSlicer and UVtools to export a resin plate.")
+            if chosen["name"] not in resin.PIXELS:
+                raise MakerError(422, "resin_printer", "Choose the Saturn 4 Ultra by name, including 12K or 16K.")
+            plate = given.get("plate")
+            if (plate is not None and (type(plate) is not int or plate < 1)) or given.get("appimage"):
+                raise MakerError(422, "slicing_settings", "Choose an installed resin slicer and a valid plate.")
+            resin_source = Source(self.maker, design, version, chosen)
+
+            def resin_work() -> dict[str, Any]:
+                resin_source.check()
+                return self._resin(design, version, chosen, plate)
+
+            return self.jobs.submit(resin_work, given.get("background") is True)
+        if not chosen or not chosen.get("name"):
             raise MakerError(422, "no_printer_chosen", "Choose your printer by name in My workshop before slicing.")
         name, use, image = given.get("slicer", "" if cost else None), given.get("use", "" if cost else "auto"), given.get("appimage", "")
         intent = given.get("intent", "")
@@ -132,6 +149,57 @@ class Slicing:
             return result
 
         return self.jobs.submit(checked, given.get("background") is True)
+
+    def _resin(self, design: Design, version: Version, chosen: printer.Printer, plate: int | None) -> dict[str, Any]:
+        room = printer.room(chosen)
+        if self.maker.room(design) != room:
+            raise MakerError(409, "printer_changed", "The printer changed. Slice again.")
+        designs = self.maker.designs
+        raw = version.stl
+        key = resin_checks.identity(version, room, raw)
+        try:
+            mesh = read_stl_bytes(raw)[1]
+        except ValueError:
+            raise MakerError(422, "bad_mesh", "The saved mesh could not be read.") from None
+        pieces = named.of(version.posed, mesh) if version.parts else (named.Part(design.title, mesh),)
+        if not pieces:
+            raise MakerError(422, "bad_parts", "The saved parts do not match the mesh.")
+        layout = bed.laid(pieces, room.size)
+        if layout.too_large:
+            raise MakerError(422, "too_large", "Some parts do not fit on this resin printer.")
+        if (plate is None and layout.beds > 1) or (plate and plate > layout.beds):
+            raise MakerError(422, "choose_plate", f"Choose one of the {layout.beds} plates.")
+        number = plate or 1
+        model, names = [], []
+        for name, triangles, place in layout.parts:
+            if place.bed == number - 1:
+                names.append(name)
+                model.extend(tuple((x + place.x, y + place.y, z) for x, y, z in face) for face in triangles)
+        previous = designs.resin_checks
+        reports = dict(previous.plates) if previous.key == key else {}
+        reports.pop(number, None)
+        designs.resin_checks = resin_checks.Reports(key, layout.beds, reports)
+        self._goo = None
+        content, layers, rows = resin.slice_plate(binary_stl(model), chosen["name"], self.running)
+        current = designs.version(designs.open(design.id), version.number)
+        if self.maker.room(design) != room or resin_checks.identity(current, room) != key:
+            raise MakerError(409, "slice_changed", "The printer or design changed. Slice again.")
+        designs.resin_checks = resin_checks.Reports(key, layout.beds, {**reports, number: rows})
+        url = f"/api/slicing/resin/{secrets.token_hex(16)}.goo"
+        self._goo = url, design.id, version.number, key, content
+        return {"printer": chosen["name"], "slicer": resin.NAME, "plate": number, "plates_total": layout.beds,
+                "parts": names, "layers": layers, "layer_mm": resin_checks.LAYER_MM, "supports": True, "rows": rows,
+                "download": url, "warnings": ["Trial exposure settings. Check the file against your resin and printer before printing."]}
+
+    def download(self, path: str) -> bytes:
+        saved = self._goo
+        if saved and saved[0] == path:
+            _, design_id, number, key, content = saved
+            design = self.maker.designs.open(design_id)
+            version = self.maker.designs.version(design, number)
+            if resin_checks.identity(version, self.maker.room(design)) == key:
+                return content
+        raise MakerError(404, "resin_expired", "Slice this resin plate again to download it.")
 
     def _model(self, design: Design, version: Version, room: printer.Room, plate: Plate) -> tuple[bytes, bool, bool]:
         if not plate.pieces:

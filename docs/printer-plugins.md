@@ -67,6 +67,22 @@ The following request estimates the saved version with the selected AI. Show the
 
 For one plate the result includes `plate` (counting from 1) and its `parts`. A design spread over multiple plates returns `plates`, total `seconds`, total `grams`, summed `layers` and combined `warnings`. Each plate has its own measurements. Pass `plate` to request one plate.
 
+## Resin slicing
+
+Select the exact Saturn 4 Ultra model with `POST /api/printer`. The [12K](https://global.elegoo.com/products/saturn-4-ultra-12k-10inch-monochrome-lcd-resin-3d-printer) and [16K](https://us.elegoo.com/products/saturn-4-ultra-16k-10inch-monochrome-lcd-resin-3d-printer) have different screen resolutions and bed sizes. Pass `design` to `POST /api/slicing/slicers` to include a design's printer override. For resin, `installed` requires both PrusaSlicer and UVtoolsCmd. Check `prusa` and `uvtools` individually to see which is missing.
+
+Send this body to `POST /api/slicing/estimate` with an existing design and version. Poll the usual status route.
+
+```json
+{"design":"lid-123456","number":1,"slicer":"PrusaSlicer","plate":1,"background":true}
+```
+
+The result names the printer, parts, plate, total plates (`plates_total`), layer count (`layers`), layer height (`layer_mm`), check `rows`, `warnings` and a local `download` URL. GET that URL in the same session to save the .goo file before slicing the next plate. The latest file stays in memory and expires when a new resin slice replaces it or Open Maker closes. Each plate must be requested separately.
+
+`POST /api/check` and the AI check show islands, trapped resin and suction for the last measured design version. The heights include supports. Each row stays marked for review until every plate has a measurement. Changing the mesh, print orientation or printer invalidates the measurements for that setup.
+
+Tested with PrusaSlicer 2.9.8 and UVtoolsCmd 7.2.4. The trial profile uses 0.05 mm layers, automatic supports, a pad around the object and exposure times of 30 seconds for bottom layers and 2.5 seconds for normal layers. Verify the exposure settings for the resin before printing. For the hardware check, open a 20 × 20 × 1 mm block on the matching Saturn and compare the displayed layer count against the returned count of 20. Previewing the file is enough for this check.
+
 ## Support differences
 
 First call `POST /api/check` as usual. When `hangs` or `hangs-N` says `look`, call `POST /api/check/supports` with the same `design`, `number` and `background: true`. A comparison reuses the last successful preset for this printer, design version and plate. Without an earlier estimate it tries Every day. Optional `slicer`, `use`, `intent`, `appimage` and `plate` select a specific setup. Only explicit `use: "auto"` can ask an AI on this endpoint.

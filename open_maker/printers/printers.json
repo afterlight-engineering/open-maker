@@ -48,6 +48,7 @@
 ]},
 {"name":"Elegoo","printers":[
 {"name":"Saturn 4 Ultra 12K","size":[218.88,122.88,220],"kind":"resin","from":"https://global.elegoo.com/products/saturn-4-ultra-12k-10inch-monochrome-lcd-resin-3d-printer"},
+{"name":"Saturn 4 Ultra 16K","size":[211.68,118.37,220],"kind":"resin","from":"https://us.elegoo.com/products/saturn-4-ultra-16k-10inch-monochrome-lcd-resin-3d-printer"},
 {"name":"Centauri Carbon","size":[256,256,256],"kind":"filament","from":"https://www.elegoo.com/products/centauri-carbon","quoted":true},
 {"name":"Centauri Carbon 2","size":[256,256,256],"kind":"filament","from":"https://www.elegoo.com/products/centauri-carbon-2","quoted":true},
 {"name":"Centauri 2","size":[256,256,256],"kind":"filament","from":"https://www.elegoo.com/products/centauri-2"},

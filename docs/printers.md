@@ -1,8 +1,8 @@
 # Printers
 
-Open Maker knows 132 printers of 17 makers. You choose yours under *Settings*, *My workshop*, or right in *Will it print?*. If a design is for another printer than all the others, switch on *Only for this design* there. A copy of that design goes by the printer of all others again. Yours isn't on the list? Then give its three sizes: how wide, how deep and how high it prints.
+Open Maker knows 133 printers of 17 makers. You choose yours under *Settings*, *My workshop*, or right in *Will it print?*. If a design is for another printer than all the others, switch on *Only for this design* there. A copy of that design goes by the printer of all others again. Yours isn't on the list? Then give its three sizes: how wide, how deep and how high it prints.
 
-The list says whether each printer uses filament or resin. The Elegoo Saturn 4 Ultra 12K is the first resin printer on the list. A printer given only by its size counts as filament.
+The list says whether each printer uses filament or resin. Choose the Elegoo Saturn 4 Ultra by screen resolution (12K or 16K). Each uses a different build volume and layer image size. A printer given only by its size counts as filament.
 
 ## What changes with it
 
@@ -23,9 +23,9 @@ The newest OrcaSlicer packs its sizes away, so there the size comes from our lis
 
 ## Where the list is from
 
-[`printers.json`](../open_maker/printers/printers.json) holds names, sizes and whether each printer uses filament or resin, with the maker’s page for each build volume. They are from 24 and 25 December 2026. The list was made for Open Maker, and no file of a slicer is in it, nor a part of one.
+[`printers.json`](../open_maker/printers/printers.json) holds names, sizes and whether each printer uses filament or resin, with the maker’s page for each build volume. The original list is from 24 and 25 December 2026. The Saturn 4 Ultra 16K was checked on 29 December 2026. The list was made for Open Maker, and no file of a slicer is in it, nor a part of one.
 
-- **85 printers** were read on that page itself.
+- **86 printers** were read on that page itself.
 - **47 printers** are marked `quoted`: a search engine quoted the page to us, and we didn't open it. Some makers' websites refuse programs, among them Bambu Lab's.
 - **The P1S, P1P, X1 Carbon and X1E** stand there with a height of 250 mm. Bambu Lab says 256, but Bambu Studio stops at 250 until you change that there.
 - **The H2D and H2C** have two nozzles, and neither reaches all of the bed. So they stand there with what one nozzle reaches: 325 × 320 × 325 mm for the H2D, where Bambu Lab says 350 mm wide for both together, and 325 × 320 × 320 mm for the H2C, where it says 330 mm. The X2D's main nozzle reaches all of its bed.

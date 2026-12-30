@@ -49,7 +49,10 @@ def room(one: Printer | None) -> Room:
 
 
 def for_the_ai(one: Printer) -> str:
-    return f"(Their printer has room for {in_mm(one['size'])}, wide, deep and high. No part may be larger.)"
+    line = f"(Their printer has room for {in_mm(one['size'])}, wide, deep and high. No part may be larger.)"
+    if one.get("kind") == "resin":
+        line += " Resin printer. Add drain and vent holes to hollow parts. Start with 0.4 mm clearance between moving parts and verify it on a real print."
+    return line
 
 
 @lru_cache(maxsize=1)

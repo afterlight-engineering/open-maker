@@ -12,6 +12,7 @@ from ..engine import picture
 from ..engine.geometry import binary_stl
 from ..engine.stl import Triangle
 from ..printers.printer import Room
+from ..printing import resin_checks
 from ..spot import Spot
 from . import apart, look, rays, save
 from .measure import measured
@@ -35,7 +36,12 @@ def rows(designs: Designs, design: Design, version: Version, room: Room) -> list
     """Will it print, in a printer with this much room?"""
 
     parts = printable_parts(designs, design, version)
-    return look.rows(parts, measured(design.id, version.number, parts), room) if parts else checks.look(designs.triangles(design, version), room)
+    found = look.rows(parts, measured(design.id, version.number, parts), room) if parts else checks.look(designs.triangles(design, version), room)
+    if room.kind == "resin":
+        # UVtools measures the whole plate, including supports shared between parts.
+        ids = {key for key, _ in resin_checks.LABELS.values()}
+        return [row for row in found if row["id"].split("-")[0] not in ids] + designs.resin_checks.rows(version, room)
+    return found
 
 
 def sheet(designs: Designs, design: Design, version: Version, *, orthographic: bool = False) -> tuple[bytes, str]:
