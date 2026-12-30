@@ -29,4 +29,7 @@ def compare(presets: Presets, measure: Callable[[Presets], Measures], part: str)
     if without["version"] != with_supports["version"]:
         return None
     weight = Decimal(str(with_supports["grams"])) - Decimal(str(without["grams"]))
-    return {"seconds": with_supports["seconds"] - without["seconds"], "grams": float(weight), "part": part}
+    seconds = with_supports["seconds"] - without["seconds"]
+    if seconds < 0 or weight < 0:
+        return None
+    return {"seconds": seconds, "grams": float(weight), "part": part}

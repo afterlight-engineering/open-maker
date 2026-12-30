@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
+import numpy as np
+
 from . import SOURCE, __version__, brought, files, hosted, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
@@ -38,12 +40,13 @@ from .folder import WHICH, Folder, shown, usual
 from .moving import Moving
 from .ours import OurDesigns
 from .outside import Outside
-from .parts import named
+from .parts import bed, named
 from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
 from .printers import printer, slicers
-from .printing.jobs import Printing
+from .printers.fit import fit
+from .printing.jobs import Printing, Source
 from .printing.slicers import bambu
 from .printing.slicing import Slicing
 from .roots import FIRST, Roots
@@ -106,7 +109,7 @@ class Maker:
         self.slicing = Slicing(self)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
-        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy)
+        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.print_busy)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
         self.outside = Outside()
@@ -433,7 +436,7 @@ class Maker:
             previous = printer.chosen(self.settings, design)
             printer.choose(self.settings, one, design)
             if previous != printer.chosen(self.settings, design):
-                self.printing.forget_job()
+                self.printing.printer_changed(design)
             return printer.about(self.settings)
         if path == "/api/printing/slice" and "slicer" in given:
             return self.slicing.request(given, prepare=True)
@@ -458,13 +461,28 @@ class Maker:
             return self.updates.describe()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
 
-    def _print_model(self, given: dict[str, Any]) -> tuple[bytes, dict[str, Any]]:
+    @property
+    def print_busy(self) -> bool:
+        return self.printing.busy or self.slicing.jobs.busy
+
+    def _print_model(self, given: dict[str, Any]) -> tuple[bytes, Source]:
         design = self.designs.open(given.get("design"))
         version = self.designs.version(design, given.get("number"))
         chosen = printer.chosen(self.settings, design)
         if chosen is None:
             raise MakerError(422, "no_printer_chosen", "Choose a printer for this design before slicing.")
-        return parts.three_mf(self.designs, design, version, printer.room(chosen)), chosen
+        source = Source(self, design, version, chosen)
+        room = printer.room(chosen)
+        pieces = parts.printable_parts(self.designs, design, version)
+        if version.parts and not pieces:
+            raise MakerError(422, "bad_parts", "The saved parts do not match the mesh.")
+        if pieces:
+            too_large = bool(bed.laid(pieces, room.size).too_large)
+        else:
+            too_large = not fit(np.asarray(self.designs.triangles(design, version)), room.size).goes
+        if too_large:
+            raise MakerError(422, "too_large", "This design does not fit on the chosen printer.")
+        return parts.three_mf(self.designs, design, version, room), source
 
     def room(self, design: Design) -> printer.Room:
         return printer.room(printer.chosen(self.settings, design))
@@ -842,7 +860,7 @@ class Server(ThreadingHTTPServer):
     def start_again(self) -> None:
         """As soon as nobody is in the middle of something."""
 
-        while self.maker.turns or self.maker.engine.at_work or self.maker.designs.moving or self.maker.plugins.at_work:
+        while self.maker.turns or self.maker.engine.at_work or self.maker.designs.moving or self.maker.plugins.at_work or self.maker.print_busy:
             time.sleep(0.5)
         self.again = True
         self.shutdown()

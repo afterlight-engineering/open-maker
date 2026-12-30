@@ -20,7 +20,7 @@ from ..parts import turn as parts
 from ..printers import printer
 from ..printers.fit import fit
 from . import advice, supports
-from .jobs import SliceJobs
+from .jobs import SliceJobs, Source
 from .slicers import bambu, placement
 from .slicers.settings import USES, Presets
 from .sockets import Use
@@ -62,7 +62,7 @@ class Slicing:
     def __init__(self, maker: Maker) -> None:
         self.maker = maker
         self.jobs = SliceJobs()
-        self.running = bambu.Running()
+        self.running = bambu.Running(maker.settings.mark_key())
         self._answers: dict[bytes, str] = {}
         self._last: dict[tuple[str, int, printer.Room, int], Selection] = {}
 
@@ -91,7 +91,8 @@ class Slicing:
                 or not isinstance(intent, str) or len(intent) > 600 or (plate is not None and (type(plate) is not int or plate < 1))):
             raise MakerError(422, "slicing_settings", "Choose a slicer, plate and how you want the part to print.")
         selection = Selection(name, image, use)
-        token = self.maker.printing.begin_native(given.get("panel")) if prepare else None
+        source = Source(self.maker, design, version, chosen)
+        token = self.maker.printing.begin_native(given.get("panel"), source) if prepare else None
 
         def work() -> dict[str, Any]:
             if token:
@@ -123,7 +124,14 @@ class Slicing:
                     "layers": sum(row["layers"] for row in results),
                     "warnings": sorted({warning for row in results for warning in row["warnings"]})}
 
-        return self.jobs.submit(work, given.get("background") is True)
+        def checked() -> dict[str, Any]:
+            source.check()
+            result = work()
+            if not token:  # The print panel checks its source before accepting a job.
+                source.check()
+            return result
+
+        return self.jobs.submit(checked, given.get("background") is True)
 
     def _model(self, design: Design, version: Version, room: printer.Room, plate: Plate) -> tuple[bytes, bool, bool]:
         if not plate.pieces:
@@ -208,7 +216,13 @@ class Slicing:
                     slicer = bambu.available(candidate, image)
                     if slicer is None:
                         continue
-                    presets = _preset(slicer, name, use, support if same_plan or use == "auto" else False, brim)
+                    try:
+                        presets = _preset(slicer, name, use, support if same_plan or use == "auto" else False, brim)
+                    except MakerError as exc:
+                        if exc.code != "slicing_incompatible" or selection.use or same_plan or use != "every_day":
+                            raise
+                        presets = _preset(slicer, name, "looks", False, brim)
+                        use = "looks"
                     if same_plan and slicer.fingerprint(model, presets) != same_plan.fingerprint:
                         continue  # The profile or model changed. Don't show another setup's cost next to this estimate.
                 except (MakerError, OSError):

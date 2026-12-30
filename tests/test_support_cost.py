@@ -87,3 +87,9 @@ def test_the_existing_overhang_check_stays_available_when_slicing_fails(ask: Ask
     monkeypatch.setattr(bambu.InstalledSlicer, "measure", lambda _slicer, _model, _folder, preset, _running:
                         measured(120, 3.2) if preset.process["enable_support"] == "0" else measured(3240, 3.6))
     assert ask("/api/check/supports", check)[1]["data"] == {"supports": {"seconds": 3120, "grams": 0.4, "part": design.title}}
+
+
+@pytest.mark.parametrize(("seconds", "grams"), [(100, 2.0), (200, 0.5)])
+def test_an_unreliable_difference_is_not_a_support_cost(seconds: int, grams: float) -> None:
+    results = iter((measured(120, 1), measured(seconds, grams)))
+    assert supports.compare(Presets({}, {"enable_support": "0"}, ()), lambda _: next(results), "Lid") is None

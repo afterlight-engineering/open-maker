@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -14,9 +16,10 @@ import threading
 import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, BinaryIO, TypedDict
 from xml.etree import ElementTree
 
+from ... import ask_linux
 from ...ai import programs
 from ...designs import write
 from ...engine.errors import MakerError
@@ -26,6 +29,8 @@ from ...system import end
 from .settings import Profiles
 
 if TYPE_CHECKING:
+    from io import BufferedReader
+
     from ..sockets import Use
     from .settings import Presets
 
@@ -79,16 +84,22 @@ class InstalledSlicer:
         for program in (executable, *sorted(executable.parent.glob("BambuStudio*.dll")), *sorted(executable.parent.glob("OrcaSlicer*.dll")), *presets.bundles):
             stat = program.stat()
             versions.append([str(program), stat.st_size, stat.st_mtime_ns])
+            if program.suffix.lower() == ".appimage":
+                versions[-1].append(_image_digest(program).hex())
         settings = json.dumps([1, self.name, versions, asdict(presets)], sort_keys=True, default=str).encode()
         return hashlib.sha256(hashlib.sha256(model).digest() + settings).hexdigest()
 
     def measure(self, model: bytes, folder: Path, presets: Presets, running: Running) -> Measures:
         key = self.fingerprint(model, presets)
         cached = within(folder, f"slice-{key}.3mf")
-        if cached.is_file():
+        seal = within(folder, f"slice-{key}.mac")
+        if cached.is_file() and seal.is_file():
             try:
-                return measurements(cached)
-            except MakerError:
+                with cached.open("rb") as stream, seal.open("rb") as saved:
+                    if hmac.compare_digest(saved.read(33), running.stamp(key, stream)):
+                        stream.seek(0)
+                        return measurements(stream)
+            except (MakerError, OSError):
                 pass
         with tempfile.TemporaryDirectory(prefix="maker-slice-") as name:
             work = Path(name)
@@ -98,7 +109,10 @@ class InstalledSlicer:
                 temporary = Path(stage.name)
             try:
                 shutil.copyfile(output, temporary)
+                with output.open("rb") as stream:
+                    mark = running.stamp(key, stream)
                 os.replace(temporary, cached)
+                write(seal, mark)
             finally:
                 temporary.unlink(missing_ok=True)
         return measured
@@ -132,6 +146,27 @@ def available(name: str, image: str = "") -> InstalledSlicer | None:
     return InstalledSlicer(name, command, profiles)
 
 
+def _choose_image() -> Path | None:
+    """Only a person at this computer can choose what to run. The page cannot answer for them."""
+    title = "Open Maker: choose the slicer AppImage you trust to run"
+    for name, options in (("zenity", ["--file-selection", f"--title={title}"]), ("kdialog", ["--title", title, "--getopenfilename"])):
+        command = next((found for folder in ask_linux.WHERE.split(":") if (found := programs.find(str(Path(folder) / name)))), None)
+        if not command:
+            continue
+        try:
+            answer = subprocess.run([*command, *options], stdin=subprocess.DEVNULL, capture_output=True, timeout=120, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        path = os.fsdecode(answer.stdout).rstrip("\r\n")
+        return Path(path) if answer.returncode == 0 and path else None
+    raise MakerError(422, "slicer_picker", "Install Zenity or KDialog to choose an AppImage, or use the installed slicer.")
+
+
+def _image_digest(file: Path) -> bytes:
+    with file.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").digest()
+
+
 def _environment(work: Path) -> dict[str, str]:
     names = ("SystemRoot", "WINDIR", "ComSpec", "LANG", "LC_ALL", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "LD_LIBRARY_PATH")
     environment = {key: os.environ[key] for key in names if key in os.environ}
@@ -150,12 +185,34 @@ def _environment(work: Path) -> dict[str, str]:
 class Running:
     """Own the slicer process from launch until it finishes or Open Maker closes."""
 
-    def __init__(self) -> None:
+    def __init__(self, key: bytes | None = None) -> None:
+        self._images: dict[Path, bytes] = {}
+        self._cache_key = hmac.digest(key or secrets.token_bytes(32), b"Open Maker slice cache", "sha256")
         self._lock = threading.Lock()
         self._process: subprocess.Popen | None = None
         self._closed = False
 
+    def stamp(self, key: str, stream: BufferedReader) -> bytes:
+        """A cache travels with a design. Trust only a slice made here for these exact inputs."""
+        return hmac.digest(self._cache_key, key.encode() + hashlib.file_digest(stream, "sha256").digest(), "sha256")
+
+    def approve_image(self, file: Path) -> None:
+        try:
+            resolved = file.resolve(strict=True)
+            digest = _image_digest(resolved)
+            if self._images.get(resolved) == digest:
+                return
+            selected = _choose_image()
+            if selected and selected.resolve(strict=True) == resolved == file.resolve(strict=True) and _image_digest(resolved) == digest:
+                self._images[resolved] = digest
+                return
+        except OSError:
+            raise missing() from None
+        raise MakerError(403, "slicer_not_chosen", "Choose the same trusted AppImage on this computer before running it.")
+
     def run(self, args: list[str], work: Path) -> int:
+        if sys.platform == "linux" and args[0].lower().endswith(".appimage"):
+            self.approve_image(Path(args[0]))
         with self._lock:
             if self._closed:
                 raise MakerError(409, "slicing_closed", "Open Maker is closing. Open it again to slice.")
@@ -226,7 +283,7 @@ def _time(value: str) -> int:
     return int(value) if value.isdecimal() else sum(int(count) * units[unit] for count, unit in re.findall(r"(\d+)\s*([dhms])", value))
 
 
-def measurements(file: Path) -> Measures:
+def measurements(file: Path | BinaryIO) -> Measures:
     """Read bounded metadata and the G-code header without extracting an archive."""
     try:
         with zipfile.ZipFile(file) as sliced:
