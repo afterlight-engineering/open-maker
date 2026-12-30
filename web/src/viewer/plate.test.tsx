@@ -1,7 +1,8 @@
 import { OrbitControls as ViewerOrbit } from "@react-three/drei";
 import { Children, isValidElement, type ReactNode } from "react";
 import { act, fireEvent, render, renderHook } from "@testing-library/react";
-import { BoxGeometry, PerspectiveCamera, Vector3 } from "three";
+import { applyProps } from "@react-three/fiber";
+import { BoxGeometry, PerspectiveCamera, ShaderMaterial, Vector3 } from "three";
 import { OrbitControls } from "three-stdlib";
 import type { BuiltRevision } from "../api/types";
 import { Stage } from "./Stage";
@@ -134,7 +135,7 @@ it("drags the grabbed copy across beds without orbiting or submitting partial mo
   orbit.update();
   camera.updateMatrixWorld();
   const pose = { name: "Box", plate: 1, center: [100, 90, 5] as [number, number, number], size: [20,20,10] as [number,number,number], axes: [1,0,0,0,1,0,0,0,1] };
-  const edit = { focused: true, pick: vi.fn(), place: vi.fn(), index: 0, applyAction: vi.fn(), slide: vi.fn(), arrange: vi.fn(), remove: vi.fn(), reset: vi.fn(),
+  const edit = { selection: [0], actOnSelection: vi.fn(), pick: vi.fn(), place: vi.fn(), index: 0, applyAction: vi.fn(), slide: vi.fn(), arrange: vi.fn(), remove: vi.fn(), reset: vi.fn(),
     empty: true, changed: true, loading: false, margin: 0 };
   const overview = { size: [200, 180, 120] as [number, number, number], count: 2, placements: [{ ...pose, center: [35, 30, 5] as [number, number, number] }, pose], selected: 1, locked: false, choose: vi.fn(), edit };
   const grid = plateGrid(overview);
@@ -158,6 +159,10 @@ it("drags the grabbed copy across beds without orbiting or submitting partial mo
   const copies = result.current.props.children(null)[0].props.children[1].props.children;
   expect(copies[0].props.children[0].props.selected).toBe(true);
   expect(copies[1].props.children[0].props.selected).toBe(false);
+  for (const modifier of ["shiftKey", "ctrlKey", "metaKey"]) {
+    copies[1].props.onClick({ [modifier]: true, nativeEvent: {}, delta: 0, stopPropagation: vi.fn() });
+    expect(edit.pick).toHaveBeenLastCalledWith(1, undefined, true);
+  }
   const rightClick = { clientX: 70, clientY: 80, nativeEvent: { preventDefault: vi.fn() }, stopPropagation: vi.fn() };
   result.current.props.children(null)[0].props.children[1].props.children[1].props.onContextMenu(rightClick);
   expect(edit.pick).toHaveBeenCalledWith(1, { x: 70, y: 80 });
@@ -212,9 +217,12 @@ it("starts each sweep at the bed and limits motion after a stalled frame", async
   const geometry = partGeometry(built(1, [20, 20, 10]).mesh);
   const { result } = renderHook(() => PlateGrid({ grid: plateGrid(overview), overview, geometry, colour: stage.colour, dark: false, shape: () => null }));
   const light = result.current.props.children(null)[0].props.children[1].props.children[0].props.children[1];
-  const uniforms = light.props.children.props.uniforms;
-  expect(uniforms.y.value).toBe(0);
+  // Fiber shallow-copies uniforms into the material actually used by WebGL.
+  const material = new ShaderMaterial();
+  applyProps(material, { uniforms: light.props.children.props.uniforms });
+  const y = () => material.uniforms.band!.value.x;
+  expect(y()).toBe(0);
   renderer.frame(renderer.state, 5);
-  expect(uniforms.y.value).toBeGreaterThan(0);
-  expect(uniforms.y.value).toBeLessThan(0.1);
+  expect(y()).toBeGreaterThan(0);
+  expect(y()).toBeLessThan(0.1);
 });

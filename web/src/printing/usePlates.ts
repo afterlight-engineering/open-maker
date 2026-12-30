@@ -15,10 +15,11 @@ type Arrangement = {
   spacing?: number;
   edit?: {
     index: number;
-    focused?: boolean;
+    selection: number[];
+    actOnSelection: (action: "centre" | "duplicate" | "move") => void;
     clear?: () => void;
     menu?: Point;
-    pick: (index: number, menu?: Point) => void;
+    pick: (index: number, menu?: Point, toggle?: boolean) => void;
     place: (plate: number, x: number, y: number, index?: number) => void;
     applyAction: (action: LayoutAction) => void;
     slide: (axis: 0 | 1, value: number) => void;
@@ -70,7 +71,7 @@ type Editor = {
   menu?: Point;
   layout?: PlateLayout;
   index?: number;
-  focused?: boolean;
+  selection?: number[];
   empty?: boolean;
   editError?: string;
   moving?: { axis: 0 | 1; value: number };
@@ -140,8 +141,15 @@ export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Set
   const index = state.index ?? placements?.findIndex((one) => one.plate === listing.selected?.plate) ?? 0;
   const active = placements?.[index];
   const selected = active ? plates?.find((one) => one.plate === active.plate) : listing.selected;
-  const clear = useCallback(() => set((previous) => ({ ...previous, focused: false, menu: undefined })), []);
-  const pick = useCallback((index: number, menu?: Point) => set((previous) => ({ ...previous, index, focused: true, menu, moving: undefined, editError: "" })), []);
+  const selection = useMemo(() => state.selection?.filter(i => placements?.[i]) ?? [], [state.selection, placements]);
+  const clear = useCallback(() => set((previous) => ({ ...previous, selection: [], menu: undefined })), []);
+  const pick = useCallback((index: number, menu?: Point, toggle = false) => set(previous => {
+    const before = previous.selection ?? [];
+    const keep = (menu || previous.menu) && before.includes(index);
+    let selection = keep ? before : [index];
+    if (toggle) selection = before.includes(index) ? before.filter(i => i !== index) : [...before, index];
+    return { ...previous, index: selection.at(-1) ?? index, selection, menu, moving: undefined, editError: "" };
+  }), []);
   const choosePlate = listing.choose;
   const choose = useCallback((plate: number) => {
     const at = placements?.findIndex((part) => part.plate === plate) ?? -1;
@@ -149,10 +157,10 @@ export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Set
     else if (!placements?.length) choosePlate(plate);
   }, [placements, pick, choosePlate]);
 
-  function commit(next: PlateLayout, at: number, empty?: boolean) {
+  function commit(next: PlateLayout, at: number, empty?: boolean, selection = [at]) {
     // Vacated beds have no file. Keep the plate numbers contiguous in both views.
     const used = [...new Set(next.map((one) => one.plate))].sort((a, b) => a - b);
-    set({ empty, layout: next.map((one) => ({ ...one, plate: used.indexOf(one.plate) + 1 })), index: at, focused: true });
+    set({ empty, layout: next.map((one) => ({ ...one, plate: used.indexOf(one.plate) + 1 })), index: at, selection });
   }
   const applyAction = useCallback((action: LayoutAction, sourceIndex = index) => {
     if (!preview || !placements || !active?.size || listing.loading || paused) return;
@@ -191,12 +199,55 @@ export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Set
   }, [preview, placements, active, listing.loading, paused, state, empty, count, index, margin]);
 
   const reset = useCallback(() => set({}), []);
+  // Apply a selection in one layout request. Chat edits and position fields
+  // still address a specific instance, independent of the viewer selection.
+  const actOnSelection = useCallback((action: "duplicate" | "centre" | "move") => {
+    if (!preview || !placements || paused || listing.loading) return;
+    const copy = action === "duplicate";
+    const centre = action === "centre";
+    const destination = empty || action === "move" ? count + 1 : undefined;
+    if (selection.length <= 1) {
+      if (centre) applyAction({ action: "move", x: preview.size[0] / 2, y: preview.size[1] / 2 });
+      else applyAction(destination ? { action, plate: destination } : { action });
+      return;
+    }
+    if (copy && placements.length + selection.length > 64) return;
+    const next = coordinates(placements);
+    const placed = copy ? [...placements] : placements.filter((_, i) => !selection.includes(i));
+    const chosen = selection.map(i => placements[i]!);
+    const updated: number[] = [];
+    for (const i of selection) {
+      const part = placements[i]!;
+      const plate = centre ? part.plate : destination ?? part.plate;
+      const others = placed.filter(one => one.plate === plate);
+      let point: Point | undefined;
+      if (centre) {
+        const group = chosen.filter(one => one.plate === plate);
+        const centred = (axis: 0 | 1) => {
+          const low = Math.min(...group.map(p => p.center[axis] - p.size![axis] / 2));
+          const high = Math.max(...group.map(p => p.center[axis] + p.size![axis] / 2));
+          return round(part.center[axis] + (preview.size[axis] - low - high) / 2);
+        };
+        point = { x: centred(0), y: centred(1) };
+      } else point = spaceFor(part, others, preview.size, margin, preview.spacing ?? 5);
+      if (!point) {
+        set(before => ({ ...before, menu: undefined, editError: "There isn’t room for the selection. Try a new plate." }));
+        return;
+      }
+      placed.push({ ...part, plate, center: [point.x, point.y, part.center[2]] });
+      const at = copy ? next.length : i;
+      next[at] = { name: part.name, plate, ...point };
+      updated.push(at);
+    }
+    commit(next, updated.at(-1)!, empty && centre, updated);
+  }, [preview, placements, paused, listing.loading, empty, count, selection, applyAction, margin]);
   const remove = useCallback(() => {
     if (!placements || !active || paused || listing.loading) return;
-    const remaining = coordinates(placements).filter((_, i) => i !== index);
-    const next = remaining.findIndex((part) => part.name === active.name);
-    if (next >= 0) commit(remaining, next, empty);
-  }, [placements, active, index, empty, paused, listing.loading]);
+    const indices = selection.length ? selection : [index];
+    const remaining = coordinates(placements).filter((_, i) => !indices.includes(i));
+    if (indices.some(i => !remaining.some(part => part.name === placements[i]!.name))) return;
+    commit(remaining, remaining.findIndex(part => part.name === active.name), empty, []);
+  }, [placements, active, index, empty, paused, listing.loading, selection]);
   const slide = useCallback((axis: 0 | 1, value: number) => set((before) => ({ ...before, moving: { axis, value } })), []);
   const arrangement = useMemo((): Arrangement | undefined => {
     if (!preview || !active?.size || paused) return preview;
@@ -212,10 +263,10 @@ export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Set
         if (next) commit(next, index, empty);
         else set((before) => ({ ...before, editError: "No space for this arrangement. Move a part to another plate." }));
       },
-      pick, index, clear, focused: !!state.focused, menu: state.menu, applyAction, slide, reset, remove, margin, empty: !!empty, changed: !!layout, loading: listing.loading, error: editError,
+      pick, index, clear, selection, actOnSelection, menu: state.menu, applyAction, slide, reset, remove, margin, empty: !!empty, changed: !!layout, loading: listing.loading, error: editError,
       place: (plate, x, y, at) => applyAction({ action: "move", plate, x, y }, at),
     } };
-  }, [preview, active, paused, pick, index, clear, state.focused, state.menu, moving, applyAction, slide, reset, remove, margin, empty, layout, listing.loading, editError]);
+  }, [preview, active, paused, pick, index, clear, selection, actOnSelection, state.menu, moving, applyAction, slide, reset, remove, margin, empty, layout, listing.loading, editError]);
   return {
     ...listing, layout, plates, selected, arrangement, choose, applyAction, pick, index, empty, editError,
     beds: count + Number(!!empty), reset, remove, slide,

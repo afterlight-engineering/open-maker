@@ -160,7 +160,7 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
   const move = (progress: number) => update({ progress });
   const panel = view?.code && <GcodePanel layer={inspection.commandLayer ?? view.layer} pending={inspection.commandLayer !== view.layer} commands={inspection.commands} error={inspection.codeError}
     segment={Array.from(inspection.visible.values()).reduce((a, b) => a + b, 0)}
-    progress={view.progress} move={move} close={() => update({ code: false })} />;
+    move={move} close={() => update({ code: false })} />;
   return <>
     {codeHost && panel ? createPortal(panel, codeHost) : panel}
     <div className="slice-tools" role="toolbar" aria-label="Sliced preview">

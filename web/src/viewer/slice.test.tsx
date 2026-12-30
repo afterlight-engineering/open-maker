@@ -212,17 +212,19 @@ it("scrubs source commands with the visible segments, including arcs, and holds 
   expect(screen.getByRole("toolbar", { name: "Sliced preview" })).not.toContainElement(panel);
   const line = await within(panel).findByText("G1 X8");
   expect(line.closest("li")).toHaveAttribute("aria-current", "step");
-  const path = screen.getByRole("slider", { name: "Path through this layer" });
+  const path = screen.getByRole("slider", { name: "Move in layer 2" });
+  expect(path).toHaveAttribute("max", "3");
+  expect(path).toHaveValue("3");
   fireEvent.pointerDown(path, { pointerId: 1 });
-  fireEvent.change(path, { target: { value: "50" } });
+  fireEvent.change(path, { target: { value: "2" } });
   expect(screen.getByText("G2 X5 I1").closest("li")).toHaveAttribute("aria-current", "step");
   fireEvent.pointerUp(path, { pointerId: 1 });
   expect(screen.getByText("G2 X5 I1").closest("li")).toHaveAttribute("aria-current", "step");
   fireEvent.click(within(panel).getByRole("button", { name: "Previous command" }));
   expect(screen.getByText("G1 X2").closest("li")).toHaveAttribute("aria-current", "step");
-  expect(path).toHaveValue("10");
+  expect(path).toHaveValue("1");
   fireEvent.click(within(panel).getByRole("button", { name: "Next command" }));
-  expect(path).toHaveValue("90");
+  expect(path).toHaveValue("2");
   expect(screen.getByText("G2 X5 I1").closest("li")).toHaveAttribute("aria-current", "step");
   fireEvent.change(path, { target: { value: "0" } });
   expect(screen.getByText("G1 X2").closest("li")).not.toHaveAttribute("aria-current");
@@ -233,6 +235,7 @@ it("scrubs source commands with the visible segments, including arcs, and holds 
   expect(within(panel).getByRole("button", { name: "Next command" })).toBeDisabled();
   expect(await screen.findByText("G1 X1")).toBeVisible();
   expect(screen.queryByText("G1 X2")).toBeNull();
+  expect(screen.getByRole("slider", { name: "Move in layer 1" })).toHaveValue("1");
   expect(fetch).toHaveBeenCalledTimes(3);
   fireEvent.click(within(panel).getByRole("button", { name: "Close G-code" }));
   expect(screen.queryByRole("region", { name: "G-code" })).toBeNull();
@@ -241,7 +244,7 @@ it("scrubs source commands with the visible segments, including arcs, and holds 
 it("keeps the same command window during a layer seek and small path changes", () => {
   const commands: Command[] = Array.from({ length: 140 }, (_, i) => [i + 1, i + 1, "G1 X" + i]);
   const panel = (segment: number, pending = false) => <GcodePanel layer={1} commands={commands}
-    segment={segment} error={undefined} progress={100} move={vi.fn()} close={vi.fn()} pending={pending} />;
+    segment={segment} error={undefined} move={vi.fn()} close={vi.fn()} pending={pending} />;
   const { rerender } = render(panel(97));
   const page = () => screen.getAllByRole("listitem").map(row => row.textContent);
   const original = page();
@@ -250,6 +253,9 @@ it("keeps the same command window during a layer seek and small path changes", (
   rerender(panel(0, true));
   expect(page()).toEqual(original);
   expect(screen.queryByRole("listitem", { current: "step" })).toBeNull();
+  rerender(panel(140));
+  rerender(panel(0, true));
+  expect(screen.getByRole("slider", { name: "Move in layer 1" })).toHaveValue("140");
 });
 
 it("keeps the overview buffers stable while filling in a skipped layer", async () => {

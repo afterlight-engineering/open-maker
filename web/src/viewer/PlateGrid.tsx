@@ -2,7 +2,7 @@ import { Html } from "@react-three/drei";
 import { useMemo, type ComponentType } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useReducedMotion } from "./motion";
-import { Matrix4, Vector3 } from "three";
+import { Matrix4, Vector2, Vector3 } from "three";
 import type { Paint } from "../filaments/look";
 import { eachOf } from "../parts/each";
 import type { ShapeProps } from "../parts";
@@ -36,10 +36,12 @@ export function displayedPart({ axes: a, center: [x, y, z], offset = [0, 0] }: P
 
 function makeSweep(height: number, plate: number | undefined) {
   let phase = 0;
-  const uniforms = { y: { value: 0 }, radius: { value: Math.max(0.5, height * 0.12) } };
+  // Fiber copies each uniform wrapper. The material and the animation must
+  // share the vector inside it for the rendered band to move.
+  const uniforms = { band: { value: new Vector2(0, Math.max(0.65, height * 0.16)) } };
   return { plate, uniforms, advance(delta: number) {
     phase += Math.min(delta, 0.05) * 2.2;
-    uniforms.y.value = height * (0.5 - 0.5 * Math.cos(phase));
+    uniforms.band.value.x = height * (0.5 - 0.5 * Math.cos(phase));
   } };
 }
 
@@ -64,14 +66,13 @@ const vertex = `
     gl_Position = projectionMatrix * viewMatrix * world;
   }`;
 const fragment = `
-  uniform float y;
-  uniform float radius;
+  uniform vec2 band;
   varying float elevation;
   void main() {
-    float d = abs(elevation - y) / radius;
+    float d = abs(elevation - band.x) / band.y;
     float glow = 1.0 - smoothstep(0.0, 1.0, d);
     float core = 1.0 - smoothstep(0.0, 0.16, d);
-    gl_FragColor = vec4(0.76, 0.96, 1.0, 0.32 * glow + 0.42 * core);
+    gl_FragColor = vec4(0.76, 0.96, 1.0, 0.46 * glow + 0.50 * core);
   }`;
 
 export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape }: {
@@ -125,9 +126,9 @@ export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape
             onClick={(event) => {
               if (!overview.edit || overview.locked || event.delta >= 4) return;
               event.stopPropagation();
-              overview.edit.pick(index);
+              overview.edit.pick(index, undefined, event.shiftKey || event.ctrlKey || event.metaKey || ("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "touch"));
             }}>
-            <Shape selected={moving ? moving.index === index : !!edit?.focused && edit.index === index} geometry={piece} surface={null} colour={colour.parts?.[one.name] ?? colour} cut={null} dimmed={false} dark={dark} />
+            <Shape selected={moving ? moving.index === index : edit?.selection.includes(index) ?? false} geometry={piece} surface={null} colour={colour.parts?.[one.name] ?? colour} cut={null} dimmed={false} dark={dark} />
             {light && number === overview.slicing && <mesh geometry={piece.surface} scale={[...piece.stretch]}>
               <shaderMaterial uniforms={light} vertexShader={vertex} fragmentShader={fragment} transparent depthWrite={false}
                 polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} toneMapped={false} />

@@ -14,3 +14,8 @@
 .plate-controls .plate-selection { background: var(--on); color: var(--olive); }
 .plate-controls .plate-selection[hidden] { display: none; }
 .plate-selection span { max-width: min(12rem, 40cqi); overflow: hidden; text-overflow: ellipsis; }
+.selection-actions.bar { flex-wrap: wrap; justify-content: center; height: auto; padding-block: var(--x4); }
+.selection-actions .text-button:last-child:enabled { color: var(--red); }
+@container (max-width: 390px) {
+  .selection-actions .text-button { padding-inline: var(--x4); font-size: var(--text-small); }
+}
