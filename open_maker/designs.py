@@ -148,6 +148,7 @@ class Version:
     parts: list[dict[str, Any]] = field(default_factory=list)  # empty: it is in one. As the program says them
     bent: dict[str, float] = field(default_factory=dict)  # the joints that somebody left otherwise, by the names of their parts
     edits: tuple[Edit, ...] = ()  # what was changed by hand, after the program and its sizes: how large all of it is (edits)
+    damaged_parts: bool = False  # still viewable as a whole, but unsafe to slice as one part
 
     @property
     def posed(self) -> list[dict[str, Any]]:
@@ -979,10 +980,12 @@ class Designs:
             code = inside(folder, "part.py").read_text(encoding="utf-8")
             inside(folder, "part.stl")  # so that it is known before somebody sees the design
             edits = tuple(kept(about.get("edits")))
+            parts = named.again(about.get("parts"), edits)
             return Version(
                 number, code, dict(about["schema"]), {str(name): float(value) for name, value in dict(about["sizes"]).items()}, [float(side) for side in about["size_mm"]],
                 [str(note) for note in about.get("notes", [])], str(about.get("made_at", "")), str(about.get("why", "")),
-                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, named.again(about.get("parts"), edits), _numbers(about.get("bent")), edits,
+                hmac.compare_digest(str(about.get("mark", "")), self._mark(code)), folder, parts, _numbers(about.get("bent")), edits,
+                damaged_parts=not parts and about.get("parts", []) != [],
             )  # fmt: skip
         except Leads as exc:
             raise _it_leads() from exc

@@ -29,7 +29,7 @@ from ..engine.errors import MakerError
 from ..plugins import Plugins
 from ..settings import Settings, private
 from ..turn import TOOLS, Turn
-from . import instructions, looking_up, programs
+from . import advice_account, advice_changed, instructions, looking_up, programs
 from .known import Known
 from .models import How, from_claude_code
 from .tools import ASKED_AT, NAME, ToolDoor
@@ -75,9 +75,13 @@ class ClaudeCode:
             session = None  # designs.py has looked at it already. But this is where it would be taken for an option, or for the title of another conversation
         while not turn.stopped:
             theirs = self.with_settings  # as this try begins: another design may find it out in the same moment
+            if (account := getattr(turn, "advice_account", None)) is not None and account != advice_account(theirs):
+                raise advice_changed()
             try:
                 ended = self._run(turn, session, how, theirs, asks)
             except SignedOut as said:
+                if account is not None:
+                    raise MakerError(409, "not_signed_in", self.known.how_to_sign_in()) from None
                 if theirs:
                     self.with_settings = False
                     raise MakerError(409, "not_signed_in", f"{self.known.how_to_sign_in()} It says: {said}") from None
@@ -107,7 +111,7 @@ class ClaudeCode:
         when = {"UserPromptSubmit": "", "PreToolUse": f"{SEARCH}|{OPEN}", "PostToolUse": SEARCH}
         return json.dumps({"hooks": {event: [{"matcher": tools, "hooks": [ask]}] for event, tools in when.items()}})
 
-    def _command(self, session: str | None, servers: Path, told: Path, how: How, theirs: bool, web: bool = False, started: Iterable[str] = ()) -> list[str]:
+    def _command(self, session: str | None, servers: Path, told: Path, how: How, theirs: bool, web: bool = False, started: Iterable[str] = (), *, tools: Iterable[dict[str, Any]] = TOOLS) -> list[str]:
         program = self.known.command()
         if program is None:
             raise MakerError(409, "missing", "Claude Code is not on this computer.")
@@ -120,7 +124,7 @@ class ClaudeCode:
             "--disable-slash-commands",
             "--tools", f"{SEARCH},{OPEN}" if web else "",  # none of its own tools for files and programs
             "--mcp-config", str(servers), "--strict-mcp-config",
-            "--allowedTools", ",".join([*(f"mcp__{NAME}__{tool['name']}" for tool in TOOLS), *others]),
+            "--allowedTools", ",".join([*(f"mcp__{NAME}__{tool['name']}" for tool in tools), *others]),
             "--permission-mode", "dontAsk", "--permission-prompts", "none",
         ]  # fmt: skip
         return [*command, *(["--model", how.model] if how.model else []), *(["--effort", how.thinking] if how.thinking else []), *([f"--resume={session}"] if session else [])]  # as one word
@@ -135,12 +139,12 @@ class ClaudeCode:
         web = None if cant else _Asks(turn, self.settings, programs=bool(others))
         word = self.door.open(turn, web)
         servers, told = self.settings.folder / f"tools-{word[:8]}.json", self.settings.folder / f"told-{word[:8]}.md"
-        private(servers, json.dumps({"mcpServers": {NAME: self.door.program(word), **others}}))
-        private(told, instructions(self.plugins, turn.designs.knows()))
+        private(servers, json.dumps({"mcpServers": {NAME: self.door.program(word), **others} if turn.tools else {}}))
+        private(told, turn.system_prompt or instructions(self.plugins, turn.designs.knows()))
         says = json.dumps({"type": "user", "message": {"role": "user", "content": _content(turn, whole=session is None, web=looking_up.told(cant))}}).encode() + b"\n"
         finished, why = False, ""
         try:
-            with programs.Running(turn, self._command(session, servers, told, how, theirs, web is not None, others), self.folder, says, {"OPEN_MAKER_WORD": word, **programs.straight_to_us()} if web else None) as running:
+            with programs.Running(turn, self._command(session, servers, told, how, theirs, web is not None, others, tools=turn.tools), self.folder, says, {"OPEN_MAKER_WORD": word, **programs.straight_to_us()} if web else None) as running:
                 for said in running:
                     if web and not web.heard and (said.get("type") in ("stream_event", "assistant") or (said.get("type") == "result" and not said.get("is_error"))):
                         return DOESNT_ASK  # it answers, and hasn't said here what was sent. So it wouldn't ask before a search either
@@ -276,6 +280,8 @@ def _listed(something: Any, name: str) -> list[Any]:
 
 
 def _content(turn: Turn, *, whole: bool, web: str = "") -> list[dict[str, Any]]:
+    if not turn.tools:
+        return [{"type": "text", "text": turn.message}]
     content: list[dict[str, Any]] = []
     for says, picture in turn.pictures():
         content += [{"type": "text", "text": says}, {"type": "image", "source": {"type": "base64", "media_type": picture.media_type, "data": picture.data}}]

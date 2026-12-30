@@ -1,0 +1,261 @@
+"""Read each installed slicer's factory models and resolve their own presets.
+
+The public list contains measurements and names only. Keep inheritance within a
+vendor: several vendors have a different preset called fdm_machine_common.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from ...designs import is_link
+from ...engine.errors import MakerError
+from ...paths import within
+from ...printers.printer import LARGEST, SMALLEST
+from ...printers.slicers import _bounds, _read, _size
+from . import orca_cache
+from .settings import _LOCAL, PLATE_FIELDS, Presets, _missing, _name, _sizes
+
+if TYPE_CHECKING:
+    from .bambu import InstalledSlicer
+
+Page = dict[str, Any]
+Pages = dict[str, Page]
+_KINDS = ("machine", "process", "filament")
+
+
+def _json(file: Path) -> dict[str, list[Page]]:
+    if is_link(file.with_suffix("")):
+        return {}
+    manifest = _read(file)
+    result: dict[str, list[Page]] = {}
+    for kind in ("machine_model", *_KINDS):
+        entries = manifest.get(kind + "_list")
+        if not isinstance(entries, list):
+            continue
+        pages: list[Page] = []
+        for entry in entries:
+            if not isinstance(entry, dict) or not _name(entry.get("name")):
+                continue
+            path = entry.get("sub_path")
+            if not isinstance(path, str) or not path.endswith(".json"):
+                continue
+            try:
+                page = _read(within(file.with_suffix(""), path))
+            except MakerError:
+                continue
+            if page.get("name") == entry["name"] and (page.get("type") == kind or "type" not in page and page.get("instantiation") == "false"):
+                pages.append({key: value for key, value in page.items() if not _LOCAL.search(key)})
+        result["model" if kind == "machine_model" else kind] = pages
+    return result
+
+
+def _flatten(pages: list[Page], shared: Pages | None = None, *, templates: bool = False) -> Pages:
+    def label(value: Any) -> bool:
+        # Packed presets are dictionary keys only. Dremel names its processes .20mm, .10mm, etc.
+        return _name(value) or (isinstance(value, str) and value.startswith(".") and value[1:2].isdigit() and _name(value[1:]))
+
+    raw = {page["name"]: page for page in pages if label(page.get("name"))}
+    done: Pages = {}
+
+    def resolve(name: str, depth: int = 0) -> Page:
+        if name in done:
+            return done[name]
+        if shared and name not in raw and name in shared:
+            return shared[name]
+        if depth > 24 or name not in raw:
+            raise ValueError
+        page = raw[name]
+        result: Page = {}
+        parent = page.get("inherits")
+        if parent:
+            if not label(parent):
+                raise ValueError
+            result.update(resolve(parent, depth + 1))
+        includes = page.get("includes", page.get("include", []))
+        if isinstance(includes, list):
+            for entry in includes:
+                if label(entry):
+                    result.update(resolve(entry, depth + 1))
+        result.update(page)
+        for key in ("inherits", "includes", "include"):
+            result.pop(key, None)
+        done[name] = result
+        return result
+
+    usable: Pages = {}
+    for name, page in raw.items():
+        if not templates and page.get("instantiation") in ("false", False):
+            continue
+        try:
+            usable[name] = resolve(name)
+        except ValueError:
+            continue
+    return usable
+
+
+def _names(value: Any) -> list[str]:
+    if isinstance(value, str):
+        value = value.split(";")
+    return [item for item in value if _name(item)] if isinstance(value, list) else []
+
+
+def _fits(page: Page, machine: str) -> bool:
+    allowed = page.get("compatible_printers")
+    return not allowed or isinstance(allowed, list) and machine in allowed
+
+
+@dataclass
+class Model:
+    row: Page
+    vendor: Path
+    machine: Page
+    processes: Pages
+    filaments: Pages
+    materials: list[str]
+
+    def presets(self, material: str) -> Presets:
+        if self.row.get("unavailable"):
+            raise _missing()
+        machine = self.machine["name"]
+        default = self.machine.get("default_print_profile")
+        process = self.processes.get(default) if isinstance(default, str) else None
+        if not process or not _fits(process, machine):
+            # Some vendors rename a default without updating the machine that references it.
+            # Only consider processes that explicitly list this exact machine and nozzle.
+            options = [(abs(height - 0.2), page) for page in self.processes.values()
+                       if machine in _names(page.get("compatible_printers")) for height in _sizes(page.get("layer_height"))]
+            process = min(options, key=lambda item: item[0])[1] if options else None
+        if not process:
+            raise _missing()
+        filaments = tuple(page for page in self.compatible_filaments()
+                          if not material or _names(page.get("filament_type")) == [material])
+        if not filaments:
+            raise _missing()
+        return self._selected(process, filaments)
+
+    def compatible_filaments(self) -> list[Page]:
+        """Preserve the slicer's defaults first. A vendor can contain many unrelated machines."""
+        machine = self.machine["name"]
+        choices = _names(self.machine.get("default_filament_profile")) + self.materials
+        available = []
+        for name in dict.fromkeys((*choices, *self.filaments)):
+            page = self.filaments.get(name)
+            if not page or not _fits(page, machine) or len(_names(page.get("filament_type"))) != 1:
+                continue
+            if name in choices or machine in _names(page.get("compatible_printers")):
+                available.append(self._config("filament", page))
+        return available
+
+    def _config(self, kind: str, page: Page) -> Page:
+        if self.vendor.suffix == ".json":
+            return {**page, "from": "system", "instantiation": "true"}
+        # Orca loads the complete original preset itself in a private datadir.
+        kept = {k: page[k] for k in ("nozzle_diameter", "min_layer_height", "max_layer_height", "filament_type", "filament_vendor", *PLATE_FIELDS) if k in page}
+        return {**kept, "type": kind, "from": "User", "instantiation": "true", "name": page["name"], "inherits": page["name"]}
+
+    def _selected(self, process: Page, filaments: tuple[Page, ...]) -> Presets:
+        models: tuple[dict[str, str], ...] = ()
+        bundles: tuple[Path, ...] = ()
+        if self.vendor.suffix == ".opc":
+            models = ({"vendor": self.vendor.stem, "model": self.row["name"], "nozzle_diameter": str(self.row["nozzles"][0])},)
+            library = self.vendor.with_name("OrcaFilamentLibrary.opc")
+            bundles = (self.vendor, library) if library.is_file() and not is_link(library) else (self.vendor,)
+        return Presets(self._config("machine", self.machine), self._config("process", process), filaments, models, bundles)
+
+
+def exclusions(machine: Page) -> list[tuple[float, float, float, float]]:
+    """The slicers describe each reserved rectangle with four corners."""
+    points = machine.get("bed_exclude_area", [])
+    if points == ["0x0"]:  # A single point is the factory placeholder for no reserved area.
+        return []
+    if not isinstance(points, list) or len(points) % 4:
+        raise _missing()
+    result = []
+    for start in range(0, len(points), 4):
+        bounds = _bounds(points[start:start + 4])
+        if not bounds:
+            raise _missing()
+        left, right, bottom, top = bounds
+        result.append((left, bottom, right, top))
+    return result
+
+
+def _surface(machine: Page) -> Page:
+    bounds = _bounds(machine.get("printable_area"))
+    if not bounds or bounds[0] or bounds[2] or machine.get("extruder_printable_area"):
+        return {}
+    size = _size({key: machine.get(key) for key in ("printable_area", "printable_height")})
+    if not size or not all(SMALLEST <= edge <= LARGEST for edge in size):
+        return {}
+    try:
+        exclusions(machine)
+    except MakerError:
+        return {}
+    return {"size": size}
+
+
+def _models(file: Path, data: dict[str, list[Page]], engine: str, library: Pages) -> dict[str, Model]:
+    machines = _flatten(data.get("machine", []))
+    processes = _flatten(data.get("process", []))
+    filaments = _flatten(data.get("filament", []), library)
+    if library:
+        filaments = {**{key: p for key, p in library.items() if p.get("instantiation") == "true"}, **filaments}
+    variants: dict[str, dict[float, Page]] = {}
+    for machine in machines.values():
+        name = machine.get("printer_model")
+        sizes = _sizes(machine.get("nozzle_diameter"))
+        if _name(name) and len(sizes) == 1:
+            variants.setdefault(name, {}).setdefault(sizes[0], machine)
+    found = {}
+    for model in data.get("model", []):
+        name = model.get("name")
+        if not _name(name):
+            continue
+        options = variants.get(name, {})
+        nozzles = sorted(options, key=lambda n: (n != 0.4, n))
+        machine = options[nozzles[0]] if options else {}
+        shape = _surface(machine) or {"unavailable": True, "size": []}
+        maker = "Bambu Lab" if file.stem == "BBL" else file.stem
+        row = {"name": name, "maker": maker, "kind": "filament", "nozzles": nozzles, "slicer": engine,
+               **shape}
+        found[name] = Model(row, file, machine, processes, filaments, _names(model.get("default_materials")))
+    return found
+
+
+@lru_cache(maxsize=4)
+def _load(engine: str, files: tuple[tuple[Path, int], ...]) -> dict[str, Model]:
+    models: dict[str, Model] = {}
+    library: Pages = {}
+    for file, _ in files:
+        try:
+            data = orca_cache.read(file) if file.suffix == ".opc" else _json(file)
+            if file.stem == "OrcaFilamentLibrary":
+                library = _flatten(data.get("filament", []), templates=True)
+            else:
+                models.update(_models(file, data, engine, library))
+        except (OSError, ValueError, MakerError):
+            continue
+    return models
+
+
+def index(engine: str, root: Path) -> dict[str, Model]:
+    files: dict[str, tuple[Path, int]] = {}
+    if is_link(root):
+        return {}
+    for pattern in (("*.json", "*.opc") if engine == "OrcaSlicer" else ("*.json",)):
+        for file in root.glob(pattern):
+            if _name(file.stem) and not is_link(file) and file.is_file():
+                stamp = file.stat().st_mtime_ns
+                if file.suffix == ".json" and not is_link(folder := file.with_suffix("")):
+                    stamp = hash((stamp, tuple((page, page.stat().st_mtime_ns) for page in sorted(folder.rglob("*.json")) if not is_link(page))))
+                files[file.stem] = (file, stamp)
+    order = sorted(files, key=lambda key: (key != "OrcaFilamentLibrary", key != "BBL", key.casefold()))
+    return _load(engine, tuple(files[key] for key in order))
+
+
+def rows(engine: InstalledSlicer) -> list[Page]:
+    return [entry.row.copy() for entry in index(engine.name, engine.profiles).values()]

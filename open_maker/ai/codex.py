@@ -70,7 +70,7 @@ class Codex:
         return next((one["id"] for one in told if one.get("id")), "")
 
     def work(self, turn: Turn, how: How) -> None:
-        notes = turn.designs.knows()
+        notes = "" if turn.system_prompt else turn.designs.knows()
         cant = looking_up.why_not(turn, self.settings, able=self.looks_up, programs=bool(turn.programs)) or looking_up.ask_first(turn, notes)
         if not turn.stopped and not self._run(turn, how, cant, notes):
             self._run(turn, how, looking_up.CANT, notes)
@@ -83,31 +83,32 @@ class Codex:
         if program is None:
             raise MakerError(409, "missing", "Codex is not on this computer.")
         word = self.door.open(turn)
-        servers = {NAME: self.door.program(word), **turn.programs}
+        servers = {NAME: self.door.program(word), **turn.programs} if turn.tools else {}
         failed, heard, before = "", False, len(turn.lines)
         running: programs.Running | None = None
         try:
             with tempfile.TemporaryDirectory(prefix="open-maker-") as held:
-                says, pictures = [instructions(self.plugins, notes), ONLY_OURS, turn.context(whole=True), "" if cant else looking_up.told("")], []
+                says = [turn.system_prompt] if turn.system_prompt else [instructions(self.plugins, notes), ONLY_OURS, turn.context(whole=True), "" if cant else looking_up.told("")]
+                pictures = []
                 for number, (about, picture) in enumerate(turn.pictures(), 1):
                     file = Path(held) / f"{number}.{picture.media_type.rsplit('/', 1)[-1]}"
                     file.write_bytes(base64.b64decode(picture.data))
                     pictures += ["--image", str(file)]
                     says.append(f"{about} It is picture {number}.")
                 says.append(f"The person says:\n\n{turn.message}")
-                if cant:  # at the very end: anywhere before, it was forgotten, and Codex promised to look something up
+                if cant and turn.tools:  # at the very end: anywhere before, it was forgotten, and Codex promised to look something up
                     says.append(looking_up.told(cant))
                 command = [*program, "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--cd", str(self.folder)]
                 command += [part for feature in self._off() for part in ("--disable", feature)]
                 # Without a word about it, it searches. And a word that it doesn't know has to be an error, and not a search that nobody wanted.
                 command += [*(["--strict-config"] if web else []), "--config", f"web_search={json.dumps('cached' if web else 'disabled')}"]
                 command += [part for name, what in servers.items() for part in _server(name, what)]
-                command += [*(["--model", its] if (its := how.model or self._first()) else []), *(["--config", f"model_reasoning_effort={json.dumps(how.thinking)}"] if how.thinking else []), *pictures, "-"]
+                command += [*(["--model", its] if (its := how.model or (self._first() if turn.tools else "")) else []), *(["--config", f"model_reasoning_effort={json.dumps(how.thinking)}"] if how.thinking else []), *pictures, "-"]
                 # Switching off either prevents the start or sees the process before it gets the message.
                 with self._starting:
                     if web and not looking_up.is_on(self.settings):
                         raise MakerError(409, "web_off", looking_up.SWITCHED_OFF)
-                    running = programs.Running(turn, command, self.folder, "\n\n".join(part for part in says if part).encode(), servers[NAME]["env"])
+                    running = programs.Running(turn, command, self.folder, "\n\n".join(part for part in says if part).encode(), servers[NAME]["env"] if servers else None)
                     if web:
                         self._searching.add(running)
                 with running:

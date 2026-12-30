@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Any
+from typing import Any, ClassVar
 
 from . import brought
 from .designs import Design, Designs, Version
@@ -152,6 +152,9 @@ class Answer:
 
 @dataclass
 class Turn:
+    tools: ClassVar[Sequence[dict[str, Any]]] = TOOLS
+    system_prompt: ClassVar[str] = ""
+
     engine: Engine
     designs: Designs
     design: Design
@@ -166,6 +169,7 @@ class Turn:
     questions: list[dict[str, str]] = field(default_factory=list)
     next: list[str] = field(default_factory=list)  # what the AI thinks the person might want after this
     seconds: int = 0  # how long it took, once it is over
+    advice_account: bytes | None = field(default=None, repr=False, kw_only=True)  # checked again when the provider reads its own settings
     watched: bool = True  # somebody sits in front of it and can answer
     trouble: str | None = None
     failures: int = 0

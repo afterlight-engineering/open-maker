@@ -79,7 +79,16 @@ def checked(row: dict[str, Any], model: Path, before: set[_Stamp]) -> Slice:
     supports = _integer(row.get("supports_seconds"))
     if not layers or supports > seconds:
         raise bad_answer()
-    return {
+    result: Slice = {
         "file": file, "seconds": seconds, "layers": layers, "grams": float(grams),
         "supports_seconds": supports, "warnings": [text(one, 512) for one in warnings],
     }
+
+    if "version" in row:
+        result["version"] = text(row["version"])
+    if "profile" in row:
+        profile = row["profile"]
+        if not isinstance(profile, dict):
+            raise bad_answer()
+        result["profile"] = {key: text(profile[key]) for key in ("printer", "filament", "plate", "nozzle") if key in profile}
+    return result

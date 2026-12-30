@@ -31,7 +31,13 @@ class Session:
         self.info: dict[str, Any] = {}
 
     def check(self) -> None:
-        if self.closed or not self._current():
+        if self.closed:
+            raise Unseen()
+        self.check_current()
+
+    def check_current(self) -> None:
+        """Recheck the selection even after the adapter has finished closing."""
+        if not self._current():
             raise Unseen()
         if self._printer != self._choice():
             raise MakerError(409, "printer_changed", "The printer changed. Check the settings again.")
@@ -67,6 +73,13 @@ class Registry:
         self._lock = threading.Lock()
         self._closed = False
         plugins.printing_changed = self.changed
+
+    @property
+    def default(self) -> str:
+        # Only an explicit selection may start a community slicer.
+        if not self._builtins:
+            raise MakerError(422, "choose_slicer", "Choose a slicer.")
+        return next(iter(self._builtins))
 
     def available(self) -> list[dict[str, Any]]:
         listed = [{"id": name, "allowed": True} for name in self._builtins]
@@ -104,6 +117,11 @@ class Registry:
             if here is None:
                 raise Unseen()
             session.info = {"name": text(here.get("name")), "version": text(here.get("version")), **controls.capabilities(here)}
+            if factory and name == "Bambu Studio":
+                # Every pattern on the Print panel needs less than 100% in Bambu Studio.
+                for option in session.info["options"]:
+                    if option["key"] == "sparse_infill_density":
+                        option["max"] = 99
             session.check()
             yield session
         finally:

@@ -23,10 +23,15 @@ def three_mf(parts: Sequence[Part], title: str, bed: Size = USUAL.size, filament
     A 3MF knows one bed. What doesn't fit on it any more lies beside it, where every slicer shows it.
     """
 
-    on_it = laid(parts, bed)
-    begins = _beside(on_it, bed)
+    return laid_three_mf(laid(parts, bed), title, bed, filament, dressed)
+
+
+def laid_three_mf(on_it: Laid, title: str, bed: Size, filament: Filament | None, dressed: Mapping[str, Filament] | None) -> bytes:
+    """Keep the positions on an already arranged bed."""
+
+    begins = _beside(on_it, bed) if on_it.beds > 1 else [0.0]
     objects, items = [], []
-    material, painted = materials_of([(dressed or {}).get(part.name, filament) for part in parts], len(parts) + 1)
+    material, painted = materials_of([(dressed or {}).get(name, filament) for name, _, _ in on_it.parts], len(on_it.parts) + 1)
     for at, (name, triangles, place) in enumerate(on_it.parts, 1):
         mesh = viewer_mesh(triangles)
         points, corners = mesh["vertices"], mesh["indices"]
