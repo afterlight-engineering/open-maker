@@ -10,6 +10,7 @@ import { said } from "../state";
 import { CreditActions } from "./Credits";
 import { Icon, OpenMaker } from "./Icon";
 import { inCredits } from "./PickIncluded";
+import { Sunrise } from "./Sunrise";
 import "./sign-in.css";
 
 const Google = () => (
@@ -74,13 +75,8 @@ function Screen({ title, children, close }: { title: string; children: ReactNode
         </section>
         <footer><a href={APP_PRICING} {...external}>Plans and credits</a><a href="https://open-maker.app/privacy" {...external}>Privacy</a><a href="https://open-maker.app/terms" {...external}>Terms</a></footer>
       </div>
-      <aside>
-        <svg aria-hidden="true" viewBox="-12.2 -12.2 24.4 24.4">
-          <circle r="11.7" fill="none" stroke="#fff1c7" />
-          <circle r="8.5" fill="none" stroke="#ffe9a8" strokeWidth="3" />
-          <circle r="7" fill="#ffc21a" />
-        </svg>
-        <b>Afterlight <span>Engineering</span></b>
+      <aside aria-hidden="true">
+        <Sunrise />
       </aside>
     </dialog>
   );

@@ -98,6 +98,7 @@ describe("signing in to Open Maker", () => {
     expect(art?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(art?.querySelector("img")).toBeNull();
     expect(art).toHaveTextContent("Afterlight Engineering");
+    expect(art?.querySelectorAll("path").length).toBeGreaterThan(4);
     await userEvent.type(email, "anaya@example.com{Enter}");
     const code = await screen.findByLabelText("Verification code");
     expect(code).toHaveFocus();
