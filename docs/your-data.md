@@ -62,7 +62,7 @@
 - that another agent has worked on, or any AI while you allowed a plugin's programs, because those may have read files by themselves
 - whose program you've pasted or changed by hand
 - that comes from somebody else, or whose program or chat was changed outside Open Maker
-- that is from before Open Maker 0.2.1, because we can't know any more what came into it
+- that is from before Open Maker 0.3.0, because we can't know any more what came into it
 
 Web pages that your AI has read and the pages of plugins don't count here. In a design with nothing but your own words it searches and opens a page without asking. Codex and your own API key open none.
 
