@@ -148,6 +148,7 @@ export const api = {
 
 export interface Message {
   session?: string;
+  verifiedEdit?: true;
   message: string;
   design?: string;
   shown?: number;

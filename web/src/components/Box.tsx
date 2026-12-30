@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import type { AreaSelection, Health } from "../api/types";
 import { Cards, PlusMenu, useAround, useSlash } from "../bring";
 import { giveBack, useTyped } from "../lib/typed";
+import { cannotVerify, localEdit } from "../lib/verified";
 import { wholeUndo } from "../lib/wholeUndo";
 import { Offer, isSent, justSent } from "../shell/plugins/Offer";
 import { isCalled } from "../shell/plugins/fits";
@@ -19,6 +20,7 @@ export interface BoxProps {
   working: boolean;
   /** The large one of the start page. */
   large?: boolean;
+  saved?: boolean;
   placeholder: string;
   /** Which box it is. What was typed into it is there again when the page comes back. */
   of?: string;
@@ -39,7 +41,7 @@ export interface BoxProps {
 }
 
 /** Where one says what one wants, on the start page and in a design alike: more at the left, at the right whose AI, and send. */
-export function Box({ health, does, working, large = false, placeholder, of = "new", words: given = "", back = null, spot, onSpot, onSettings, onSend, onWait, onStop, children }: BoxProps) {
+export function Box({ health, does, working, large = false, saved = false, placeholder, of = "new", words: given = "", back = null, spot, onSpot, onSettings, onSend, onWait, onStop, children }: BoxProps) {
   const [words, setWords] = useState(given);
   const gone = useTyped(`box:${of}`, words, setWords);
   const [asked, setAsked] = useState(() => (large ? "" : justSent())); // an offer stays until one writes again
@@ -82,21 +84,29 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
     if (spot) field.current?.focus();
   }, [spot]);
   const { brought, commands } = useAround();
+  const local = localEdit(words);
+  const blocked = cannotVerify(health, saved, !!spot || brought.reading || !!brought.waiting.length);
+  const empty = !words.trim() || (local && (working || !!blocked || /^\/verify(?:\s+preview)?$/.test(words.trim())));
+  const switchRoute = () => {
+    soon.current = false;
+    setWords(local ? words.trimStart().replace(/^\/verify\s*/, "") : "/verify " + words);
+    field.current?.focus();
+  };
   const pickModel = () => (usable(ai) && model.current ? model.current.click() : onSettings());
   const slash = useSlash({ words, setWords, field, below: large, say: brought.say, commands: commands.map((one) => (one.name === "model" ? { ...one, run: pickModel } : one)) });
   const send = async () => {
     const message = words.trim();
-    if (!message || slash.run(message) || (working && !onWait)) return;
+    if (empty || slash.run(message) || (working && !onWait)) return;
     if (brought.reading) return void (soon.current = true);
-    if (!usable(ai)) { // the words stay, and can be sent once there is one
+    if (!local && !usable(ai)) { // the words stay, and can be sent once there is one
       setNeeded(true);
       if (ai?.included && !hosted) opensSignIn();
       return;
     }
     sent.current = Date.now();
     setWords("");
-    setAsked(message);
-    isSent(message);
+    setAsked(local ? "" : message);
+    if (!local) isSent(message);
     gone();
     if (working) return onWait?.(message);
     if (await onSend(message)) return;
@@ -110,10 +120,10 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
   useEffect(() => {
     latest.current = send;
   });
-  const adds = working && onWait !== undefined && words.trim() !== ""; // then there are two round buttons
+  const adds = working && !local && onWait !== undefined && words.trim() !== ""; // then there are two round buttons
   const wrong = brought.waiting.some((card) => card.trouble !== "");
   const about = words.trim() ? words : asked;
-  const offer = !slash.list && (held || isCalled(health?.plugins_when, about)) ? <Offer words={about} own={ai?.id !== "api-key"} onHeld={setHeld} /> : null;
+  const offer = !local && !slash.list && (held || isCalled(health?.plugins_when, about)) ? <Offer words={about} own={ai?.id !== "api-key"} onHeld={setHeld} /> : null;
   useEffect(() => {
     if (brought.reading || !soon.current) return;
     soon.current = false;
@@ -137,30 +147,36 @@ export function Box({ health, does, working, large = false, placeholder, of = "n
           maxLength={health?.message_chars}
           placeholder={placeholder}
           value={words}
-          onChange={(event) => { soon.current = false; setWords(event.target.value); }}
+          onChange={(event) => {
+            soon.current = false;
+            const value = event.target.value;
+            // Replacing all text in a local draft must not silently send the new words to a model.
+            setWords(local && !localEdit(value) ? "/verify " + value : value);
+          }}
           {...slash.field}
           onKeyDown={(event) => { if (slash.press(event)) return; if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}
         />
         <div className="under">
-          <PlusMenu below={large} backTo={field} onCommand={slash.choose} />
+          {local ? <button type="button" className="pick" aria-label="Return to regular chat" onClick={switchRoute}>Local edit <Icon name="close" size="small" /></button> : <PlusMenu below={large} backTo={field} onCommand={slash.choose} />}
           {children}
           <i className="space" />
-          {hosted ? null : <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />}
-          {ours ? <PickIncluded label={hosted ? undefined : "The model"} ai={ai} left={health?.left} opener={model} backTo={field} onOpen={() => void does.look().catch(() => undefined)} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} /> : null}
-          {ai && usable(ai) ? <PickModel ai={ai} only={ours ? "thinking" : undefined} backTo={field} opener={ours ? undefined : model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
+          {local || hosted ? null : <PickAI ais={health?.ais ?? []} does={does} onSettings={onSettings} backTo={field} />}
+          {!local && ours ? <PickIncluded label={hosted ? undefined : "The model"} ai={ai} left={health?.left} opener={model} backTo={field} onOpen={() => void does.look().catch(() => undefined)} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} /> : null}
+          {!local && ai && usable(ai) ? <PickModel ai={ai} only={ours ? "thinking" : undefined} backTo={field} opener={ours ? undefined : model} onModel={(model) => void does.change({ id: ai.id, model }).catch(() => undefined)} onThinking={(thinking) => void does.change({ id: ai.id, thinking }).catch(() => undefined)} /> : null}
           {working ? (
             // A second tap of an impatient finger must not stop what it has just sent.
             <button type="button" className="go" data-beside={adds || undefined} aria-label="Stop" data-hint="Stop" onClick={() => Date.now() - sent.current > 350 && onStop()}><i className="square" /></button>
           ) : null}
-          {!working || adds ? <button type="submit" className="go" aria-label="Send" data-hint={working ? "Goes as soon as your AI is done" : "Send"} data-hotkey="Enter" disabled={!words.trim()}><Icon name="send" /></button> : null}
+          {!working || adds ? <button type="submit" className="go" aria-label={local ? "Send locally" : "Send"} data-hint={local ? "Send locally" : working ? "Goes as soon as your AI is done" : "Send"} data-hotkey="Enter" disabled={empty}><Icon name="send" /></button> : null}
         </div>
       </form>
       {slash.list}
       {large ? offer : null}
       {large ? <GoodFor health={health} /> : null}
-      <WhyNot box health={health} does={does} onSettings={onSettings} left={ours && words.trim() ? <LastOnes ai={ai} left={health?.left} /> : null} well={needed && !usable(ai) ? (
+      {local ? <p className="under-box" role="status">{blocked || "This turn stays on this computer. Use /verify preview to check without saving."}</p> : !blocked && !working ? <p className="under-box"><button type="button" className="link" onClick={switchRoute}>Edit locally</button> · Check the shape before saving</p> : null}
+      {!local && <WhyNot box health={health} does={does} onSettings={onSettings} left={ours && words.trim() ? <LastOnes ai={ai} left={health?.left} /> : null} well={needed && !usable(ai) ? (
         hosted ? <p className="under-box" role="alert">{ai?.says}</p> : <p className="under-box" role="alert">For this it needs an AI of yours. <button type="button" className="link" onClick={onSettings}>See which ones it can use</button></p>
-      ) : null} />
+      ) : null} />}
     </div>
   );
 }

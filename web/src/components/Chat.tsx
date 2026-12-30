@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type UIEvent } from "react";
 import type { AreaSelection, Design, Health, Line, Permission, Question, Said } from "../api/types";
-import { Sent } from "../bring";
+import { Sent, useAround } from "../bring";
 import { inWords, useWaiting } from "../lib/awake";
 import { isHosted } from "../lib/hosted";
+import { cannotVerify } from "../lib/verified";
 import { useTyped } from "../lib/typed";
 import { Thumb } from "../shell/Thumb";
 import { SWITCH } from "../shell/words";
 import type { Maker } from "../state";
 import { Elsewhere, Row, type Waits } from "../waits";
+import { DesignReview } from "./DesignReview";
 import { Box } from "./Box";
 import { Icon, IconButton } from "./Icon";
 import { GoodFor, inCredits } from "./PickIncluded";
@@ -27,6 +29,7 @@ interface ChatProps {
   ideas: string[];
   working: boolean;
   shown: number | null;
+  reviewable?: boolean;
   permission: Permission | null;
   spot: AreaSelection | null;
   onSpot: (spot: null) => void;
@@ -47,8 +50,10 @@ interface ChatProps {
 }
 
 /** What one says in words. It is a conversation and nothing else: no slider, no colour, no tool. */
-export function Chat({ health, does, design, talk, activity, ideas, working, shown, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold, opening = false, asks = false, reads = false }: ChatProps) {
+export function Chat({ health, does, design, talk, activity, ideas, working, shown, reviewable = false, permission, spot, onSpot, onSettings, onSend, waits, onStop, onAnswer, onShow, onFold, opening = false, asks = false, reads = false }: ChatProps) {
   const list = useRef<HTMLDivElement>(null);
+  const { brought } = useAround();
+  const blocked = cannotVerify(health, !!design && shown !== null, !!spot || brought.reading || !!brought.waiting.length);
   const follows = useRef(true); // it stays at the end, but nobody who reads further up is pulled away
   const last = talk.at(-1);
   const long = talk.length + waits.ones.length;
@@ -105,10 +110,12 @@ export function Chat({ health, does, design, talk, activity, ideas, working, sho
           one.who === "you" ? (
             <p key={at} className="you"><span className="unseen">You: </span><Sent files={one.files} design={design?.id ?? null} />{one.text}</p>
           ) : (
-            <Answer key={at} one={one} design={design} now={working && at === talk.length - 1} last={at === talk.length - 1 && !working} onNext={alone} shown={shown} onShow={onShow} onSend={(text) => void onSend(text)} onStop={onStop} onSwitch={at === offers ? onSettings : undefined} asked={permission !== null} />
+            <Answer blocked={blocked} key={at} one={one} design={design} now={working && at === talk.length - 1} last={at === talk.length - 1 && !working} onNext={alone} shown={shown} onShow={onShow} onSend={(text) => void onSend(text)} onStop={onStop} onSwitch={at === offers ? onSettings : undefined} asked={permission !== null} />
           ),
         )}
         {activity}
+        {reviewable && !blocked && !working && !permission && design && shown !== null && !design.unsaved?.[shown] &&
+          <DesignReview key={JSON.stringify([design.id, shown])} design={design.id} shown={shown} />}
         {permission ? (
           <div className="permission" role="alertdialog" aria-label="Your agent asks for a permission">
             <p>{permission.why ?? "Your agent wants to do something of its own on this computer:"}</p>
@@ -125,12 +132,13 @@ export function Chat({ health, does, design, talk, activity, ideas, working, sho
         {alone ? <button type="button" className="link" onClick={() => setOther(long)}>Write something else</button> : null}
       </div>
       {waits.elsewhere ? <Elsewhere {...waits.elsewhere} /> : null}
-      {alone ? null : <Box of={design?.id ?? "new"} health={health} does={does} working={working} back={back} placeholder={spot ? "What should change here?" : "What should change?"} spot={spot} onSpot={onSpot} onSettings={onSettings} onSend={onSend} onWait={waits.onAdd} onStop={onStop} />}
+      {alone ? null : <Box saved={!!design && shown !== null} of={design?.id ?? "new"} health={health} does={does} working={working} back={back} placeholder={spot ? "What should change here?" : "What should change?"} spot={spot} onSpot={onSpot} onSettings={onSettings} onSend={onSend} onWait={waits.onAdd} onStop={onStop} />}
     </section>
   );
 }
 
 interface AnswerProps {
+  blocked: string;
   one: Said;
   design: Design | null;
   now: boolean;
@@ -147,7 +155,7 @@ interface AnswerProps {
   asked: boolean;
 }
 
-function Answer({ one, design, now, last, onNext, shown, onShow, onSend, onStop, onSwitch, asked }: AnswerProps) {
+function Answer({ blocked, one, design, now, last, onNext, shown, onShow, onSend, onStop, onSwitch, asked }: AnswerProps) {
   const took = [one.model, one.credits && inCredits(one.credits)].filter(Boolean).join(" · ");
   const steps = one.lines?.filter((line) => line.status !== "now" && !line.links) ?? [];
   const web = one.lines?.filter((line) => line.links) ?? [];
@@ -157,7 +165,7 @@ function Answer({ one, design, now, last, onNext, shown, onShow, onSend, onStop,
   const before = design?.versions.findLast((version) => version.number < (one.versions?.[0] ?? 0))?.number;
   return (
     <div className="ai">
-      <span className="unseen">Your AI: </span>
+      {one.ai === "local" ? <p className="note">Local edit</p> : <span className="unseen">Your AI: </span>}
       {one.note ? <p className="note">{one.note}</p> : null}
       {one.text.trim() ? <RichText text={one.text.trim()} className="text" /> : null}
       {onSwitch && !now ? <button type="button" className="done" onClick={() => onSwitch()}>Open Settings, {isHosted() ? "Usage" : "Your AI"}</button> : null}
@@ -183,7 +191,7 @@ function Answer({ one, design, now, last, onNext, shown, onShow, onSend, onStop,
         </div>
       ) : null}
       {one.after ? <p className="note">{one.after}</p> : null}
-      {one.questions?.length ? <Questions questions={one.questions} open={last} onNext={onNext} onSend={onSend} /> : null}
+      {one.questions?.length ? <Questions local={one.ai === "local"} blocked={blocked} questions={one.questions} open={last} onNext={onNext} onSend={onSend} /> : null}
       {took && !made && !now ? <p className="note">{took}</p> : null}
       {one.trouble ? <p className="red" role="alert">{one.trouble}</p> : null}
       {last && (one.next?.length || (made && before)) ? (
@@ -258,7 +266,7 @@ function Working({ says, begun, onStop }: { says: string; begun: number; onStop:
   );
 }
 
-function Questions({ questions, open, onNext, onSend }: { questions: Question[]; open: boolean; onNext: boolean; onSend: (text: string) => void }) {
+function Questions({ local, blocked, questions, open, onNext, onSend }: { local: boolean; blocked: string; questions: Question[]; open: boolean; onNext: boolean; onSend: (text: string) => void }) {
   const [answers, setAnswers] = useState<string[]>(() => questions.map((question) => question.suggestion ?? ""));
   const [usual] = useState(() => JSON.stringify(answers));
   useTyped(open ? `answers:${questions.map((question) => question.question).join(" ")}` : "answers", open ? JSON.stringify(answers) : usual, (kept) => setAnswers(JSON.parse(kept) as string[]), usual);
@@ -272,7 +280,7 @@ function Questions({ questions, open, onNext, onSend }: { questions: Question[];
     to.focus();
   };
   return (
-    <form className="questions" onSubmit={(event) => { event.preventDefault(); onSend(text); }}>
+    <form className="questions" onSubmit={(event) => { event.preventDefault(); if (open && !(local && blocked)) onSend(local ? "/verify " + answers.join(" ").trim() : text); }}>
       {questions.map((question, at) => (
         <label key={at}>
           {question.question}
@@ -283,7 +291,7 @@ function Questions({ questions, open, onNext, onSend }: { questions: Question[];
           </span>
         </label>
       ))}
-      {open ? <button type="submit" className="strong" disabled={answers.some((answer) => !answer.trim())}>Send the answers</button> : null}
+      {open && local && blocked ? <p role="status" className="hint">{blocked}</p> : open ? <button type="submit" className="strong" disabled={answers.some((answer) => !answer.trim())}>{local ? "Answer locally" : "Send the answers"}</button> : null}
     </form>
   );
 }
