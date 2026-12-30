@@ -1,7 +1,8 @@
 """The page and its few addresses, for this computer alone.
 
 It listens on 127.0.0.1 only. A request that comes from another website, or under another name for this computer, is
-refused, and the page itself may load and call nothing but this server.
+refused, and the page itself may load and call nothing but this server. Only ``phone.py`` listens in the local network, and
+only while somebody shows a design on their phone.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from .outside import Outside
 from .parts import named
 from .parts import page as several
 from .parts import turn as parts
+from .phone import Phone
 from .plugins import Plugins
 from .printers import covers, printer, slicers
 from .printing.registry import Registry
@@ -118,6 +120,7 @@ class Maker:
         self._lock = threading.Lock()
         self.folder = Folder(self.settings, self.designs, self._stand_still, given=self.given)
         self.roots = Roots(self.settings, self.designs, shown)
+        self.phone = Phone()
         self.folder.sweep()
         self.left = hosted.Left()
         self._one = threading.Lock()  # held while the AI that is included works on a message
@@ -383,6 +386,13 @@ class Maker:
         if path == "/api/show":
             design = self.designs.open(given.get("design"))
             return self._added(design, self.designs.show(design, given.get("number")))
+        if path == "/api/phone":
+            design = self.designs.open(given.get("design"))
+            version = self.designs.version(design, given.get("number"))
+            return self.phone.show(design.title, version.number, parts.standing(self.designs, design, version), design.filament, design.dressed)
+        if path == "/api/phone/stop":
+            self.phone.stop()
+            return {}
         if path == "/api/check":
             design = self.designs.open(given.get("design"))
             return {"rows": parts.rows(self.designs, design, self.designs.version(design, given.get("number")), self.room(design))}
@@ -914,6 +924,7 @@ class Server(ThreadingHTTPServer):
         # Everything that it started ends with it: the AI's program, its helpers and the box.
         self.maker.slicing.close()
         self.maker.ais.close()
+        self.maker.phone.stop()
         for turn in list(self.maker.turns.values()):
             turn.stop()
         self.maker.engine.close()
