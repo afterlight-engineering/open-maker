@@ -1,0 +1,267 @@
+"""The printer list and the factory settings come from the same installed slicer."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from conftest import LEADS_OUT
+
+from open_maker.engine.errors import MakerError
+from open_maker.printing.slicers import Native, bambu, catalog
+
+MODEL = "Example Desk"
+MACHINE = "Desk fine nozzle"
+
+
+def saved(path: Path, data: dict[str, Any]) -> None:
+    import json
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def vendor(root: Path, name: str, width: int = 190) -> None:
+    manifest: dict[str, Any] = {"name": name}
+    for kind, pages in {
+        "machine_model": [{"name": MODEL}],
+        "machine": [
+            {"name": "base", "instantiation": "false", "printable_area": ["0x0", f"{width}x0", f"{width}x210", "0x210"], "printable_height": "220"},
+            {"name": MACHINE, "inherits": "base", "printer_model": MODEL, "nozzle_diameter": ["0.6"],
+             "default_print_profile": "Fine", "default_filament_profile": ["Basic"], "print_host": "private"}],
+        "process": [{"name": "Fine", "compatible_printers": [MACHINE], "top_shell_layers": "5"}],
+        "filament": [{"name": "Basic", "filament_type": ["PLA"]}, {"name": "PETG", "filament_type": ["PETG"], "compatible_printers": [MACHINE]},
+                     {"name": "Wrong", "filament_type": ["ABS"], "compatible_printers": ["Different"]}],
+    }.items():
+        items = []
+        for i, page in enumerate(pages):
+            path = f"{kind}/{i}.json"
+            saved(root / name / path, {"type": kind, "instantiation": "true", **page})
+            items.append({"name": page["name"], "sub_path": path})
+        manifest[kind + "_list"] = items
+    saved(root / f"{name}.json", manifest)
+
+
+def test_native_lists_and_defaults_are_isolated_by_installation(tmp_path: Path) -> None:
+    for name, width in [("OrcaSlicer", 190), ("Bambu Studio", 245)]:
+        engine = bambu.InstalledSlicer(name, [], tmp_path / name / "profiles")
+        vendor(engine.profiles, "Example", width)
+        assert catalog.rows(engine) == [{"name": MODEL, "kind": "filament", "size": [width, 210, 220],
+                                         "maker": "Example", "nozzles": [0.6], "slicer": name}]
+        presets = engine.presets(MODEL, None, False, False, "PETG")
+        assert presets.machine["name"] == MACHINE and "print_host" not in presets.machine
+        assert presets.process["top_shell_layers"] == "5"
+        assert presets.filaments[0]["name"] == "PETG"
+        with pytest.raises(MakerError):
+            Native(engine).check_profile(MODEL, "ABS")
+        with pytest.raises(MakerError):
+            Native(engine).check_profile("Another Desk", "PLA")
+
+
+def test_factory_profile_does_not_borrow_the_plate_from_another_printer(tmp_path: Path) -> None:
+    engine = bambu.InstalledSlicer("OrcaSlicer", [], tmp_path / "profiles")
+    vendor(engine.profiles, "Example")
+    saved(tmp_path / "OrcaSlicer/OrcaSlicer.conf", {"app": {"curr_bed_type": "3"}, "presets": {"machine": "Other 0.4 nozzle"}})
+    assert "curr_bed_type" not in engine.presets(MODEL, None, False, False).process
+
+
+def test_bad_vendors_do_not_replace_a_valid_model_and_manifest_changes_reload(tmp_path: Path) -> None:
+    engine = bambu.InstalledSlicer("Bambu Studio", [], tmp_path)
+    vendor(tmp_path, "Example")
+    saved(tmp_path / "Bad.json", {"machine_list": [{"sub_path": "../private.json"}]})
+    assert len(catalog.rows(engine)) == 1
+    (tmp_path / "Example.json").unlink()
+    assert catalog.rows(engine) == []
+
+
+def test_orca_packed_profile_selection_uses_the_engine_to_apply_presets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.printing.slicers import orca_cache
+
+    engine = bambu.InstalledSlicer("OrcaSlicer", [], tmp_path / "profiles")
+    engine.profiles.mkdir()
+    cache = engine.profiles / "NewBrand.opc"
+    cache.write_bytes(b"example")
+    monkeypatch.setattr(orca_cache, "read", lambda path: {
+        "model": [{"name": MODEL}],
+        "machine": [{"name": MACHINE, "printer_model": MODEL, "nozzle_diameter": ["0.6"], "default_print_profile": "Standard",
+                     "default_filament_profile": ["Desk PLA"], "printable_area": ["0x0", "220x0", "220x210", "0x210"], "printable_height": "200"}],
+        "process": [{"name": "Standard", "compatible_printers": [MACHINE]}],
+        "filament": [{"name": "Desk PLA", "filament_type": ["PLA"]}],
+    })
+    assert catalog.rows(engine)[0]["size"] == [220, 210, 200]
+    preset = engine.presets(MODEL, None, False, False, "PLA")
+    assert preset.models == ({"vendor": "NewBrand", "model": MODEL, "nozzle_diameter": "0.6"},)
+    assert preset.bundles == (cache,)
+    assert [one["inherits"] for one in (preset.machine, preset.process, *preset.filaments)] == [MACHINE, "Standard", "Desk PLA"]
+
+
+def test_non_rectangular_beds_cannot_be_sliced(tmp_path: Path) -> None:
+    engine = bambu.InstalledSlicer("Bambu Studio", [], tmp_path)
+    vendor(tmp_path, "Example")
+    saved(tmp_path / "Example/machine/0.json", {"type": "machine", "name": "base", "printable_area": [
+        "-60x-100", "-120x0", "-60x100", "60x100", "120x0", "60x-100"], "printable_height": "180"})
+    row, = catalog.rows(engine)
+    assert row["unavailable"]
+    with pytest.raises(MakerError):
+        Native(engine).exclusions(MODEL)
+
+
+def test_unmatched_vendor_model_is_visible_but_cannot_slice(tmp_path: Path) -> None:
+    vendor(tmp_path, "Example")
+    (tmp_path / "Example/machine/1.json").unlink()
+    row, = catalog.rows(bambu.InstalledSlicer("Bambu Studio", [], tmp_path))
+    assert row["unavailable"] and row["size"] == [] and row["name"] == MODEL
+
+
+def test_orca_preset_can_inherit_from_the_system_filament_library() -> None:
+    shared = [{"name": "Parent", "instantiation": "false", "filament_type": ["PLA"]}]
+    raw = [{"name": "Vendor PLA", "inherits": "Parent"}]
+    assert catalog._flatten(raw, catalog._flatten(shared, templates=True))["Vendor PLA"]["filament_type"] == ["PLA"]
+
+
+def test_saved_spool_and_process_are_never_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = bambu.InstalledSlicer("Bambu Studio", [], tmp_path / "profiles")
+    vendor(engine.profiles, "Example")
+    monkeypatch.setattr("open_maker.printers.slicers.where", lambda: pytest.fail("Read a personal slicer profile"))
+    home = tmp_path / "BambuStudio"
+    saved(home / "BambuStudio.conf", {"presets": {"machine": MACHINE, "process": "Custom", "filaments": ["Mine"]}})
+    user = home / "user/test"
+    saved(user / "machine" / f"{MACHINE}.json", {"printer_model": MODEL, "nozzle_diameter": ["0.6"]})
+    saved(user / "process/Custom.json", {"wall_loops": "7"})
+    saved(user / "filament/Mine.json", {"filament_type": ["PLA"], "filament_vendor": ["Example"], "access_code": "secret"})
+    native = Native(engine)
+    assert native.filaments(MODEL) == [
+        {"name": "Basic", "material": "PLA"},
+        {"name": "PETG", "material": "PETG"},
+    ]
+    native.check_profile(MODEL, "PETG")
+    assert "wall_loops" not in engine.presets(MODEL, None, False, False, "PETG").process
+    with pytest.raises(MakerError):
+        native.check_profile(MODEL, "ABS")
+    saved(user / "machine" / f"{MACHINE}.json", {"printer_model": MODEL, "nozzle_diameter": ["0.2"]})
+    assert [row["name"] for row in native.filaments(MODEL)] == ["Basic", "PETG"]
+
+
+def test_profile_picker_preserves_slicer_material_names(tmp_path: Path) -> None:
+    engine = bambu.InstalledSlicer("OrcaSlicer", [], tmp_path / "profiles")
+    vendor(engine.profiles, "Example")
+    saved(engine.profiles / "Example/filament/0.json", {"type": "filament", "name": "Basic", "filament_type": ["PLA Basic"]})
+    assert Native(engine).filaments(MODEL) == [{"name": "Basic", "material": "PLA Basic"}, {"name": "PETG", "material": "PETG"}]
+
+
+def test_an_explicitly_unsupported_plate_is_different_from_missing_plate_data(tmp_path: Path) -> None:
+    engine = bambu.InstalledSlicer("Bambu Studio", [], tmp_path / "profiles")
+    vendor(engine.profiles, "Example")
+    saved(engine.profiles / "Example/filament/0.json", {"type": "filament", "name": "Basic", "filament_type": ["PLA"], "cool_plate_temp": ["0"]})
+    basic, petg = Native(engine).filaments(MODEL)
+    assert basic["plates"] == []
+    assert "plates" not in petg
+
+
+def test_an_installed_process_label_can_begin_with_a_decimal_point() -> None:
+    name = ".20mm Standard"
+    options = catalog._flatten([{"name": name, "layer_height": "0.2"}, {"name": "../bad"}, {"name": ".private"}])
+    assert list(options) == [name]
+
+
+def test_stale_default_uses_a_process_explicitly_for_the_machine(tmp_path: Path) -> None:
+    vendor(tmp_path, "Example")
+    saved(tmp_path / "Example/process/0.json", {"type": "process", "name": "Fine", "compatible_printers": [MACHINE], "layer_height": "0.22"})
+    engine = bambu.InstalledSlicer("Bambu Studio", [], tmp_path)
+    model = catalog.index(engine.name, tmp_path)[MODEL]
+    model.machine["default_print_profile"] = "Removed"
+    model.processes["Wrong machine"] = {"name": "Wrong machine", "compatible_printers": ["Other"], "layer_height": "0.2"}
+    assert model.presets("PLA").process["name"] == "Fine"
+    del model.processes["Fine"]
+    with pytest.raises(MakerError):
+        model.presets("PLA")
+
+
+def test_colours_follow_the_installed_product_not_the_material(tmp_path: Path) -> None:
+    orange = {"fila_id": "GFA00", "fila_type": "PLA Basic", "fila_color_code": "10300",
+              "fila_color_name": {"en": "Orange"}, "fila_color": ["#FF6A13FF"], "other": "private"}
+    for name in ("OrcaSlicer", "Bambu Studio"):
+        engine = bambu.InstalledSlicer(name, [], tmp_path / name / "profiles")
+        vendor(engine.profiles, "BBL")
+        base = engine.profiles / "BBL/filament"
+        saved(base / "0.json", {"type": "filament", "name": "Basic", "filament_type": ["PLA"], "filament_id": "GFA00", "filament_vendor": ["Bambu Lab"]})
+        saved(base / "1.json", {"type": "filament", "name": "PETG", "filament_type": ["PLA"], "filament_id": "GFA00",
+                                "filament_vendor": ["Generic"], "compatible_printers": [MACHINE]})
+        palette = base / "filaments_color_codes.json"
+        native = Native(engine)
+        assert "colours" not in native.filaments(MODEL)[0]
+        saved(palette, {"data": [orange, dict(orange, fila_id="GFA01", fila_type="PLA Matte"),
+                                 None, dict(orange, fila_id=[]), dict(orange, fila_color_code="12345", fila_color=["#fff", "#12345678"]),
+                                 dict(orange, fila_color_name="Orange"), orange]})
+        basic, generic = native.filaments(MODEL)
+        assert basic["colours"] == [{"maker": "Bambu Lab", "id": "bbl:GFA00:10300", "name": "Orange", "line": "PLA Basic",
+                                     "material": "PLA", "finish": "", "hexes": ["#ff6a13"]}]
+        assert "colours" not in generic
+        palette.write_text("{", encoding="utf-8")
+        assert "colours" not in native.filaments(MODEL)[0]
+
+
+@pytest.mark.parametrize("setting", ["GFSA01", "GFSA01_04"])
+def test_orca_colours_from_the_packed_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+    from open_maker.printing.slicers import orca_cache
+
+    engine = bambu.InstalledSlicer("OrcaSlicer", [], tmp_path / "profiles")
+    engine.profiles.mkdir()
+    (engine.profiles / "BBL.opc").write_bytes(b"example")
+    monkeypatch.setattr(orca_cache, "read", lambda path: {
+        "model": [{"name": MODEL}],
+        "machine": [{"name": MACHINE, "printer_model": MODEL, "nozzle_diameter": ["0.6"], "default_print_profile": "Standard",
+                     "default_filament_profile": ["Bambu PLA Matte @BBL Desk"], "printable_area": ["0x0", "220x0", "220x210", "0x210"], "printable_height": "200"}],
+        "process": [{"name": "Standard", "compatible_printers": [MACHINE]}],
+        "filament": [{"name": "Bambu PLA Matte @BBL Desk", "filament_type": ["PLA"], "filament_vendor": ["Bambu Lab"], "setting_id": setting},
+                     {"name": "Bambu PLA Silk @BBL Desk", "filament_type": ["PLA"], "filament_vendor": ["Bambu Lab"],
+                      "setting_id": "GFSA01_05", "compatible_printers": [MACHINE]}],
+    })
+    saved(engine.profiles / "BBL/filament/filaments_color_codes.json", {"data": [
+        {"fila_id": "GFA01", "fila_type": "PLA Matte", "fila_color_code": "11111", "fila_color_name": {"en": "Two"},
+         "fila_color": ["#11000080", "#AA0000FF"]}]})
+    home = tmp_path / "OrcaSlicer"
+    saved(home / "OrcaSlicer.conf", {"models": [{"vendor": "BBL", "model": MODEL, "nozzle_diameter": "0.6"}],
+                                    "presets": {"machine": MACHINE, "process": "Standard", "filament": "Mine"}})
+    saved(home / "user/test/machine" / f"{MACHINE}.json", {"printer_model": MODEL, "nozzle_diameter": ["0.6"]})
+    saved(home / "user/test/filament/Mine.json", {"inherits": "Bambu PLA Matte @BBL Desk"})
+    factory, conflicting = Native(engine).filaments(MODEL)
+    assert "colours" not in conflicting  # The packed setting ID contradicts the product line.
+    assert factory["colours"] == [{"maker": "Bambu Lab", "id": "bbl:GFA01:11111", "name": "Two", "line": "PLA Matte",
+                                                     "material": "PLA", "finish": "matte", "hexes": ["#110000", "#aa0000"]}]
+    assert all("setting_id" not in page for page in engine.presets(MODEL, None, False, False).filaments)
+
+
+@pytest.mark.parametrize("path", LEADS_OUT)
+def test_a_manifest_cannot_load_a_profile_from_outside_its_folder(tmp_path: Path, path: str) -> None:
+    saved(tmp_path / "Example.json", {"machine_list": [{"name": "unsafe", "sub_path": path + "/model.json"}]})
+    assert catalog._json(tmp_path / "Example.json")["machine"] == []
+
+
+def test_exclusions_and_revisions_follow_changes_inside_the_installed_profile(tmp_path: Path) -> None:
+    vendor(tmp_path, "Example")
+    program = tmp_path / "studio"
+    program.touch()
+    native = Native(bambu.InstalledSlicer("Bambu Studio", [str(program)], tmp_path))
+    before = native.revision(MODEL, "PLA")
+    assert native.exclusions(MODEL) == []
+    assert before == native.revision(MODEL, "PLA")
+    base = {"type": "machine", "name": "base", "printable_area": ["0x0", "190x0", "190x210", "0x210"], "printable_height": "220"}
+    saved(tmp_path / "Example/machine/0.json", {**base, "bed_exclude_area": ["0x0", "10x0", "10x20", "0x20"]})
+    assert native.revision(MODEL, "PLA") != before
+    assert native.exclusions(MODEL) == [(0, 0, 10, 20)]
+    saved(tmp_path / "Example/machine/0.json", {**base, "bed_exclude_area": ["0x0"]})
+    assert native.exclusions(MODEL) == []
+    for invalid in ({"bed_exclude_area": ["1x2"]}, {"printable_area": ["-95x0", "95x0", "95x210", "-95x210"]}):
+        saved(tmp_path / "Example/machine/0.json", {**base, **invalid})
+        with pytest.raises(MakerError):
+            native.exclusions(MODEL)
+
+
+def test_factory_template_includes_are_flattened_without_loading_personal_options(tmp_path: Path) -> None:
+    vendor(tmp_path, "Example")
+    saved(tmp_path / "Example/machine/0.json", {"type": "machine", "name": "base", "include": ["startup"]})
+    saved(tmp_path / "Example/machine/start.json", {"name": "startup", "instantiation": "false", "machine_start_gcode": "G28", "post_process": ["private"]})
+    saved(tmp_path / "Example.json", {"machine_list": [{"name": "startup", "sub_path": "machine/start.json"}, {"name": "base", "sub_path": "machine/0.json"}]})
+    pages = catalog._flatten(catalog._json(tmp_path / "Example.json")["machine"])
+    assert pages["base"]["machine_start_gcode"] == "G28"
+    assert "post_process" not in pages["base"] and "include" not in pages["base"]

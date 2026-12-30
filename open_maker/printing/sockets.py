@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, Protocol, TypedDict, runtime_checkable
 
 from ..engine.errors import MakerError
 
@@ -24,6 +24,8 @@ def bad_answer() -> MakerError:
 
 
 class Slice(TypedDict):
+    profile: NotRequired[dict[str, str]]
+    version: NotRequired[str]
     file: Path
     seconds: int
     layers: int
@@ -37,3 +39,15 @@ class Slicer(Protocol):
     def settings(self, printer: Printer, material: str, use: Use, *, process: dict[str, Any]) -> str: ...
     def slice(self, files: list[Path], settings: str, supports: bool, brim: bool) -> dict[str, Any]: ...
     def close(self) -> None: ...
+
+
+@runtime_checkable
+class Profiled(Protocol):
+    """Extra operations for an adapter with an installed profile library."""
+
+    def configure(self, *, filament_profile: str | None, plate_type: str | None, colour: str | None, arranged: bool) -> None: ...
+    def filaments(self, model: str) -> list[dict[str, Any]]: ...
+    def revision(self, model: str, material: str) -> str: ...
+    def nozzle(self, model: str) -> float: ...
+    def volume(self, model: str) -> list[float]: ...
+    def exclusions(self, model: str) -> list[tuple[float, float, float, float]]: ...

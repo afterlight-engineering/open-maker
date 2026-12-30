@@ -22,8 +22,8 @@ from .. import hosted
 from ..engine.errors import MakerError
 from ..plugins import Plugins
 from ..settings import Settings
-from ..turn import TOOLS, Turn
-from . import always, instructions, looking_up
+from ..turn import Turn
+from . import advice_account, advice_changed, always, instructions, looking_up
 from .claude_code import _content
 from .models import How, from_anthropic
 
@@ -105,11 +105,13 @@ class ApiKey:
         import httpx2
 
         key = self.key() or ""
+        if turn.advice_account is not None and turn.advice_account != advice_account(key):
+            raise advice_changed()
         if not key.isascii() or not key.isprintable() or " " in key:
             raise MakerError(409, "key_refused", "There is something in this key that no key has, such as a space or “…”. Copy it once more, and only the key.")
         client = anthropic.Anthropic(api_key=key, max_retries=0)  # see _heard
-        knows = turn.designs.knows()
-        told, own = instructions(self.plugins, knows), always(knows)  # one for the whole turn, even if a plugin is installed meanwhile
+        knows = "" if turn.system_prompt else turn.designs.knows()
+        told, own = turn.system_prompt or instructions(self.plugins, knows), always(knows)  # one for the whole turn, even if a plugin is installed meanwhile
         model, thinking = how.model or MODEL, how.thinking or THINKING
         cant = looking_up.why_not(turn, self.settings, able=(key, model) not in self._refused) or looking_up.ask_first(turn, knows)
         if turn.stopped:
@@ -159,13 +161,13 @@ class ApiKey:
 
     def _steps(self, client: Any, told: str, own: str, turn: Turn, model: str, thinking: str, cant: str, web: _Web | None) -> None:
         with self._lock:
-            before, messages = self._talks.pop(turn.design.id, ("", []))
+            before, messages = self._talks.pop(turn.design.id, ("", [])) if turn.tools else ("", [])
         # Another model can't go on with this one's thinking, and without the tool nobody takes back what a search has brought.
         told_to = f"{model}\n{'it searches' if web else ''}\n{told}"
         if before != told_to or len(messages) > MAX_MESSAGES:
             messages = []
         messages.append({"role": "user", "content": _content(turn, whole=not messages, web=looking_up.told(cant, opens=False))})
-        tools: list[dict[str, Any]] = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS]
+        tools: list[dict[str, Any]] = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in turn.tools]
         if web:
             tools.append(SEARCHES)
         for _step in range(MAX_STEPS):
@@ -174,7 +176,7 @@ class ApiKey:
             ask = partial(
                 client.messages.stream,
                 model=model,
-                max_tokens=MAX_TOKENS,
+                max_tokens=MAX_TOKENS if tools else 2048,
                 thinking={"type": "adaptive"},
                 output_config={"effort": thinking},
                 system=beginning(told, own, shared=self.included),
@@ -201,6 +203,8 @@ class ApiKey:
                 raise MakerError(422, "declined", f"{_name()} declined to answer this. Try saying it another way.")
             if answer.stop_reason == "max_tokens":
                 raise MakerError(502, "cut_off", f"{_name()}'s answer reached its longest length before it was finished, so nothing of it was used. Ask for less at once.")
+            if not tools:
+                return  # a one-off answer, outside the design conversation
             messages.append({"role": "assistant", "content": [_as_it_came(block) for block in answer.content]})
             if web:
                 web.cites(answer.content)
