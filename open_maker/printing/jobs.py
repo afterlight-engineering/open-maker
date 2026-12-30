@@ -91,7 +91,13 @@ def _background(work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
     try:
         return {"state": "done", "result": work()}
     except MakerError as exc:
-        return {"state": "failed", "error": {"code": exc.code, "message": str(exc)}}
+        error: dict[str, Any] = {"code": exc.code, "message": str(exc)}
+        if exc.fields:
+            for key in ("plate", "plates"):
+                value = exc.fields.get(key, "")
+                if value.isascii() and value.isdigit() and 0 < len(value) <= 6:
+                    error[key] = int(value)
+        return {"state": "failed", "error": error}
     except Exception:  # noqa: BLE001 - never expose paths or provider details
         return {"state": "failed", "error": {"code": "slice_failed", "message": "Slicing failed. Try again."}}
 

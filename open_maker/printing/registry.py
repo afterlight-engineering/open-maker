@@ -88,17 +88,20 @@ class Registry:
     def native(self, name: str) -> bool:
         return name in self._builtins
 
-    def available(self) -> list[dict[str, Any]]:
+    def installed(self) -> list[str]:
         # Replace only the factory snapshot. Active jobs keep their adapter and reservation.
         with self._lock:
             if self._discover:
                 self._builtins = self._discover()
-            builtins = self._builtins
+            return list(self._builtins)
+
+    def available(self) -> list[dict[str, Any]]:
+        builtins = self.installed()
         listed = [{"id": name, "allowed": True, "native": True} for name in builtins]
         return listed + [{"id": name, "allowed": item.allowed} for name, item in self._plugins.printing().items() if name not in builtins]
 
     @contextmanager
-    def open(self, name: str, design: Design | None = None) -> Iterator[Session]:
+    def open(self, name: str, design: Design | None = None, *, native_only: bool = False) -> Iterator[Session]:
         if not isinstance(name, str):
             raise MakerError(422, "choose_slicer", "Choose a slicer.")
         with self._lock:
@@ -106,8 +109,12 @@ class Registry:
                 raise Unseen()
             if name in self._active:
                 raise MakerError(409, "slicer_busy", "This slicer is busy. Try again when it finishes.")
-            self._active[name] = None  # reserve through startup and shutdown, without blocking other slicers
+            if native_only and self._discover:
+                self._builtins = self._discover()
             factory = self._builtins.get(name)
+            if native_only and not factory:
+                raise MakerError(404, "unknown_slicer", "Choose an installed slicer.")
+            self._active[name] = None  # reserve through startup and shutdown, without blocking other slicers
         session = None
         try:
             plugin = None if factory else self._plugins.printing().get(name)

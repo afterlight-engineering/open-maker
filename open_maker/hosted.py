@@ -51,7 +51,7 @@ GONE = {
     "/api/folder", "/api/folder/ask", "/api/folder/plan", "/api/folder/use", "/api/folders/show", "/api/roots/ask", "/api/roots/add", "/api/files/folder",
     "/api/update", "/api/updates", "/api/updates/look", "/api/ours", "/api/plugins/install", "/api/plugins/remove", "/api/plugins/allow", "/api/outside",
     "/api/printers/cover", "/api/printer/slicers", "/api/printing", "/api/printing/open", "/api/printing/slice", "/api/printing/status", "/api/printing/plates",
-    "/api/printing/filaments", "/api/printing/advice", "/api/printing/download", "/api/check/supports",
+    "/api/printing/filaments", "/api/printing/advice", "/api/printing/download", "/api/printing/review", "/api/check/supports",
     "/api/sign-in", "/api/sign-out", "/api/me",
 }  # fmt: skip
 # What is said in the place of a sentence that speaks of a disk, a drive or the Terminal, by the code of the error.

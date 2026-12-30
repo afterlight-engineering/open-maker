@@ -450,7 +450,7 @@ export interface Outside {
   at: number;
   changed: string[];
   /** One has finished, and its design should be shown. */
-  wish: { number: number; design: string; title: string; by: string } | null;
+  wish: { number: number; design: string; title: string; by: string; review?: string } | null;
 }
 
 export interface Health extends Limits {

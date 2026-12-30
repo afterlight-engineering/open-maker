@@ -12,13 +12,17 @@ from __future__ import annotations
 import contextlib
 import os
 import plistlib
+import secrets
 import subprocess
 import sys
 import threading
+from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from . import system
+from .engine.errors import MakerError
 
 NEWS_SECONDS = 25.0  # so long a question of the page waits for something new
 APP_ID = "engineering.afterlight.openmaker"  # desktop/electron-builder.yml
@@ -31,6 +35,8 @@ class Outside:
         self._changed: dict[str, int] = {}  # which design, and when for the last time
         self._wish: dict[str, Any] | None = None
         self._listening = 0
+        self._claimed = False
+        self._reviews: OrderedDict[str, tuple[str, Callable[[], dict[str, Any]]]] = OrderedDict()
 
     @property
     def is_seen(self) -> bool:
@@ -44,13 +50,44 @@ class Outside:
             self._changed[design] = self._at
             self._news.notify_all()
 
-    def show(self, design: str, title: str, by: str, seconds: float) -> bool | None:
+    def offer(self, design: str, read: Callable[[], dict[str, Any]]) -> str:
+        """Keep only a reference. The owner rechecks the retained files on every use."""
+        with self._news:
+            key = secrets.token_urlsafe(24)
+            self._reviews[key] = (design, read)
+            if len(self._reviews) > 32:
+                self._reviews.popitem(last=False)
+            return key
+
+    def review(self, given: dict[str, Any]) -> dict[str, Any]:
+        key = given.get("review")
+        with self._news:
+            entry = self._reviews.get(key) if isinstance(key, str) else None
+        if not entry or given.keys() != {"design", "review"} or entry[0] != given["design"]:
+            raise MakerError(404, "unknown_slice", "This preview is no longer available.")
+        data = entry[1]()
+        setup, result = data["setup"], data["result"]
+        if setup["design"] != entry[0]:
+            raise MakerError(409, "slicing_changed", "The design changed. Open Prepare again.")
+        files = []
+        for item in result.get("files", [result]):
+            row = {k: v for k, v in item.items() if k not in ("saved", "retained")}
+            if "batch" in result:
+                row["bundle"] = {"id": result["batch"], "filename": result["filename"]}
+            files.append(row)
+        return {"design": entry[0], "number": setup["number"], "files": files, "arrangement": data["arrangement"],
+                "plates": data["plates"], **{k: setup[k] for k in ("nozzle", "colour") if k in setup}}
+
+    def show(self, design: str, title: str, by: str, seconds: float, *, review: str | None = None) -> bool | None:
         """Did the window go there? ``False``: the person is in the middle of something, and a line says it to them. ``None``: no window
         answered, or it could not open the design."""
 
         with self._news:
             self._at += 1
             mine = self._wish = {"number": self._at, "design": design, "title": title, "by": by}
+            if review:
+                mine["review"] = review
+            self._claimed = False
             self._news.notify_all()
             self._news.wait_for(lambda: self._wish is not mine, seconds)
             if self._wish is mine:
@@ -61,7 +98,17 @@ class Outside:
         """The page asks what is new after the last answer, or says what came of a wish."""
 
         with self._news:
+            if "claim" in given:
+                # Several tabs can hear the same request. Only one should navigate.
+                claim = given["claim"]
+                if (type(claim) is int and self._wish and self._wish.get("review")
+                        and self._wish["number"] == claim and not self._claimed):
+                    self._claimed = True
+                    return {"claimed": True}
+                return {"claimed": False}
             if "went" in given:
+                if self._wish and "review" in self._wish and not self._claimed:
+                    return {}
                 if self._wish and self._wish["number"] == given.get("number"):
                     self._wish["went"] = given["went"] if isinstance(given["went"], bool) else None
                     self._wish = None
