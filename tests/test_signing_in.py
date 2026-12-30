@@ -317,13 +317,17 @@ def test_the_pass_follows_nobody_to_another_address(door: Door, ask: Ask) -> Non
     signs_in(ask, door)
     other = Door()
     threading.Thread(target=other.serve_forever, daemon=True).start()
-    door.goes_to = other.address
-    assert [kind for kind, _ in say(ask)].count("trouble") == 1
-    ask("/api/me")
-    ask("/api/ai/look", {})
-    other.shutdown()
-    other.server_close()
-    assert not other.heard
+    try:
+        door.goes_to = other.address + "/redirected"
+        assert [kind for kind, _ in say(ask)].count("trouble") == 1
+        ask("/api/me")
+        ask("/api/ai/look", {})
+        assert not other.heard
+        # A browser without a pass follows the same redirect to exactly the address we set.
+        assert browser(door.address + "/-/app/me?check=1")[1] == door.goes_to
+    finally:
+        other.shutdown()
+        other.server_close()
 
 
 def test_an_answer_that_nobody_understands_is_said_and_the_code_goes(door: Door, ask: Ask, capfd: pytest.CaptureFixture[str]) -> None:

@@ -94,7 +94,7 @@ class _Answers(BaseHTTPRequestHandler):
         self.server.heard.append((self.command, self.path, dict(self.headers)))
         if self.server.goes_to:
             self.send_response(307)
-            self.send_header("Location", self.server.goes_to + self.path)
+            self.send_header("Location", self.server.goes_to)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return False
