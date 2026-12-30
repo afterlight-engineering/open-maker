@@ -14,6 +14,7 @@ import "./slice-preview.css";
 export interface SliceSource {
   job?: string | undefined;
   onExpired?: () => void;
+  onInspected?: (loaded: boolean) => void;
   arranged?: PlateOverview | undefined;
   nozzle?: number | undefined;
   colour?: string;
@@ -22,6 +23,7 @@ export interface SliceSource {
     id: string;
     plates: { name: string; job?: string | undefined; warnings: string[] }[];
     selected: number;
+    readOnly?: boolean;
     choose: (plate: number) => void;
   } | undefined;
 }
@@ -88,7 +90,12 @@ export function useSliceInspection(job: string | undefined, colour: string | und
     const controller = new AbortController();
     void ask<{ layers: SliceLayer[]; endings?: Ending[]; stride?: number }>(`/api/printing?preview=${encodeURIComponent(job)}`, undefined, controller.signal).then(
       ({ layers, endings, stride = 1 }) => {
-        if (!controller.signal.aborted) setResult({
+        if (controller.signal.aborted) return;
+        if (!layers.length) {
+          setResult({ job, error: "No layers are available to preview.", expired: false });
+          return;
+        }
+        setResult({
           job, view: { layers, endings, stride, code: false, layer: layers.length, only: false, progress: 100, hidden: new Set(["Travel"]), byFeature: false, ...positions.current.get(job) },
         });
       },
@@ -189,10 +196,10 @@ function ReviewPlates({ batch }: { batch: NonNullable<SliceSource["batch"]> }) {
     {plates.map(({ name, warnings, job }, i) => {
       const number = i + 1;
       const title = `Plate ${number}`;
-      const status = job ? "Sliced" : "Slice this plate";
+      const status = job ? "Sliced" : batch.readOnly ? "Not sliced" : "Slice this plate";
       return <div className="review-plate" key={job ?? number} ref={selected === number ? current : undefined}>
         <button type="button" aria-label={title} aria-description={name + " · " + status} data-hint={name + " · " + status}
-          aria-pressed={selected === number} onClick={() => { if (selected !== number) choose(number); }}>
+          disabled={batch.readOnly && !job} aria-pressed={selected === number} onClick={() => { if (selected !== number) choose(number); }}>
           <PlateThumbnail job={job} number={number} />
           <span>{title}</span>
         </button>
@@ -216,7 +223,10 @@ interface Props {
 export function SlicePreview({ inspection, views, source, codeHost, compact }: Props) {
   const { view, error, roles, current, update } = inspection;
   const [expanded, setExpanded] = useState(false);
-  const { batch, onExpired } = source;
+  const { batch, onExpired, onInspected } = source;
+  useEffect(() => {
+    if (view || error) onInspected?.(!!view?.layers.length && !inspection.expired);
+  }, [view, error, inspection.expired, onInspected]);
   useEffect(() => {
     if (inspection.expired) onExpired?.();
   }, [inspection.expired, onExpired]);
