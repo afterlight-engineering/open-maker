@@ -69,6 +69,12 @@ it("keeps measurements and X-ray out of Prepare and restores them in Adjust", as
   expect(screen.getByRole("group", { name: "Measure" })).toBeVisible();
 });
 
+it("leaves the chat and toolbar clear when placing the spot label", async () => {
+  render(design({ onArea: vi.fn(), room: { left: 0, right: 350, top: 0, bottom: 80 } }));
+  await userEvent.click(screen.getByRole("button", { name: "Point at a spot" }));
+  expect(screen.getByRole("application").closest(".stage")).toHaveStyle({ "--spot-right": "350px", "--spot-bottom": "80px" });
+});
+
 it("keeps pointing through a size change without taking a spot on the rough preview", async () => {
   const onArea = vi.fn();
   const { rerender } = render(design({ onArea }));

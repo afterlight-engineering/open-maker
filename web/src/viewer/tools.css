@@ -2,8 +2,13 @@
 :root { --glow: #2448ff; } /* what the pointer is on. It lies on the plastic and not on the page, so it stays deep at night as well */
 :root[data-look="dark"] { --glow: #4068ff; }
 
-/* its name, beside the pointer */
-.point-tag { position: absolute; top: 16px; left: 14px; padding: 0 var(--x8); border-radius: var(--r); background: var(--ink); color: var(--paper); font-size: var(--text-small); font-weight: 500; line-height: 26px; white-space: nowrap; opacity: 0; pointer-events: none; }
+/* Beside the pointer, clear of the chat and the tools below the design. */
+.point-tag {
+  position: absolute; top: 0; left: 0;
+  translate: min(calc(var(--point-x) + 14px), calc(100cqw - var(--spot-right, 0px) - 100% - 8px))
+             min(calc(var(--point-y) + 16px), calc(100cqh - var(--spot-bottom, 0px) - 100% - 8px));
+  padding: 0 var(--x8); border-radius: var(--r); background: var(--ink); color: var(--paper); font-size: var(--text-small); font-weight: 500; line-height: 26px; white-space: nowrap; opacity: 0; pointer-events: none;
+}
 .point-tag[data-on] { opacity: 1; }
 
 /* how deep a cut is, beside its arrow; and the way back */

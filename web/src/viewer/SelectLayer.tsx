@@ -53,7 +53,10 @@ export function SelectLayer({ finder, features, onHover, onFeature, onSelect, on
     height: Math.abs(by - ay),
   });
   const show = useCallback((pointed: Pointed | null, [x, y]: readonly [number, number]) => {
-    if (tag.current) tag.current.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
+    if (tag.current) {
+      tag.current.style.setProperty("--point-x", `${Math.round(x)}px`);
+      tag.current.style.setProperty("--point-y", `${Math.round(y)}px`);
+    }
     onHover(pointed?.feature ?? null);
     setOn(pointed);
   }, [onHover]);

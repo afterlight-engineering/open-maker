@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Mesh } from "three";
 import type { AreaSelection, BuiltRevision, Limits } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
@@ -117,7 +117,7 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
   const shownParts = steps?.parts ?? null;
 
   return (
-    <div className="stage">
+    <div className="stage" style={{ "--spot-right": `${room.right}px`, "--spot-bottom": `${room.bottom}px` } as CSSProperties}>
       <View built={built} colour={colour} room={room} overview={waiting ?? overview} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
         sliceHeight={sliced?.arranged ? Math.max(...sliced.arranged.placements.map((part) => part.center[2] * 2)) : slice?.layers.at(-1)?.height ?? 0}
         look={look} measuring={takingPoints} display={designing ? display : "edges"} aims={aims}
