@@ -88,4 +88,8 @@ def _own_stl(triangles: list[Triangle]) -> bytes:
     solid. Rounding welds those copies without changing the shape, and "+ 0.0" turns -0.0 into 0.0.
     """
 
-    return binary_stl([tuple(tuple(round(value, VERTEX_GRID_DECIMALS) + 0.0 for value in corner) for corner in triangle) for triangle in triangles])
+    def snap(point: tuple[float, float, float]) -> tuple[float, float, float]:
+        x, y, z = point
+        return round(x, VERTEX_GRID_DECIMALS) + 0.0, round(y, VERTEX_GRID_DECIMALS) + 0.0, round(z, VERTEX_GRID_DECIMALS) + 0.0
+
+    return binary_stl((snap(a), snap(b), snap(c)) for a, b, c in triangles)

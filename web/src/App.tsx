@@ -458,6 +458,9 @@ export function App() {
     ) : (
       <Adjust
         version={version}
+        locked={design.locked}
+        locking={maker.locking}
+        onLock={maker.lock}
         rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
         colour={<Colour {...painting} onPreview={previewTint} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} />}
         checks={checks}

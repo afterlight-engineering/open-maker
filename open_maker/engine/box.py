@@ -27,11 +27,11 @@ import time
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .. import hosted
 from ..words import understood
-from . import box_linux
+from . import MEMORY_BYTES, box_linux
 from .errors import MakerError
 
 WINDOWS, LINUX = sys.platform == "win32", sys.platform.startswith("linux")
@@ -45,7 +45,6 @@ WALL_SECONDS = 60.0 if hosted.on() else 30.0  # how long a person waits before a
 # files, which can take a minute.
 LOADING_SECONDS = 240.0
 CPU_SECONDS = 120  # added up over every core, and the drawing library uses them all
-MEMORY_BYTES = 2 * 1024**3
 MAX_STL_BYTES = 25 * 1024**2  # about 500,000 triangles, more than any print shows
 SANDBOX = Path("/usr/bin/sandbox-exec")
 # A folder of its own, because a design's program can read the folder of the file that runs it.
@@ -75,8 +74,12 @@ class OutOfTime(MakerError):
 
 
 class TooMuch(MakerError):
-    def __init__(self, what: str) -> None:
-        super().__init__(422, "too_much", f"The drawing {what}. Make the shape simpler and try again.")
+    def __init__(self, resource: Literal["memory", "computing", "disk"]) -> None:
+        if resource == "memory":
+            super().__init__(422, "drawing_memory", "The drawing reached the 2 GB memory limit. Ask your AI to rebuild it with less memory and keep the same dimensions.")
+        else:
+            what = "needed too much computing" if resource == "computing" else f"reached the {MAX_STL_BYTES // 1024**2} MiB file size limit"
+            super().__init__(422, "too_much", f"The drawing {what}. Simplify fine detail while keeping the required parts and dimensions.")
 
 
 class NoBox(MakerError):
@@ -179,10 +182,15 @@ def _python() -> list[str]:
     return [sys.executable, "-I", "-B"]
 
 
-def _environment(root: Path) -> dict[str, str]:
+def _environment(root: Path, *, drawing: bool = False) -> dict[str, str]:
     """Nothing of yours is passed on: no key, no name, no path."""
 
-    return {"PATH": "/usr/bin:/bin", "HOME": str(root), "XDG_CACHE_HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8"}
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "XDG_CACHE_HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8"}
+    if drawing and sys.platform == "darwin":
+        # Loading the CAD library frees hundreds of MiB of temporary buffers.
+        # Don't keep those allocations cached in each waiting worker.
+        env["MallocLargeCache"] = "0"
+    return env
 
 
 def _quoted(path: str) -> str:
@@ -302,6 +310,7 @@ class Box:
         self.root = Path(self._folder.name).resolve()
         self._request, self._result = self.root / "request.json", self.root / "result.json"
         self.stl, self.step = self.root / "part.stl", self.root / "part.step"
+        self.peak_bytes = 0
         self._draws = ""  # the program that it draws again and again
         try:
             self._process = self._start()
@@ -319,7 +328,7 @@ class Box:
         return subprocess.Popen(
             locked(self.root, job),
             cwd=self.root,
-            env=_environment(self.root),
+            env=_environment(self.root, drawing=True),
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -345,8 +354,9 @@ class Box:
                 raise MakerError(409, "stopped", "You stopped this before it was drawn.")
             if time.monotonic() > until:
                 raise OutOfTime
-            if self._memory() > MEMORY_BYTES:
-                raise TooMuch("needed more than 2 GB of memory")
+            self.peak_bytes = max(self.peak_bytes, self._memory())
+            if self.peak_bytes > MEMORY_BYTES:
+                raise TooMuch("memory")
             with contextlib.suppress(subprocess.TimeoutExpired):
                 self._process.wait(0.1)
         return self._said()
@@ -387,8 +397,9 @@ class Box:
                 raise OutOfTime
             if now - looked > 0.25:
                 looked = now
-                if self._memory() > MEMORY_BYTES:
-                    raise TooMuch("needed more than 2 GB of memory")
+                self.peak_bytes = max(self.peak_bytes, self._memory())
+                if self.peak_bytes > MEMORY_BYTES:
+                    raise TooMuch("memory")
             time.sleep(0.004)
         return self._said()
 
@@ -399,11 +410,11 @@ class Box:
         ended = self._process.returncode
         over = self._process.too_much() if WINDOWS else {-signal.SIGXCPU: "computing", -signal.SIGXFSZ: "disk"}.get(ended, "")
         if over == "memory":
-            raise TooMuch("needed more than 2 GB of memory")
+            raise TooMuch("memory")
         if over == "computing":
-            raise TooMuch("needed too much computing")
+            raise TooMuch("computing")
         if over == "disk" or (self.stl.is_file() and self.stl.stat().st_size >= MAX_STL_BYTES):
-            raise TooMuch("is more detailed than any print can show")
+            raise TooMuch("disk")
         try:
             if WINDOWS and self.stl.exists():
                 left(self.stl)
@@ -429,7 +440,7 @@ class Box:
     def _memory(self) -> int:
         """macOS takes no limit for this, and Linux only one that counts what is never used. So it is measured. Windows ends the box by itself."""
 
-        return 0 if WINDOWS else memory_of(self._process.pid)
+        return self._process.peak_bytes if WINDOWS else memory_of(self._process.pid)
 
     def close(self) -> None:
         if WINDOWS:

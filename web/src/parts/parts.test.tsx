@@ -107,6 +107,8 @@ describe("the parts on the graphics card", () => {
     const whole = partGeometry({ ...blocks(5), parts: [left!, { ...right!, on: "Left", bends: { label: "Arm", round: [[20, 0, 0], [20, 1, 0]], from: -90, to: 0, at: -90 } }] });
     const stands = asItStands(whole);
     expect(stands.box.max.toArray().map((one) => Math.round(one))).toEqual([20, 10, 10]); // it stands upright, and leans to nobody's side
+    expect(stands.edges.getAttribute("position").count).toBe(48);
+    expect(stands.edges.getAttribute("position").getX(24)).toBe(20);
     expect(whole.box.max.x).toBe(30);
     expect([asItStands(whole) === stands, asItStands(partGeometry(blocks(5))).box.max.x]).toEqual([true, 30]);
   });
@@ -121,6 +123,7 @@ describe("the parts on the graphics card", () => {
   it("are the same corners, and each draws only its own", () => {
     const whole = partGeometry(blocks(5));
     const [left, right] = eachOf(whole) as [ReturnType<typeof eachOf>[number], ReturnType<typeof eachOf>[number]];
+    expect(right.edges.index).toBe(whole.edges.index);
     expect(right.surface.getAttribute("position")).toBe(whole.surface.getAttribute("position"));
     expect([left.surface.drawRange, right.surface.drawRange]).toEqual([{ start: 0, count: 36 }, { start: 36, count: 36 }]);
     expect([left.edges.drawRange, right.edges.drawRange]).toEqual([{ start: 0, count: 24 }, { start: 24, count: 24 }]); // a block has 12 edges
@@ -177,6 +180,59 @@ describe("what one can do with the parts", () => {
     expect(having(built("one/1", [])).result.current).toBeNull();
     expect(having(built("one/3", [box])).result.current).toBeNull();
     expect(having(built("one/4", [box, lid], 7)).result.current).toBeNull();
+  });
+
+  it("uses the finished mesh after a count change without applying moves for the saved parts", async () => {
+    const requests = answers(about);
+    const grid = (count: number) => built("grid/1", Array.from({ length: count }, (_, i) => part(`Block ${i + 1}`, 1)), count);
+    const saved = grid(101);
+    const { result, rerender } = renderHook(({ shown }) => useParts(saved, false, shown), { initialProps: { shown: saved } });
+    await waitFor(() => expect(result.current?.fresh).toBe(true));
+    act(() => result.current!.hide(100));
+    rerender({ shown: grid(99) });
+    expect(result.current?.list).toHaveLength(99);
+    expect(result.current).toMatchObject({ hidden: new Set(), fresh: false, about: null });
+    rerender({ shown: grid(100) });
+    expect(result.current?.list.at(-1)?.name).toBe("Block 100");
+    act(() => result.current!.hide(99));
+    expect(result.current?.hidden).toEqual(new Set([99]));
+    rerender({ shown: grid(1) });
+    expect(result.current).toBeNull();
+    rerender({ shown: saved });
+    expect(result.current?.list).toHaveLength(101);
+    await waitFor(() => expect(result.current?.fresh).toBe(true));
+    expect(requests).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains the pose for the same names and discards it if the order changes", async () => {
+    answers(about);
+    const saved = built("ordered/1");
+    const { result, rerender } = renderHook(({ shown }) => useParts(saved, false, shown), { initialProps: { shown: saved } });
+    await waitFor(() => expect(result.current?.fresh).toBe(true));
+    act(() => result.current!.hide(1));
+    rerender({ shown: built("ordered/1", [box, lid]) });
+    expect(result.current?.hidden).toEqual(new Set([1]));
+    rerender({ shown: built("ordered/1", [lid, box]) });
+    expect(result.current).toMatchObject({ list: [lid, box], hidden: new Set(), about: null });
+  });
+
+  it("keeps a temporary list separate from the original lid position and hidden parts", async () => {
+    answers(about);
+    const saved = built("preview/1");
+    const { result, rerender } = renderHook(({ shown, holding }) => useParts(saved, false, shown, holding),
+      { initialProps: { shown: saved, holding: false } });
+    await waitFor(() => expect(result.current?.fresh).toBe(true));
+    act(() => result.current!.hide(0));
+    act(() => result.current!.lift(1));
+    const pose = { hidden: new Set([0]), open: new Set([1]) };
+    rerender({ shown: built("preview/1", [box, lid]), holding: true });
+    expect(result.current).toMatchObject(pose);
+    rerender({ shown: built("preview/1", [box, lid, part("Clip", 1)], 4), holding: true });
+    expect(result.current).toMatchObject({ changedList: true, hidden: new Set(), open: new Set(), about: null });
+    rerender({ shown: built("preview/1", [box], 2), holding: true });
+    expect(result.current).toBeNull();
+    rerender({ shown: saved, holding: false });
+    expect(result.current).toMatchObject(pose);
   });
 
   it("opens a lid or pulls apart, but not both at once, and a lit part is never hidden", async () => {

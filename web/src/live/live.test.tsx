@@ -41,6 +41,23 @@ describe("what stands for a size until it is drawn", () => {
   const schema = { wide: size("Width", 40), hole: size("Hole", 5) };
   const first = drawn({ wide: 40, hole: 5 }, 40, 20, 10);
 
+  it("does not treat degrees or percentages as lengths when a number matches the width", () => {
+    for (const kind of ["angle", "percent", "ratio"] as const) {
+      const one = { ...schema, wide: size("Width", 40, { kind }) };
+      expect(follow([first], one, { wide: 50, hole: 5 }).size_mm).toEqual([40, 20, 10]);
+    }
+  });
+
+  it("keeps the nearest real pattern while waiting for a new count", () => {
+    const one = { ...schema, wide: size("Teeth", 40, { kind: "count" }) };
+    const other = drawn({ wide: 44, hole: 5 }, 48, 20, 10);
+    const wanted = { wide: 41, hole: 5 };
+    const slopes = slopesFrom(other, [first]);
+    for (const drawings of [[first], [first, other]]) {
+      expect(follow(drawings, one, wanted, slopes)).toMatchObject({ mesh: first.mesh, size_mm: [40, 20, 10] });
+    }
+  });
+
   it("is the nearest shape, stretched", () => {
     const far = drawn({ wide: 60, hole: 5 }, 60, 20, 10);
     expect(follow([first, { ...far, mesh: { ...far.mesh, indices: [0, 1, 2] } }], schema, { wide: 63, hole: 5 })).toMatchObject({ stretch: [1.05, 1, 1], size_mm: [63, 20, 10] });
@@ -71,10 +88,38 @@ describe("what stands for a size until it is drawn", () => {
 
 it("draws the twelve edges of a block, and stretches it without making it anew", () => {
   const part = partGeometry(block(10, 20, 30));
-  expect(part.edges.getAttribute("position").count).toBe(24);
+  expect(part.edges.index?.count).toBe(24);
+  expect(part.edges.getAttribute("position")).toBe(part.surface.getAttribute("position"));
+  expect(part.edges.index?.array.byteLength).toBe(48);
   const higher = stretched(part, [1, 1, 2]);
   expect(higher.surface).toBe(part.surface);
   expect(higher.box.max.z).toBe(60);
+});
+
+it("keeps both ends of a line beyond the first 65535 corners", () => {
+  const mesh = block(10, 20, 30);
+  mesh.indices = [...Array<number>(65535).fill(0), 1, 2, 3];
+  const { edges } = partGeometry(mesh);
+  expect(Array.from(edges.index!.array.slice(-6))).toEqual([65535, 65536, 65536, 65537, 65537, 65535]);
+});
+
+it("moves the same edge endpoints as the surface, in the same order, until the slider is released", () => {
+  const blend = blender();
+  const from = block(10, 20, 30);
+  const to = block(30, 40, 50);
+  const start = blend.at(from, to, 0);
+  const middle = blend.at(from, to, 0.5);
+  expect(middle.sides).toBe(partGeometry(from).sides);
+  expect(middle.edges.index).toBe(start.edges.index);
+  expect(middle.edges.getAttribute("position")).toBe(middle.surface.getAttribute("position"));
+  const expected = block(20, 30, 40);
+  const ends = Array.from(middle.sides).flatMap((side) => [side, side % 3 === 2 ? side - 2 : side + 1]).flatMap((corner) => {
+    const at = expected.indices[corner]! * 3;
+    return expected.vertices.slice(at, at + 3);
+  });
+  expect(Array.from(middle.edges.toNonIndexed().getAttribute("position").array)).toEqual(ends);
+  blend.clear();
+  expect(blend.at(from, to, 0).surface).not.toBe(start.surface);
 });
 
 describe("a slider", () => {
@@ -292,6 +337,69 @@ describe("a slider", () => {
     expect(told).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "The hole is wider than the tray." }));
     expect(written.at(-1)).toEqual([1, { wide: 50 }]);
     expect(changes.redo).toBeUndefined();
+  });
+
+  it("defers costly speculative previews during a dense drag and sends the final immediately", async () => {
+    const large = at(1, 40);
+    large.mesh.indices = new Array<number>(360000).fill(0);
+    const { container } = render(page(large));
+    fireEvent.pointerEnter(container.querySelectorAll(".one-size")[1]!);
+    act(() => vi.advanceTimersByTime(600));
+    expect(asked).toHaveLength(0);
+    slide(45);
+    act(() => vi.advanceTimersByTime(150));
+    press(46);
+    expect(wide()).toBe(46);
+    expect(asked).toHaveLength(0);
+    await letGo();
+    expect(asked.map((q) => [q.sizes.wide, q.fine])).toEqual([[46, true]]);
+    await act(async () => asked[0]!.answer(block(46, 20, 10)));
+    act(() => vi.advanceTimersByTime(2000));
+    expect(asked).toHaveLength(1);
+    slide(49);
+    act(() => vi.advanceTimersByTime(500));
+    expect(asked.map((q) => [q.sizes.wide, q.fine])).toEqual([[46, true], [49, false]]);
+  });
+
+  it("can always reset to the saved mesh even after preview eviction", async () => {
+    render(page(at(1, 40)));
+    slide(41);
+    for (let to = 41; to <= 52; to++) {
+      if (to > 41) press(to);
+      await act(async () => asked.at(-1)!.answer(block(to, 20, 10)));
+    }
+    await letGo();
+    await act(async () => asked.at(-1)!.answer(block(52, 20, 10)));
+    const count = asked.length;
+    await act(async () => changes.reset());
+    expect(seen).toBeNull();
+    expect(asked).toHaveLength(count);
+  });
+
+  it("identifies the temporary preview until a fine mesh matches this release", async () => {
+    render(page(at(1, 40)));
+    expect(screen.queryByText("Preview")).toBeNull();
+    slide(53);
+    expect(screen.getByText("Preview")).toBeVisible();
+    await act(async () => asked[0]!.answer(block(53, 20, 10)));
+    await letGo();
+    expect(screen.getByText("Preview")).toBeVisible();
+    await act(async () => asked.at(-1)!.answer(block(53, 20, 10)));
+    expect(screen.queryByText("Preview")).toBeNull();
+  });
+
+  it("lets the person retry the same size after a failed final build", async () => {
+    onTrouble(vi.fn());
+    render(page(at(1, 40)));
+    await pull(55);
+    await act(async () => asked.at(-1)!.refuse("The drawing timed out."));
+    expect(slider()).toHaveValue("40");
+    const sent = asked.length;
+    await pull(55);
+    await act(async () => vi.advanceTimersByTime(1200));
+    expect(asked.slice(sent).some((one) => one.fine && one.sizes.wide === 55)).toBe(true);
+    await act(async () => asked.findLast((one) => one.fine)!.answer(block(55, 20, 10)));
+    expect(seen?.settled).toBe(true);
   });
 
   it("keeps the change when nobody answers", async () => {

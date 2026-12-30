@@ -65,6 +65,8 @@ class Plays:
             return {"by": by, "size": None, "over": True}
         if size not in version.schema or second not in (None, *version.schema) or second == size:
             raise MakerError(422, "bad_size", "This design has no size of that name.")
+        if any(version.schema[name].get("kind") == "count" for name in (size, second) if name is not None):
+            raise MakerError(422, "bad_size", "Choose a slider that moves continuously. A count only takes whole numbers.")
         play = Play(str(given.get("design")), version.number, str(size), second)
         with self._lock:
             now = self._now

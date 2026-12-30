@@ -65,6 +65,7 @@ export const api = {
   /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
   moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
+  sizeLock: (design: string, number: number, name: string, locked: boolean) => ask<{ design: Design }>("/api/size-lock", { design, number, name, locked }),
   check: (design: string, number: number) => ask<{ rows: CheckRow[] }>("/api/check", { design, number }),
   rename: (design: string, title: string) => ask<{ design: Design }>("/api/rename", { design, title }),
   duplicate: (design: string) => ask<AllDesigns & { design: string }>("/api/designs/duplicate", { design }),

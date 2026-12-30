@@ -18,14 +18,14 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any, ClassVar
 
-from . import brought, hosted
+from . import brought, hosted, lighter
 from .designs import Design, Designs, Version
 from .edits import Edit, data, for_the_ai, why
 from .edits import percent as size_of
-from .engine import Engine
+from .engine import MEMORY_BYTES, Engine, requirements
 from .engine.errors import MakerError
 from .engine.geometry import is_number
-from .engine.program import source, validate_source
+from .engine.program import source, submitted, validate_source
 from .filaments import tool as filament_tool
 from .filaments.filament import name_of
 from .filaments.shelf import Filaments
@@ -89,6 +89,7 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "title": {"type": "string", "description": "The name of the design as it is after this drawing, in two to six words, so rich that its owner finds it again among fifty: “Empire State Building planter”, not “Planter” and not “House planter” any more. While it is still the same thing, give the name it has, word for word."},
                 "program": {"type": "string", "description": "The whole program."},
+                "optimise": {"type": "integer", "description": "Only when invited by draw or resize. The version number to rebuild once using less memory, with every feature and slider unchanged."},
                 "change": {"type": "string", "description": "What is new in this version, in eight words or fewer, with its number: “Cup 12 mm taller”."},
                 "next": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "Up to three changes that the person might want next, each as they would say it, in two to five words. Only what fits this very thing: “A handle for the cup”, never “Make it better”."},
                 "colour": filament_tool.COLOUR,
@@ -123,8 +124,11 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "check",
-        "description": "A first look at whether the shown version will print: how many pieces it is and how much air is between them, the size of the bed, flat foot, supports. With several named parts it looks at each, and whether they go together.",
-        "input_schema": {"type": "object", "additionalProperties": False, "properties": {}},
+        "description": "Check printability and assembly fit. Optionally give requirements for overall or named-part dimensions, vertical openings at a fixed x and y in the saved pose, or total part count. Returns print rows alone, or a report including independent mesh measurements when requirements are given.",
+        "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+            "requirements": requirements.SCHEMA,
+            "protect": {"type": "boolean", "description": "If all the supplied requirements pass, enforce them on later drawings in this message. Use only for explicit limits that must stay unchanged."},
+        }},
     },
     {
         "name": "read_plugin",
@@ -177,6 +181,10 @@ class Turn:
     watched: bool = True  # somebody sits in front of it and can answer
     trouble: str | None = None
     failures: int = 0
+    optimise: tuple[int, int] | None = None  # version offered for a lighter rebuild and its worker memory
+    tried_lighter: bool = False
+    retry_sizes: dict[str, float] | None = None
+    protected: list[dict[str, Any]] = field(default_factory=list, init=False)
     slow: int = 0  # drawings that took too long
     recoloured: set[str | None] = field(default_factory=set)  # the parts for which the colour that they asked for in this message is there, and None for the design
     over: str | None = None  # why no further tool runs in this turn
@@ -370,7 +378,15 @@ class Turn:
         says = " ".join(part for part in (str(exc), fields, exc.traceback) if part)
         if exc.code == "too_slow":
             return self._took_too_long(says)
-        self.line(str(exc), "failed")
+        if exc.code == "drawing_memory":
+            self.line("The drawing reached its memory limit", "failed")
+            says = (
+                "The drawing ran out of memory. Use draw with a different construction, keeping the requested "
+                "dimensions, features and sliders. Prefer simple solids, shorter smooth curves and direct walls "
+                "over dense lofts and repeated cuts. Do not repeat the failed construction."
+            )
+        else:
+            self.line(str(exc), "failed")
         self.failures += 1
         if self.failures == MAX_FAILURES:  # somebody waits, and a plain one that they can change is better than none
             says += " That was the third failure in a row. You have one last attempt: draw the plainest version that does the job, without letters, grooves, patterns and fine edges. Then say what you left out."
@@ -410,12 +426,24 @@ class Turn:
         return self.designs.version(self.design, self.design.shown)
 
     def _draw(self, given: dict[str, Any]) -> Answer:
-        change = given.get("change") if isinstance(given.get("change"), str) else ""
-        title = given.get("title") if isinstance(given.get("title"), str) else ""
+        change = given["change"] if isinstance(given.get("change"), str) else ""
+        title = given["title"] if isinstance(given.get("title"), str) else ""
+        if "optimise" in given:
+            number = given["optimise"]
+            if (
+                self.tried_lighter or not self.optimise or type(number) is not int
+                or number != self.optimise[0] or number != self.design.shown
+            ):
+                return Answer("Only use optimise once for the offered version while it is still shown.", failed=True)
+            self.tried_lighter = True
+            return self._new_version(given.get("program"), self._shown().sizes, "Reduced drawing memory", "", rebuild=True)
         ideas = given.get("next") if isinstance(given.get("next"), list) else []
         self.next = [" ".join(idea.split())[:60] for idea in ideas if isinstance(idea, str) and idea.strip()][:3]
-        program = given.get("program")
-        return self._new_version(program, set_by_hand(self._shown(), program) if self.design.shown else None, change, title, given.get("colour"), given.get("part_colours"))
+        program = submitted(given.get("program"))
+        sizes = set_by_hand(self._shown(), program) if self.design.shown else None
+        if sizes and self.retry_sizes:
+            sizes.update({name: value for name, value in self.retry_sizes.items() if name in sizes})
+        return self._new_version(program, sizes, change, title, given.get("colour"), given.get("part_colours"))
 
     def _resize(self, given: dict[str, Any]) -> Answer:
         before = self._shown()
@@ -424,32 +452,82 @@ class Turn:
             raise MakerError(422, "bad_sizes", f"Name one or more of these sizes, each with a number: {', '.join(before.sizes)}.")
         return self._new_version(may_run(before).code, {**before.sizes, **{name: float(value) for name, value in sizes.items()}}, changed(before, sizes), "")
 
-    def _new_version(self, code: Any, sizes: dict[str, float] | None, change: str, title: str, colour: Any = None, part_colours: Any = None) -> Answer:
+    def _new_version(self, code: Any, sizes: dict[str, float] | None, change: str, title: str, colour: Any = None, part_colours: Any = None, *, rebuild: bool = False) -> Answer:
         if len(self.made) >= MAX_DRAWINGS:
             self.over = "Not done: there were enough drawings for this message. Tell the person where it stands."
             return Answer(self.over, failed=True)
         if self.slow and time.monotonic() - self._begun > HURRIES:
             self.over = "Not done: this message has taken long enough. Tell the person where it stands, what can't be drawn here, and what can."
             return Answer(self.over, failed=True)
-        self.line("Drawing", "now")
+        self.line("Reducing drawing memory" if rebuild else "Drawing", "now")
         start = time.monotonic()
         before = self._shown() if self.design.shown else None
-        drawn = self.engine.draw(code, sizes, lambda: self.stopped, before.edits if before else ())
-        version = self.designs.add(self.design, drawn, " ".join(change.split())[:80] or "Drawn", named.left_so(drawn.parts, before.parts, before.bent) if before else None)
+        try:
+            if rebuild:
+                code = submitted(code)
+            if before and self.design.locked:
+                schema = validate_source(source(code))
+                sizes = dict(sizes or {})
+                for key, value in self.design.pinned(before).items():
+                    if key not in schema or schema[key].get("kind") != before.schema[key].get("kind") or sizes.get(key, value) != value:
+                        raise MakerError(422, "locked_size", f"Keep the locked slider {key} at {value:g} with the same kind.")
+                    sizes[key] = value
+            drawn = self.engine.draw(code, sizes, lambda: self.stopped, before.edits if before else ())
+        except MakerError as exc:
+            if not rebuild and exc.code == "drawing_memory":
+                self.retry_sizes = sizes
+            if not rebuild or exc.status != 422:
+                raise
+            return self._kept()
+        if rebuild and (
+            not self.optimise or not before or self.optimise[0] != before.number
+            or not 0 < drawn.peak_bytes <= 0.9 * self.optimise[1]
+            or not lighter.matches(before, self.designs.triangles(self.design, before), drawn)
+        ):
+            return self._kept()
+        bent = named.left_so(drawn.parts, before.parts, before.bent) if before else None
+        if self.protected:
+            # Use the pose the person will see, including any joint settings retained by hand.
+            pieces = drawn.parts
+            if bent:
+                pieces = tuple(part._replace(bends={**part.bends, "at": bent[part.name]})
+                               if part.bends and part.name in bent else part for part in pieces)
+            for row in requirements.evaluate(self.protected, drawn.triangles, pieces):
+                if row["status"] == "pass":
+                    continue
+                if rebuild:
+                    return self._kept()
+                item = f"{row['part']} " if "part" in row else ""
+                seen = "unmeasured" if row["measured"] is None else f"{row['measured']:.8g} {row['unit']}"
+                raise MakerError(422, "protected_measurement", f"Kept the previous version. {item}{row['metric']} was {seen}. {row['hint']}")
+        version = self.designs.add(self.design, drawn, " ".join(change.split())[:80] or "Drawn", bent, ai_before=before)
         if title.strip():
             self.designs.rename(self.design, title)
         self.made.append(version.number)
+        self.retry_sizes = None
         self.failures = 0
-        shown_in = self._paint(colour, part_colours, [part["name"] for part in version.parts])
+        shown_in = None if rebuild else self._paint(colour, part_colours, [part["name"] for part in version.parts])
         self.line(f"Version {version.number}: {' × '.join(f'{side:.4g}' for side in version.size_mm)} mm, drawn in {time.monotonic() - start:.1f} s", "done")
         self.tell("version", design=self.design.describe(), version=describe(self.designs, self.design, version))
         told = {"version": version.number, "size_mm": version.size_mm, "sizes": version.sizes, **({"whole": larger} if (larger := for_the_ai(version.edits)) else {}), **parts.told(version), **({"notes": version.notes} if version.notes else {}), **({"colour": shown_in} if shown_in else {})}
         left = MAX_DRAWINGS - len(self.made)
+        if drawn.peak_bytes:
+            told["peak_mib"] = round(drawn.peak_bytes / 1024**2)
+            if left and self.optimise is None and drawn.peak_bytes >= MEMORY_BYTES * 3 // 4:
+                self.optimise = (version.number, drawn.peak_bytes)
+                told["optimise"] = (
+                    f"Close to the drawing memory limit. Try one lighter construction with draw, optimise={version.number}. "
+                    "Keep every feature, dimension, slider and fit. If you can't preserve them, keep this version."
+                )
         if left <= 2:
             told["left"] = f"{left or 'No'} more {'drawing' if left == 1 else 'drawings'} for this message. The person keeps the last one, so it has to be the whole design."
         if len(self.design.versions) > len(self.made):  # it was there before this message, so the person knows it
             told["your_answer"] = ONE_SENTENCE
         return Answer(json.dumps(told, ensure_ascii=False))
+
+    def _kept(self) -> Answer:
+        self.line("Kept the previous version", "done")
+        return Answer("Kept the previous version. The rebuild failed or did not preserve the design with less memory. Do not retry it. Use look and check.")
 
     def _paint(self, colour: Any, part_colours: Any = None, parts: Sequence[str] = ()) -> str:
         """In the colours that the AI gave the thing and its parts. What the person chose stays, unless they asked for another one just now."""
@@ -481,12 +559,47 @@ class Turn:
         says = f"Version {version.number}, {version.size_mm} mm. {sides}"
         return Answer(says, picture=Picture("image/png", base64.b64encode(sheet).decode("ascii")))
 
-    def _check(self, _given: dict[str, Any]) -> Answer:
+    def _check(self, given: dict[str, Any]) -> Answer:
         version = self._shown()
+        protect = given.get("protect", False)
+        if type(protect) is not bool or (protect and "requirements" not in given):
+            return Answer("Use protect only as a boolean with explicit requirements.", failed=True)
+        proposed = self.protected.copy()
+        results = []
+        if "requirements" in given:
+            try:
+                requested = requirements.validate(given["requirements"])
+                if protect:
+                    for check in requested:
+                        if check not in proposed:
+                            proposed.append(check)
+                    requirements.validate(proposed)
+            except MakerError as exc:
+                return Answer(str(exc), failed=True)
+            triangles = self.designs.triangles(self.design, version)
+            pieces = named.of(version.posed, triangles)
+            results = requirements.evaluate(requested, [] if version.parts and not pieces else triangles, pieces)
         rows = parts.rows(self.designs, self.design, version, printer.room(printer.chosen(self.plugins.settings, self.design)))
+        checks = list(rows)
+        labels = {"size_x": "X size", "size_y": "Y size", "size_z": "Z size", "part_count": "Part count",
+                  requirements.OPENING: "Clear vertical diameter"}
+        for index, result in enumerate(results):
+            label = labels[result["metric"]]
+            if "part" in result:
+                label = f"{result['part']} · {label}"
+            value = result["measured"]
+            says = "Could not measure. " if value is None else f"{value:.8g} {result['unit']}. "
+            rows.append({"id": f"requirement-{index}", "label": label, "status": "good" if result["status"] == "pass" else "look", "says": says + result["hint"]})
         open_points = [row["label"] for row in rows if row["status"] != "good"]
         self.line(f"Checked version {version.number}: " + (f"look at “{'”, “'.join(open_points)}”" if open_points else "nothing found"), "done")
         self.tell("checked", number=version.number, rows=rows)
+        if results:
+            met = all(result["status"] == "pass" for result in results)
+            if protect and met:
+                self.protected = proposed
+            report = {"version": version.number, "print_checks": checks, "requirements": results,
+                      "requirements_met": met, "protected": self.protected}
+            return Answer(json.dumps(report, ensure_ascii=False, allow_nan=False))
         return Answer(json.dumps(rows, ensure_ascii=False))
 
     def _read_plugin(self, given: dict[str, Any]) -> Answer:
@@ -586,6 +699,8 @@ class Turn:
         if self.design.shown:
             version = self.designs.version(self.design, self.design.shown)
             says.append(f"(The person sees version {version.number} of “{self.design.title}”: {json.dumps(version.sizes)}, {version.size_mm} mm in all.)")
+            if locked := {key: version.sizes[key] for key in self.design.locked if key in version.sizes}:
+                says.append(f"(Keep these locked sliders, their units and their current values unchanged: {json.dumps(locked)})")
             if version.edits:
                 says.append(f"({for_the_ai(version.edits)})")
             if whole or version.number != self.design.versions[-1]["number"] or version.why == BY_HAND:
@@ -631,13 +746,21 @@ def may_run(version: Version) -> Version:
 
 
 def set_by_hand(before: Version, program: Any) -> dict[str, float]:
-    """The sizes that a new program takes over from the version before: all that it still says the same way.
+    """Carry over settings with the same name, kind and declared default.
 
-    Somebody set them with the sliders, and they don't stand in the program. Where it says something new, that counts.
+    A legacy slider can gain a kind. Labels, steps and limits can change. Validate
+    the whole proposal in the engine so a tighter limit never silently resets a size.
     """
 
     schema = validate_source(source(program))
-    return {name: before.sizes[name] for name, size in schema.items() if name in before.sizes and size == before.schema.get(name)}
+    kept = {}
+    for name, size in schema.items():
+        previous = before.schema.get(name)
+        if not previous or name not in before.sizes:
+            continue
+        if previous.get("value") == size["value"] and ("kind" not in previous or previous["kind"] == size.get("kind")):
+            kept[name] = before.sizes[name]
+    return kept
 
 
 def changed(before: Version, sizes: dict[str, Any], bent: Mapping[str, float] | None = None, edits: Sequence[Edit] | None = None) -> str:

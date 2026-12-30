@@ -242,3 +242,19 @@ def test_what_it_is_called() -> None:
     some, more = listed(at(150)), listed(at(62.5))
     assert why([], some) == ["Size 100 to 150 %"] and why(some, more) == ["Size 150 to 62.5 %"] and why(some, some) == []
     assert for_the_ai([]) == "" and "0.625 times as large" in for_the_ai(more)
+
+
+@draws
+def test_a_lighter_rebuild_keeps_the_size_slider(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker.engine.box import Box
+
+    design = maker.designs.new("Tray")
+    maker.designs.add(design, maker.engine.draw(TRAY, edits=listed(at(150))), "Scaled")
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Wider tray")
+    monkeypatch.setattr(Box, "_memory", lambda _: 1700 * 1024**2)
+    heavy = json.loads(turn.use("resize", {"sizes": {"width": 60}}).text)
+    assert heavy["size_mm"][0] == 90 and "optimise" in heavy
+    monkeypatch.setattr(Box, "_memory", lambda _: 800 * 1024**2)
+    saved = json.loads(turn.use("draw", {"program": TRAY + "\n", "optimise": heavy["version"]}).text)
+    assert saved["size_mm"][0] == 90 and saved["sizes"]["width"] == 60
+    assert percent(maker.designs.version(design, saved["version"]).edits) == 150

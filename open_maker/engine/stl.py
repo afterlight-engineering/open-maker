@@ -31,12 +31,21 @@ def _read_binary_stl(data: bytes) -> list[Triangle] | None:
         raise ValueError("A corner in the STL lies nowhere")
 
     triangles: list[Triangle] = []
+    # Adjacent faces usually share two corners. Reuse the immutable triples within
+    # this read only. Compare the original bits, so even signed zeros stay distinct.
+    points: dict[bytes, tuple[float, float, float]] = {}
     offset = 84
     for _ in range(triangle_count):
         offset += 12
         triangle = []
         for _vertex in range(3):
-            triangle.append(struct.unpack_from("<fff", data, offset))
+            key = data[offset : offset + 12]
+            point = points.get(key)
+            if point is None:
+                if len(points) >= 262_144:  # bound scratch space even for disconnected faces
+                    points.clear()
+                point = points[key] = struct.unpack("<fff", key)
+            triangle.append(point)
             offset += 12
         offset += 2
         triangles.append(tuple(triangle))
@@ -184,12 +193,13 @@ def read_stl_bytes(data: bytes) -> tuple[str, list[Triangle]]:
 def binary_stl_bytes(triangles: Iterable[Triangle], header: bytes) -> bytes:
     """Encode triangles as binary STL, refusing what float32 or the count field cannot hold."""
 
-    mesh = list(triangles)
-    if len(mesh) > 0xFFFFFFFF:
-        raise ValueError("Mesh has too many triangles for binary STL")
-    payload = bytearray(header[:80].ljust(80, b"\0"))
-    payload.extend(struct.pack("<I", len(mesh)))
-    for triangle in mesh:
+    # Leave room for the count, so a generator of snapped corners needn't
+    # materialise a second copy of every face before writing the first one.
+    payload = bytearray(header[:80].ljust(84, b"\0"))
+    count = 0
+    for count, triangle in enumerate(triangles, 1):
+        if count > 0xFFFFFFFF:
+            raise ValueError("Mesh has too many triangles for binary STL")
         try:
             payload.extend(
                 struct.pack(
@@ -204,6 +214,7 @@ def binary_stl_bytes(triangles: Iterable[Triangle], header: bytes) -> bytes:
         # A finite coordinate outside the float32 range raises OverflowError, which is not a struct.error.
         except (struct.error, OverflowError) as exc:
             raise ValueError("Mesh coordinates cannot be represented by binary STL") from exc
+    struct.pack_into("<I", payload, 80, count)
     return bytes(payload)
 
 

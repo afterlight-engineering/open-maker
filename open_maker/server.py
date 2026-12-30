@@ -33,6 +33,7 @@ from .engine import Drawing, Engine
 from .engine.errors import MakerError, envelope, error_payload
 from .engine.geometry import is_number
 from .engine.native import Native
+from .engine.program import params_for, submitted, validate_source
 from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
 from .folder import WHICH, Folder, shown, usual
@@ -342,12 +343,22 @@ class Maker:
             self.designs.add(design, drawn, "A design of ours to start from")
             dress(self.filaments, design, next((one["colour"] for one in self.ours.all() if one["name"] == given["name"]), ""))
             return self.whole(design)
+        if path == "/api/size-lock":
+            design = self.designs.open(given.get("design"))
+            with self._lock:
+                if design.id in self.turns:
+                    raise MakerError(409, "busy", "Your AI is still working on this design.")
+                self.designs.size_lock(design, given.get("number"), given.get("name"), given.get("locked"))
+                return {"design": design.describe()}
         if path in ("/api/resize", "/api/unsaved"):
             design = self.designs.open(given.get("design"))
             before = may_run(self.designs.version(design, given.get("number")))
             (sizes, bent), edits = _by_hand(before, given), wanted(before, given)
             if path == "/api/resize":
                 return self._added(design, self._resized(design, before, sizes, bent, edits))
+            # Unsaved edits do not visit the engine. Keep an invalid pair out of the next session too.
+            if sizes and any("max_from" in spec for spec in before.schema.values()):
+                params_for(validate_source(before.code), {**before.sizes, **sizes})
             self.designs.change(design, before.number, sizes, bent, edits if "edits" in given else None)
             return {}
         if path == "/api/settle":
@@ -364,7 +375,7 @@ class Maker:
             return {"slopes": self.ours.moves(self.designs.version(self.designs.open(given.get("design")), given.get("number")).code)}
         if path == "/api/program":
             design = self.designs.open(given.get("design"))
-            code = given.get("code")
+            code = submitted(given.get("code"))
             before = self.designs.version(design, design.shown) if design.shown else None
             drawn = self.engine.draw(code, set_by_hand(before, code) if before else None, edits=before.edits if before else ())
             self.designs.brings(design)  # somebody else may have written it, and an AI reads it

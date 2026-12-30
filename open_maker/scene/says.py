@@ -140,7 +140,8 @@ def held(given: dict[str, Any], version: Version) -> tuple[dict[str, Any], list[
     take = _Held()
     seconds = take.number(given.get("seconds"), 6, LONGEST, 20)
     moving, parts = movers(version.schema), [part["name"] for part in version.parts]
-    by = take.name(given.get("moved_by"), list(version.schema), "size") or (moving[0] if moving else None)
+    continuous = [name for name, size in version.schema.items() if size.get("kind") != "count"]
+    by = take.name(given.get("moved_by"), continuous, "continuous size") or (moving[0] if moving else None)
     if by and version.schema[by]["max"] == version.schema[by]["min"]:
         by = None
     scene: dict[str, Any] = {
@@ -158,7 +159,7 @@ def held(given: dict[str, Any], version: Version) -> tuple[dict[str, Any], list[
         scene["one_round"] = one_round
     also = given.get("also")
     if isinstance(also, dict):
-        size = take.name(also.get("size"), [name for name in version.schema if name != by], "other size")
+        size = take.name(also.get("size"), [name for name in continuous if name != by], "other continuous size")
         about = version.schema.get(size or "")
         over = take.track(also.get("over"), seconds, float(about["min"]), float(about["max"])) if about else None
         if size and over and by:

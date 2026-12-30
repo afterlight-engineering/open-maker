@@ -564,32 +564,6 @@
                 }
             }
         ],
-        "./open_maker/engine/live.py": [
-            {
-                "code": "reportPossiblyUnboundVariable",
-                "range": {
-                    "startColumn": 44,
-                    "endColumn": 49,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportPossiblyUnboundVariable",
-                "range": {
-                    "startColumn": 33,
-                    "endColumn": 36,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 11,
-                    "endColumn": 82,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./open_maker/engine/native.py": [
             {
                 "code": "reportArgumentType",
@@ -672,16 +646,6 @@
                 "range": {
                     "startColumn": 47,
                     "endColumn": 53,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./open_maker/engine/solid.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 22,
-                    "endColumn": 147,
                     "lineCount": 1
                 }
             }
@@ -1338,22 +1302,6 @@
                 "range": {
                     "startColumn": 61,
                     "endColumn": 66,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 110,
-                    "endColumn": 116,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 118,
-                    "endColumn": 123,
                     "lineCount": 1
                 }
             },

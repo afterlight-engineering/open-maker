@@ -33,6 +33,7 @@ describe("a shape that is larger as a whole", () => {
     const drawer = { name: "Drawer", triangles: 6, size_mm: [35, 15, 6], lies_on: "bottom", opens: { to: "front", by: 40 } };
     const one = { ...first, mesh: { ...first.mesh, parts: [drawer] } };
     expect(follow([one], schema, { wide: 60 })).not.toHaveProperty("parts");
+    expect(follow([one], { wide: { ...wide, label: "Travel", kind: "angle" } }, { wide: 60 })).not.toHaveProperty("parts");
     const pair = { ...first, mesh: { ...first.mesh, parts: [drawer, { ...drawer, name: "Second" }] } };
     expect(follow([pair], { wide: { ...wide, label: "Travel" } }, { wide: 60 })).not.toHaveProperty("parts");
   });
@@ -84,9 +85,25 @@ describe("the slider for all of it", () => {
     expect(screen.queryByText(/Holes for screws/)).toBeNull();
   });
 
+  it("restores full resolution as soon as a dense drag ends, even with a final pending", async () => {
+    const version = at(1);
+    const faces = version.mesh.indices;
+    version.mesh.indices = Array.from({ length: 300_000 }, (_, i) => faces[i % faces.length]!);
+    render(<Page version={version} />);
+    expect(shown.denseDragging).toBe(false);
+    slide(130);
+    expect(shown.denseDragging).toBe(true);
+    expect(shown.geometry!.mesh).toBe(version.mesh);
+    await letGo();
+    expect(drawings()).toHaveLength(1);
+    expect(shown.adjusting).toBe(true);
+    expect(shown.denseDragging).toBe(false);
+  });
+
   it("asks for no drawing while the hand is on it, and for one when it lets go", async () => {
     render(<Page version={at(1)} />);
     for (const to of [110, 130, 150]) slide(to);
+    expect(shown.denseDragging).toBe(false);
     expect(drawings()).toEqual([]);
     expect(seen).toMatchObject({ size_mm: [60, 30, 15], stand: { stretch: [1.5, 1.5, 1.5] } });
     expect(sizeOf(shown.geometry!.box).toArray()).toEqual([60, 30, 15]);

@@ -277,8 +277,9 @@ def test_a_program_that_never_ends_is_stopped(monkeypatch: pytest.MonkeyPatch) -
 def test_a_program_that_takes_too_much_memory_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(box, "MEMORY_BYTES", 500 * 1024**2)  # so that the test itself takes 700 MB at most
     monkeypatch.setattr(box, "WALL_SECONDS", 120.0)  # on a busy computer it takes a while until all of it is there
-    with Box() as opened, pytest.raises(TooMuch):
+    with Box() as opened, pytest.raises(TooMuch, match="rebuild") as stopped:
         opened.draw('PARAMS = {}\ndef build(p):\n    held = [b"x" * 10_000_000 + b"y" for _ in range(45)]\n    while held:  # read again and again, or macOS packs it away\n        held[0].count(b"y"), held.append(held.pop(0))\n', {})
+    assert stopped.value.code == "drawing_memory"
 
 
 @draws
@@ -406,3 +407,12 @@ def test_what_a_program_leaves_can_not_lead_out_of_its_folder(tmp_path: Path) ->
     assert left_in_the_box(left, begins) is None
     left.write_bytes(begins)
     assert left_in_the_box(left, begins) == begins
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_only_mac_drawing_workers_skip_the_large_allocation_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
+    monkeypatch.setenv("MallocLargeCache", "1")
+    monkeypatch.setattr(box.sys, "platform", platform)
+    env = box._environment(tmp_path, drawing=True)
+    assert env.get("MallocLargeCache") == ("0" if platform == "darwin" else None)
+    assert "MallocLargeCache" not in box._environment(tmp_path)

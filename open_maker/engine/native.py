@@ -8,9 +8,10 @@ from typing import Any
 
 from ..edits import Edit, job
 from ..parts.proven import together
-from . import Drawing, Rough, never
+from . import Drawing, Rough, never, reading
 from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
+from .geometry import is_number
 from .live import Live
 from .program import params_for, safe_traceback, source, validate_source
 from .solid import proven
@@ -44,7 +45,14 @@ class Native:
         sharp, notes = said.get("left_sharp"), built.notes
         if type(sharp) is int and sharp > 0:
             notes = (*notes, f"Not all roundings fit: {min(sharp, 999)} of the edges are still sharp.")
-        return Drawing(code, schema, values, built.triangles, built.stl, notes, parts, tuple(edits))
+        smaller = said.get("smaller")
+        if isinstance(smaller, list) and len(smaller) == 3 and all(is_number(x) for x in smaller):
+            count, requested, fitted = smaller
+            if type(count) is int and count > 0 and 0 < fitted < requested:
+                more = f" Corners were adjusted on {min(count, 999)} rectangles in total." if count > 1 else ""
+                scale = " These are the dimensions before scaling." if edits else ""
+                notes = (*notes, f"A corner radius was reduced from {requested:g} mm to {fitted:g} mm to fit the rectangle.{more}{scale}")
+        return Drawing(code, schema, values, built.triangles, built.stl, notes, parts, tuple(edits), peak_bytes=box.peak_bytes)
 
     def step(self, program: Any, sizes: Any, name: str, edits: Sequence[Edit] = ()) -> bytes:
         code, _schema, values = _asked(program, sizes)
@@ -53,6 +61,12 @@ class Native:
             step = left_in_the_box(box.step, b"ISO-10303-21;")
         if step is None:
             raise MakerError(422, "no_step", "This shape could not be saved as a STEP file. The STL and the 3MF are there.")
+        # Check exactly the bytes we return, after the drawing process has exited.
+        # Even a valid source solid can lose a curved face in a STEP round trip.
+        try:
+            reading.model(step, "step")
+        except reading.Unreadable as error:
+            raise MakerError(422, "no_step", "The exported STEP could not be read back completely. The STL and 3MF are still available.") from error
         return step
 
     def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never, edits: Sequence[Edit] = ()) -> Rough | None:
