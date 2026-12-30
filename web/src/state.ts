@@ -8,6 +8,7 @@ import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permis
 import { goesTo, hasAddresses, inTheAddress } from "./lib/address";
 import { BEFORE, keepUnsent, wordsAtFirst } from "./lib/first";
 import { isAhead, isHosted } from "./lib/hosted";
+import { cannotVerify, localEdit } from "./lib/verified";
 import { giveBack } from "./lib/typed";
 
 /** Everything the page knows. The server has the truth: after each step it says what there is now. */
@@ -394,6 +395,15 @@ export function useMaker() {
     // A message sent immediately after a lock must never get ahead of it. Keep the words if the lock failed.
     const pending = locking.current;
     if (pending && pending.version === latest.current.version && (!await pending.done || latest.current.version !== pending.version)) return false;
+    const local = localEdit(message);
+    if (local) {
+      const { health, design, version, working, settling, drawing } = latest.current;
+      const issue = cannotVerify(health, !!design && !!version && version.design === design.id, !!spot || !!files.length);
+      if (issue || working || settling || drawing || opening.current || !version?.ours || design?.unsaved?.[version.number] || isUnsaved(version)) {
+        change({ trouble: issue || "Finish your changes and open a saved local version first." });
+        return false;
+      }
+    }
     if (opening.current) { // its words stand there at once, and go to the design as soon as that is open
       setNow((before) => ({ ...before, talk: [{ who: "you", text: message }, { who: "ai", text: "" }], working: true }));
       await opening.current;
@@ -403,20 +413,20 @@ export function useMaker() {
       }
     }
     const now = latest.current;
-    if (now.health?.left?.share === 0) { // used up, as far as the page knows. It may have begun anew meanwhile
+    if (!local && now.health?.left?.share === 0) { // used up, as far as the page knows. It may have begun anew meanwhile
       await api.aiLook().catch(() => null);
       if ((await refreshQuietly())?.left?.share === 0) return false;
     }
     const { design, version } = now;
     const talk = now.expects ? [] : now.talk;
-    const body: Message = { message };
+    const body: Message = local ? { message, verifiedEdit: true } : { message };
     if (design) body.design = design.id;
     else Object.assign(body, into);
     if (version) body.shown = version.number;
     if (spot) body.spot = { min: spot.min, max: spot.max, facing: spot.facing, ...(spot.what ? { what: spot.what.detail } : {}) };
     const along = files.filter(({ id }) => id);
     if (along.length) body.files = along.map(({ id }) => id);
-    setNow((before) => ({ ...before, pendingSetup: [], ignoreSetup: false, talk: [...(before.expects ? [] : before.talk), { who: "you", text: message, files: along }, { who: "ai", text: "" }], working: true, expects: false, visitor: false, trouble: null }));
+    setNow((before) => ({ ...before, pendingSetup: [], ignoreSetup: false, talk: [...(before.expects ? [] : before.talk), { who: "you", text: message, files: along }, { who: "ai", text: "", ...(local && { ai: "local" }) }], working: true, expects: false, visitor: false, trouble: null }));
     if (isHosted() && !design) keepUnsent(message);
     leaves.current = new AbortController();
     let mine = design?.id ?? null;
@@ -424,7 +434,7 @@ export function useMaker() {
     let made = false;
     let goesOn = false;
     if (mine) hearing.current.add(mine);
-    const meant = version ? await save() : null; // whoever writes about it means what is on the screen
+    const meant = local ? version : version ? await save() : null; // whoever writes about it means what is on the screen
     if (version && !meant) {
       if (mine) hearing.current.delete(mine);
       if (mine === open.current) change({ talk, working: false });
@@ -467,7 +477,7 @@ export function useMaker() {
       if (mine === open.current && all && !goesOn) change({ working: false, permission: null });
     }
     // The free use ended with this message, and nothing came of it: then its words are there to be sent again.
-    void refreshQuietly().then((health) => void (health?.left?.share === 0 && begun && !made && mine && giveBack(`box:${mine}`, message)));
+    void refreshQuietly().then((health) => void (!local && health?.left?.share === 0 && begun && !made && mine && giveBack(`box:${mine}`, message)));
     return begun;
   };
 

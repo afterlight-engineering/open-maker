@@ -133,6 +133,7 @@ class Maker:
             "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work or self.slicing.jobs.busy, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
             "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on, **printer.about(self.settings), **({"looks_up": looking_up.is_on(self.settings)} if hosted.looks_up() else {}),
+            **({"verifiedEdits": True} if os.getenv("OPEN_MAKER_VERIFIED_EDITS") == "1" and not hosted.on() else {}),
             **hosted.about(self.left.about() if self.ais.key.included else None),
         }  # fmt: skip
 
@@ -165,11 +166,18 @@ class Maker:
         message = given.get("message")
         if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE:
             raise MakerError(422, "bad_message", f"Write a message of 1 to {MAX_MESSAGE} letters.")
-        (ai, how), where = self.ais.for_a_turn(), spot.spot(given.get("spot"))
-        self._not_used_up()
+        local = os.getenv("OPEN_MAKER_VERIFIED_EDITS") == "1" and message.split()[0] == "/verify"
+        if "verifiedEdit" in given and (given["verifiedEdit"] is not True or not local):
+            raise MakerError(409, "local_disabled", "Local editing is unavailable. No message was sent.")
+        if local and (hosted.on() or not given.get("design") or given.get("files") or given.get("spot")):
+            raise MakerError(422, "local_only", "Use a local saved design without attachments or a selection.")
+        selected = None if local else self.ais.for_a_turn()
+        where = spot.spot(given.get("spot"))
+        if selected:
+            self._not_used_up()
         items = self.brought.check(given.get("files"))
         design = self.designs.new(message, *_folder(given)) if given.get("design") is None else self.designs.open(given["design"])
-        if given.get("shown") is not None:
+        if not local and given.get("shown") is not None:
             self.designs.show(design, given["shown"])
         turn = Turn(self.engine, self.designs, design, self.plugins, message.strip(), where)
         with self._lock:
@@ -177,31 +185,39 @@ class Maker:
                 raise MakerError(409, "moving", "Your designs are being moved right now. Try it again in a moment.")
             if design.id in self.turns:
                 raise MakerError(409, "busy", "Your AI is still working on this design.")
-            turn.along = self.brought.along(design, items)
+            run_local = None
+            if local:
+                from .verified.chat import prepare
+
+                run_local = prepare(turn, given.get("shown"))
+            else:
+                turn.along = self.brought.along(design, items)
             self.turns[design.id] = turn
-        if self.engine.why_not() is None:
+        if not local and self.engine.why_not() is None:
             self.engine.soon()  # the library loads while the AI thinks
 
-        included = self.ais.key.included
+        included = not local and self.ais.key.included
 
         def work() -> None:
             alone, begun = not included or self._alone(turn), time.monotonic()
             try:
-                if alone:
-                    self.ais.work(ai, how, turn)
+                if run_local is not None:
+                    run_local()
+                elif alone and selected is not None:
+                    self.ais.work(*selected, turn)
             except MakerError as exc:
                 turn.fail(hosted.says(exc))
             except Exception as exc:  # what went wrong stays on this computer, in the Terminal  # noqa: BLE001
                 print(f"[open-maker] {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 turn.fail("Your AI stopped unexpectedly. Send the message again." + ("" if hosted.on() else " The Terminal shows why."))
             finally:
-                if included and alone:
-                    turn.ends_with(*self.left.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": how.model}))  # the page asks as soon as this message is over
+                if included and alone and selected:
+                    turn.ends_with(*self.left.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": selected[1].model}))  # the page asks as soon as this message is over
                     self._one.release()
                 turn.seconds = round(time.monotonic() - begun)
                 if turn.stopped and not turn.trouble:
                     turn.fail("You stopped it.")
-                self._keep(turn, ai.id)
+                self._keep(turn, selected[0].id if selected else "local")
                 turn.events.put(OVER)
 
         # Its first words go out before anything can fail, so the page knows which design this is.
@@ -332,6 +348,12 @@ class Maker:
         if path == "/api/stop":
             self._turn(given).stop()
             return {}
+        if path == "/api/verified-review":
+            if hosted.on() or os.getenv("OPEN_MAKER_VERIFIED_EDITS") != "1":
+                raise MakerError(409, "local_disabled", "Local review is unavailable.")
+            from .verified.review import report
+
+            return report(self.designs, given, getattr(self, "slicing", None))
         if path == "/api/permission":
             self._turn(given).answer(given.get("id"), given.get("option"))
             return {}
