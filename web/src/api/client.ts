@@ -132,6 +132,7 @@ export const api = {
 };
 
 export interface Message {
+  verifiedEdit?: true;
   message: string;
   design?: string;
   shown?: number;

@@ -392,6 +392,7 @@ export function App() {
       ideas={version ? ideasIn(version.code) : []}
       working={now.working}
       shown={version?.number ?? null}
+      reviewable={!!version?.ours && resting && !changes.unsaved && !maker.locking}
       permission={now.permission}
       spot={here}
       onSpot={setSpot}

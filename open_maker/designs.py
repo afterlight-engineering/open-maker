@@ -955,7 +955,7 @@ class Designs:
             self._save(design)
 
     @writes
-    def add(self, design: Design, drawn: Drawing, why: str, bent: dict[str, float] | None = None, saves: int = 0, *, ai_before: Version | None = None) -> Version:
+    def add(self, design: Design, drawn: Drawing, why: str, bent: dict[str, float] | None = None, saves: int = 0, *, ai_before: Version | None = None, intent: dict[str, Any] | None = None) -> Version:
         """``bent``: its joints as somebody left them. ``saves``: the version whose changes by hand it holds, so that they wait no longer."""
 
         with design.lock:
@@ -972,13 +972,22 @@ class Designs:
             size, parts = size_mm(drawn.triangles), named.kept(drawn.parts)
             folder = design.folder / str(number)
             about = {"format": FORMAT, "units": "mm", "up": "z", "parts": parts, **({"bent": bent} if bent else {}), **({"edits": data(drawn.edits)} if drawn.edits else {}), "number": number, "made_at": made_at, "why": why, "sizes": drawn.sizes, "size_mm": size, "notes": list(drawn.notes), "schema": drawn.schema, "mark": self._mark(drawn.program)}
+            if intent is not None:
+                about["intent"] = {**intent, "revision": number}
+                about["review_mark"] = self._review_mark(about, drawn.stl)
             write(folder / "part.py", drawn.program)
             write(folder / "part.stl", drawn.stl)
             write(folder / "version.json", as_json(about))
             design.versions.append({"number": number, "why": why, "made_at": made_at})
             design.shown = number
             design.unsaved.pop(str(saves), None)
-            self._save(design)
+            try:
+                self._save(design)
+            except (MakerError, OSError):
+                if intent is not None and ai_before is not None:
+                    design.versions.pop()
+                    design.shown = ai_before.number
+                raise
             self._keep(design.id, number, hashlib.sha256(drawn.stl).digest(), list(drawn.triangles))
             return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {}, drawn.edits)
 
@@ -1076,6 +1085,18 @@ class Designs:
             while len(self._meshes) > MESHES_IN_MEMORY or sum(len(mesh) for _, mesh in self._meshes.values()) > CACHED_TRIANGLES:
                 self._meshes.popitem(last=False)
         return triangles
+
+    def _review_mark(self, about: dict[str, Any], mesh: bytes) -> str:
+        # Bind the exact saved pose, controls and intent to the mesh even when two shapes have identical spans.
+        return self._mark(f"review {hashlib.sha256(mesh).hexdigest()} {json.dumps(about, sort_keys=True)}")
+
+    def review_mesh(self, design: Design, version: Version, intent: dict[str, Any]) -> tuple[list[Triangle], bool]:
+        about = _read(design.folder, str(version.number), "version.json")
+        mesh = version.stl
+        mark = about.pop("review_mark", None)
+        if about.get("intent") != intent or (mark is not None and mark != self._review_mark(about, mesh)):
+            raise MakerError(409, "review_changed", "This version has changed since the checks ran.")
+        return read_stl_bytes(mesh)[1], mark is not None
 
     def _mark(self, code: str) -> str:
         return hmac.new(self._key, code.encode("utf-8"), hashlib.sha256).hexdigest()

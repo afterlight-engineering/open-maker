@@ -216,6 +216,7 @@ export interface Question {
 }
 
 export interface Said {
+  ai?: string;
   who: "you" | "ai";
   text: string;
   /** The name of the model that answered, where there are several. */
@@ -443,6 +444,7 @@ export interface Outside {
 }
 
 export interface Health extends Limits {
+  verifiedEdits?: boolean;
   version: string;
   /** Where the source code of exactly this version lies. Settings, About shows it. */
   source: string;
