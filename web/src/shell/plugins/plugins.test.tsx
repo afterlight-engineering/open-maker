@@ -63,6 +63,57 @@ describe("the plugins", () => {
     for (const role of ["tab", "searchbox"]) expect(screen.queryByRole(role)).toBeNull(); // four of them one sees at once
   });
 
+  it("can be browsed by category, with everything in All plugins", async () => {
+    server([boards, begun, plugin, strange]);
+    show();
+    await card("threads");
+    const categories = screen.getByRole("group", { name: "Plugin categories" });
+    const button = (name: string) => within(categories).getByRole("button", { name });
+    expect(within(categories).getAllByRole("button").map((one) => one.textContent)).toEqual(["All plugins", "CAD & modeling", "3D printing & slicing", "Electronics"]);
+    expect(button("All plugins")).toHaveAttribute("aria-pressed", "true");
+    expect([names("Added"), names("More to add")]).toEqual([["sizes", "strange"], ["boards", "threads"]]);
+
+    await userEvent.click(button("CAD & modeling"));
+    expect(button("CAD & modeling")).toHaveAttribute("aria-pressed", "true");
+    expect(button("All plugins")).toHaveAttribute("aria-pressed", "false");
+    expect(names("More to add")).toEqual(["threads"]);
+    expect(screen.queryByRole("region", { name: "Added" })).toBeNull();
+
+    await userEvent.click(button("3D printing & slicing"));
+    expect(names("Added")).toEqual(["sizes"]);
+    expect(screen.queryByRole("region", { name: "More to add" })).toBeNull();
+    expect(within(await card("sizes")).getByRole("switch")).toBeChecked();
+
+    await userEvent.click(button("Electronics"));
+    expect(names("More to add")).toEqual(["boards"]);
+
+    await userEvent.click(button("All plugins"));
+    expect([names("Added"), names("More to add")]).toEqual([["sizes", "strange"], ["boards", "threads"]]); // strange has no category, and is still here
+  });
+
+  it("searches within the chosen category, and All plugins brings back the rest", async () => {
+    server([...many, strange]);
+    show();
+    const field = await screen.findByRole("searchbox");
+    const categories = screen.getByRole("group", { name: "Plugin categories" });
+    const button = (name: string) => within(categories).getByRole("button", { name });
+    const shown = () => screen.getAllByRole("article").map((one) => one.getAttribute("aria-label"));
+
+    await userEvent.click(button("CAD & modeling"));
+    expect(shown()).toHaveLength(8);
+    await userEvent.type(field, "more3");
+    expect(shown()).toEqual(["more3"]);
+    expect(screen.getByRole("status")).toHaveTextContent("1 found");
+
+    await userEvent.click(button("Electronics"));
+    expect(screen.getByText(/Nothing here has “more3” in it/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Show all again" }));
+    expect(shown()).toEqual(["boards"]); // the category stays until one chooses another
+
+    await userEvent.click(button("All plugins"));
+    expect(shown().sort()).toEqual([...many, strange].map((one) => one.title).sort());
+  });
+
   it("have no heading over nothing", async () => {
     server([plugin]);
     const { unmount } = show();
