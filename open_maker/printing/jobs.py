@@ -136,7 +136,7 @@ def check_size(items: list[Artifact]) -> None:
 @dataclass(frozen=True)
 class Review:
     items: list[Artifact]
-    filename: str = ""  # Only a batch has a ZIP name.
+    filename: str = ""  # Only a batch has a combined download.
 
 
 class Artifacts:

@@ -127,3 +127,24 @@ def test_short_bridge_with_forced_supports(maker: Maker, slicer: str) -> None:
         assert comparison["grams"] == pytest.approx(with_supports["grams"] - without["grams"])
     finally:
         maker.slicing.close()
+
+
+@pytest.mark.skipif(os.environ.get("OPEN_MAKER_TEST_SLICERS") != "yes", reason="Requires both installed slicers")
+@pytest.mark.parametrize("slicer", ["OrcaSlicer", "Bambu Studio"])
+def test_support_paths_follow_the_orientation_in_one_batch(maker: Maker, slicer: str) -> None:
+    from test_slicing_plates import bridge
+
+    maker.post("/api/printer", {"name": A1})
+    design = kept_in(maker, (Part("Flat", bridge(10), "top"), Part("Upright", bridge(10))))
+    request = {"design": design.id, "number": 1, "slicer": slicer, "all_plates": True,
+               "layout": [{"name": name, "plate": i, "x": 128, "y": 128} for i, name in enumerate(("Flat", "Upright"), 1)]}
+    try:
+        batch = maker.post("/api/printing/slice", request)
+        flat, upright = batch["files"]
+        assert not flat["supports"] and flat["readback"]["support_layers"] == 0
+        assert upright["supports"] and upright["readback"]["support_layers"] > 0
+        with maker.slicing.download_batch(batch["batch"]) as (_, stream, _), zipfile.ZipFile(stream) as archive:
+            assert b"; enable_support = 0" in archive.read("Metadata/plate_1.gcode")
+            assert b"; enable_support = 1" in archive.read("Metadata/plate_2.gcode")
+    finally:
+        maker.slicing.close()

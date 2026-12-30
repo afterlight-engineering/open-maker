@@ -395,7 +395,7 @@ it("sends the selected plate and flat adapter controls, without a second chat pr
   await screen.findByText("2 g");
   expect(requests.find(({ path }) => path.endsWith("/slice"))?.body).toEqual({
     design: "tray", number: 4, plate: 1, slicer: "OrcaSlicer", printer: a1.name,
-    filament_profile: profiles[0]!.name, material: "PLA", colour: "#ffffff", use: "strong", supports: false, brim: false,
+    filament_profile: profiles[0]!.name, material: "PLA", colour: "#ffffff", use: "strong", brim: false,
     background: true, process: { layer_height: 0.2, wall_loops: 4, sparse_infill_density: 40, fuzzy_skin: "external" },
   });
 });
@@ -534,12 +534,26 @@ function batchFixture(wrongPlate = false) {
       const body = JSON.parse(String(options?.body));
       requests.push({ path: input, body });
       if (body.plate) return Response.json({ ok: true, data: files[body.plate - 1] });
-      return Response.json({ ok: true, data: { batch: "a/b", filename: "Tray.zip", files } });
+      return Response.json({ ok: true, data: { batch: "a/b", filename: "Tray.gcode.3mf", files } });
     }
     return fallback(input, options);
   });
   return requests;
 }
+
+it("shows which plate needs support and lets me override automatic support for the batch", async () => {
+  const requests = batchFixture();
+  render(<PrintPanel {...props} multipart />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  expect(await screen.findByText("Automatic supports · Plate 2")).toBeVisible();
+  click("Slice settings");
+  expect(screen.getByRole("button", { name: "Supports" })).toHaveTextContent("Automatic");
+  click("Supports"); click("Off");
+  expect(screen.getByText(/Supports are off.*Plate 2/)).toBeVisible();
+  click("Slice all");
+  await screen.findByText("3 g");
+  expect(requests.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ supports: false });
+});
 
 it("slices only missing plates from Layers with the reviewed settings and keeps individual downloads separate", async () => {
   const requests = batchFixture();
@@ -553,12 +567,12 @@ it("slices only missing plates from Layers with the reviewed settings and keeps 
   fireEvent.click(await screen.findByRole("button", { name: "Slice plate 1" }));
   await screen.findByText("3 g");
   const first = preview.mock.lastCall![0].batch;
-  expect(first).toMatchObject({ id: "job0", selected: 1, plates: [{ name: "Base", ready: true }, { name: "Lid", ready: false }] });
+  expect(first).toMatchObject({ id: "job0", selected: 1, plates: [{ name: "Base", job: "job0" }, { name: "Lid", job: undefined }] });
   act(() => first.choose(2));
   expect(download).toHaveBeenLastCalledWith(null);
   await screen.findByText("4 g");
   expect(slices()).toEqual([expect.objectContaining({ plate: 1, use: "strong" }), { ...(slices()[0] as object), plate: 2 }]);
-  expect(preview.mock.lastCall![0].batch).toMatchObject({ id: "job0", selected: 2, plates: [{ ready: true }, { ready: true, warning: true }] });
+  expect(preview.mock.lastCall![0].batch).toMatchObject({ id: "job0", selected: 2, plates: [{ job: "job0" }, { job: "job1", warnings: ["Check the lid"] }] });
   expect(screen.queryByRole("link", { name: /Download all/ })).toBeNull();
   expect(download).toHaveBeenLastCalledWith(expect.objectContaining({ job: "job1" }));
   act(() => preview.mock.lastCall![0].batch.choose(1));
@@ -588,7 +602,7 @@ it("keeps the first reviewed plate available if slicing the next plate fails", a
   expect(requests.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(2);
 });
 
-it("reviews each plate of one batch, retaining custom settings, estimates and both ZIP options", async () => {
+it("reviews each plate of one batch, retaining custom settings, estimates and a combined sliced 3MF first", async () => {
   const requests = batchFixture();
   const preview = vi.fn();
   const download = vi.fn();
@@ -599,15 +613,22 @@ it("reviews each plate of one batch, retaining custom settings, estimates and bo
   await screen.findByText("3 g");
   expect(screen.getByText("All plates · 3 min · 7 g")).toBeVisible();
   const request = requests.find(({ path }) => path.endsWith("/slice"))?.body;
-  expect(request).toMatchObject({ all_plates: true, supports: true, use: "strong", background: true });
+  expect(request).not.toHaveProperty("supports");
+  expect(request).toMatchObject({ all_plates: true, use: "strong", background: true });
   expect(request).not.toHaveProperty("plate");
   expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ job: "job0" }));
-  expect(screen.getByRole("link", { name: "Download all sliced 3MFs" })).toHaveAttribute("href", "/api/printing/download?batch=a%2Fb");
+  const combined = screen.getByRole("link", { name: "Download all plates .gcode.3mf" });
+  expect(combined).toHaveAttribute("href", "/api/printing/download?batch=a%2Fb");
+  expect(combined).toHaveAttribute("download", "Tray.gcode.3mf");
+  expect(combined).toHaveClass("strong");
+  expect(combined).toHaveTextContent("All plates");
+  expect(combined.parentElement?.firstElementChild).toBe(combined);
+  expect(screen.queryByText("3MF ZIP")).toBeNull();
   expect(screen.getByRole("link", { name: "Download all G-code files" })).toHaveAttribute("href", "/api/printing/download?batch=a%2Fb&format=gcode");
   act(() => preview.mock.lastCall![0].batch.choose(2));
   expect(await screen.findByText("4 g")).toBeVisible();
   expect(screen.getByText("Check the lid")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Download plate 2 G-code" })).toHaveAttribute("href", "/api/printing/download?job=job1&format=gcode");
+  expect(screen.getByRole("link", { name: "Download plate 2 .gcode" })).toHaveAttribute("href", "/api/printing/download?job=job1&format=gcode");
   expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ job: "job1" }));
   expect(download).toHaveBeenLastCalledWith(expect.objectContaining({ job: "job1" }));
   click("Edit slice settings");
@@ -615,7 +636,7 @@ it("reviews each plate of one batch, retaining custom settings, estimates and bo
   click("Download sliced file");
   act(() => preview.mock.lastCall![0].batch.choose(1));
   expect(screen.queryByText("Check the lid")).toBeNull();
-  expect(screen.getByRole("link", { name: "Download plate 1 sliced 3MF" })).toHaveAttribute("href", "/api/printing/download?job=job0");
+  expect(screen.getByRole("link", { name: "Download plate 1 .gcode.3mf" })).toHaveAttribute("href", "/api/printing/download?job=job0");
   expect(requests.filter(({ path }) => path.endsWith("/slice"))).toHaveLength(1);
   view.rerender(<PrintPanel {...props} multipart onPreview={preview} onDownload={download} reviewKey="changed" />);
   expect(screen.queryByRole("link", { name: /Download all/ })).toBeNull();

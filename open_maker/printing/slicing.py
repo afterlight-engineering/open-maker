@@ -9,13 +9,14 @@ import secrets
 import shutil
 import tempfile
 import time
+import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import partial
 from io import BytesIO
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, get_args
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from ..ai import advice_changed
 from ..engine.errors import MakerError
@@ -25,6 +26,7 @@ from ..printers import printer
 from ..system import put
 from . import plates, process, readback, slicers, supports, toolpaths
 from .jobs import Artifact, Artifacts, Review, SliceJobs, check_size, snapshot
+from .slicers import multiplate, toolpath
 from .sockets import Profiled, Use
 
 if TYPE_CHECKING:
@@ -77,6 +79,22 @@ class Slicing:
         if design.shown != version.number or item.state != _review_state(design, version, chosen):
             raise MakerError(409, "slicing_changed", "The design or printer changed. Slice again.")
 
+    def thumbnail(self, job: str) -> bytes:
+        item = self.outputs.reviewed(job)
+        self._check_review(item)
+        try:
+            with ZipFile(BytesIO(item.data)) as source:
+                toolpath.check_archive(source)
+                picture = source.getinfo("Metadata/plate_1.png")
+                if picture.file_size <= 1024**2:
+                    data = source.read(picture)
+                    if (data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") and len(data) >= 24
+                            and all(0 < int.from_bytes(data[i:i + 4]) <= 2048 for i in (16, 20))):
+                        return data
+        except (BadZipFile, KeyError, ValueError, RuntimeError, EOFError, zlib.error):
+            pass
+        raise MakerError(404, "slice_thumbnail", "This plate has no preview image.")
+
     def preview(self, job: str, layer: str | None) -> dict[str, Any]:
         item = self.outputs.reviewed(job)
         self._check_review(item)
@@ -105,13 +123,16 @@ class Slicing:
     @contextmanager
     def download_batch(self, batch: str, *, gcode: bool = False) -> Iterator[tuple[str, IO[bytes], int]]:
         review = self._batch(batch)
-        name = review.filename.removesuffix(".zip") + "-gcode.zip" if gcode else review.filename
-        # Finish the ZIP before sending headers. A damaged or expired plate cancels the download.
+        name = review.filename.removesuffix(".gcode.3mf") + "-gcode.zip" if gcode else review.filename
+        # Finish and revalidate the entire download before sending headers.
         with tempfile.TemporaryFile() as output:
-            with ZipFile(output, "w") as archive:
-                for item in review.items:
-                    with self.download(item.result["job"], gcode=gcode) as (filename, source, _), archive.open(filename, "w", force_zip64=True) as target:
-                        shutil.copyfileobj(source, target)
+            with ZipFile(output, "w", ZIP_DEFLATED, compresslevel=1) as archive:
+                if gcode:
+                    for item in review.items:
+                        with self.download(item.result["job"], gcode=True) as (filename, source, _), archive.open(filename, "w") as target:
+                            shutil.copyfileobj(source, target)
+                else:
+                    multiplate.combine(review.items, archive)
             self._batch(batch)
             length = output.tell()
             output.seek(0)
@@ -325,7 +346,6 @@ class Slicing:
                                     "placements": plan.placements} if plan.placements else None}
         if given.get("all_plates"):
             setup = {key: value for key, value in given.items() if key != "all_plates"}
-            setup.setdefault("supports", any(row["supports"] for row in listing))
             return self._slice_all(session, replace(request, given=setup), plan, listing, revision, edits, current)
         plate = given.get("plate")
         if operation == "advice":
@@ -367,7 +387,7 @@ class Slicing:
             except Exception as exc:  # noqa: BLE001 - report which plate failed without exposing local diagnostics
                 raise MakerError(422, "slice_failed", f"Plate {number} of {len(listing)} failed. Check the plate and try again.") from exc
         current()
-        return Review(pending, file_name(request.design.title, request.version.number, "zip"))
+        return Review(pending, file_name(request.design.title, request.version.number, "gcode.3mf"))
 
     def _measure(self, session: Session, job: _Request, body: bytes, selected: dict[str, Any], total: int,
                  revision: str, edits: dict[str, Any], current: Callable[[], None], *, batch: bool = False) -> dict[str, Any] | Artifact:

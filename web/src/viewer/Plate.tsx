@@ -21,26 +21,36 @@ function Footprint({ width, depth, y }: { width: number; depth: number; y: numbe
   </mesh>;
 }
 
-export function BuildPlate({ size, children }: { size: readonly number[]; children?: (sheet: ReactNode) => ReactNode }) {
+export function BuildPlate({ size, dark, children }: { size: readonly number[]; dark?: boolean; children?: (sheet: ReactNode, muted: ReactNode) => ReactNode }) {
   const width = size[0]!, depth = size[1]!;
   const thickness = Math.min(...size) / 56;
   const map = useMemo(() => plateMap(width, depth), [width, depth]);
   const sheet = useMemo(() => springSheet(width, thickness, depth), [width, thickness, depth]);
   useEffect(() => () => map.dispose(), [map]);
   useEffect(() => () => sheet.dispose(), [sheet]);
-  const plate = (
+  // Share one sheet and grid texture. Keep the inactive surface opaque so that
+  // the bed below it never shows through the grid at grazing angles.
+  const mutedMap = useMemo(() => ({ grid: { value: map }, base: { value: dark ? 0.012 : 0.32 } }), [map, dark]);
+  const plate = (muted: boolean) => (
     <group name="Build plate preview">
       <Footprint width={width} depth={depth} y={-thickness - 1} />
       <RoundedBox name="Heated bed" position={[0, -thickness * 0.6, 0]} args={[width, thickness * 0.8, depth]} radius={thickness * 0.26} smoothness={2}>
-        <meshStandardMaterial color="#26292d" roughness={0.48} metalness={0.36} />
+        <meshStandardMaterial color={muted && !dark ? "#858585" : "#26292d"} roughness={0.48} metalness={0.36} />
       </RoundedBox>
       <mesh name="Build plate" geometry={sheet}>
-        <meshStandardMaterial attach="material-0" color="#777c7e" roughness={0.45} metalness={0.36} />
-        <meshBasicMaterial attach="material-1" map={map} toneMapped={false} />
+        <meshStandardMaterial attach="material-0" color={muted ? "#888888" : "#777c7e"} roughness={0.45} metalness={0.36} />
+        {muted ? <shaderMaterial attach="material-1" uniforms={mutedMap}
+          vertexShader="varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }"
+          fragmentShader={`uniform sampler2D grid; uniform float base; varying vec2 v;
+            void main() {
+              float grey = base + .18 * texture2D(grid, v).g;
+              gl_FragColor = vec4(vec3(grey), 1.);
+              #include <colorspace_fragment>
+            }`} /> : <meshBasicMaterial attach="material-1" map={map} toneMapped={false} />}
       </mesh>
     </group>
   );
-  return children ? children(plate) : plate;
+  return children ? children(plate(false), plate(true)) : plate(false);
 }
 
 /** Mark the edge through a model that extends beyond the plate. */

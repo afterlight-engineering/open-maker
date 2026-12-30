@@ -136,6 +136,12 @@ def test_off_center_copies_keep_their_positions_in_the_actual_sliced_file(maker:
                    "layout": [spot(design.title, 1, 62, 84), spot(design.title, 1, 146, 120), spot(design.title, 2, 82, 90)]}
         batch = maker.post("/api/printing/slice", dict(request, all_plates=True))
         first, second = batch["files"]
+        with maker.slicing.download_batch(batch["batch"]) as (name, stream, length), ZipFile(stream) as combined:
+            assert name.endswith(".gcode.3mf") and length > 0
+            for number, row in enumerate(batch["files"], 1):
+                with ZipFile(BytesIO(maker.slicing.read(row["job"]))) as single:
+                    for suffix in ("gcode", "gcode.md5", "png", "json"):
+                        assert combined.read(f"Metadata/plate_{number}.{suffix}") == single.read(f"Metadata/plate_1.{suffix}")
         for row, wanted in [(first, [[52, 69, 72, 99], [136, 105, 156, 135]]), (second, [[72, 75, 92, 105]])]:
             with ZipFile(BytesIO(maker.slicing.read(row["job"]))) as archive:
                 plate = understood(archive.read("Metadata/plate_1.json"))

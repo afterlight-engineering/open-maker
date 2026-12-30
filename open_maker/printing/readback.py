@@ -9,8 +9,9 @@ from ..engine.errors import MakerError
 from . import toolpaths
 
 _FIELDS = ("layer_height", "wall_loops", "sparse_infill_density")
-_SETTING = re.compile(rb";\s*(layer_height|wall_loops|sparse_infill_density|raft_layers|spiral_mode)\s*=\s*(.*)")
+_SETTING = re.compile(rb";\s*(layer_height|wall_loops|sparse_infill_density|raft_layers|spiral_mode|enable_support)\s*=\s*(.*)")
 _NUMBER = re.compile(rb"(?:[0-9]{1,4}(?:\.[0-9]{1,8})?|\.[0-9]{1,8})")
+_FEATURE = re.compile(rb";\s*(?:TYPE|FEATURE):\s*(.*)")
 _HEIGHT = re.compile(rb";\s*(?:Z_HEIGHT|Z):\s*(.*)")
 
 
@@ -58,7 +59,8 @@ def check(data: bytes, name: str, summary: dict[str, Any]) -> dict[str, Any]:
     heights: list[float] = []
     # A Plot without a layer tracks coordinates and E resets without allocating preview paths.
     position = toolpaths.Plot()
-    deposited = False
+    deposited = support = False
+    support_layers = last_support = 0
     with toolpaths.plate(data, name) as (stream, _):
         while raw := stream.readline(toolpaths.MAX_LINE + 1):
             if len(raw) > toolpaths.MAX_LINE:
@@ -79,14 +81,19 @@ def check(data: bytes, name: str, summary: dict[str, Any]) -> dict[str, Any]:
                 continue
             elif marker := _HEIGHT.fullmatch(line):
                 layers += 1
-                deposited = False
+                deposited = support = False
                 if not _NUMBER.fullmatch(marker[1]) or layers > toolpaths.MAX_LAYERS:
                     uncertain = True
+            elif feature := _FEATURE.fullmatch(line):
+                support = feature[1].lower() in (b"support", b"support interface", b"support material", b"support material interface")
             elif line.startswith((b"G", b"M")):
                 moving = _deposits(position, line.partition(b";")[0].strip())
                 if moving is None:
                     uncertain = True
-                elif moving and layers and not deposited:
+                if moving and support and layers > last_support:
+                    support_layers += 1
+                    last_support = layers
+                if moving and layers and not deposited:
                     deposited = True
                     extruding += 1
                     if layers <= toolpaths.MAX_LAYERS:
@@ -105,7 +112,21 @@ def check(data: bytes, name: str, summary: dict[str, Any]) -> dict[str, Any]:
     if not extruding or extruding != layers:
         missing.append("extrusion_missing")
 
-    measured = {}
+    measured: dict[str, float] = {}
+    if "supports" in summary:
+        enabled = config.get("enable_support") if not in_block else None
+        if enabled not in (b"0", b"1"):
+            missing.append("support_setting_missing")
+        elif (enabled == b"1") != summary["supports"]:
+            different.append("enable_support")
+        if not uncertain and layers:
+            measured["support_layers"] = support_layers
+            if summary["supports"] and not support_layers:
+                missing.append("support_paths_missing")
+            elif not summary["supports"] and support_layers:
+                different.append("unexpected_support")
+        elif summary["supports"]:
+            missing.append("support_paths_unknown")
     if heights and heights[0] > 0 and not uncertain and len(heights) == layers:
         measured["first_layer_mm"] = heights[0]
     # A different first layer is normal. Rafts, support and adaptive layers need not have a fixed step.

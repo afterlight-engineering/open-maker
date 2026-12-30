@@ -5,6 +5,7 @@ import { ask } from "../api/client";
 import { Icon } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { Slider } from "../components/Slider";
+import { below } from "../lib/below";
 import { said } from "../state";
 import { pathColour, type SliceLayer } from "./SlicePaths";
 import type { PlateOverview } from "./usePlates";
@@ -18,7 +19,7 @@ export interface SliceSource {
   plate: readonly number[];
   batch?: {
     id: string;
-    plates: { name: string; warning: boolean; ready?: boolean; placements?: PlateOverview["placements"] | undefined }[];
+    plates: { name: string; job?: string | undefined; warnings: string[] }[];
     selected: number;
     choose: (plate: number) => void;
   } | undefined;
@@ -123,26 +124,36 @@ function pathsThrough(moves: SliceLayer["moves"], progress: number) {
   return visible;
 }
 
-function PlateSwitch({ source }: { source: SliceSource }) {
-  if (!source.batch) return null;
-  const { plates, selected, choose } = source.batch;
-  const [width, depth] = source.plate;
-  return <Pop button={<>Plate {selected} <Icon name="down" size="small" /></>} label="Review plate"
-    className="text-button" listClass="review-plates" anchor="toolbar">
-    {(close) => plates.map(({ name, warning, ready, placements }, i) => {
+function PlateThumbnail({ job, number }: { job: string | undefined; number: number }) {
+  const [failed, setFailed] = useState(false);
+  if (!job || failed) return <span className="plate-placeholder">{job ? "No preview" : "Not sliced"}</span>;
+  return <img alt={`Plate ${number} preview`} src={below("/api/printing?thumbnail=" + encodeURIComponent(job))} onError={() => setFailed(true)} />;
+}
+
+function ReviewPlates({ batch }: { batch: NonNullable<SliceSource["batch"]> }) {
+  const { plates, selected, choose } = batch;
+  const current = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
+  return <div className="card review-plates" role="group" aria-label="Build plates">
+    {plates.map(({ name, warnings, job }, i) => {
       const number = i + 1;
-      const status = ready === false ? "Slice this plate" : warning ? "Check warnings" : "Sliced";
-      return <button key={number} type="button" aria-label={`Plate ${number}`} aria-description={`${name} · ${status}`}
-        aria-pressed={selected === number} onClick={() => { close(); if (selected !== number) choose(number); }}>
-        {placements && width && depth ? <svg aria-hidden="true" viewBox={`0 0 ${width} ${depth}`}>
-          {placements.map(({ center: [x, y], size }, j) => size && <rect key={j} x={x - size[0] / 2} y={depth - y - size[1] / 2}
-            width={size[0]} height={size[1]} rx={2} fill={source.colour || "white"} stroke="white" />)}
-        </svg> : null}
-        <span>Plate {number}<small>{name}</small></span>
-        <small>{status}</small>
-      </button>;
+      const title = `Plate ${number}`;
+      const status = job ? "Sliced" : "Slice this plate";
+      return <div className="review-plate" key={job ?? number} ref={selected === number ? current : undefined}>
+        <button type="button" aria-label={title} aria-description={name + " · " + status} data-hint={name + " · " + status}
+          aria-pressed={selected === number} onClick={() => { if (selected !== number) choose(number); }}>
+          <PlateThumbnail job={job} number={number} />
+          <span>{title}</span>
+        </button>
+        {warnings.length > 0 && <Pop label={title + " warnings"} anchor="toolbar" className="plate-warnings" listClass="plate-notices"
+          button={<><Icon name="look" size="small" />{warnings.length} {warnings.length === 1 ? "warning" : "warnings"}</>}>
+          {() => <><b>{title} · Slicer warnings</b>{warnings.map((warning, index) => <p key={index}>{warning}</p>)}</>}
+        </Pop>}
+      </div>;
     })}
-  </Pop>;
+  </div>;
 }
 
 interface Props {
@@ -167,11 +178,11 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
     move={move} close={() => update({ code: false })} />;
   return <>
     {codeHost && panel ? createPortal(panel, codeHost) : panel}
+    {batch && batch.plates.length > 1 && <ReviewPlates batch={batch} />}
     <div className="slice-tools" role="toolbar" aria-label="Sliced preview">
       {view && current ? <>
         {inspection.codeError && !view.code && <p className="card hint" role="alert">{inspection.codeError}</p>}
         {tools && <div className="card bar slice-actions">
-          <PlateSwitch source={source} />
           {views}
           <Pop button={<>Toolpaths <Icon name="down" size="small" /></>} className="text-button" label="Toolpaths" listClass="slice-options" anchor="toolbar">
             {() => <>
@@ -203,11 +214,10 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
           <span className="slice-height">{current.height} mm</span>
           {compact && <button type="button" className="text-button slice-more" aria-label="Layer tools"
             aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {batch && !expanded && <span>Plate {batch.selected}</span>}<Icon name={expanded ? "close" : "adjust"} />
+            <Icon name={expanded ? "close" : "adjust"} />
           </button>}
         </div>
       </> : <div className="card bar slice-actions">
-        <PlateSwitch source={source} />
         {error ? <p role="alert">{error}</p> : <div className="loading-layers" role="status">
           <b>Loading layers…</b>
           <progress aria-label="Loading layers" />

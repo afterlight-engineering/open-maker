@@ -1,4 +1,4 @@
-import { ContactShadows, Grid, Html, Line, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Grid, Html, Line, OrbitControls, Outlines } from "@react-three/drei";
 import { applyProps, Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, SrcAlphaFactor, Vector3 } from "three";
@@ -219,7 +219,7 @@ function Camera({ of, geometry, plate, sliceHeight, room, look, still, stands, s
   return null;
 }
 
-function Shape({ geometry, surface, colour, cut, dimmed, dark, selected }: ShapeProps) {
+export function Shape({ geometry, surface, colour, cut, dimmed, dark, selected }: ShapeProps) {
   const scene = useScene(dark);
   const { key, ...material } = useMaterial(colour, geometry, dimmed);
   const planes = useMemo(() => (cut ? [planeOf(cut, geometry)] : []), [cut, geometry]);
@@ -229,11 +229,12 @@ function Shape({ geometry, surface, colour, cut, dimmed, dark, selected }: Shape
   return (
     <group scale={geometry.stretch as [number, number, number]}>
       <mesh ref={surface} geometry={geometry.surface} castShadow>
-        <meshStandardMaterial key={key} {...material} emissive={selected ? "#456aff" : material.emissive} emissiveIntensity={selected ? 0.42 : material.emissiveIntensity} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset={surface !== null} polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        {selected && <Outlines angle={0} thickness={2} color={dark ? "#91abff" : "#315af4"} toneMapped={false} clippingPlanes={planes} />}
       </mesh>
       {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
       <lineSegments geometry={geometry.edges}>
-        <lineBasicMaterial color={selected ? "#4165ff" : dark && deep ? scene.edge : "#232321"} transparent opacity={selected ? 0.9 : dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
+        <lineBasicMaterial color={dark && deep ? scene.edge : "#232321"} transparent opacity={dimmed ? 0.12 : dark && deep ? 0.4 : 0.28} clippingPlanes={planes} />
       </lineSegments>
     </group>
   );

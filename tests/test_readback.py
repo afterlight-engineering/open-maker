@@ -118,3 +118,18 @@ def test_settings_outside_the_config_block_do_not_count() -> None:
     result = readback.check(packed(code), "p.3mf", SUMMARY)
     assert result["status"] == "mismatch"
     assert result["issues"] == ["wall_loops"]
+
+
+@pytest.mark.parametrize("feature", [b"; FEATURE: Support interface", b";TYPE:Support material"])
+def test_supports_need_an_extruding_move_and_the_exported_flag(feature: bytes) -> None:
+    code = CODE.replace(b"; CONFIG_BLOCK_END", b"; enable_support = 1\n; CONFIG_BLOCK_END")
+    code = code.replace(b"G1 Z.10", feature + b"\nG1 Z.10").replace(b"G1 Z.22", b"; FEATURE: Outer wall\nG1 Z.22")
+    summary = {**SUMMARY, "supports": True}
+    result = readback.check(packed(code), "p.3mf", summary)
+    assert result["status"] == "match" and result["support_layers"] == 1
+    wrong = readback.check(packed(code), "p.3mf", {**summary, "supports": False})
+    assert wrong["status"] == "mismatch" and "enable_support" in wrong["issues"]
+    travel = code.replace(b"G1 X2 E.1", b"G1 X2\n; FEATURE: Outer wall\nG1 X3 E.1")
+    missing = readback.check(packed(travel), "p.3mf", summary)
+    assert missing["support_layers"] == 0 and "support_paths_missing" in missing["issues"]
+    assert missing["status"] == "incomplete"

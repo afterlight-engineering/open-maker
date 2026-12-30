@@ -118,9 +118,9 @@ input::placeholder, textarea::placeholder { color: var(--soft); }
 .pop input:not([type="checkbox"], [type="radio"], [type="range"]) { width: 100%; height: var(--row); margin-bottom: var(--x6); padding: 0 var(--x12); border: 0; border-radius: var(--r); outline: 0; background: var(--tile); }
 .versions-menu { top: calc(100% + var(--x6)); right: 0; width: var(--menu); max-height: min(440px, 100dvh - 90px); overflow-y: auto; scrollbar-width: thin; }
 .save-menu { top: calc(100% + var(--x6)); right: 0; width: var(--menu); }
-.save-menu :is(a, button) { display: grid; gap: 0; width: 100%; text-align: left; padding: var(--x8) var(--x12); border-radius: var(--r); color: inherit; text-decoration: none; }
-.save-menu :is(a, button:enabled):is(:hover, :focus-visible) { background: var(--over); }
-.save-menu :is(a, button) > span { margin: 0; white-space: normal; color: var(--soft); font-size: var(--text-small); }
+.save-menu :is(a, button):where(:not(.batch-download *)) { display: grid; gap: 0; width: 100%; text-align: left; padding: var(--x8) var(--x12); border-radius: var(--r); color: inherit; text-decoration: none; }
+.save-menu :is(a, button:enabled):where(:not(.batch-download *)):is(:hover, :focus-visible) { background: var(--over); }
+.save-menu :is(a, button):where(:not(.batch-download *)) > span { margin: 0; white-space: normal; color: var(--soft); font-size: var(--text-small); }
 .save-menu .dots { margin-left: var(--x6); }
 .versions-menu button, .more button, [data-view="save"] button:not(.go-back) { display: grid; gap: 0; }
 :is(.versions-menu, .more, .save-menu, [data-view="save"]) button > span { margin: 0; white-space: normal; }

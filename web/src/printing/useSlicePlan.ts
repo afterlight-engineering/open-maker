@@ -8,7 +8,7 @@ export type PlateCheck = { contact_mm2: number; steep_overhang_mm2: number };
 type Setup = {
   design: string; number: number; printer: string; slicer: string; nozzle?: number | undefined;
   material: string; filament_profile: string | undefined; plate_type: string | undefined;
-  supports: boolean; brim: boolean | undefined;
+  supports: boolean | undefined; brim: boolean | undefined;
 };
 type Advice = { checks?: { plates: PlateCheck[] }; use: string; reason: string; settings: Record<string, string> };
 
@@ -28,7 +28,7 @@ export async function requestAdvice<T>(body: object, signal: AbortSignal, cli?: 
   }
 }
 
-type Plan = { preset: Preset; process: Process; supports: boolean; brim: boolean | undefined };
+type Plan = { preset: Preset; process: Process; supports: boolean | undefined; brim: boolean | undefined };
 
 export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOption[], cli?: AdviceCli) {
   const field = options?.find((one) => one.key === "layer_height");

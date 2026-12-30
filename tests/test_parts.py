@@ -385,7 +385,7 @@ def test_each_part_is_looked_at_as_it_lies_on_the_bed_and_named() -> None:
     parts = box_and_lid()
     rows = look.rows(parts, measure(parts))
     assert nothing_against(parts, measure(parts))
-    assert of_a_kind(rows, "hangs-2")["label"] == "Lid: prints without supports"
+    assert of_a_kind(rows, "hangs-2")["label"] == "Lid: overhangs"
     wrong = (parts[0], parts[1]._replace(lies_on="bottom"))
     row = of_a_kind(look.rows(wrong, measure(wrong)), "hangs-2")
     assert row["status"] == "look" and "as it is printed now" in row["says"]

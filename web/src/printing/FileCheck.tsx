@@ -43,6 +43,11 @@ export function FileCheck({ slice, note, retry, cli }: {
   if (!report) return null;
   const { status, settings, issues } = report;
   const problems: Record<string, string> = {
+    enable_support: "The file’s support setting differs from the one requested.",
+    support_setting_missing: "Couldn’t verify the support setting.",
+    support_paths_missing: "Supports were enabled, but no support extrusion was identified. Check the overhangs in Layers.",
+    support_paths_unknown: "Couldn’t verify the support paths.",
+    unexpected_support: "Support paths were found with supports turned off.",
     layer_count: `Expected ${slice.layers} layers, found ${report.layers}.`,
     layer_spacing: `Measured ${report.layer_step_mm} mm between layers. Check the layer height.`,
     settings_missing: "Some settings couldn’t be compared.",

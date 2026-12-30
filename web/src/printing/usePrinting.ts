@@ -9,10 +9,11 @@ type SlicerInfo = { filaments?: FilamentProfile[]; input: "3mf" | "stl"; options
 type Profiles = { defaults?: Record<string, number | string>; filaments: FilamentProfile[]; layer_height?: { min: number; max: number } };
 type Basics = Partial<Record<"layer_height" | "wall_loops" | "sparse_infill_density", number>>;
 export type Readback = {
+  support_layers?: number;
   status: "match" | "incomplete" | "mismatch"; issues: string[]; settings: Basics;
   layers: number; extruding_layers: number; first_layer_mm?: number; layer_step_mm?: number;
 };
-export type Slice = { readback?: Readback; process?: Basics; plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
+export type Slice = { supports?: boolean; readback?: Readback; process?: Basics; plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
 type Batch = { batch: string; filename: string; files: Slice[] };
 type Running = { state: "waiting" | "running"; plate?: number; plates?: number };
 type Expected = { plate: number; parts: string[] };
@@ -27,7 +28,7 @@ interface Settings {
   colour?: string;
   plate?: number;
   use: string;
-  supports: boolean;
+  supports: boolean | undefined;
   brim: boolean | undefined;
   process?: Record<string, number | string>;
   filament_profile?: string;

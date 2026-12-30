@@ -63,7 +63,7 @@ def test_each_check_says_the_number_that_it_measured() -> None:
     assert says["solid"] == "None of its 36 edges is open."
     assert says["fits"] == "40 × 30 × 12 mm, in a printer of 256 × 256 × 256 mm."
     assert says["stands"] == "8.0 cm² lie on the bed."
-    assert says["hangs"] == "0.1 cm² hang in the air, which a printer bridges."
+    assert says["hangs"] == "0.1 cm² of steep overhangs. Supports are unlikely to be needed."
     torn = checks.look(box_of((0, 0, 0), (40, 20, 10))[:-1])[0]  # one triangle is missing
     assert torn["status"] == "look" and torn["says"].startswith("3 of its 16 edges are open")
 

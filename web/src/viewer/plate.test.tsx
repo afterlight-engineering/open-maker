@@ -167,14 +167,14 @@ it("drags the grabbed copy across beds without orbiting or submitting partial mo
   result.current.props.children(null)[0].props.children[1].props.children[1].props.onContextMenu(rightClick);
   expect(edit.pick).toHaveBeenCalledWith(1, { x: 70, y: 80 });
   expect(rightClick.nativeEvent.preventDefault).toHaveBeenCalledOnce();
-  // Only the active bed has an outline before, during and after moving a copy.
+  // Plate selection and dragging never draw over the build surface.
   function outlines(nodes: ReactNode): unknown[] {
     return Children.toArray(nodes).flatMap((node) => {
       if (!isValidElement<{ children?: ReactNode; size?: number[] }>(node)) return [];
       return node.type === PlateEdge ? [node.props.size] : outlines(node.props.children);
     });
   }
-  expect(outlines(result.current.props.children(null))).toEqual([overview.size]);
+  expect(outlines(result.current.props.children(null))).toEqual([]);
   // The grabbed point is just inside the bed. Its offset puts the requested
   // centre beyond the edge, so the object should settle flush with the corner.
   const corner = at(grid.positions[0]!.clone().add(new Vector3(-98, 10, 87)));
@@ -193,11 +193,12 @@ it("drags the grabbed copy across beds without orbiting or submitting partial mo
   down();
   expect(orbit.enabled).toBe(false);
   fireEvent.pointerMove(window, end);
+  expect(result.current.props.children("active", "muted")[1].props.children[0]).toBe("active");
   expect(edit.place).not.toHaveBeenCalled();
-  expect(outlines(result.current.props.children(null))).toEqual([overview.size]);
+  expect(outlines(result.current.props.children(null))).toEqual([]);
   fireEvent.pointerUp(window, end);
   expect(orbit.enabled).toBe(true);
-  expect(outlines(result.current.props.children(null))).toEqual([overview.size]);
+  expect(outlines(result.current.props.children(null))).toEqual([]);
   expect(edit.place).toHaveBeenCalledWith(2, expect.closeTo(30, 0), expect.closeTo(40, 0), 1);
   down();
   fireEvent.pointerMove(window, end);
@@ -225,4 +226,52 @@ it("starts each sweep at the bed and limits motion after a stalled frame", async
   renderer.frame(renderer.state, 5);
   expect(y()).toBeGreaterThan(0);
   expect(y()).toBeLessThan(0.1);
+});
+
+it("keeps only the active bed and its parts in colour, including during a batch slice", async () => {
+  const { PlateGrid, plateGrid } = await import("./PlateGrid");
+  const { partGeometry } = await import("./geometry");
+  const colour = { hexes: ["#f4521e"], finish: "silk" as const };
+  const placements = [1, 2].map(plate => ({ plate, name: "Box", center: [100, 90, 5] as [number, number, number], axes: [1,0,0,0,1,0,0,0,1] }));
+  const overview = { size: [200, 180, 120] as [number, number, number], count: 2, placements, locked: false, choose: vi.fn() };
+  const geometry = partGeometry(built(1, [20, 20, 10]).mesh);
+  const { result, rerender } = renderHook(({ selected, slicing }: { selected: number; slicing?: number }) => PlateGrid({
+    grid: plateGrid({ ...overview, selected }), overview: { ...overview, selected, ...(slicing && { slicing }) }, geometry, colour, dark: false, shape: () => null,
+  }), { initialProps: { selected: 1 } as { selected: number; slicing?: number } });
+  function check(active: number) {
+    const beds = result.current.props.children("active", "muted");
+    for (const index of [0, 1]) {
+      const [surface, items] = beds[index].props.children;
+      expect(surface).toBe(index === active ? "active" : "muted");
+      const part = items.props.children[0].props.children[0].props;
+      expect(part.geometry).toBe(geometry);
+      if (index === active) expect(part.colour).toBe(colour);
+      else expect(part.colour.hexes[0]).toMatch(/^#([a-f0-9]{2})\1\1$/i);
+    }
+  }
+  check(0);
+  result.current.props.children("active", "muted")[1].props.onClick({ stopPropagation: vi.fn(), delta: 0 });
+  expect(overview.choose).toHaveBeenCalledWith(2);
+  rerender({ selected: 2 });
+  check(1);
+  rerender({ selected: 2, slicing: 1 });
+  check(0);
+});
+
+
+it("selects the part by its silhouette without changing the filament material", async () => {
+  const { Shape } = await import("./View");
+  const { partGeometry } = await import("./geometry");
+  const geometry = partGeometry(built(1, [25, 20, 10]).mesh);
+  const colour = { hexes: ["#ee2288"], finish: "glow" as const };
+  const { result, rerender } = renderHook((selected: boolean) =>
+    Shape({ selected, geometry, colour, surface: null, dimmed: false, dark: false, cut: null }), { initialProps: false });
+  const children = () => Children.toArray(result.current.props.children[0].props.children);
+  const material = () => ({ ...result.current.props.children[0].props.children[0].props });
+  const original = material();
+  expect(children()).toHaveLength(1);
+  rerender(true);
+  expect(material()).toEqual(original);
+  expect(children()).toHaveLength(2);
+  expect(children()[1]).toMatchObject({ props: { angle: 0 } });
 });

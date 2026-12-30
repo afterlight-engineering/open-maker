@@ -64,7 +64,7 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
         return new Response(sse("begun", { design: tray }) + sse("printer", { design: tray.id, printer: x2d })
           + sse("over", { design: tray, seconds: 1, next: [] }));
       }
-      const changed = message === "Make the tray taller" || (preflight && message.includes("Fits the printer"));
+      const changed = message === "Make the tray taller" || (preflight && message.includes("Fits the printer") && message.includes("Small footprint"));
       const next = changed ? { ...tray, shown: 5, versions: [...tray.versions, { number: 5, why: "", made_at: "" }] } : tray;
       return new Response(sse("begun", { design: tray })
         + (changed
@@ -77,6 +77,7 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
       measured.push(number);
       return data({ rows: [
         { id: "fits", status: preflight && number === 4 ? "look" : "good", label: "Fits the printer", says: preflight && number === 4 ? "The tray is 12 mm too wide." : "The tray fits on the plate." },
+        ...(preflight && number === 4 ? [{ id: "stands", status: "look", label: "Small footprint", says: "Only one corner rests on the bed." }] : []),
         ...(preflight ? [{ id: "solid", status: "good", label: "Closed all around", says: "The mesh is closed." }] : []),
       ] });
     }
@@ -275,6 +276,8 @@ it.each([["desktop", false], ["phone", true]])("replaces Adjust with Print on %s
   expect(await within(print).findByText("1 passed")).toBeVisible();
   const preflight = within(print).getByText("1 passed").closest("summary")!;
   expect(within(preflight).getByText("Print checks")).toBeVisible();
+  expect(preflight.closest(".print-checks")).toHaveAttribute("data-passed", "true");
+  expect(preflight.closest(".print-checks")?.nextElementSibling).toHaveClass("slice-buttons");
   expect(within(print).getByText("Fits the printer")).not.toBeVisible();
   fireEvent.click(preflight);
   expect(within(print).getByText("Fits the printer")).toBeVisible();
@@ -343,6 +346,8 @@ it.each([["desktop", false], ["phone", true]])("fixes a failed check in Print an
   expect(await within(print).findByText("The tray is 12 mm too wide.")).toBeVisible();
   expect(within(print).getByText("The tray is 12 mm too wide.").closest("details")).toBeNull();
   expect(within(print).getByText("Closed all around")).not.toBeVisible();
+  expect(within(print).getByText("Only one corner rests on the bed.")).toBeVisible();
+  expect(within(print).getByText("2 to review").closest(".print-checks")).not.toHaveAttribute("data-passed", "true");
   fireEvent.click(within(print).getByText("1 passed").closest("summary")!);
   expect(within(print).getByText("Closed all around")).toBeVisible();
   const printerChoice = await within(print).findByRole("button", { name: /^Printer$/ });

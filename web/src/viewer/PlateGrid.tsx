@@ -9,7 +9,7 @@ import type { ShapeProps } from "../parts";
 import type { PlateOverview } from "../printing/usePlates";
 import type { PartGeometry } from "./geometry";
 import { usePlateDrag } from "./usePlateDrag";
-import { BuildPlate, PlateEdge } from "./Plate";
+import { BuildPlate } from "./Plate";
 
 /** Space between plates is for viewing only. Each file has its own origin. */
 export function plateGrid({ size: [width, depth], placements, count }: PlateOverview) {
@@ -84,22 +84,22 @@ export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape
   const placements = moving ? overview.placements.map((one, i) => i !== moving.index ? one : {
     ...one, plate: moving.plate, center: [moving.x, moving.y, one.center[2]] as [number, number, number],
   }) : overview.placements;
-  const accent = dark ? "#748fff" : "#3655f7";
+  const mutedPart: Paint = { hexes: [dark ? "#777777" : "#aaaaaa"], finish: "matte" };
   const height = Math.max(0, ...placements.filter((p) => p.plate === overview.slicing).map((p) => 2 * p.center[2]));
   const light = useSliceLight(height, overview.slicing);
   const parts = geometry.parts.length ? eachOf(geometry) : [];
   const byName = new Map(geometry.parts.map(({ name }, index) => [name, parts[index]!]));
-  return <BuildPlate size={size}>{(sheet) => grid.positions.map((position, index) => {
+  return <BuildPlate size={size} dark={dark}>{(sheet, muted) => grid.positions.map((position, index) => {
     const number = index + 1;
     const onPlate = placements.filter((one) => one.plate === number);
-    const active = number === selected;
+    const active = number === (moving?.plate ?? overview.slicing ?? selected);
     return <group key={number} position={position} onClick={(event) => {
       event.stopPropagation();
       if (event.delta >= 4 || overview.locked) return;
       if (!active && onPlate.length) choose(number);
       else edit?.clear?.();
     }}>
-      {sheet}
+      {active ? sheet : muted}
       <group rotation={[-Math.PI / 2, 0, 0]}>
         {onPlate.map((one) => {
           const piece = geometry.parts.length ? byName.get(one.name) : geometry;
@@ -128,7 +128,7 @@ export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape
               event.stopPropagation();
               overview.edit.pick(index, undefined, event.shiftKey || event.ctrlKey || event.metaKey || ("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "touch"));
             }}>
-            <Shape selected={moving ? moving.index === index : edit?.selection.includes(index) ?? false} geometry={piece} surface={null} colour={colour.parts?.[one.name] ?? colour} cut={null} dimmed={false} dark={dark} />
+            <Shape selected={moving ? moving.index === index : edit?.selection.includes(index) ?? false} geometry={piece} surface={null} colour={active ? colour.parts?.[one.name] ?? colour : mutedPart} cut={null} dimmed={false} dark={dark} />
             {light && number === overview.slicing && <mesh geometry={piece.surface} scale={[...piece.stretch]}>
               <shaderMaterial uniforms={light} vertexShader={vertex} fragmentShader={fragment} transparent depthWrite={false}
                 polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} toneMapped={false} />
@@ -136,13 +136,10 @@ export function PlateGrid({ grid, overview, geometry, colour, dark, shape: Shape
           </group>;
         })}
       </group>
-      {count > 1 && <>
-        {active && <PlateEdge size={size} colour={accent} />}
-        <Html center position={[0, 2, size[1] / 2]} zIndexRange={[2, 1]}>
+      {count > 1 && <Html center position={[0, 2, size[1] / 2]} zIndexRange={[2, 1]}>
           <button className="card plate-label" type="button" aria-pressed={active} disabled={overview.locked || !onPlate.length} onClick={() => choose(number)}
             aria-description={onPlate.map((one) => one.name).join(", ")}>Plate {number}{!onPlate.length && " · Empty"}</button>
-        </Html>
-      </>}
+      </Html>}
     </group>;
   })}</BuildPlate>;
 }

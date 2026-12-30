@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import json
 from io import BytesIO
 from pathlib import Path
+from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from conftest import Ask
+from test_ai import png
 from test_designs import box_of
 from test_local_slicing import Local
 from test_parts import Part, kept_in
 from test_plugins import until
 from test_printers import A1, MINI
 from test_slice_review import CODE, PRINT, sliced
+from test_slicing_plates import bridge
 
 from open_maker.engine.errors import MakerError
 from open_maker.printing.registry import Registry
@@ -51,6 +55,17 @@ class Plates(Local):
         file = files[0].with_name("plate.gcode.3mf")
         with ZipFile(file, "w", ZIP_DEFLATED) as archive:
             archive.writestr("Metadata/plate_1.gcode", CODE + f"; plate {n}".encode())
+            archive.writestr("Metadata/plate_1.png", png(16, bytes([n])))
+            archive.writestr("Metadata/plate_1.json", json.dumps({"id": n}))
+            archive.writestr("Metadata/filament_sequence.json", json.dumps({"plate_1": {"sequence": [n]}}))
+            archive.writestr("Metadata/model_settings.config", '<config><object id="1"/><plate><metadata key="plater_id" value="1"/>'
+                             '<metadata key="gcode_file" value="Metadata/plate_1.gcode"/><metadata key="thumbnail_file" value="Metadata/plate_1.png"/></plate></config>')
+            archive.writestr("Metadata/slice_info.config", '<config><header/><plate><metadata key="index" value="1"/>'
+                             f'<metadata key="prediction" value="{n}"/><warning msg="warning_{n}"/></plate></config>')
+            archive.writestr("Metadata/project_settings.config", "{}")
+            archive.writestr("[Content_Types].xml", "<Types/>")
+            archive.writestr("3D/3dmodel.model", '<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources/><build/></model>')
+            archive.writestr("_rels/.rels", "<Relationships/>")
             if n == self.invalid_at:
                 archive.writestr("Metadata/plate_2.gcode", CODE)
         self.files.append(file)
@@ -70,6 +85,16 @@ def request_for(maker: Maker, count: int = 5) -> dict:
     parts = tuple(Part(f"Panel {i}", box_of((0, 0, i * 4), (180, 180, i * 4 + 3))) for i in range(count))
     design = kept_in(maker, parts, "Tall box")
     return {"design": design.id, "number": 1, "all_plates": True, "process": {"wall_loops": 4}, "brim": True, "supports": False}
+
+
+@pytest.mark.parametrize(("override", "expected"), [({}, [False, True]), ({"supports": False}, [False, False]), ({"supports": True}, [True, True])])
+def test_supports_follow_each_plate_unless_overridden(maker: Maker, engine: Plates, override: dict, expected: list[bool]) -> None:
+    design = kept_in(maker, (Part("Panel", box_of((0, 0, 16), (250, 250, 20))), Part("Arch", bridge(7))))
+    request = {"design": design.id, "number": 1}
+    assert [row["supports"] for row in maker.post(f"{PRINT}/plates", request)["plates"]] == [False, True]
+    batch = maker.post(f"{PRINT}/slice", {**request, "all_plates": True, **override})
+    assert [run[2] for run in engine.runs] == expected
+    assert [row["supports"] for row in batch["files"]] == expected
 
 
 def test_automatic_brims_match_each_reviewed_plate(maker: Maker, engine: Plates) -> None:
@@ -95,7 +120,7 @@ def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Ma
     assert status["state"] == "done"
     batch = status["result"]
     assert all(not file.exists() for file in engine.files)
-    assert batch["filename"] == "Tall-box-v1.zip"
+    assert batch["filename"] == "Tall-box-v1.gcode.3mf"
     rows = batch["files"]
     assert len(rows) == len(engine.runs) == 5 and engine.configurations == 1
     assert len({run[1:] for run in engine.runs}) == 1
@@ -103,16 +128,39 @@ def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Ma
     for n, row in enumerate(rows, 1):
         assert row["plate"] == n and row["plates"] == 5 and len(row["parts"]) == 1
         assert row["filename"] == f"Tall-box-v1-plate-{n}.gcode.3mf"
+        assert ask(f"{PRINT}?thumbnail={row['job']}") == (200, png(16, bytes([n])))
         assert ask(f"{PRINT}?preview={row['job']}")[0] == 200
         assert ask(f"{PRINT}/download?job={row['job']}") == (200, engine.produced[n - 1])
     path = f"{PRINT}/download?batch={batch['batch']}"
-    for option in ("", "&format=gcode"):
-        code, data = ask(path + option)
-        assert code == 200
-        with ZipFile(BytesIO(data)) as archive:
-            assert archive.namelist() == [row["filename"].removesuffix(".3mf") if option else row["filename"] for row in rows]
-            for n, name in enumerate(archive.namelist(), 1):
-                assert archive.read(name) == (CODE + f"; plate {n}".encode() if option else engine.produced[n - 1])
+    status_code, data = ask(path)
+    assert status_code == 200
+    with ZipFile(BytesIO(data)) as archive:
+        assert archive.testzip() is None
+        assert not any(name.endswith(".3mf") for name in archive.namelist())
+        assert "3D/3dmodel.model" in archive.namelist()
+        model = ElementTree.fromstring(archive.read("Metadata/model_settings.config"))
+        info = ElementTree.fromstring(archive.read("Metadata/slice_info.config"))
+        links = ElementTree.fromstring(archive.read("Metadata/_rels/model_settings.config.rels"))
+        sequence = json.loads(archive.read("Metadata/filament_sequence.json"))
+        assert len(model.findall("plate")) == len(info.findall("plate")) == len(links) == len(rows)
+        assert not model.findall("object")
+        for n, (layout, stats, link) in enumerate(zip(model.findall("plate"), info.findall("plate"), links, strict=True), 1):
+            fields = {item.get("key"): item.get("value") for item in layout.findall("metadata")}
+            values = {item.get("key"): item.get("value") for item in stats.findall("metadata")}
+            assert fields["plater_id"] == values["index"] == values["prediction"] == str(n)
+            assert stats.find("warning").get("msg") == f"warning_{n}"
+            assert fields["gcode_file"] == f"Metadata/plate_{n}.gcode"
+            assert link.get("Target") == "/" + fields["gcode_file"]
+            assert archive.read(fields["gcode_file"]) == CODE + f"; plate {n}".encode()
+            assert archive.read(fields["thumbnail_file"]) == png(16, bytes([n]))
+            assert json.loads(archive.read(f"Metadata/plate_{n}.json")) == {"id": n}
+            assert sequence[f"plate_{n}"]["sequence"] == [n]
+    code, data = ask(path + "&format=gcode")
+    assert code == 200
+    with ZipFile(BytesIO(data)) as archive:
+        assert archive.namelist() == [row["filename"].removesuffix(".3mf") for row in rows]
+        for n, name in enumerate(archive.namelist(), 1):
+            assert archive.read(name) == CODE + f"; plate {n}".encode()
     assert maker.post(f"{PRINT}/slice", request) == batch
     assert len(engine.runs) == 5
     assert ask(path + "&format=other")[0] == 422
@@ -121,6 +169,7 @@ def test_one_ticket_slices_all_plates_and_retains_every_file(ask: Ask, maker: Ma
     for _ in range(4):
         sliced(maker)
     assert ask(path)[0] == 404
+    assert ask(f"{PRINT}?thumbnail={rows[0]['job']}")[0] == 404
     assert all(not file.exists() for file in engine.files[:5])
     with pytest.raises(MakerError, match="expired"):
         maker.post(f"{PRINT}/status", ticket)
@@ -141,7 +190,7 @@ def test_batch_failure_discards_earlier_plates_and_identifies_the_failure(maker:
 
 
 @pytest.mark.parametrize("cause", ["file", "printer"])
-def test_no_partial_or_stale_zip(ask: Ask, maker: Maker, engine: Plates, cause: str) -> None:
+def test_no_partial_or_stale_download(ask: Ask, maker: Maker, engine: Plates, cause: str) -> None:
     batch = maker.post(f"{PRINT}/slice", request_for(maker, 2))
     if cause == "file":
         design = maker.designs.open(batch["files"][0]["design"])
@@ -188,7 +237,7 @@ def test_one_final_review_for_all_plates_excludes_plate_names_and_rejects_stale_
         assert "Panel" not in turn.message and "Tall box" not in turn.message and "G1 " not in turn.message
         plates = json.loads(turn.message)["plates"]
         assert [p["plate"] for p in plates] == [1, 2]
-        assert all(p["requested"] == {"wall_loops": 4} and p["readback"]["layers"] == 2 for p in plates)
+        assert all(p["requested"] == {"wall_loops": 4, "supports": False} and p["readback"]["layers"] == 2 for p in plates)
         calls.append(plates)
         if len(calls) == 2:
             maker.post("/api/printer", {"name": MINI})

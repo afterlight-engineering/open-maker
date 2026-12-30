@@ -80,7 +80,7 @@ interface Props {
   sliceBlocked?: boolean;
   filaments?: boolean | undefined;
   printerSetup: PrinterSetup;
-  checks?: ReactNode;
+  checks?: (supports: boolean | undefined) => ReactNode;
 }
 
 export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, cli, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
@@ -202,7 +202,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
   const materialBrand = profiles ? spool?.vendor ?? "" : catalogue?.maker || brand;
   const plan = useSlicePlan(active && !sliceBlocked && editable && !!target, {
     design, number: version, printer: target, nozzle, material,
-    supports: initial.plates?.some((one) => one.supports) ?? supports, brim: defaultBrim,
+    supports: native ? undefined : supports, brim: defaultBrim,
     slicer, filament_profile: spool?.name, plate_type: plateType,
   }, currentCapabilities?.options, cli);
   const { preset, process, supports: support, brim, reset: resetPlan } = plan;
@@ -212,6 +212,12 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
   const plate = layoutPlates.selected;
   const { arrangement, choose: choosePlate } = layoutPlates;
   const count = layoutPlates.plates?.length ?? 0;
+  const supported = layoutPlates.plates?.filter((one) => one.supports).map((one) => one.plate);
+  const affected = supported?.length ? (supported.length === 1 ? `Plate ${supported[0]}` : `Plates ${supported.join(", ")}`) : "";
+  const supportNote = !native || layoutPlates.loading || layoutPlates.problem ? ""
+    : support === true ? (count > 1 ? "Supports enabled for all plates" : "Supports enabled")
+    : !affected ? "" : support === false ? `Supports are off. Check the overhangs on ${affected}.`
+    : count > 1 ? `Automatic supports · ${affected}` : "Automatic supports for steep overhangs";
   const arranging = !sliceBlocked && step !== "review";
   const locked = plan.pending || step === "slicing";
   const plateSummary = plate && plate.parts.length > 0 && <p className="hint">Plate {plate.plate} · {plate.parts.join(", ")}</p>;
@@ -332,8 +338,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
       id: file.bundle?.id ?? review[0]!.job, selected: number,
       plates: layoutPlates.plates.map(({ plate, parts }) => {
         const ready = review.find((one) => one.plate === plate);
-        return { name: parts.join(", "), ready: !!ready, warning: !!ready?.warnings.length,
-          placements: arrangement?.placements.filter((part) => part.plate === plate) };
+        return { name: parts.join(", "), job: ready?.job, warnings: ready?.warnings ?? [] };
       }),
       choose: (next: number) => switchPlate.choose(review, next),
     } : undefined;
@@ -479,7 +484,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
         </div>
       ) : null}
       {native && choices.loading && <p role="status">Reading printer profiles…</p>}
-      {!plan.pending && step === "choose" && checks}
+      {!plan.pending && step === "choose" && !slicers?.length && checks?.(support)}
       {missingSlicer && <p role="status">No slicers available. You can enable one in Plugins.</p>}
       {!plan.pending && step === "choose" && slicers?.length ? <>
         <Device name="Slicer" disabled={choosing} list={slicers} value={slicer} choose={(id) => { if (id === slicer) return; custom(); choices.browse(""); setSetupError(""); setPrinter(""); setSlicer(id); resetPlan(); onChooseDevice?.("slicer", id); }} />
@@ -522,15 +527,17 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
             </button>)}
         </fieldset>}
         {selected?.kind === "resin" ? <p className="hint">Open this design in your resin slicer.</p> :
-          sliceBlocked ? <p className="hint">Review the print checks before slicing.</p> : null}
+          sliceBlocked && !checks ? <p className="hint">Review the print checks before slicing.</p> : null}
         {selected && !target ? <p>Choose a printer model to use its slicer profile.</p> : null}
         {checkingProfile && !profileProblem && profileBlocked && (profileError ? <p role="alert">{profileError}</p> : <SliceLoading label="Checking the slicer profile…" />)}
         {plan.problem && <p role="alert">{plan.problem}</p>}
         <div className="slice-start">
+          {supportNote && (support !== false || !checks) && <p className="hint">{supportNote}</p>}
           {recommended && !returnToLayers && <p className="hint">AI recommendation · {process.layer_height} mm · {process.wall_loops} walls · {process.sparse_infill_density}% infill</p>}
           {askCli ? <SliceAdvice cli={askCli} final /> : useAdvice && canConfigure && !returnToLayers && <p className="hint">{plan.problem
             ? "Use the current settings or try the AI check again."
             : "AI will check the settings and review the G-code summary."}</p>}
+          {checks?.(support)}
           <div className="slice-buttons">
             <button type="button" className={native || returnToLayers ? "quiet-press" : "strong"} disabled={!canConfigure} onClick={showSettings}>
               <Icon name="adjust" size="small" /> Slice settings
@@ -565,9 +572,17 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
           editable={editable} choose={plan.choose}
           change={(next) => plan.change({ process: next })}>
           <div className="print-options">
-            <label className="switch"><input type="checkbox" checked={support} onChange={(event) => plan.change({ supports: event.target.checked })} /> Supports</label>
+            {native ? <Choice label="Supports" value={support === undefined ? "auto" : support ? "on" : "off"}
+              options={[
+                { value: "auto", name: "Automatic", note: "Check each plate for steep overhangs" },
+                { value: "on", name: "On", note: "Enable supports on every plate" },
+                { value: "off", name: "Off", note: "Disable supports on every plate" },
+              ]}
+              choose={(value) => plan.change({ supports: value === "auto" ? undefined : value === "on" })} />
+              : <label className="switch"><input type="checkbox" checked={support} onChange={(event) => plan.change({ supports: event.target.checked })} /> Supports</label>}
             <label className="switch"><input type="checkbox" checked={brim ?? plate?.brim ?? false} onChange={(event) => plan.change({ brim: event.target.checked })} /> Brim</label>
           </div>
+          {supportNote && <small>{supportNote}</small>}
           {mixedBrims && (brim === undefined ? <small>Brim is automatic for each plate. Changing it applies to all plates.</small>
             : <button type="button" className="link" onClick={() => plan.change({ brim: undefined })}>Use automatic brims</button>)}
         </SliceSettings>
@@ -589,6 +604,8 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
           {plateSummary}
           <p className="print-spool-summary"><Swatch hex={colour} /> {catalogue?.name || colourName(colour)} · {spool?.name ?? material}</p>
           <p className="hint">{[slicer, plateType].filter(Boolean).join(" · ")}</p>
+          {slice.readback?.support_layers ? <p>Support paths on {slice.readback.support_layers} {slice.readback.support_layers === 1 ? "layer" : "layers"}</p>
+            : support === false && plate?.supports ? <p>Supports off · Check the overhangs on this plate.</p> : null}
         </SliceReview>
         {onPreview && visual && files && previewing !== slice.job ? <button type="button" className="quiet-press" onClick={() => preview(files)}>Preview layers</button> : null}
         <button type="button" className="link" onClick={changeSettings}>Edit slice settings</button>
