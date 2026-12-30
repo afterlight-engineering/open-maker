@@ -30,12 +30,18 @@ def main() -> int:
     parser.add_argument("--ready-json", action="store_true", help="say where it is as one line of JSON, for a program that starts it")
     parser.add_argument("--stop-with-parent", action="store_true", help="for an app that starts it: read a secret from the first line of standard input, answer only requests that carry it in X-Afterlight-App, and end when standard input closes")
     parser.add_argument("--try", dest="only_try", action="store_true", help="draw something small, say whether it worked, and end")
+    parser.add_argument("--check-back", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version=__version__)
     from . import connect, mcp_server  # for the agents that somebody sits in: Codex, Cursor and others
 
     connect.arguments(parser)
     given = parser.parse_args()
 
+    if given.check_back:
+        from .back import check
+
+        check(given.settings.expanduser().resolve())
+        return 0
     if given.only_try:
         return _try()
     if given.do:

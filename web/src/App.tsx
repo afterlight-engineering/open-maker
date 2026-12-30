@@ -106,6 +106,7 @@ export function App() {
   const [spot, setSpot] = useState<AreaSelection | null>(null);
   /** Print or the hosted checks are open. Another request brings the checks into view again. */
   const [checking, setChecking] = useState(0);
+  const changes = useChanges(version);
   const ownPrinter = design ? health?.own_printers?.[design.id] : undefined;
   const chosenPrinter = ownPrinter ?? health?.printer;
   // Colours and printer changes in Adjust can leave the design version unchanged.
@@ -134,7 +135,8 @@ export function App() {
   const cli = ai?.id === "codex" || ai?.id === "claude-code" ? ai.id : undefined;
   const [reviewRequest, setReviewRequest] = useState("");
   const reviewId = version ? JSON.stringify([version.design, version.number, printSetup(), ai?.id, ai?.model]) : "";
-  const reviewing = !!reviewRequest && reviewRequest === reviewId && !printing;
+  // Undo or Redo can change the shape without changing the saved version.
+  const reviewing = !!reviewRequest && reviewRequest === reviewId && !printing && !changes.unsaved;
   if (reviewRequest && !reviewing) setReviewRequest("");
   const printRevision = (printing || adjustingPrint || reviewing) && version ? `${version.design}/${version.number}` : null;
   const [lastSlicer, setLastSlicer] = useState<{ design: string; name: string }>();
@@ -152,7 +154,8 @@ export function App() {
   const fixing = printRequest?.fix === true && (printRequest.sending || now.working);
   const otherDesign = lastPrintRevision !== null && !lastPrintRevision.startsWith(`${version?.design}/`);
   const chatRedrew = printRequest && !printRequest.fix && (doingOf(now).doing === "drawing" || printRequest.revision !== printRevision);
-  if (printing && (otherDesign || chatRedrew)) {
+  if (printing && (otherDesign || chatRedrew || changes.unsaved)) {
+    if (agent.current) agent.close();
     setChecking(0);
     setFolded((is) => ({ ...is, adjust: false, ...(small ? { chat: true } : {}) }));
   }
@@ -181,7 +184,6 @@ export function App() {
   const files = useRef<HTMLInputElement>(null);
   const colour = useColours(design, designs, version?.mesh.parts);
   const built = useMemo<BuiltRevision | null>(() => (version ? { kind: version.design, revision: `${version.design}/${version.number}`, mesh: version.mesh, of: version } : null), [version]);
-  const changes = useChanges(version);
   const seen = useSeen(built);
   const here = spot && spot.revision === seen?.revision ? spot : null; // a spot belongs to the shape it was drawn on
   const [trail, setTrail] = useState(NO_TRAIL);
@@ -482,6 +484,9 @@ export function App() {
     ) : (
       <Adjust
         version={version}
+        locked={design.locked}
+        locking={maker.locking}
+        onLock={maker.lock}
         rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
         colour={<Colour {...painting} onPreview={previewTint} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} />}
         checks={checks}
@@ -638,7 +643,7 @@ export function App() {
           {version && design && !hosted ? (
             <nav className="print-path" ref={setPrintPath} aria-label="Print steps">
               {print ? null : <PrintPath current="Adjust" prepare={resting ? () => void check(1) : undefined}
-                layers={resting && savedPreview === JSON.stringify([version.design, version.number, printSetup()]) ? () => void check(1, true) : undefined} />}
+                layers={resting && !changes.unsaved && savedPreview === JSON.stringify([version.design, version.number, printSetup()]) ? () => void check(1, true) : undefined} />}
             </nav>
           ) : <i className="space" />}
           {version && design ? (

@@ -475,8 +475,12 @@ def test_a_pdf_is_read_page_by_page_with_a_picture(maker: Maker, send: Send) -> 
 
 @draws
 def test_3d_files_come_with_their_outer_size_and_a_picture(maker: Maker, send: Send) -> None:
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
-    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    try:
+        from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox
+        from nanocct.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    except ModuleNotFoundError:
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+        from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
     design = maker.designs.new("Tray")
     version = maker.designs.add(design, maker.engine.draw(TRAY), "First")

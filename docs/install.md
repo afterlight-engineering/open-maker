@@ -128,3 +128,13 @@ Your designs and settings stay as they are. The previous version stays on your c
 | `~/.open-maker/open-maker update` | Gets the newest version |
 | `~/.open-maker/open-maker back` | Goes back to the previous version |
 | `~/.open-maker/open-maker remove` | Moves the program to the Trash and removes the link in `~/.local/bin`. Your designs and settings stay |
+
+### Going back safely
+
+Close all windows and Terminal sessions of Open Maker before switching versions. Keep a private backup of the whole design library, all additional design folders and their matching settings together. The settings contain private keys. Preserve a copy of newer work, too.
+
+On Mac and Linux the updated `back` command checks your configured folders, including recoverable designs, before switching to a version without the new reader. Reconnect any missing drives. If a project needs newer features, the command stops with the current version still selected. To use an older version, restore a separate backup made by that version in a separate account or environment.
+
+Once saved with locks, typed or linked sizes, new shape helpers, the faster rounded loft or more parts than the old reader understands, a project requires the newer reader for its whole history. Older releases may omit such projects from the list. Reopen them with the newer version. They are still on disk.
+
+A custom launcher, a running older window, a separate checkout or a library selected only with command-line flags can bypass the check. Never point an older version at your only copy. Automatic recovery after a failed first start remains available.

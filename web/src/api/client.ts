@@ -1,4 +1,5 @@
 import type { SetupEdit } from "../printing/useChatSetup";
+import { meshType, readMesh } from "./mesh";
 import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
 import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, OnPhone, Outside, Permission, Plugin, PrinterWanted, Question, SigningIn, Update, Version, WholeDesign } from "./types";
@@ -13,6 +14,9 @@ export class Trouble extends Error {
   }
 }
 
+// The mesh wire format uses little-endian typed arrays. Other hosts keep the JSON path.
+const meshHeaders = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1 ? { Accept: meshType } : undefined;
+
 const gone = () => (isHosted() ? "Open Maker does not answer. Are you online? Then try it again in a moment." : "Open Maker does not answer. Is it still running in the Terminal?");
 
 /** `body` goes as JSON, and a file goes as it is. `keepalive`: it arrives also when the page is closed in this moment. */
@@ -24,7 +28,8 @@ export async function ask<T>(path: string, body?: object, signal: AbortSignal | 
   } catch {
     throw new Trouble(gone(), true);
   }
-  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; fields?: Record<string, string>; traceback?: string } } | null;
+  const binary = more.Accept === meshType && answer.headers?.get("Content-Type") === meshType;
+  const said = (await (binary ? answer.arrayBuffer().then(readMesh) : answer.json()).catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; fields?: Record<string, string>; traceback?: string } } | null;
   if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code, said?.error?.fields);
   return said.data;
 }
@@ -61,10 +66,11 @@ export const api = {
   /** For a design that isn't open: what was not saved becomes a version, and this is the number to take. */
   settle: (design: string) => ask<{ number: number }>("/api/settle", { design }),
   /** The shape with these sizes, roughly and soon, or `fine` as a version would have it. There is none when newer ones were asked for meanwhile. */
-  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal, edits?: Edit[]) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine, ...(edits ? { edits } : {}) }, signal),
+  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal, edits?: Edit[]) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine, ...(edits ? { edits } : {}) }, signal, meshHeaders),
   /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
   moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
+  sizeLock: (design: string, number: number, name: string, locked: boolean) => ask<{ design: Design }>("/api/size-lock", { design, number, name, locked }),
   check: (design: string, number: number) => ask<{ rows: CheckRow[] }>("/api/check", { design, number }),
   /** Opens a door in this Wi-Fi, for a phone to see this version in its AR. One at a time: it closes the one before. */
   phone: (design: string, number: number) => ask<OnPhone>("/api/phone", { design, number }),

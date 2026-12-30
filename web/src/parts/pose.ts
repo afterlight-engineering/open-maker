@@ -128,7 +128,14 @@ export function lifted(boxes: Box3[], poses: Matrix4[], table: number): Matrix4[
 }
 
 /** Where each part begins in a list of triangles. */
-export const beginnings = (parts: PartOfDesign[]) => parts.map((_, at) => parts.slice(0, at).reduce((sum, part) => sum + part.triangles, 0));
+export function beginnings(parts: PartOfDesign[]): number[] {
+  let next = 0;
+  return parts.map(({ triangles }) => {
+    const start = next;
+    next += triangles;
+    return start;
+  });
+}
 
 /** Two parts of one colour lie on each other: each next one is a little lighter, or darker where that can't be seen. */
 export function shade(colour: string, at: number): string {

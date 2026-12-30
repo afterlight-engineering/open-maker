@@ -29,7 +29,7 @@ from . import hosted
 from .engine.errors import MakerError
 from .plugins import fetch
 from .settings import Settings
-from .system import WINDOWS, ssh_keygen
+from .system import WINDOWS, put, ssh_keygen
 
 ROOT = Path(__file__).resolve().parents[1]
 A_WHILE = 10 * 60.0  # whoever opens the page again and again does not make it ask each time
@@ -239,12 +239,35 @@ class Updates:
         except OSError:
             return
         try:
+            if not WINDOWS:
+                with contextlib.suppress(OSError):
+                    self._guard_back(self.home)
             self._set_aside(self.home)
         finally:
             (self.home / ".installing").rmdir()
         for folder in (self.home / "versions").iterdir():
             if _SET_ASIDE.match(folder.name) and not folder.is_symlink():
                 shutil.rmtree(folder, ignore_errors=True)
+
+    def _guard_back(self, home: Path) -> None:
+        """The earlier installer wrote its own launcher. Replace only that exact command under the install lock."""
+        command = home / "open-maker"
+        if command.is_symlink() or not self.root.samefile(home / "current"):
+            return
+        old = command.read_bytes()
+        if b"--check-back" in old:
+            return
+
+        def launcher(folder: Path) -> bytes:
+            script = (folder / "install.sh").read_bytes()
+            _, _, body = script.partition(b"<<'COMMAND'\n")
+            text, end, _ = body.partition(b"\nCOMMAND\n")
+            return text + b"\n" if end and text.startswith(b"#!/bin/sh\n") else b""
+
+        if old and old == launcher(home / "previous"):
+            updated = launcher(self.root)
+            if b"--check-back" in updated:
+                put(command, updated, mode=0o755)
 
     def _set_aside(self, home: Path) -> None:
         versions = (home / "versions").resolve()

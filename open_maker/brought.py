@@ -469,7 +469,7 @@ def _pdf(item: Item, file: Path) -> Item:
 
 def _model(item: Item, file: Path) -> Item:
     kind = {"stp": "step"}.get(_ending(file.name), _ending(file.name))
-    shape = reading.model(file, kind)
+    shape = reading.model(file, kind, include_surfaces=True)
     if shape.triangles is not None:
         write(item.place / ".picture", picture.sheet_png(shape.triangles, tile=360))  # type: ignore[arg-type]
     low, high = (", ".join(f"{one:.5g}" for one in corner) for corner in (shape.low, shape.high))

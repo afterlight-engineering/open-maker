@@ -8,6 +8,7 @@ import type { Paint } from "../filaments/look";
 import { useEscape } from "../lib/keyboard";
 import { size } from "../lib/sizes";
 import { useTall } from "../lib/small";
+import { useMovingGeometry } from "../live/useMovingGeometry";
 import { PartsCard, roomBeside, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { useTryIt } from "../tryit";
@@ -86,8 +87,11 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
   const second = phone || sliced ? Math.max(0, bar - size("--tool") - 2 * size("--x4")) : 0;
   const free = second ? { ...given, bottom: given.bottom + second, sheet: (given.sheet ?? 0) + second } : given;
   const beside = roomBeside(free, window.innerWidth, true);
-  const parts = useParts(built, beside.narrow);
-  const steps = useSteps(built, parts, rests);
+  const plain = !cut && !area && !spot.selecting && !dimmed && colour.hexes.length === 1 && colour.finish !== "clear";
+  const drawing = useMovingGeometry(built, plain);
+  const parts = useParts(built, beside.narrow, seen ?? drawing.geometry, drawing.adjusting);
+  const assembly = parts?.changedList ? null : built;
+  const steps = useSteps(assembly, parts, rests);
   const putTogether = (open: boolean) => {
     reset();
     steps?.show(open);
@@ -98,8 +102,8 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} overview={waiting ?? overview} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
-        sliceHeight={sliced?.arranged ? Math.max(...sliced.arranged.placements.map((part) => part.center[2] * 2)) : slice?.layers.at(-1)?.height ?? 0} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved}>
+      <View built={built} drawing={drawing} colour={colour} room={room} overview={waiting ?? overview} plate={sliced?.plate ?? plate} sliced={Boolean(sliced)}
+        sliceHeight={sliced?.arranged ? Math.max(...sliced.arranged.placements.map((part) => part.center[2] * 2)) : slice?.layers.at(-1)?.height ?? 0} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? parts} moved={trying.moved}>
         {sliced && slice ? <>
           <SlicePaths nozzle={sliced.nozzle} filament={inspection.filament} layers={slice.layers} plate={sliced.plate} roles={inspection.overviewRoles}
             hidden={slice.hidden} first={slice.only ? slice.layer : 1} last={slice.layer} current={overlay ? new Map() : inspection.visible} />
@@ -108,7 +112,7 @@ export function Stage({ built, version, colour, room: given, plate, overview = n
         </> : !sliced && !overview ? <>{spot.probe}{trying.scene}</> : null}
       </View>
       {!sliced && !overview && spot.layer}
-      {!sliced && !overview && (steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} of={built?.of} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} /> : null)}
+      {!sliced && !overview && (steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : parts && !beside.none ? <PartsCard parts={parts} of={assembly?.of} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} /> : null)}
       {overview ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" ref={phone ? barRef : undefined}>

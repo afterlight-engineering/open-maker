@@ -1,7 +1,6 @@
 import { Vector3 } from "three";
 import type { Mesh } from "../api/types";
 import { partGeometry } from "./geometry";
-import { sharpSides } from "./solid";
 
 /**
  * What one can point at: the faces, edges and holes of a design. A mesh knows only triangles, so they are found again from how these
@@ -69,7 +68,7 @@ interface Plane {
 }
 
 function find(mesh: Mesh): Features {
-  const { solid, surface } = partGeometry(mesh);
+  const { solid, surface, sides: lines } = partGeometry(mesh);
   const { indices, across } = solid;
   const { vertices } = mesh;
   const [normals, count] = [surface.getAttribute("normal").array as Float32Array, indices.length / 3];
@@ -84,7 +83,6 @@ function find(mesh: Mesh): Features {
     return Math.hypot(vertices[b]! - vertices[a]!, vertices[b + 1]! - vertices[a + 1]!, vertices[b + 2]! - vertices[a + 2]!);
   };
   const sharp = new Uint8Array(indices.length);
-  const lines = sharpSides(solid, normals);
   for (const side of lines) {
     sharp[side] = 1;
     if (across[side]! >= 0) sharp[across[side]!] = 1;

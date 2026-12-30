@@ -13,7 +13,7 @@ from .designs import Designs
 from .edits import Edit, wanted
 from .engine import Drawing, Engine, never
 from .engine.errors import MakerError
-from .engine.geometry import is_number, size_mm
+from .engine.geometry import indexed_size, is_number, size_mm
 from .parts import named
 from .turn import may_run
 
@@ -41,6 +41,10 @@ def slopes(engine: Engine, program: str, schema: dict[str, dict[str, Any]], size
         after = measured({**sizes, name: value})
         said[name] = [round((b - a) / (value - sizes[name]), 3) + 0.0 for a, b in zip(before, after, strict=True)]
     return said
+
+
+def _shown(mesh: dict[str, list[Any]]) -> dict[str, Any]:
+    return {"mesh": mesh, "size_mm": indexed_size(mesh["vertices"])}
 
 
 class Moving:
@@ -73,11 +77,15 @@ class Moving:
                 if exc.code != "stopped":
                     raise
                 return {"mesh": None}
-            return {"mesh": named.mesh(drawn.triangles, named.kept(drawn.parts)), "size_mm": size_mm(drawn.triangles)}
+            if not newer():
+                self._engine.next_size(drawn)
+            return _shown(named.drawn_mesh(drawn.triangles, drawn.parts))
         shape = self._engine.rough(before.code, {**before.sizes, **sizes}, newer, edits)
-        if shape is None:
+        # The box may have finished just as another slider request arrived.
+        # Skip splitting, measuring and indexing a mesh nobody will see.
+        if shape is None or newer():
             return {"mesh": None}
-        return {"mesh": named.mesh(shape.triangles, named.kept(named.divided(shape.parts, shape.triangles))), "size_mm": size_mm(shape.triangles)}
+        return _shown(named.drawn_mesh(shape.triangles, named.divided(shape.parts, shape.triangles)))
 
     def drawn(self, code: str, sizes: dict[str, float], stopped: Callable[[], bool] = never, edits: Sequence[Edit] = ()) -> Drawing:
         """As a version has it. The last one stays here: what somebody looks at is saved without drawing it again."""

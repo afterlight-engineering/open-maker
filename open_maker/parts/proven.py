@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -24,4 +25,11 @@ def together(stl_path: Path, said: Any, edits: Sequence[Edit] = ()) -> tuple[Bui
         laid = lying(parts[0])
         return Built(laid, binary_stl(laid), each[0].notes), ()
     triangles = [triangle for part in parts for triangle in part.triangles]
-    return Built(triangles, binary_stl(triangles), tuple(note for built in each for note in built.notes)), parts
+    # Every piece has already been cleaned and encoded by proven_each. Only
+    # its trusted records survive. The assembly gets its own triangle count.
+    joined = io.BytesIO()
+    joined.write(each[0].stl[:80])
+    joined.write(len(triangles).to_bytes(4, "little"))
+    for built in each:
+        joined.write(memoryview(built.stl)[84:])
+    return Built(triangles, joined.getvalue(), tuple(note for built in each for note in built.notes)), parts

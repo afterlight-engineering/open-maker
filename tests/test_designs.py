@@ -25,7 +25,7 @@ from open_maker.designs import Design, Designs, inside
 from open_maker.engine import Drawing
 from open_maker.engine.errors import MakerError
 from open_maker.engine.native import Native
-from open_maker.engine.program import validate_source
+from open_maker.engine.program import params_for, validate_source
 from open_maker.engine.stl import read_stl_bytes
 from open_maker.files import file_name
 from open_maker.folder import _copy
@@ -107,6 +107,85 @@ def test_the_first_filter_says_what_is_wrong(code: str, says: str) -> None:
         validate_source(code)
 
 
+PANEL = '''from build123d import *
+PARAMS = {
+    "holes": {"kind": "count", "label": "Löcher", "min": 1, "max": 8, "value": 3, "step": 1},
+    "angle": {"kind": "angle", "label": "Neigung", "min": -45, "max": 45, "value": 0, "step": 0.5},
+    "wall": {"kind": "length", "label": "Dicke", "min": 1, "max": 8, "value": 2, "step": 0.1},
+}
+def build(p):
+    body = Box(100, 20, p["wall"])
+    for i in range(p["holes"]):
+        body -= Pos(i * 10 - 35, 0, 0) * Cylinder(2, 12)
+    return Rot(0, 0, p["angle"]) * body
+'''
+
+
+def test_counts_reach_the_design_as_integers_and_fractional_counts_are_rejected() -> None:
+    schema = validate_source(PANEL)
+    defaults = params_for(schema, None)
+    assert type(defaults["holes"]) is int and defaults["holes"] == 3
+    assert type(params_for(schema, {**defaults, "holes": 4.0})["holes"]) is int
+    with pytest.raises(MakerError) as error:
+        params_for(schema, {"holes": 2.5, "angle": 60, "wall": 9})
+    assert error.value.fields == {"holes": "Enter a whole number.", "angle": "Use -45 to 45°.", "wall": "Use 1 to 8 mm."}
+
+
+def test_ratios_and_percentages_keep_their_own_scale_and_bounds() -> None:
+    schema = validate_source(PANEL.replace('"kind": "angle"', '"kind": "percent"').replace('"kind": "length"', '"kind": "ratio"'))
+    assert params_for(schema, {"holes": 1, "angle": 25, "wall": 1.5}) == {"holes": 1, "angle": 25, "wall": 1.5}
+    with pytest.raises(MakerError) as error:
+        params_for(schema, {"holes": 1, "angle": 50, "wall": 10})
+    assert error.value.fields == {"angle": "Use -45 to 45%.", "wall": "Use 1 to 8."}
+
+
+@pytest.mark.parametrize(("was", "bad"), [
+    ('"step": 1', '"step": 0.5'), ('"min": 1', '"min": -1'), ('"value": 3', '"value": 2.5'),
+    ('"max": 8', '"max": 8.1'), ('"max": 8', '"max": 9007199254740992'), ('"count"', '"integer"'), ('"count"', "[]"),
+])
+def test_impossible_counts_are_refused_before_drawing(was: str, bad: str) -> None:
+    with pytest.raises(MakerError, match=r"PARAMS\.holes"):
+        validate_source(PANEL.replace(was, bad, 1))
+
+
+@draws
+def test_counts_work_in_a_loop_in_preview_saved_geometry_and_step(engine: Native) -> None:
+    for count, panel in [(2, engine.rough(PANEL, {"holes": 2.0})), (4, engine.draw(PANEL, {"holes": 4.0}))]:
+        assert panel is not None
+        # Euler characteristic of a closed triangular mesh with that many through holes.
+        vertices = {tuple(point) for face in panel.triangles for point in face}
+        assert len(vertices) - len(panel.triangles) / 2 == 2 - 2 * count
+    assert engine.step(PANEL, {"holes": 6.0}, "Panel").startswith(b"ISO-10303-21;")
+
+
+@draws
+def test_an_ai_can_correct_a_fractional_count_without_losing_the_drawing(maker: Maker) -> None:
+    design = maker.designs.new("Panel")
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Make a panel")
+    assert not turn.use("draw", {"program": PANEL}).failed
+    bad = turn.use("resize", {"sizes": {"holes": 3.5}})
+    assert bad.failed and "holes: Enter a whole number." in bad.text
+    assert design.shown == 1
+    fixed = turn.use("resize", {"sizes": {"holes": 4}})
+    assert json.loads(fixed.text)["sizes"]["holes"] == 4 and design.shown == 2
+
+
+@draws
+def test_a_saved_count_cannot_be_used_for_continuous_motion(maker: Maker) -> None:
+    design = maker.designs.new("Panel")
+    version = maker.designs.add(design, maker.engine.draw(PANEL), "First")
+    for request in ({"size": "holes"}, {"size": "angle", "second": "holes"}):
+        with pytest.raises(MakerError, match="count"):
+            maker.plays.ask({"design": design.id, "number": version.number, **request})
+
+
+@draws
+def test_a_corner_that_was_made_smaller_is_reported(engine: Native) -> None:
+    plate = TRAY.replace('Box(p["width"], 20, p["high"])', 'extrude(RectangleRounded(p["width"], p["high"], 8), 2)')
+    assert any("8 mm" in note and "4.99 mm" in note for note in engine.draw(plate).notes)
+    assert not engine.draw(plate, {"high": 20}).notes
+
+
 @draws
 def test_a_design_from_its_program_to_its_files(ask: Ask, maker: Maker) -> None:
     drawn = maker.engine.draw(TRAY)
@@ -160,6 +239,11 @@ def test_sizes_set_by_hand_survive_a_change_of_the_program(ask: Ask, maker: Make
     # What the program itself says anew counts more than the slider, and only for that size.
     status, said = ask("/api/program", {"design": design.id, "code": TRAY.replace('"value": 40', '"value": 50')})
     assert said["data"]["version"]["sizes"] == {"width": 50, "high": 25}
+    # Declaring a unit on an existing slider keeps its setting.
+    typed = TRAY.replace('"value": 40', '"value": 50').replace('"label":', '"kind": "length", "label":')
+    status, said = ask("/api/program", {"design": design.id, "code": typed})
+    assert status == 200 and said["data"]["version"]["sizes"] == {"width": 50, "high": 25}
+    assert said["data"]["version"]["schema"]["high"]["kind"] == "length"
 
 
 @draws
@@ -508,3 +592,43 @@ def test_the_page_hears_of_the_plugins(ask: Ask) -> None:
     assert status == 200 and next(one for one in said["data"]["plugins"] if one["name"] == "pre-3d-print-check")["on"] is False
     assert ask("/api/plugins/stop", {"name": "pre-3d-print-check"})[0] == 404
     assert ask("/api/plugins/install", {"name": "nothing-of-this-name"})[0] == 404
+
+
+def test_binary_mesh_shares_only_identical_corners() -> None:
+    from open_maker.engine.geometry import binary_stl
+
+    first = ((0.0, 0.0, 0.0), (1.0, 2.0, 3.0), (4.0, 5.0, 6.0))
+    second = (first[2], (-0.0, 0.0, 0.0), (1.000001, 2.0, 3.0))
+    data = binary_stl([first, second])
+    _, faces = read_stl_bytes(data)
+    assert faces[0][2] is faces[1][0]
+    assert faces[0][1] != faces[1][2]
+    assert binary_stl(faces) == data  # even the sign of a zero survives
+
+
+def test_cached_versions_share_a_triangle_budget(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker import designs
+
+    mesh = box_of((0, 0, 0), (10, 10, 10))
+    monkeypatch.setattr(designs, "CACHED_TRIANGLES", 2 * len(mesh), raising=False)
+    store = maker.designs
+    store._keep("vase", 1, b"digest", mesh)
+    store._keep("vase", 2, b"digest", mesh)
+    store._keep("cup", 1, b"digest", mesh)
+    assert list(store._meshes) == [("vase", 2), ("cup", 1)]
+    huge = mesh * 3
+    assert store._keep("cup", 2, b"digest", huge) is huge
+    assert list(store._meshes) == [("vase", 2), ("cup", 1)]
+
+
+def test_stl_writer_consumes_one_face_at_a_time() -> None:
+    from collections.abc import Iterator
+
+    from open_maker.engine.stl import Triangle, binary_stl_bytes
+
+    def faces() -> Iterator[Triangle]:
+        yield ((1e100, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+        pytest.fail("The writer collected more triangles after an invalid one")
+
+    with pytest.raises(ValueError, match="represented"):
+        binary_stl_bytes(faces(), b"")

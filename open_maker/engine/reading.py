@@ -79,12 +79,14 @@ def can_read() -> bool:
     return box.why_not() is None
 
 
-def model(file: Path, kind: str) -> Shape:
+def model(file: Path | bytes, kind: str, *, include_surfaces: bool = False) -> Shape:
     """The outer sizes of an STL, 3MF, OBJ or STEP file, and its triangles."""
 
     with _job(file, kind, box.why_not() is None) as (root, copy):
         script = shutil.copy(SCRIPTS / "model.py", root / "model.py")
-        job = [str(script), str(copy), kind, str(root / "corners"), str(root / "answer")]
+        # Accompanying STEP sheets belong in a reference picture, outside a solid's mesh.
+        mode = "step-reference" if kind == "step" and include_surfaces else kind
+        job = [str(script), str(copy), mode, str(root / "corners"), str(root / "answer")]
         _run_in_python(job, root, MODEL_SECONDS)
         try:
             said = understood(box.left(root / "answer"))
@@ -191,7 +193,7 @@ def _is_black(picture: Path, root: Path) -> bool:
 
 
 @contextlib.contextmanager
-def _job(file: Path, ending: str, can: bool | None = None) -> Iterator[tuple[Path, Path]]:
+def _job(file: Path | bytes, ending: str, can: bool | None = None) -> Iterator[tuple[Path, Path]]:
     """A folder for this one file, deleted afterwards. The box sees the copy in it, and not where the file really lies."""
 
     if not (can_read() if can is None else can):
@@ -199,7 +201,10 @@ def _job(file: Path, ending: str, can: bool | None = None) -> Iterator[tuple[Pat
     with _ONE_BY_ONE, tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=box.WINDOWS) as folder:
         root = Path(folder).resolve()
         copy = root / f"file.{ending}"
-        shutil.copyfile(file, copy)
+        if isinstance(file, bytes):
+            copy.write_bytes(file)
+        else:
+            shutil.copyfile(file, copy)
         yield root, copy
 
 

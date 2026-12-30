@@ -41,6 +41,23 @@ describe("what stands for a size until it is drawn", () => {
   const schema = { wide: size("Width", 40), hole: size("Hole", 5) };
   const first = drawn({ wide: 40, hole: 5 }, 40, 20, 10);
 
+  it("does not treat degrees or percentages as lengths when a number matches the width", () => {
+    for (const kind of ["angle", "percent", "ratio"] as const) {
+      const one = { ...schema, wide: size("Width", 40, { kind }) };
+      expect(follow([first], one, { wide: 50, hole: 5 }).size_mm).toEqual([40, 20, 10]);
+    }
+  });
+
+  it("keeps the nearest real pattern while waiting for a new count", () => {
+    const one = { ...schema, wide: size("Teeth", 40, { kind: "count" }) };
+    const other = drawn({ wide: 44, hole: 5 }, 48, 20, 10);
+    const wanted = { wide: 41, hole: 5 };
+    const slopes = slopesFrom(other, [first]);
+    for (const drawings of [[first], [first, other]]) {
+      expect(follow(drawings, one, wanted, slopes)).toMatchObject({ mesh: first.mesh, size_mm: [40, 20, 10] });
+    }
+  });
+
   it("is the nearest shape, stretched", () => {
     const far = drawn({ wide: 60, hole: 5 }, 60, 20, 10);
     expect(follow([first, { ...far, mesh: { ...far.mesh, indices: [0, 1, 2] } }], schema, { wide: 63, hole: 5 })).toMatchObject({ stretch: [1.05, 1, 1], size_mm: [63, 20, 10] });
@@ -71,10 +88,38 @@ describe("what stands for a size until it is drawn", () => {
 
 it("draws the twelve edges of a block, and stretches it without making it anew", () => {
   const part = partGeometry(block(10, 20, 30));
-  expect(part.edges.getAttribute("position").count).toBe(24);
+  expect(part.edges.index?.count).toBe(24);
+  expect(part.edges.getAttribute("position")).toBe(part.surface.getAttribute("position"));
+  expect(part.edges.index?.array.byteLength).toBe(48);
   const higher = stretched(part, [1, 1, 2]);
   expect(higher.surface).toBe(part.surface);
   expect(higher.box.max.z).toBe(60);
+});
+
+it("keeps both ends of a line beyond the first 65535 corners", () => {
+  const mesh = block(10, 20, 30);
+  mesh.indices = [...Array<number>(65535).fill(0), 1, 2, 3];
+  const { edges } = partGeometry(mesh);
+  expect(Array.from(edges.index!.array.slice(-6))).toEqual([65535, 65536, 65536, 65537, 65537, 65535]);
+});
+
+it("moves the same edge endpoints as the surface, in the same order, until the slider is released", () => {
+  const blend = blender();
+  const from = block(10, 20, 30);
+  const to = block(30, 40, 50);
+  const start = blend.at(from, to, 0);
+  const middle = blend.at(from, to, 0.5);
+  expect(middle.sides).toBe(partGeometry(from).sides);
+  expect(middle.edges.index).toBe(start.edges.index);
+  expect(middle.edges.getAttribute("position")).toBe(middle.surface.getAttribute("position"));
+  const expected = block(20, 30, 40);
+  const ends = Array.from(middle.sides).flatMap((side) => [side, side % 3 === 2 ? side - 2 : side + 1]).flatMap((corner) => {
+    const at = expected.indices[corner]! * 3;
+    return expected.vertices.slice(at, at + 3);
+  });
+  expect(Array.from(middle.edges.toNonIndexed().getAttribute("position").array)).toEqual(ends);
+  blend.clear();
+  expect(blend.at(from, to, 0).surface).not.toBe(start.surface);
 });
 
 describe("a slider", () => {
@@ -171,6 +216,16 @@ describe("a slider", () => {
     expect(asked.map((one) => one.sizes.wide)).toEqual([41, 60]);
     await act(async () => asked[0]!.answer(null)); // given up over there
     expect(wide()).toBe(60);
+  });
+
+  it("sends the exact release immediately even with two outstanding previews", async () => {
+    render(page(at(1, 40)));
+    slide(41);
+    slide(60);
+    act(() => vi.advanceTimersByTime(1001));
+    slide(61);
+    await letGo();
+    expect(asked.map((one) => [one.sizes.wide, one.fine])).toEqual([[41, false], [60, false], [61, true]]);
   });
 
   it("asks less often on a server while the hand moves, and at once when it lets go", async () => {
@@ -292,6 +347,309 @@ describe("a slider", () => {
     expect(told).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "The hole is wider than the tray." }));
     expect(written.at(-1)).toEqual([1, { wide: 50 }]);
     expect(changes.redo).toBeUndefined();
+  });
+
+  it("uses a matching row while scrubbing counts and requests the exact release", async () => {
+    const row = (count: number): Mesh => ({
+      vertices: Array.from({ length: count }, (_, x) => [x, 0, 0, x, 1, 0, x, 0, 1]).flat(),
+      indices: Array.from({ length: count * 3 }, (_, i) => i),
+      parts: Array.from({ length: count }, (_, i) => ({ name: "Part " + i, triangles: 1, opens: null, lies_on: "bottom", size_mm: [0, 1, 1] })),
+    });
+    const model = { ...at(1, 40), mesh: row(40), schema: { ...schema, wide: size("Width", 40, { kind: "count" }) } };
+    let second: ReturnType<typeof useMoving> = null;
+    const Subscriber = () => {
+      second = useMoving(model);
+      return null;
+    };
+    render(<>{page(model)}<Subscriber /></>);
+    slide(39);
+    await act(async () => asked[0]!.answer(row(39)));
+    press(38);
+    act(() => vi.advanceTimersByTime(205));
+    press(36);
+    act(() => vi.advanceTimersByTime(205));
+    expect(seen).toMatchObject({ settled: false, stand: { mesh: row(36) } });
+    expect(second).toBe(seen);
+    const estimate = seen;
+
+    expect(asked).toHaveLength(1);
+    await letGo();
+    expect(asked.map((q) => [q.sizes.wide, q.fine])).toEqual([[39, false], [36, true]]);
+    await act(async () => asked[1]!.answer(row(36)));
+    expect(seen).not.toBe(estimate);
+    expect(seen).toMatchObject({ settled: true });
+  });
+
+  it("shares CPU with a moving assembly while always drawing the released size immediately", async () => {
+    const model = at(1, 40);
+    model.mesh.parts = ["Base", "Arm"].map((name) => ({
+      name, triangles: 6, lies_on: "", size_mm: [40, 20, 10], opens: null,
+    }));
+    render(page(model));
+    slide(41);
+    press(43);
+    await act(async () => asked[0]!.answer(block(41, 20, 10)));
+    expect(wide()).toBe(43);
+    act(() => vi.advanceTimersByTime(60));
+    press(44);
+    expect(wide()).toBe(44);
+    expect(asked).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(65));
+    expect(asked.map((q) => q.sizes.wide)).toEqual([41, 44]);
+    press(45);
+    await letGo();
+    expect(asked.map((q) => [q.sizes.wide, q.fine])).toEqual([[41, false], [44, false], [45, true]]);
+    await act(async () => asked[2]!.answer(block(45, 20, 10)));
+    await act(async () => asked[1]!.answer(block(44, 20, 10)));
+    expect(seen).toMatchObject({ sizes: { wide: 45 }, settled: true });
+    act(() => vi.advanceTimersByTime(500));
+    expect(asked).toHaveLength(3);
+  });
+
+  it("shares a bracketed assembly estimate until a pause or release", async () => {
+    const pair = (width: number): Mesh => ({
+      ...block(width, 20, 10),
+      parts: ["Base", "Arm"].map((name) => ({ name, triangles: 6, lies_on: "", size_mm: [width, 20, 10], opens: null })),
+    });
+    const model = { ...at(1, 40), mesh: pair(40) };
+    let other: ReturnType<typeof useMoving> = null;
+    const Subscriber = () => {
+      other = useMoving(model);
+      return null;
+    };
+    render(<>{page(model)}<Subscriber /></>);
+    slide(60);
+    await act(async () => asked[0]!.answer(pair(60)));
+    press(50);
+    expect(seen).toMatchObject({ settled: false, stand: { share: 0.5 } });
+    expect(other).toBe(seen);
+    act(() => vi.advanceTimersByTime(200));
+    press(46);
+    act(() => vi.advanceTimersByTime(210));
+    expect(wide()).toBe(46);
+    expect(asked).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(250));
+    press(48);
+    await letGo();
+    expect(asked.map((q) => [q.sizes.wide, q.fine])).toEqual([[60, false], [46, false], [48, true]]);
+    await act(async () => asked[2]!.answer(pair(48)));
+    await act(async () => asked[1]!.answer(pair(46)));
+    expect(seen).toMatchObject({ sizes: { wide: 48 }, settled: true });
+  });
+
+  it("defers costly speculative previews during a dense drag and sends the final immediately", async () => {
+    const large = at(1, 40);
+    large.mesh.indices = new Array<number>(360000).fill(0);
+    const { container } = render(page(large));
+    fireEvent.pointerEnter(container.querySelectorAll(".one-size")[1]!);
+    act(() => vi.advanceTimersByTime(600));
+    expect(asked).toHaveLength(0);
+    slide(45);
+    act(() => vi.advanceTimersByTime(150));
+    press(46);
+    expect(wide()).toBe(46);
+    expect(asked).toHaveLength(0);
+    await letGo();
+    expect(asked.map((q) => [q.sizes.wide, q.fine])).toEqual([[46, true]]);
+    await act(async () => asked[0]!.answer(block(46, 20, 10)));
+    act(() => vi.advanceTimersByTime(2000));
+    expect(asked).toHaveLength(1);
+    slide(49);
+    act(() => vi.advanceTimersByTime(500));
+    expect(asked.map((q) => [q.sizes.wide, q.fine])).toEqual([[46, true], [49, false]]);
+  });
+
+  it("waits for the page to catch up before treating a slow frame as a pause", async () => {
+    const large = at(1, 40);
+    large.mesh.indices = new Array<number>(360000).fill(0);
+    const pending = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((call) => {
+      pending.set(++id, call);
+      return id;
+    });
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((key) => { pending.delete(key); });
+    const frames = (...delays: number[]) => act(() => {
+      for (const elapsed of delays) {
+        vi.advanceTimersByTime(elapsed);
+        const due = [...pending.values()];
+        pending.clear();
+        for (const call of due) call(performance.now());
+      }
+    });
+    try {
+      const { rerender } = render(page(large));
+      slide(45);
+      // A recorded scrub stalled for 746 ms and then delivered three frames in 9 ms.
+      frames(7, 746, 1, 8);
+      expect(asked).toHaveLength(0);
+      press(46);
+      frames(100, 100, 100, 100);
+      expect(asked.map((one) => [one.sizes.wide, one.fine])).toEqual([[46, false]]);
+      press(47);
+      frames(800);
+      await act(async () => asked[0]!.answer(block(46, 20, 10)));
+      expect(asked).toHaveLength(1);
+      expect(wide()).toBe(47);
+      press(44);
+      await letGo();
+      expect(asked.map((one) => [one.sizes.wide, one.fine])).toEqual([[46, false], [44, true]]);
+      expect(pending.size).toBe(0);
+      await act(async () => asked[1]!.answer(block(44, 20, 10)));
+      expect(seen?.settled).toBe(true);
+      slide(49);
+      rerender(page(at(2, 40)));
+      expect(pending.size).toBe(0);
+      frames(100, 100, 100, 100);
+      expect(asked).toHaveLength(2);
+    } finally {
+      request.mockRestore();
+      cancel.mockRestore();
+    }
+  });
+
+  it("does not let an old answer start another dense build in the middle of a drag", async () => {
+    const large = at(1, 40);
+    large.mesh.indices = new Array<number>(360000).fill(0);
+    render(page(large));
+    slide(45);
+    act(() => vi.advanceTimersByTime(500));
+    slide(46);
+    const late = block(45, 20, 10);
+    await act(async () => asked[0]!.answer(late));
+    expect(asked).toHaveLength(1);
+    expect(seen?.stand).toMatchObject({ mesh: large.mesh });
+    slide(47);
+    await letGo();
+    expect(asked.map((q) => [q.sizes.wide, q.fine])).toEqual([[45, false], [47, true]]);
+    await act(async () => asked[1]!.answer(block(47, 20, 10)));
+    act(() => vi.advanceTimersByTime(500));
+    expect(asked).toHaveLength(2);
+  });
+
+  it("can always reset to the saved mesh even after preview eviction", async () => {
+    render(page(at(1, 40)));
+    slide(41);
+    for (let to = 41; to <= 52; to++) {
+      if (to > 41) press(to);
+      await act(async () => asked.at(-1)!.answer(block(to, 20, 10)));
+    }
+    await letGo();
+    await act(async () => asked.at(-1)!.answer(block(52, 20, 10)));
+    const count = asked.length;
+    await act(async () => changes.reset());
+    expect(seen).toBeNull();
+    expect(asked).toHaveLength(count);
+  });
+
+  it("keeps an exact release through a long scrub and undo, even if a rough answer arrives last", async () => {
+    render(page(at(1, 40)));
+    await pull(50);
+    const exact = block(50, 20, 10);
+    await act(async () => asked[1]!.answer(exact));
+    await act(async () => asked[0]!.answer(block(50, 20, 9)));
+    slide(51);
+    for (let to = 51; to <= 62; to++) {
+      if (to > 51) press(to);
+      await act(async () => asked.at(-1)!.answer(block(to, 20, 10)));
+    }
+    await letGo();
+    await act(async () => asked.at(-1)!.answer(block(62, 20, 10)));
+    const sent = asked.length;
+    await act(async () => changes.undo!());
+    expect(asked).toHaveLength(sent);
+    expect(seen?.settled).toBe(true);
+    expect(seen && "mesh" in seen.stand && seen.stand.mesh).toBe(exact);
+    expect(written.at(-1)).toEqual([1, { wide: 50 }]);
+  });
+
+  it("promotes a repeated final so a later release evicts the least recently used one", async () => {
+    const large = at(1, 40);
+    large.mesh.indices = new Array<number>(360000).fill(0);
+    render(page(large));
+    for (let to = 41; to <= 48; to++) {
+      await pull(to);
+      await act(async () => asked.at(-1)!.answer(block(to, 20, 10)));
+    }
+    await pull(41);
+    expect(asked).toHaveLength(8);
+    await pull(49);
+    await act(async () => asked.at(-1)!.answer(block(49, 20, 10)));
+    await pull(41);
+    expect(asked).toHaveLength(9);
+    expect(seen?.settled).toBe(true);
+    await pull(42);
+    expect(asked).toHaveLength(10);
+    expect(seen?.settled).toBe(false);
+  });
+
+  it("never reuses a final from a replaced program with the same design and version number", async () => {
+    const { rerender } = render(page(at(1, 40)));
+    await pull(50);
+    await act(async () => asked[1]!.answer(block(50, 20, 10)));
+    rerender(page({ ...at(1, 40), code: "a different program" }));
+    expect(seen?.settled).toBe(false);
+    expect(asked).toHaveLength(3);
+    expect(asked.at(-1)?.fine).toBe(true);
+  });
+
+  it("undoes a rapid release without letting the old final evict the displayed mesh", async () => {
+    const large = at(1, 40);
+    large.mesh.indices = new Array<number>(360000).fill(0);
+    render(page(large));
+    const original = block(41, 20, 10);
+    await pull(41);
+    await act(async () => asked[0]!.answer(original));
+    for (let to = 42; to <= 48; to++) {
+      await pull(to);
+      await act(async () => asked.at(-1)!.answer(block(to, 20, 10)));
+    }
+    await pull(49);
+    for (let step = 0; step < 8; step++) await act(async () => changes.undo!());
+    await act(async () => asked[8]!.answer(block(49, 20, 10)));
+    expect(asked).toHaveLength(9);
+    expect(seen?.settled).toBe(true);
+    expect(seen && "mesh" in seen.stand && seen.stand.mesh).toBe(original);
+  });
+
+  it("identifies the temporary preview until a fine mesh matches this release", async () => {
+    render(page(at(1, 40)));
+    expect(screen.queryByText("Preview")).toBeNull();
+    slide(53);
+    expect(screen.getByText("Preview")).toBeVisible();
+    await act(async () => asked[0]!.answer(block(53, 20, 10)));
+    await letGo();
+    expect(screen.getByText("Preview")).toBeVisible();
+    await act(async () => asked.at(-1)!.answer(block(53, 20, 10)));
+    expect(screen.queryByText("Preview")).toBeNull();
+  });
+
+  it("retries the same target when a previous release fails during a new drag", async () => {
+    const large = at(1, 40);
+    large.mesh.indices = new Array<number>(360000).fill(0);
+    render(page(large));
+    await pull(55);
+    slide(56);
+    slide(55);
+    await act(async () => asked[0]!.refuse("The drawing timed out."));
+    await letGo();
+    expect(asked.map((one) => [one.sizes.wide, one.fine])).toEqual([[55, true], [55, true]]);
+    await act(async () => asked[1]!.answer(block(55, 20, 10)));
+    expect(seen?.settled).toBe(true);
+  });
+
+  it("lets the person retry the same size after a failed final build", async () => {
+    onTrouble(vi.fn());
+    render(page(at(1, 40)));
+    await pull(55);
+    await act(async () => asked.at(-1)!.refuse("The drawing timed out."));
+    expect(slider()).toHaveValue("40");
+    const sent = asked.length;
+    await pull(55);
+    await act(async () => vi.advanceTimersByTime(1200));
+    expect(asked.slice(sent).some((one) => one.fine && one.sizes.wide === 55)).toBe(true);
+    await act(async () => asked.findLast((one) => one.fine)!.answer(block(55, 20, 10)));
+    expect(seen?.settled).toBe(true);
   });
 
   it("keeps the change when nobody answers", async () => {

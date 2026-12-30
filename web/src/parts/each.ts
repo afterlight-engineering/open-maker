@@ -10,41 +10,50 @@ export interface OfPart extends PartGeometry {
 }
 
 const windows = new WeakMap<BufferGeometry, BufferGeometry[]>();
-const known = new WeakMap<PartGeometry, OfPart[]>();
+// Stretching creates a new whole each time, but leaves the local vertices
+// alone. Retain only the last set of local bounds per surface.
+const known = new WeakMap<BufferGeometry, {
+  whole: PartGeometry; position: BufferAttribute; version: number; counts: number[]; each: OfPart[];
+}>();
 const AS_IT_IS = [1, 1, 1] as const;
 
 export function eachOf(whole: PartGeometry): OfPart[] {
-  const before = known.get(whole);
-  if (before) return before;
+  const before = known.get(whole.surface);
+  const position = whole.surface.getAttribute("position") as BufferAttribute;
+  const reusable = before && before.position === position && before.version === position.version &&
+    before.counts.length === whole.parts.length && whole.parts.every((part, i) => part.triangles === before.counts[i]);
+  if (reusable && before.whole === whole) return before.each;
   const begins = beginnings(whole.parts);
   const until = whole.parts.map((part, at) => begins[at]! + part.triangles);
   const surfaces = windowsOn(whole.surface, begins.map((from, at) => [from * 3, (until[at]! - from) * 3]));
   const edge = (triangle: number) => firstFrom(whole.sides, triangle * 3);
   const edges = windowsOn(whole.edges, begins.map((from, at) => [edge(from) * 2, (edge(until[at]!) - edge(from)) * 2]));
-  const corners = whole.surface.getAttribute("position").array;
   const each = begins.map((from, at): OfPart => {
-    const own = around(corners, from * 9, until[at]! * 9);
+    const own = reusable ? before.each[at]!.own : around(position.array, from * 9, until[at]! * 9);
     for (const one of [surfaces[at]!, edges[at]!]) [one.boundingBox, one.boundingSphere] = [own, own.getBoundingSphere(new Sphere())];
     return { ...whole, surface: surfaces[at]!, edges: edges[at]!, stretch: AS_IT_IS, own };
   });
-  known.set(whole, each);
+  const counts = reusable ? before.counts : whole.parts.map((part) => part.triangles);
+  known.set(whole.surface, { whole, position, version: position.version, counts, each });
   return each;
 }
 
 /** They share their corners with the whole, so they are given back together with it. */
 function windowsOn(whole: BufferGeometry, ranges: [number, number][]): BufferGeometry[] {
-  let some = windows.get(whole);
-  if (!some) {
-    some = ranges.map(() => {
-      const one = new BufferGeometry();
-      for (const [name, corners] of Object.entries(whole.attributes)) one.setAttribute(name, corners as BufferAttribute);
-      return one;
-    });
-    windows.set(whole, some);
-    const all = some;
-    whole.addEventListener("dispose", () => all.forEach((one) => one.dispose()));
-  }
-  ranges.forEach(([from, many], at) => some[at]!.setDrawRange(from, many));
+  const before = windows.get(whole);
+  if (before?.length === ranges.length && before.every((one, i) =>
+    one.drawRange.start === ranges[i]![0] && one.drawRange.count === ranges[i]![1] &&
+    one.getAttribute("position") === whole.getAttribute("position") && one.index === whole.index)) return before;
+  if (before) before.forEach((one) => one.dispose());
+  else whole.addEventListener("dispose", () => windows.get(whole)?.forEach((one) => one.dispose()));
+  const some = ranges.map(([from, many]) => {
+    const one = new BufferGeometry();
+    for (const [name, corners] of Object.entries(whole.attributes)) one.setAttribute(name, corners as BufferAttribute);
+    one.setIndex(whole.index);
+    one.setDrawRange(from, many);
+    return one;
+  });
+  windows.set(whole, some);
   return some;
 }
 
@@ -100,15 +109,14 @@ export function asItStands(whole: PartGeometry): PartGeometry {
   const before = standing.get(whole);
   if (before) return before;
   const poses = posesOf(whole.parts, undefined, 0, [], whole.parts.map((part) => part.bends?.at ?? 0));
-  const lines = Float32Array.from(whole.edges.getAttribute("position").array);
+  const edges = whole.edges.toNonIndexed();
+  const lines = edges.getAttribute("position").array;
   const [corner, box] = [new Vector3(), new Box3()];
   eachOf(whole).forEach(({ edges, own }, at) => {
     const { start, count } = edges.drawRange;
     for (let one = start; one < start + count; one += 1) corner.fromArray(lines, one * 3).applyMatrix4(poses[at]!).toArray(lines, one * 3);
     box.union(own.clone().applyMatrix4(poses[at]!));
   });
-  const edges = new BufferGeometry();
-  edges.setAttribute("position", new BufferAttribute(lines, 3));
   whole.edges.addEventListener("dispose", () => edges.dispose());
   const stands = { ...whole, edges, box };
   standing.set(whole, stands);

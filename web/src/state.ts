@@ -200,9 +200,32 @@ export function useMaker() {
     painting.current = painting.current.then(() => api.paint(design.id, filament, part, keepParts)).then(() => undefined, (error) => { put(design); change({ trouble: said(error) }); });
   }, [change]);
 
+  /** A lock belongs to the design. Only update the lock list, and only while the same version is still in view. */
+  const locking = useRef<{ version: Version; done: Promise<boolean> } | null>(null);
+  const [pendingLock, setPendingLock] = useState(false);
+  const lock = (name: string, locked: boolean) => {
+    const { design, version } = now;
+    if (!design || !version?.ours || version !== latest.current.version || now.working || now.drawing || now.settling || locking.current) return;
+    const put = (names: string[] | undefined, trouble: string | null = null) => setNow((before) => before.version === version && before.design?.id === design.id
+      ? { ...before, design: { ...before.design, locked: names }, trouble } : before);
+    const names = design.locked ?? [];
+    put(locked ? [...names, name] : names.filter((one) => one !== name));
+    setPendingLock(true);
+    const done = written().then(() => api.sizeLock(design.id, version.number, name, locked)).then(
+      (reply) => { put(reply.design.locked); return true; },
+      (error: unknown) => { put(design.locked, said(error)); return false; },
+    ).finally(() => {
+      locking.current = null;
+      setPendingLock(false);
+    });
+    locking.current = { version, done };
+    return done;
+  };
+
   const drawn = useCallback(async (work: () => Promise<{ design: Design; version: Version }>, how: "drawing" | "settling" = "drawing") => {
     change({ [how]: true, trouble: null });
     try {
+      if (locking.current && locking.current.version === latest.current.version) await locking.current.done;
       await written();
       const { design, version } = await work();
       bring(version, design.unsaved?.[version.number]);
@@ -374,6 +397,9 @@ export function useMaker() {
 
   /** Says whether it was sent: when it was not, the words stay where they were typed. `into`: the folder for a new design. */
   const send = async (message: string, spot: AreaSelection | null, files: Card[], into: Where | null = null): Promise<boolean> => {
+    // A message sent immediately after a lock must never get ahead of it. Keep the words if the lock failed.
+    const pending = locking.current;
+    if (pending && pending.version === latest.current.version && (!await pending.done || latest.current.version !== pending.version)) return false;
     if (opening.current) { // its words stand there at once, and go to the design as soon as that is open
       setNow((before) => ({ ...before, talk: [{ who: "you", text: message }, { who: "ai", text: "" }], working: true }));
       await opening.current;
@@ -461,6 +487,8 @@ export function useMaker() {
       done: (failed: boolean) => setNow((current) => current.pendingSetup?.[0] === request
         ? { ...current, ignoreSetup: failed, pendingSetup: failed ? [] : current.pendingSetup.slice(1) } : current),
     },
+    lock,
+    locking: pendingLock,
     refresh,
     send,
     ai: {

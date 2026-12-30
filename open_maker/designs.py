@@ -13,6 +13,7 @@
         1/part.stl           version 1 as a mesh
         1/version.json       its sizes, how its joints were left, how large all of it is, and what it says about itself
         1/part.step          its exact shape, once somebody saved it that way
+        1/rounded.step       the matching surface for a rounded loft mesh
         1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
         1/steps.json         how it is put together, once an AI has said it (steps/kept.py)
         files/               what you brought along (brought.py)
@@ -42,6 +43,7 @@ import errno
 import functools
 import hashlib
 import hmac
+import io
 import itertools
 import json
 import os
@@ -50,6 +52,7 @@ import secrets
 import shutil
 import threading
 import time
+import tokenize
 import unicodedata
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Iterator
@@ -63,6 +66,7 @@ from .engine import Drawing
 from .engine.box import MAX_STL_BYTES
 from .engine.errors import MakerError
 from .engine.geometry import is_number, size_mm
+from .engine.program import BOUND_KEYS, MAX_SOURCE_CHARS, ROUNDED_LOFT
 from .engine.stl import Triangle, read_stl_bytes
 from .filaments.filament import Filament, sound
 from .parts import named
@@ -76,9 +80,11 @@ _KEY = re.compile(r"[0-9a-f]{12}\Z")
 CONVERSATION = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")  # how Claude Code numbers them. To be used with fullmatch
 _NOT_IN_A_NAME = re.compile(r'[/\\:*?"<>|\x00-\x1f]')  # on a Mac, on Windows, or on a drive that both read
 FORMAT = 1
+DESIGN_FORMAT = 2  # only design.json, and only for a history the first reader cannot safely edit
 MAX_TITLE = 80
 MAX_FOLDER = 60
 MESHES_IN_MEMORY = 4
+CACHED_TRIANGLES = 300_000  # across all saved versions. Larger meshes can always be read back from disk.
 
 
 def now() -> str:
@@ -131,6 +137,21 @@ def _read(folder: Path, *way: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise MakerError(404, "unknown_design", "This design's files are damaged.")
     return value
+
+
+def _new_features(code: str, schema: dict[str, Any], pieces: int) -> bool:
+    # The first reader drops every part name when a design exceeds its old limit.
+    if pieces > 12 or code.startswith(ROUNDED_LOFT):
+        return True
+    if any(not isinstance(spec, dict) or "kind" in spec or not BOUND_KEYS.isdisjoint(spec) for spec in schema.values()):
+        return True
+    if "maker_" not in code:
+        return False
+    try:
+        tokens = tokenize.generate_tokens(io.StringIO(code).readline)
+        return any(t.type == tokenize.NAME and t.string in {"maker_coil", "maker_vessel", "maker_copies"} for t in tokens)
+    except (SyntaxError, tokenize.TokenError):
+        return True
 
 
 @dataclass(frozen=True)
@@ -189,13 +210,24 @@ class Design:
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     seen: tuple[str, ...] = field(default=(), repr=False, compare=False)  # its files as this Open Maker read or wrote them last
 
+    locked: tuple[str, ...] = ()  # the names whose shown values the AI must preserve
+    reader: int | None = FORMAT  # None until we have checked a history saved before this distinction
+
+    def pinned(self, version: Version) -> dict[str, float]:
+        """AI changes can only start from the locked values the person sees."""
+        pins = {k: version.sizes[k] for k in self.locked if k in version.sizes}
+        draft = self.unsaved.get(str(version.number), {}).get("sizes", {})
+        if any(draft.get(key, value) != value for key, value in pins.items()):
+            raise MakerError(409, "locked_draft", "A locked slider has unsaved changes. Save those changes before editing with AI.")
+        return pins
+
     def same_as(self, other: Design) -> bool:
         """The same design and as far, and not a copy that somebody has worked on."""
 
-        return all(getattr(self, what) == getattr(other, what) for what in ("made_at", "versions", "title", "named", "archived", "filament", "dressed"))
+        return all(getattr(self, what) == getattr(other, what) for what in ("made_at", "versions", "title", "named", "archived", "filament", "dressed", "locked"))
 
     def describe(self) -> dict[str, Any]:
-        return {"id": self.id, "title": self.title, "made_at": self.made_at, "shown": self.shown, "versions": self.versions, "archived": self.archived, **({"filament": self.filament} if self.filament else {}), **({"dressed": self.dressed} if self.dressed else {}), **({"unsaved": self.unsaved} if self.unsaved else {})}
+        return {"id": self.id, "title": self.title, "made_at": self.made_at, "shown": self.shown, "versions": self.versions, "archived": self.archived, **({"filament": self.filament} if self.filament else {}), **({"dressed": self.dressed} if self.dressed else {}), **({"unsaved": self.unsaved} if self.unsaved else {}), **({"locked": list(self.locked)} if self.locked else {})}
 
 
 def writes(method: Callable[..., Any]) -> Callable[..., Any]:
@@ -358,10 +390,12 @@ class Designs:
             if there == design.seen or not there[0]:
                 return
             now_ = self._load(design.id, design.folder)
-            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "web", "seen"):
+            for what in ("title", "shown", "versions", "sessions", "named", "archived", "filament", "painted", "dressed", "unsaved", "web", "locked", "reader", "seen"):
                 setattr(design, what, getattr(now_, what))
-        except MakerError:
-            pass  # damaged there, and whole here: then what is here is written
+        except MakerError as error:
+            if error.code == "newer_design":
+                raise
+            # Damaged there, and whole here: then what is here is written.
         finally:
             design.lock.release()
 
@@ -507,7 +541,7 @@ class Designs:
     def _load(design_id: str, folder: Path) -> Design:
         seen = _as_it_lies(folder)
         kept = _read(folder, "design.json")
-        if type(kept.get("format")) is not int or kept["format"] > FORMAT:
+        if type(kept.get("format")) is not int or kept["format"] > DESIGN_FORMAT:
             raise MakerError(409, "newer_design", "This design was saved by a newer Open Maker. Update this one to open it.")
         try:
             versions = [
@@ -516,9 +550,28 @@ class Designs:
             ]
             # Only a number: this file may be from anybody, and what stands here goes to a program.
             sessions = {str(ai): session for ai, session in dict(kept.get("sessions", {})).items() if isinstance(session, str) and CONVERSATION.fullmatch(session)}
-            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), kept.get("web") is True, seen=seen)
+            pins = kept.get("locked")
+            locked = tuple(dict.fromkeys(k for k in pins if isinstance(k, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", k))) if isinstance(pins, list) else ()
+            return Design(design_id, folder, tidy(str(kept.get("title", design_id))), str(kept.get("made_at", "")), int(kept.get("shown", 0)), versions, sessions, kept.get("named") is True, kept.get("archived") is True, sound(kept.get("filament")), kept.get("painted") is True, _dressed(folder), _unsaved(kept.get("unsaved"), versions), kept.get("web") is True, seen=seen, locked=locked, reader=DESIGN_FORMAT if kept["format"] == DESIGN_FORMAT else None)
         except (KeyError, TypeError, ValueError) as exc:
             raise MakerError(404, "unknown_design", "This design's files are damaged.") from exc
+
+    @writes
+    def size_lock(self, design: Design, number: Any, name: Any, locked: Any) -> None:
+        """Protect the value on the shown version. A manual edit or a change of version sets a new value."""
+        with design.lock:
+            if type(number) is not int or number != design.shown or not number:
+                raise MakerError(409, "changed_version", "The shown version has changed. Open it again.")
+            version = self.version(design, number)
+            if not version.ours or not isinstance(name, str) or name not in version.sizes or type(locked) is not bool:
+                raise MakerError(422, "bad_lock", "Choose an editable slider on this version and say whether to lock it.")
+            previous = design.locked
+            design.locked = tuple(sorted(set(previous) | {name} if locked else set(previous) - {name}))
+            try:
+                self._save(design)
+            except (MakerError, OSError):
+                design.locked = previous
+                raise
 
     @writes
     def rename(self, design: Design, title: Any, by_hand: bool = False) -> None:
@@ -589,11 +642,37 @@ class Designs:
             said = inside(design.folder, "talk.json").read_bytes()
         return self._mark(f"alone {design.id} {hashlib.sha256(said).hexdigest()}")
 
+    @staticmethod
+    def needs_new_reader(design: Design) -> bool:
+        """A previous build could save the new features under the first format. Check each version without running it."""
+        if design.locked or design.reader == DESIGN_FORMAT:
+            return True
+        if design.reader == FORMAT:
+            return False
+        try:
+            for version in design.versions:
+                number = str(version["number"])
+                if not all(inside(design.folder, number, name).is_file() for name in ("version.json", "part.py", "part.stl")):
+                    return True
+                about = _read(design.folder, number, "version.json")
+                schema, parts = about.get("schema"), about.get("parts", [])
+                if about.get("format", FORMAT) != FORMAT or not isinstance(schema, dict) or not isinstance(parts, list):
+                    return True
+                with inside(design.folder, number, "part.py").open(encoding="utf-8") as source:
+                    code = source.read(MAX_SOURCE_CHARS + 1)
+                if not code.strip() or len(code) > MAX_SOURCE_CHARS or _new_features(code, schema, len(parts)):
+                    return True
+        except (OSError, ValueError):
+            return True
+        return False
+
     def _save(self, design: Design, alone: bool | None = None) -> None:
         kept = {what: value for what, value in design.describe().items() if what != "dressed"}
         if self.alone(design) if alone is None else alone:
             kept["alone"] = self._mark_of_alone(design)
-        write(design.folder / "design.json", as_json({"format": FORMAT, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions, **({"web": True} if design.web else {})}))
+        reader = DESIGN_FORMAT if self.needs_new_reader(design) else FORMAT
+        write(design.folder / "design.json", as_json({"format": reader, **kept, "named": design.named, "painted": design.painted, "sessions": design.sessions, **({"web": True} if design.web else {})}))
+        design.reader = reader
         design.seen = _as_it_lies(design.folder)
 
     def _size_of(self, design: Design) -> list[float] | None:
@@ -626,7 +705,7 @@ class Designs:
         words = numbered[1] if numbered and numbered[1].casefold() in titles else design.title
         title = next(says for number in itertools.count(2) if (says := f"{words[: MAX_TITLE - 5].rstrip()} {number}").casefold() not in titles)
         with design.lock:
-            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed, web=design.web)
+            twin = Design(_new_id(title), design.folder, title, now(), design.shown, [dict(one) for one in design.versions], named=design.named, filament=design.filament, painted=design.painted, dressed=design.dressed, web=design.web, locked=design.locked, reader=design.reader)
             place, beside = design.folder.parent / twin.id, design.folder.parent / f".{twin.id}"
             try:
                 beside.mkdir()
@@ -944,10 +1023,17 @@ class Designs:
             self._save(design)
 
     @writes
-    def add(self, design: Design, drawn: Drawing, why: str, bent: dict[str, float] | None = None, saves: int = 0) -> Version:
+    def add(self, design: Design, drawn: Drawing, why: str, bent: dict[str, float] | None = None, saves: int = 0, *, ai_before: Version | None = None) -> Version:
         """``bent``: its joints as somebody left them. ``saves``: the version whose changes by hand it holds, so that they wait no longer."""
 
         with design.lock:
+            # Recheck after catching up with other windows, before creating any files.
+            if ai_before is not None and design.locked:
+                if design.shown != ai_before.number:
+                    raise MakerError(409, "changed_version", "The shown version changed. Read the design again.")
+                for key, value in design.pinned(ai_before).items():
+                    if drawn.sizes.get(key) != value or drawn.schema.get(key, {}).get("kind") != ai_before.schema[key].get("kind"):
+                        raise MakerError(422, "locked_size", f"Keep the locked slider {key} at {value:g} with the same kind.")
             last = max((one["number"] for one in design.versions), default=0)
             number = next(one for one in itertools.count(last + 1) if not os.path.lexists(design.folder / str(one)))  # never into one that is there
             made_at = now()
@@ -957,6 +1043,8 @@ class Designs:
             write(folder / "part.py", drawn.program)
             write(folder / "part.stl", drawn.stl)
             write(folder / "version.json", as_json(about))
+            if _new_features(drawn.program, drawn.schema, len(parts)):
+                design.reader = DESIGN_FORMAT
             design.versions.append({"number": number, "why": why, "made_at": made_at})
             design.shown = number
             design.unsaved.pop(str(saves), None)
@@ -1051,9 +1139,11 @@ class Designs:
         return self._keep(*slot, digest, triangles)
 
     def _keep(self, design_id: str, number: int, digest: bytes, triangles: list[Triangle]) -> list[Triangle]:
+        if len(triangles) > CACHED_TRIANGLES:
+            return triangles
         with self._lock:
             self._meshes[design_id, number] = digest, triangles
-            while len(self._meshes) > MESHES_IN_MEMORY:
+            while len(self._meshes) > MESHES_IN_MEMORY or sum(len(mesh) for _, mesh in self._meshes.values()) > CACHED_TRIANGLES:
                 self._meshes.popitem(last=False)
         return triangles
 
