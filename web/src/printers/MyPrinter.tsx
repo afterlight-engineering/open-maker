@@ -15,6 +15,10 @@ const inWords = ({ name, size, kind }: Printer) => `${name || "My own"}, ${size.
 const WORKSHOP = "workshop";
 const DEFAULT_VOLUME = "256 × 256 × 256 mm";
 
+export function EstimatedFit() {
+  return <p className="hint">No printer selected. Fit is estimated using a {DEFAULT_VOLUME} build volume.</p>;
+}
+
 interface PickPrinterProps {
   printer: Printer | null;
   forDesign?: boolean;
@@ -88,7 +92,7 @@ export function DesignPrinter({ printer, design, own, rests = false, onChoose }:
   const active = own ?? printer;
   return (
     <div className="design-printer">
-      <p className="hint">{own ? "Printer for this design: " : "Workshop printer: "}{active ? inWords(active) : DEFAULT_VOLUME}</p>
+      {active ? <p className="hint">{own ? "Printer for this design: " : "Workshop printer: "}{inWords(active)}</p> : <EstimatedFit />}
       <button type="button" className="quiet-press" disabled={rests} aria-expanded={changing} onClick={() => setChanging(!changing)}>Change printer for this design</button>
       {changing ? <PickPrinter printer={own ?? null} forDesign workshop={printer} rests={rests} onChoose={(wanted) => onChoose(wanted, design)} /> : null}
     </div>

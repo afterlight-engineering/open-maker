@@ -495,7 +495,7 @@ it("reviews slice settings inside Adjust and reuses the checked setup in Prepare
   });
   const adjust = within(await screen.findByRole("region", { name: "Adjust" }));
   expect(advice).not.toHaveBeenCalled();
-  fireEvent.click(adjust.getByText("Check slice settings with Claude Code"));
+  fireEvent.click(await adjust.findByText("Check slice settings with Claude Code"));
   expect(await adjust.findByText(/0.12 mm layers/)).toBeVisible();
   expect(step("Adjust")).toHaveAttribute("aria-current", "step");
   expect(screen.getByText("Design preview")).not.toHaveAttribute("data-plate");
@@ -574,4 +574,12 @@ it.each([true, false])("shows local G-code differences and only reviews with Cod
   expect(await screen.findByText("Walls · requested 2, file 3")).toBeVisible();
   if (withAI) expect(await screen.findByText(/Review the extra wall\./)).toBeVisible();
   expect(final).toEqual(withAI ? [{ job: "retained", advice_provider: "codex" }] : []);
+});
+
+it("keeps the AI button out of Adjust when only a plugin is available", async () => {
+  const { calls } = openDesign(false, true);
+  const adjust = within(await screen.findByRole("region", { name: "Adjust" }));
+  expect(await adjust.findByText(/AI settings need OrcaSlicer or Bambu Studio/)).toBeVisible();
+  expect(adjust.queryByText(/Check slice settings with/)).toBeNull();
+  expect(calls.every(one => one.path === "/api/printing")).toBe(true);
 });

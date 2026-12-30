@@ -34,11 +34,21 @@ interface Settings {
   plate_type?: string;
 }
 
-export function useSlicers(initial = "") {
+export function useSlicers(initial = "", active = true) {
   const [slicers, setSlicers] = useState<SlicerDevice[]>();
   const [slicer, setSlicer] = useState(initial);
   const [problem, setProblem] = useState("");
+  const [scan, setScan] = useState(0);
+  const [looking, setLooking] = useState(true);
+  function refresh() {
+    setLooking(true);
+    setProblem("");
+    setScan(count => count + 1);
+  }
+  // Returning from Plugins should pick up a newly enabled slicer without resetting a working setup.
+  const paused = !active && !slicers?.length;
   useEffect(() => {
+    if (paused) return;
     let current = true;
     void ask<{ slicers: SlicerDevice[] }>("/api/printing").then(({ slicers }) => {
       if (!current) return;
@@ -47,12 +57,15 @@ export function useSlicers(initial = "") {
         return index < 0 ? NATIVE_SLICERS.length : index;
       };
       const allowed = slicers.filter((one) => one.allowed !== false);
+      setProblem("");
       setSlicers(allowed.sort((a, b) => rank(a) - rank(b)));
       setSlicer((selected) => preferredSlicer(allowed, selected)?.id ?? "");
-    }).catch((error: unknown) => { if (current) setProblem(said(error)); });
+    }).catch((error: unknown) => {
+      if (current) setProblem(said(error));
+    }).finally(() => { if (current) setLooking(false); });
     return () => { current = false; };
-  }, []);
-  return { slicers, slicer, setSlicer, problem };
+  }, [scan, paused]);
+  return { slicers, slicer, setSlicer, problem, refresh, looking, scan };
 }
 
 async function finished(ticket: string, signal: AbortSignal, update: (progress: Running) => void) {
@@ -68,8 +81,10 @@ async function finished(ticket: string, signal: AbortSignal, update: (progress: 
   }
 }
 
-export function usePrinting(design: string, number: number, colour: string, catalogued: boolean, initialSlicer?: string) {
-  const { slicers, slicer, setSlicer, problem: unavailable } = useSlicers(initialSlicer);
+export function usePrinting(design: string, number: number, colour: string, catalogued: boolean, initialSlicer?: string, active = true) {
+  const { slicers: found, slicer: selected, setSlicer, problem: unavailable, refresh, looking, scan } = useSlicers(initialSlicer, active);
+  const slicers = looking || unavailable ? undefined : found;
+  const slicer = slicers ? selected : "";
   const [step, setStep] = useState<"choose" | "settings" | "slicing" | "review">("choose");
   const [problem, setProblem] = useState("");
   const [progress, setProgress] = useState<Running>({ state: "running" });
@@ -78,7 +93,7 @@ export function usePrinting(design: string, number: number, colour: string, cata
   const openedSlicer = useRef<{ id: string; result: Promise<SlicerInfo> } | undefined>(undefined);
   const native = slicers?.find((one) => one.id === slicer)?.native === true;
   const inspectSlicer = useCallback((printer: string, nozzle?: number) => {
-    const id = JSON.stringify([slicer, printer, nozzle, design, number, colour, catalogued]);
+    const id = JSON.stringify([scan, slicer, printer, nozzle, design, number, colour, catalogued]);
     if (openedSlicer.current?.id === id) return openedSlicer.current.result;
     // The local engine permits one session at a time, including a profile lookup.
     const previous = openedSlicer.current?.result;
@@ -99,7 +114,7 @@ export function usePrinting(design: string, number: number, colour: string, cata
     openedSlicer.current = { id, result };
     void result.catch(() => { if (openedSlicer.current?.result === result) openedSlicer.current = undefined; });
     return result;
-  }, [native, slicer, design, number, colour, catalogued]);
+  }, [scan, native, slicer, design, number, colour, catalogued]);
 
   async function measure(settings: Settings, printer: string, expected?: Expected[]) {
     if (current.current || !printer || !slicer) return;
@@ -156,5 +171,10 @@ export function usePrinting(design: string, number: number, colour: string, cata
     setStep("review");
   }
 
-  return { slicers, slicer, setSlicer, step, setStep, measure, native, inspectSlicer, progress, edit, resume, problem: unavailable || problem };
+  function refreshSlicers() {
+    setProblem("");
+    refresh();
+  }
+
+  return { slicers, slicer, setSlicer, refreshSlicers, step, setStep, measure, native, inspectSlicer, progress, edit, resume, problem: unavailable || problem };
 }

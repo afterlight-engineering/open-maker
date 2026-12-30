@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Filament, Version } from "../api/types";
 import { CheckList, type Checks } from "../components/Checks";
 import { Icon, IconButton } from "../components/Icon";
+import { EstimatedFit } from "../printers/MyPrinter";
 import { useSizes } from "../live/live";
 import type { SliceSource } from "./SlicePreview";
 import { PrintPath } from "./PrintPath";
@@ -32,6 +33,7 @@ interface Props {
   onArrangement?: ComponentProps<typeof PrintPanel>["onArrangement"];
   onDownload?: ComponentProps<typeof PrintPanel>["onDownload"];
   onPreview?: ((source: SliceSource | null) => void) | undefined;
+  onPlugins?: () => void;
   onFold: () => void;
 }
 
@@ -39,7 +41,7 @@ export function PrintCard({ ref, children }: { ref?: Ref<HTMLElement>; children?
   return <section ref={ref} className="card adjust print-sidebar" id="print-sidebar" aria-labelledby="print-heading" tabIndex={-1}>{children}</section>;
 }
 
-export function PrintSidebar({ reviewing = false, onActivity, aiReady, cli, chatSetup, placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
+export function PrintSidebar({ onPlugins, reviewing = false, onActivity, aiReady, cli, chatSetup, placement, active = true, fixing = false, reviewKey, version, filament, filaments, slicer, printerSetup, checks, unsaved, onBack, onFold, onArrangement, onDownload, onPreview, onColour, previewing }: Props) {
   const held = useSizes(version);
   const moving = held.sizes !== version.sizes;
   const versionKey = `${version.design}/${version.number}`;
@@ -55,7 +57,10 @@ export function PrintSidebar({ reviewing = false, onActivity, aiReady, cli, chat
     if (needsMeasurement) measure();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- measure once when a version needs its checks
   }, [needsMeasurement, versionKey]);
-  const rows = ready ? checks.rows ?? [] : [];
+  const estimated = !printerSetup.model && !printerSetup.workshop;
+  const measured = ready ? checks.rows ?? [] : [];
+  // A generic build volume cannot confirm or rule out a fit on the user's printer.
+  const rows = estimated ? measured.filter(row => !/^fits(-\d+)?$/.test(row.id)) : measured;
   const issues = rows.filter((row) => row.status === "look");
   const passed = rows.filter((row) => row.status === "good");
   const allPassed = passed.length > 0 && passed.length === rows.length;
@@ -89,18 +94,19 @@ export function PrintSidebar({ reviewing = false, onActivity, aiReady, cli, chat
   };
 
   return (
-    <PrintPanel reviewing={reviewing} onActivity={onActivity} chatSetup={chatSetup} aiReady={aiReady} cli={cli} reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onArrangement={onArrangement} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
+    <PrintPanel onPlugins={onPlugins} reviewing={reviewing} onActivity={onActivity} chatSetup={chatSetup} aiReady={aiReady} cli={cli} reviewKey={reviewKey} layout={layout} active={active} onAdjust={onBack} previewing={previewing} onArrangement={onArrangement} onDownload={onDownload} onPreview={onPreview} onColour={onColour} printerSetup={printerSetup} key={versionKey} design={version.design} version={version.number}
       material={filament?.material || "PLA"} colour={filament?.hexes[0]} designFilament={filament} filaments={filaments}
       multipart={!!version.mesh.parts?.length} supports={needsSupports} sliceBlocked={!ready || !rows.length || blocked} initialPrinter={preferred?.printer} initialSlicer={preferred?.slicer || slicer}
       onChooseDevice={(kind, id) => setSelection((before) => ({
         ...(before.design === version.design ? before : { design: version.design, printer: "", slicer: "" }), [kind]: id,
       }))}
       checks={<section className="print-checks" aria-labelledby="print-checks-heading">
+        {estimated && <EstimatedFit />}
         {!allPassed && <div className="print-check-heading">
           {heading}
           <span aria-live="polite">{issues.length ? `${issues.length} to review` : null}</span>
         </div>}
-        {rows.length ? <>
+        {measured.length ? <>
           {issues.length ? <div className="checks print-issues" aria-label="Checks to review">
             <CheckList rows={issues} onFix={checks.onFix} />
           </div> : null}

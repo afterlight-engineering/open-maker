@@ -50,7 +50,7 @@ import { useWaits } from "./waits";
 import { Without3D } from "./Without3D";
 import { below } from "./lib/below";
 import { PrintPage } from "./printing/PrintPage";
-import { cliNames, SliceAdvice } from "./printing/SliceAdvice";
+import { SliceCheck } from "./printing/SliceAdvice";
 import type { SliceSource } from "./printing/SlicePreview";
 import type { PlateOverview } from "./printing/usePlates";
 import { SliceDownload, type SliceFile } from "./printing/SliceDownload";
@@ -361,6 +361,7 @@ export function App() {
   const print = design && version && printRevision ? (
     <PrintSidebar
       key={now.printerChanges}
+      onPlugins={() => setPlace("plugins")}
       reviewKey={printSetup()}
       active={(printing || reviewing) && place === "make"}
       reviewing={reviewing}
@@ -405,13 +406,9 @@ export function App() {
         checks={checks}
         old={now.checks?.old}
         printer={printer}
-        sliceReview={!hosted && aiReady && chosenPrinter?.kind === "filament" && <div className="design-slice-check">
-          {cli && !reviewing && <SliceAdvice cli={cli} />}
-          <button type="button" className="link" aria-expanded={reviewing} onClick={() => setReviewRequest(reviewing ? "" : reviewId)}>
-            {reviewing ? "Hide slice settings" : `Check slice settings with ${cli ? cliNames[cli] : "AI"}`}
-          </button>
-          {reviewing && <p className="hint" role="status">{activity?.values || activity?.status || "Checking the printer setup…"}</p>}
-        </div>}
+        sliceReview={!hosted && aiReady && chosenPrinter?.kind === "filament" &&
+          <SliceCheck cli={cli} reviewing={reviewing} status={activity?.values || activity?.status}
+            toggle={() => setReviewRequest(reviewing ? "" : reviewId)} />}
         checking={checking}
         onChecking={(open) => void check(open ? 1 : 0)}
         saving={now.settling}

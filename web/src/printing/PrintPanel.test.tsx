@@ -403,3 +403,39 @@ test("keeps the slicer’s bed note expandable next to the plate and other warni
   await click("Review plate and filament");
   expect(await take("Download sliced file")).toBeEnabled();
 });
+
+test.each(["empty", "plugin"])("explains missing desktop slicers before asking AI (%s)", async mode => {
+  const { calls } = fixture(mode);
+  const activity = vi.fn();
+  render(<PrintPanel {...props} reviewing aiReady onActivity={activity} />);
+  await waitFor(() => expect(activity).toHaveBeenCalledWith(expect.objectContaining({
+    status: expect.stringContaining("AI settings need OrcaSlicer or Bambu Studio"),
+  })));
+  expect(calls).not.toContain("/advice");
+});
+
+test("uses the estimated volume only as guidance until a printer is selected", async () => {
+  fixture("empty");
+  render(<PrintSidebar printerSetup={{ workshop: null, onChoose: vi.fn() }}
+    version={{ design: "tray", number: 1, size_mm: [30, 20, 10], sizes: {}, schema: {},
+      notes: [], code: "", ours: true, why: "", made_at: "", mesh: { vertices: [], indices: [] } }}
+    unsaved={null} onBack={vi.fn()} onFold={vi.fn()}
+    checks={{ rows: [{ id: "fits", label: "Fits", status: "good", says: "" },
+      { id: "solid", label: "Closed", status: "good", says: "" }], busy: false, onCheck: vi.fn(), onFix: vi.fn() }} />);
+  expect(await screen.findByText(/Fit is estimated using a 256 × 256 × 256 mm/)).toBeVisible();
+  expect(screen.getByText("1 passed")).toBeVisible();
+  expect(screen.queryByText("Fits")).toBeNull();
+});
+
+test("returning from Plugins picks up only approved slicers without opening one", async () => {
+  const { fetch, calls } = fixture("empty");
+  const view = render(<PrintPanel {...props} onPlugins={vi.fn()} />);
+  await click("Open Plugins");
+  view.rerender(<PrintPanel {...props} active={false} />);
+  fetch.mockResolvedValueOnce(Response.json({ ok: true, data: { slicers: [
+    { id: "off", allowed: false }, { id: "enabled", allowed: true },
+  ] } }));
+  view.rerender(<PrintPanel {...props} />);
+  expect(await take("Slicer")).toHaveTextContent("enabled");
+  expect(calls).not.toContain("/open");
+});

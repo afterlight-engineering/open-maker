@@ -54,7 +54,7 @@ export function usePrinterChoices(enabled: boolean, setup: PrinterSetup, slicer:
   const rows = Array.from(knownModels.values(), catalogEntry);
   const preferred = setup.model ?? setup.workshop;
   const byModel = (model: string) => rows.find((one) => one.model === model && !one.unavailable);
-  const first = preferred ? byModel(preferred.name) : byModel("Bambu Lab A1") ?? rows.find((one) => !one.unavailable);
+  const first = preferred ? byModel(preferred.name) : undefined;
   const mismatch = active && preferred && catalogue && !first
     ? `${active} has no compatible profile for ${preferred.name || "your custom printer"}. Choose another printer or slicer.`
     : undefined;
@@ -77,5 +77,9 @@ export function usePrinterChoices(enabled: boolean, setup: PrinterSetup, slicer:
     }
     return loaded.printers.find(one => one.name === name && !one.unavailable && one.kind === "filament");
   }
-  return { rows, first, offered, catalog, browse, lookup, problem: catalogue?.problem ?? mismatch, loading: !catalogue };
+  function clear() {
+    browse("");
+    setCatalogues(new Map());
+  }
+  return { rows, first, offered, catalog, browse, lookup, clear, problem: catalogue?.problem ?? mismatch, loading: !catalogue };
 }

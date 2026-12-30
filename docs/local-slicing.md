@@ -6,7 +6,9 @@ Open Maker can ask an installed OrcaSlicer or Bambu Studio to produce a sliced 3
 
 In **Print**, choose **Add printer**. Give it a name and pick the model, nozzle, material, build plate and filament profile. Leave **Slicer** on **Use default** to follow the default in Print, or choose a specific slicer for this printer. Switching slicers keeps compatible choices and flags anything you need to replace. You can save several setups for the same model. Prepare starts with the first matching saved setup. It remembers your choice of a named profile or **Custom** on this device. A different printer selected for a design takes precedence. Editing a setting in Prepare only affects this slice. Open the saved printer in Print to update or delete it.
 
-Profiles stay in this browser or desktop app. They describe the setup you intend to use and cannot detect the spool on a physical printer. If a saved profile is unavailable, choose another setup or edit it in Print. For a missing slicer, follow the download link in Print, install the app and open it once, then restart Open Maker.
+Profiles stay in this browser or desktop app. They describe the setup you intend to use and cannot detect the spool on a physical printer. If a saved profile is unavailable, choose another setup or edit it in Print. If a slicer is missing, follow its download link in **Print** or **Prepare**, install it and open it once. Select **Refresh slicers** in Open Maker. You can also use **Open Plugins** in Prepare to enable a slicer, or download the model 3MF to slice elsewhere.
+
+If you have no printer or saved setup, choose a printer in **Prepare** before slicing. The estimated 256 × 256 × 256 mm build volume does not count as a passed fit check.
 
 ## From Adjust to a saved file
 

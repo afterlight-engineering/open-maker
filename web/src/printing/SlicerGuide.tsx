@@ -10,10 +10,19 @@ export function SlicerGuide({ installed }: { installed: string[] }) {
   const missing = NATIVE_SLICERS.filter(id => !installed.includes(id));
   if (!missing.length) return null;
   const guide = <div className="slicer-guide">
-    <p>Download a slicer for your computer, install it and open it once. Then restart Open Maker to find its profiles.</p>
+    <p>Install a slicer and open it once. Then select Refresh slicers to find its profiles.</p>
     {missing.map(id => <a key={id} className="link" href={downloads[id]} target="_blank" rel="noopener noreferrer">
       Get {id} <Sign name="out" size="small" />
     </a>)}
   </div>;
   return installed.length ? <details><summary>Set up {missing[0]}</summary>{guide}</details> : guide;
+}
+
+export function SlicerActions({ refresh, disabled, onPlugins }: {
+  refresh: () => void; disabled?: boolean; onPlugins?: (() => void) | undefined;
+}) {
+  return <div className="slicer-actions">
+    <button type="button" className="link" disabled={disabled} onClick={refresh}>Refresh slicers</button>
+    {onPlugins && <button type="button" className="link" onClick={onPlugins}>Open Plugins</button>}
+  </div>;
 }

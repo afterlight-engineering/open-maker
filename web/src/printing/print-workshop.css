@@ -8,7 +8,9 @@
 .workshop-default { padding-bottom: var(--x16); }
 .printer-profiles { padding-bottom: var(--x24); border-bottom: 1px solid var(--rule); }
 .workshop-default p, .printer-profiles p, .slicer-guide p { color: var(--soft); line-height: 1.5; }
-.workshop-default summary { cursor: pointer; font-weight: 500; }
+.slicer-actions { display: flex; flex-wrap: wrap; gap: var(--x12); font-size: var(--text-small); }
+.slicer-guide .link { display: inline-flex; align-items: center; gap: var(--x4); }
+.workshop-default summary, .print-panel details:has(.slicer-guide) summary { cursor: pointer; font-weight: 500; }
 .slicer-guide { justify-items: start; font-size: var(--text-small); }
 details .slicer-guide { padding-top: var(--x8); }
 .profile-heading, .profile-actions { display: flex; align-items: center; gap: var(--x8); flex-wrap: wrap; justify-content: space-between; }

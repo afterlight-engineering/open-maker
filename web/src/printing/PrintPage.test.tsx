@@ -94,14 +94,19 @@ it("edits and removes profiles without silently substituting a missing nozzle", 
   expect(screen.queryByText("Gray")).toBeNull();
 });
 
-it("links only to missing slicers and explains startup detection", async () => {
+it("links only to missing slicers and finds a second installation on refresh", async () => {
   const installed = ["Bambu Studio"];
   fixture(installed);
   render(page);
   fireEvent.click(await screen.findByText("Set up OrcaSlicer"));
   expect(screen.getByRole("link", { name: /Get OrcaSlicer/ })).toHaveAttribute("href", "https://github.com/OrcaSlicer/OrcaSlicer/releases/latest");
   expect(screen.queryByText("Get Bambu Studio")).toBeNull();
-  expect(screen.getByText(/restart Open Maker/i)).toBeVisible();
+  installed.push("OrcaSlicer");
+  await click("Refresh slicers");
+  await waitFor(() => expect(screen.queryByText("Set up OrcaSlicer")).toBeNull());
+  expect(button("Default slicer")).toHaveTextContent("Bambu Studio");
+  await click("Default slicer");
+  expect(await screen.findByText("OrcaSlicer")).toBeVisible();
 });
 
 it("keeps 3MF export and an installation guide in Prepare without an engine", async () => {
@@ -290,4 +295,43 @@ it("keeps fields visible while checking a new slicer and never guesses a replace
   await click("Filament profile"); await click("Another PETG");
   expect(button("Build plate")).toHaveTextContent("Textured");
   expect(button("Save profile")).toBeEnabled();
+});
+
+it("recovers from no slicer, waits for the user's first printer and notices removal", async () => {
+  const installed: string[] = [];
+  const { requests } = fixture(installed);
+  const onPlugins = vi.fn();
+  const onChoose = vi.fn(async () => {});
+  render(<PrintPanel {...props} printerSetup={{ workshop: null, onChoose }} onPlugins={onPlugins} />);
+  await click("Open Plugins");
+  expect(onPlugins).toHaveBeenCalledOnce();
+  installed.push("OrcaSlicer");
+  await click("Refresh slicers");
+  expect(await screen.findByText("Choose one")).toBeVisible();
+  expect(button("Slice")).toBeDisabled();
+  expect(onChoose).not.toHaveBeenCalled();
+  expect(requests.some(one => one.path.endsWith("/open"))).toBe(false);
+  await click("Printer");
+  await click(a1.name);
+  await waitFor(() => expect(button("Slice")).toBeEnabled());
+  expect(onChoose).toHaveBeenCalledOnce();
+  installed.pop();
+  await click("Refresh slicers");
+  expect(await screen.findByRole("button", { name: "Open Plugins" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Slice" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Download 3MF" })).toBeVisible();
+  expect(requests.some(one => one.path.endsWith("/slice"))).toBe(false);
+});
+
+it("retries failed discovery and reloads the same slicer's profiles", async () => {
+  const { requests } = fixture(["Bambu Studio"]);
+  vi.mocked(fetch).mockRejectedValueOnce(new Error("Offline"));
+  render(panel);
+  expect(await screen.findByRole("alert")).toBeVisible();
+  await click("Refresh slicers");
+  await waitFor(() => expect(button("Slice")).toBeEnabled());
+  await click("Refresh slicers");
+  await waitFor(() => expect(button("Slice")).toBeEnabled());
+  expect(requests.filter(one => one.path.endsWith("/open"))).toHaveLength(2);
+  expect(requests.filter(one => one.path.endsWith("/filaments"))).toHaveLength(2);
 });

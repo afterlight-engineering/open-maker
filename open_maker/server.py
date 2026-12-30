@@ -102,7 +102,7 @@ class Maker:
         self.plays = Plays(self.engine, self.designs)
         self.brought = brought.Brought(self.designs, self.settings.folder)
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
-        self.slicers = Registry(self.plugins, {} if hosted.on() else factories())
+        self.slicers = Registry(self.plugins, discover=None if hosted.on() else factories)
         self.slicing = Slicing(self)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)

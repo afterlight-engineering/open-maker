@@ -8,7 +8,7 @@ import { cliNames, SliceAdvice } from "./SliceAdvice";
 import { useSlicePlan, type AdviceCli } from "./useSlicePlan";
 import { said } from "../state";
 import { SliceSettings, type ProcessOption } from "./SliceSettings";
-import { SlicerGuide } from "./SlicerGuide";
+import { SlicerActions, SlicerGuide } from "./SlicerGuide";
 import { describeProfile, matchingFilament, preferProfile, preferredProfile, savedPrinters, type PrinterProfile } from "./PrinterProfiles";
 import { usePrinterChoices, type PrinterSetup } from "./usePrinterChoices";
 import { mainOf, useColour } from "../lib/colours";
@@ -61,6 +61,7 @@ interface Props {
   cli?: AdviceCli | undefined;
   aiReady?: boolean | undefined;
   onActivity?: ((message: SliceActivity | null) => void) | undefined;
+  onPlugins?: (() => void) | undefined;
   initialPrinter?: string | undefined;
   initialSlicer?: string | undefined;
   onChooseDevice?: (kind: "printer" | "slicer", id: string) => void;
@@ -82,19 +83,19 @@ interface Props {
   checks?: ReactNode;
 }
 
-export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
+export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, cli, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
   const [printer, setPrinter] = useState(initialPrinter || "");
   const designColour = mainOf(useColour(design));
   const originalColour = (initialColour || designColour).toLowerCase();
-  const { slicers, slicer, setSlicer, step, setStep, measure, native, inspectSlicer, progress, edit, resume, problem } = usePrinting(design, version, originalColour, !!filaments, initialSlicer || printerSetup.model?.slicer);
+  const { slicers, slicer, setSlicer, refreshSlicers, step, setStep, measure, native, inspectSlicer, progress, edit, resume, problem } = usePrinting(design, version, originalColour, !!filaments, initialSlicer || printerSetup.model?.slicer, active);
   const catalogues = NATIVE_SLICERS.filter((name) => slicers?.some((one) => one.native && one.id === name));
-  const choices = usePrinterChoices(!!slicers, printerSetup, slicer, catalogues);
+  const choices = usePrinterChoices(!!slicer, printerSetup, slicer, catalogues);
   const selected = choices.rows.find((one) => one.id === printer);
   const [choosing, setChoosing] = useState(false);
   const [setupError, setSetupError] = useState("");
   // undefined allows an initial setup. null keeps a manual setup Custom.
   const [loaded, setLoaded] = useState<PrinterProfile | null>();
-  const [profileProblem, setProfileProblem] = useState("");
+  const [profileFailure, setProfileProblem] = useState("");
   // A workshop change can replace the design’s printer without a new revision.
   const bed = JSON.stringify(printerSetup.model ?? printerSetup.workshop);
   const [previousBed, setPreviousBed] = useState(bed);
@@ -122,7 +123,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
       const next = savedPrinters();
       setSetups(next);
       if (loaded && !next.some(row => JSON.stringify(row) === JSON.stringify(loaded))) setLoaded(undefined);
-      if (profileProblem && JSON.stringify(next) !== JSON.stringify(setups)) setProfileProblem("");
+      if (profileFailure && JSON.stringify(next) !== JSON.stringify(setups)) setProfileProblem("");
     }
   }
   const savedModel = printerSetup.model ?? printerSetup.workshop;
@@ -142,6 +143,9 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
   const [diameters, setDiameters] = useState(new Map<string, number>());
   const modelKey = JSON.stringify([slicer, target]);
   const nozzle = nozzles?.find((size) => size === diameters.get(modelKey)) ?? nozzles?.[0];
+  const profileProblem = profileFailure || (loaded && slicer && !choices.loading &&
+    ((loaded.slicer || defaultSlicer) !== slicer || loaded.printer !== target || loaded.nozzle !== nozzle)
+    ? "The saved printer setup is unavailable. Choose another profile or Custom." : "");
   const machine = native ? JSON.stringify([slicer, target, nozzle, originalColour, !!filaments]) : slicer;
   const profile = native ? JSON.stringify([machine, requested]) : slicer;
   const [capabilities, setCapabilities] = useState<{ id: string; options: ProcessOption[]; editable: boolean; input?: string; filaments?: FilamentProfile[]; error?: string }>();
@@ -372,9 +376,12 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
     }, 0);
     return () => window.clearTimeout(timer);
   }, [reviewing, canReview, plate, layoutPlates.layout, plan]);
-  const reviewProblem = reviewing && !canConfigure && (setupError || profileError || layoutPlates.problem || choices.problem ||
-    (sliceBlocked && "Review the print checks in Prepare.") ||
-    (slicers && !choices.loading && (!native || !choices.first || !printer && !choosing && !target) && "Choose a compatible printer in Prepare."));
+  const reviewProblem = reviewing && (!native && slicers
+    ? catalogues.length ? "Select OrcaSlicer or Bambu Studio in Prepare for AI settings."
+      : "AI settings need OrcaSlicer or Bambu Studio. Install one and select Refresh slicers in Prepare."
+    : !canConfigure && (setupError || profileError || layoutPlates.problem || choices.problem ||
+      (sliceBlocked && "Review the print checks in Prepare.") ||
+      (slicers && !choices.loading && (!choices.first || !printer && !choosing && !target) && "Choose a compatible printer in Prepare.")));
   const adviceStatus = recommended ? "AI recommendation" : plan.manual ? "Your slice settings" : "";
   const showSettings = () => {
     setStep("settings");
@@ -427,8 +434,15 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
     if (review.some((one) => one.plate === next)) preview(review, next);
     else void inspect(false, false, selected);
   }));
-  const askCli = useAdvice && !returnToLayers && cli;
+  const askCli = useAdvice && canConfigure && !returnToLayers && cli;
   const missingSlicer = slicers && !slicers.length;
+  function refresh() {
+    choices.clear();
+    setCapabilities(undefined);
+    setSetupError("");
+    refreshSlicers();
+  }
+  const needsPrinter = !!slicer && !target && (!printerSetup.model && !printerSetup.workshop || !!selected);
   const modelFile = <a className="quiet-press" href={below(`/api/designs/${design}/${version}.3mf`)} download>Download 3MF</a>;
   const chatProblem = useChatSetup(chatSetup, {
     design, version, active, step: plan.pending ? "slicing" : step, slicers, native, target, choosing, nozzles, nozzle,
@@ -464,8 +478,9 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
             }} />}
         </div>
       ) : null}
+      {native && choices.loading && <p role="status">Reading printer profiles…</p>}
       {!plan.pending && step === "choose" && checks}
-      {missingSlicer && <SlicerGuide installed={[]} />}
+      {missingSlicer && <p role="status">No slicers available. You can enable one in Plugins.</p>}
       {!plan.pending && step === "choose" && slicers?.length ? <>
         <Device name="Slicer" disabled={choosing} list={slicers} value={slicer} choose={(id) => { if (id === slicer) return; custom(); choices.browse(""); setSetupError(""); setPrinter(""); setSlicer(id); resetPlan(); onChooseDevice?.("slicer", id); }} />
         {plateChoice}
@@ -513,7 +528,7 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
         {plan.problem && <p role="alert">{plan.problem}</p>}
         <div className="slice-start">
           {recommended && !returnToLayers && <p className="hint">AI recommendation · {process.layer_height} mm · {process.wall_loops} walls · {process.sparse_infill_density}% infill</p>}
-          {askCli ? <SliceAdvice cli={askCli} final /> : useAdvice && !returnToLayers && <p className="hint">{plan.problem
+          {askCli ? <SliceAdvice cli={askCli} final /> : useAdvice && canConfigure && !returnToLayers && <p className="hint">{plan.problem
             ? "Use the current settings or try the AI check again."
             : "AI will check the settings and review the G-code summary."}</p>}
           <div className="slice-buttons">
@@ -579,7 +594,11 @@ export function PrintPanel({ reviewing = false, chatSetup, aiReady, cli, onActiv
         <button type="button" className="link" onClick={changeSettings}>Edit slice settings</button>
         {multiple && !slice.bundle ? <button type="button" className="link" onClick={changeSetup}>Choose another plate</button> : null}
       </> : null}
-      {issue || missingSlicer || profileError || selected?.kind === "resin" || (selected && !target) ? modelFile : null}
+      {!plan.pending && step === "choose" && (slicers || problem) ? <>
+        {(missingSlicer || native) && <SlicerGuide installed={catalogues} />}
+        <SlicerActions refresh={refresh} disabled={choosing} onPlugins={missingSlicer ? onPlugins : undefined} />
+      </> : null}
+      {issue || missingSlicer || profileError || selected?.kind === "resin" || needsPrinter ? modelFile : null}
     </section>
   );
   if (!layout) return panel;
