@@ -5,8 +5,8 @@ import type { Filament } from "../api/types";
 import { matchedShade, otherBrands, profileFor, shortName, type FilamentProfile } from "../filaments/FilamentProfiles";
 import { closestShade } from "../filaments/Swatches";
 import { MaterialPicker } from "../filaments/MaterialPicker";
-import { cliNames, SliceAdvice } from "./SliceAdvice";
-import { useSlicePlan, type AdviceCli } from "./useSlicePlan";
+import { providerNames, SliceAdvice } from "./SliceAdvice";
+import { useSlicePlan, type AdviceProvider } from "./useSlicePlan";
 import { said } from "../state";
 import { SliceSettings, type ProcessOption } from "./SliceSettings";
 import { SlicerActions, SlicerGuide } from "./SlicerGuide";
@@ -61,7 +61,7 @@ interface Props {
   active?: boolean;
   reviewing?: boolean;
   chatSetup?: ChatSetup | undefined;
-  cli?: AdviceCli | undefined;
+  provider?: AdviceProvider | undefined;
   aiReady?: boolean | undefined;
   onActivity?: ((message: SliceActivity | null) => void) | undefined;
   onPlugins?: (() => void) | undefined;
@@ -86,7 +86,7 @@ interface Props {
   checks?: (supports: boolean | undefined) => ReactNode;
 }
 
-export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, cli, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
+export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, provider, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
   const [destination] = useState(() => lastView(design, version, reviewKey));
   const [recovery, setRecovery] = useState(() => {
     const saved = active && !reviewing && !chatSetup ? pendingSlice(design, version) : undefined;
@@ -221,7 +221,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     design, number: version, printer: target, nozzle, material,
     supports: native ? undefined : supports, brim: defaultBrim,
     slicer, filament_profile: spool?.name, plate_type: plateType,
-  }, currentCapabilities?.options, cli);
+  }, currentCapabilities?.options, provider);
   const { preset, process, supports: support, brim, reset: resetPlan } = plan;
   // A brim changes how many parts fit. Keep the settings while the server packs them again.
   const width = brim !== false ? process.overrides?.brim_width : undefined;
@@ -345,7 +345,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
   const multiple = native && count > 1;
   const files = result?.inputs === inputs ? result.files : undefined;
   const slice = multiple ? files?.find((one) => one.plate === plate?.plate) : files?.[0];
-  const check = useFileCheck(slice, cli);
+  const check = useFileCheck(slice, provider);
   const needsLayout = multipart && currentCapabilities?.input === "stl";
   const canConfigure = !needsLayout && !!target && !!slicer && !choosing && !sliceBlocked && !profileBlocked
     && !layoutPlates.loading && !layoutPlates.problem && !(native && !plate) && selected?.kind !== "resin";
@@ -471,7 +471,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
   const adviceStatus = recommended ? "AI recommendation" : plan.manual ? "Your slice settings" : "";
   const showSettings = () => {
     setStep("settings");
-    if (!cli && useAdvice && !plan.problem && plate && !returnToLayers) void plan.recommend(plate.plate, layoutPlates.layout);
+    if (!provider && useAdvice && !plan.problem && plate && !returnToLayers) void plan.recommend(plate.plate, layoutPlates.layout);
   };
   const activity = plan.pending ? "Checking slice settings…" : step !== "slicing" ? ""
     : recovery?.saved ? "Opening saved slice…" : recovery && recovered ? "Checking the sliced file…" : progress.state === "waiting" ? "Waiting for the slicer…" : multiple
@@ -552,7 +552,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
     if (review.some((one) => one.plate === next)) preview(review, next);
     else void inspect(false, false, selected);
   }));
-  const askCli = useAdvice && canConfigure && !returnToLayers && cli;
+  const askProvider = useAdvice && canConfigure && !returnToLayers && provider;
   const missingSlicer = slicers && !slicers.length;
   function refresh() {
     choices.clear();
@@ -654,7 +654,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
         <div className="slice-start">
           {supportNote && (support !== false || !checks) && <p className="hint">{supportNote}</p>}
           {recommended && !returnToLayers && <p className="hint">AI recommendation · {process.layer_height} mm · {process.wall_loops} walls · {process.sparse_infill_density}% infill</p>}
-          {askCli ? <SliceAdvice cli={askCli} final /> : useAdvice && canConfigure && !returnToLayers && <p className="hint">{plan.problem
+          {askProvider ? <SliceAdvice provider={askProvider} final /> : useAdvice && canConfigure && !returnToLayers && <p className="hint">{plan.problem
             ? "Use the current settings or try the AI check again."
             : "AI will check the settings and review the G-code summary."}</p>}
           {checks?.(support)}
@@ -664,13 +664,13 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
             </button>
             {returnToLayers ? <button type="button" className="strong" onClick={returnToLayers}>Download sliced file</button>
               : native && <button type="button" className="strong" disabled={!canConfigure} onClick={() => void inspect(multiple, useAdvice && !plan.problem)}>
-                {multiple ? "Slice all" : "Slice"}{plan.problem ? " without AI" : askCli ? ` with ${cliNames[askCli]}` : ""}
+                {multiple ? "Slice all" : "Slice"}{plan.problem ? " without AI" : askProvider ? ` with ${providerNames[askProvider]}` : ""}
               </button>}
           </div>
-          {askCli && !plan.problem && <button type="button" className="link" disabled={!canConfigure} onClick={() => void inspect(multiple)}>
+          {askProvider && !plan.problem && <button type="button" className="link" disabled={!canConfigure} onClick={() => void inspect(multiple)}>
             {multiple ? "Slice all" : "Slice"} without AI
           </button>}
-          {useAdvice && !returnToLayers && plan.problem && <button type="button" className="link" disabled={!canConfigure} onClick={() => void inspect(multiple, true)}>{askCli ? `Retry with ${cliNames[askCli]}` : "Retry AI check"}</button>}
+          {useAdvice && !returnToLayers && plan.problem && <button type="button" className="link" disabled={!canConfigure} onClick={() => void inspect(multiple, true)}>{askProvider ? `Retry with ${providerNames[askProvider]}` : "Retry AI check"}</button>}
         </div>
       </> : null}
       {!plan.pending && step === "settings" ? <form className="print-panel" onSubmit={(event) => {
@@ -719,7 +719,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, c
       </>}
       {slice && step === "review" ? <>
         <SliceReview slice={slice} files={files} download={download} changeSetup={changeSetup}
-          check={<FileCheck key={slice.job} slice={slice} note={check.note} cli={cli} retry={aiReady ? () => void check.review(slice) : undefined} />}>
+          check={<FileCheck key={slice.job} slice={slice} note={check.note} provider={provider} retry={aiReady ? () => void check.review(slice) : undefined} />}>
           <b>{printerName} · {preset.name}</b>
           {plateSummary}
           <p className="print-spool-summary"><Swatch hex={colour} /> {catalogue?.name || colourName(colour)} · {spool?.name ?? material}</p>

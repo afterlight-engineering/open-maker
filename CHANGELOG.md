@@ -1,5 +1,9 @@
 # What changed
 
+## 0.3.1, December 2026
+
+- **Slice with Open Maker** now checks your print settings before slicing and reviews the G-code summary afterwards. If you prefer to keep both checks local, choose **Slice without AI**.
+
 ## 0.3.0, December 2026
 
 - **The Mac app is signed by Wular Ltd and notarized by Apple.** You can open the downloaded app without choosing *Open Anyway* in System Settings.

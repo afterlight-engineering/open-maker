@@ -66,7 +66,7 @@ export function AgentPanel({ opened: { review, file, hidden }, prepare, preview 
 }) {
   return <section className="print-panel" aria-label="Review a sliced file">
     <SliceReview slice={file} files={review.files} download={file} changeSetup={prepare}
-      check={<FileCheck slice={file} note={undefined} retry={undefined} cli={undefined} />}>
+      check={<FileCheck slice={file} note={undefined} retry={undefined} provider={undefined} />}>
       <b>{file.printer} · {file.slicer}</b>
       <p>Version {review.number} · Plate {file.plate} of {review.plates.length}</p>
       <p>{file.material} · {review.nozzle} mm nozzle</p>

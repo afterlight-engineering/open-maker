@@ -12,25 +12,25 @@ type Setup = {
 };
 type Advice = { checks?: { plates: PlateCheck[] }; use: string; reason: string; settings: Record<string, string> };
 
-export type AdviceCli = "codex" | "claude-code";
+export type AdviceProvider = "codex" | "claude-code" | "open-maker";
 
-export async function requestAdvice<T>(body: object, signal: AbortSignal, cli?: AdviceCli) {
+export async function requestAdvice<T>(body: object, signal: AbortSignal, provider?: AdviceProvider) {
   const send = (settings: object) => ask<T>("/api/printing/advice", settings, signal);
-  const request = cli ? { ...body, advice_provider: cli } : body;
+  const request = { ...body, advice_provider: provider ?? "api-key" };
   try {
     return await send(request);
   } catch (error) {
     if (signal.aborted || !(error instanceof Trouble) || error.code !== "confirm_advice") throw error;
-    const { provider, confirm_cli } = error.fields ?? {};
+    const { provider: challenged, confirm_cli } = error.fields ?? {};
     // Only a click naming this provider authorises one check of this exact setup.
-    if (!cli || provider !== cli || typeof confirm_cli !== "string" || !confirm_cli) throw error;
+    if (!provider || provider === "open-maker" || challenged !== provider || typeof confirm_cli !== "string" || !confirm_cli) throw error;
     return send({ ...request, confirm_cli });
   }
 }
 
 type Plan = { preset: Preset; process: Process; supports: boolean | undefined; brim: boolean | undefined };
 
-export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOption[], cli?: AdviceCli) {
+export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOption[], provider?: AdviceProvider) {
   const field = options?.find((one) => one.key === "layer_height");
   const limits = field && "min" in field ? field : undefined;
   const suggestions = standard.map((one) => {
@@ -42,15 +42,15 @@ export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOpt
   const defaults = { preset, process: preset.settings, supports: setup.supports, brim: setup.brim };
   const key = JSON.stringify([setup, limits]);
   const [plan, setPlan] = useState<Plan>(defaults);
-  const [context, setContext] = useState({ key, cli });
+  const [context, setContext] = useState({ key, provider });
   const [manual, setManual] = useState(false);
   const [advice, setAdvice] = useState<{ layout: unknown; reason: string; plates?: PlateCheck[] | undefined }>();
   const edit = useRef<AbortController | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState("");
-  const changed = context.key !== key || context.cli !== cli;
+  const changed = context.key !== key || context.provider !== provider;
   if (changed) {
-    setContext({ key, cli });
+    setContext({ key, provider });
     if (context.key !== key || !manual) {
       setPlan(defaults);
       setManual(false);
@@ -58,7 +58,7 @@ export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOpt
     }
     setProblem("");
   }
-  useEffect(() => () => { edit.current?.abort(); }, [active, key, cli]);
+  useEffect(() => () => { edit.current?.abort(); }, [active, key, provider]);
   if (pending && (!active || changed)) setPending(false);
 
   function change(next: Partial<Plan>, edited = true) {
@@ -78,7 +78,7 @@ export function useSlicePlan(active: boolean, setup: Setup, options?: ProcessOpt
     setProblem("");
     try {
       const request = { ...setup, plate, layout, supports: plan.supports, brim: plan.brim, process: plan.process.overrides };
-      const advice = await requestAdvice<Advice>(request, controller.signal, cli);
+      const advice = await requestAdvice<Advice>(request, controller.signal, provider);
       if (controller.signal.aborted) return;
       const preset = standard.find((one) => one.use === advice.use);
       if (!preset) throw new Trouble("Choose a compatible preset manually.");

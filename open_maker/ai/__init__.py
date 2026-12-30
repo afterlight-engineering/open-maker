@@ -55,7 +55,7 @@ OURS = "open-maker"
 
 
 def advice_account(key: str | bool) -> bytes:
-    """The selected key or Claude Code sign-in mode, comparable only during this run."""
+    """The selected key, Open Maker pass or Claude Code sign-in mode, comparable only during this run."""
     if isinstance(key, bool):
         return b"settings" if key else b"signin"
     return hashlib.pbkdf2_hmac("sha256", key.encode(), _ADVICE_SALT, 600_000)
@@ -132,6 +132,7 @@ class AIs:
         self._asking: set[str] = set()  # asked for its models for the first time, and not answered yet
         self._testing: dict[str, Turn] = {}
         self._advising: dict[str, Turn] = {}
+        self._one = threading.Lock()  # held while the AI that is included works on a message
         self._closed = False
         self._lock = threading.Lock()
 
@@ -378,16 +379,53 @@ class AIs:
         elif not turn.stopped and (self._tested(ai.id) or {}).get("failed"):
             self._keep(ai.id, None)  # it answered, so what went wrong before is over. Only a drawing says that it works
 
+    def alone(self, turn: Turn) -> bool:
+        """The AI that is included answers one message at a time. ``False``: somebody pressed Stop while it waited for the one of another design."""
+
+        if self._one.acquire(blocking=False):
+            return True
+        turn.line("Waiting for your other design to finish", "now")
+        while not turn.stopped:
+            if self._one.acquire(timeout=0.2):
+                turn.line("Thinking", "now")
+                return True
+        return False
+
+    @staticmethod
+    def not_used_up(balance: hosted.Left) -> None:
+        """Before anything is begun, so that the words stay where they were typed."""
+
+        if balance.share == 0 or balance.full:
+            balance.ask()  # it may have begun anew meanwhile
+            if balance.full:
+                raise MakerError(409, "full", balance.full)
+            if balance.share == 0:
+                raise MakerError(409, "used_up", "You've used all of your credits.")
+
+    def finish(self, ai: AI, how: How, turn: Turn, balance: hosted.Left) -> None:
+        """Close the included message on the same account before the next one starts."""
+        from .ours_ai import Session
+
+        try:
+            if not isinstance(ai, Session) or ai.owner.session() is ai:
+                turn.ends_with(*balance.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": how.model}))
+        finally:
+            self._one.release()
+
     def _advice(self) -> tuple[AI, AdviceIdentity]:
+        from .api_key import ApiKey
         from .codex import Codex
 
         self.settings.again()
         ai, how = self.for_a_turn()
-        if ai.id not in ("api-key", "claude-code", "codex"):
+        if isinstance(ai, ApiKey):  # Includes the signed-in Open Maker session.
+            account = advice_account(ai.key() or "")
+        elif ai.id in ("claude-code", "codex"):
+            account = advice_account(getattr(ai, "with_settings", False))
+        else:
             raise MakerError(409, "slicing_advice_unavailable", "Open Maker can't switch off this agent's own tools. Choose print settings manually.")
         if isinstance(ai, Codex) and not how.model:
             how = How(ai._first(), how.thinking)
-        account = advice_account(self.key.key() or "" if ai.id == "api-key" else getattr(ai, "with_settings", False))
         return ai, (ai.id, how, account)
 
     def advice_identity(self) -> AdviceIdentity:
@@ -396,6 +434,8 @@ class AIs:
 
     def advise(self, turn: Turn, *, identity: AdviceIdentity | None = None) -> str:
         """Ask the selected AI a one-off question outside the design conversation."""
+
+        from .ours_ai import Session
 
         if turn.tools or turn.watched:
             raise ValueError("Advice must run without tools or interactive permissions.")
@@ -411,7 +451,15 @@ class AIs:
         deadline.daemon = True
         deadline.start()
         try:
-            ai.work(turn, how)
+            if isinstance(ai, Session):
+                self.not_used_up(ai.left)
+                if self.alone(turn):
+                    try:
+                        ai.work(turn, how)
+                    finally:
+                        self.finish(ai, how, turn, ai.left)
+            else:
+                ai.work(turn, how)
             if turn.stopped:
                 raise MakerError(504, "slicing_advice_stopped", "The AI recommendation was stopped. Try again or choose print settings manually.")
             return "".join(turn.said).strip()

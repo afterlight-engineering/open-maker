@@ -126,7 +126,6 @@ class Maker:
         self.folder.sweep()
         self.port = 0  # the server that shows it says which one
         self.left = hosted.Left(self.ais.key.client)
-        self._one = threading.Lock()  # held while the AI that is included works on a message
 
     def about(self) -> dict[str, Any]:
         reason = self.engine.why_not()
@@ -181,7 +180,7 @@ class Maker:
             raise MakerError(409, "signed_out", "Your sign-in changed. Check the account and send your message again.")
         balance = ai.left if isinstance(ai, Session) else self.left
         if getattr(ai, "included", False):
-            self._not_used_up(balance)
+            self.ais.not_used_up(balance)
         items = self.brought.check(given.get("files"))
         design = self.designs.new(message, *_folder(given)) if given.get("design") is None else self.designs.open(given["design"])
         if given.get("shown") is not None:
@@ -200,7 +199,7 @@ class Maker:
         included = ai if isinstance(ai, ApiKey) and ai.included else None
 
         def work() -> None:
-            alone, begun = not included or self._alone(turn), time.monotonic()
+            alone, begun = not included or self.ais.alone(turn), time.monotonic()
             try:
                 if alone:
                     self.ais.work(ai, how, turn)
@@ -211,11 +210,7 @@ class Maker:
                 turn.fail("Your AI stopped unexpectedly. Send the message again." + ("" if hosted.on() else " The Terminal shows why."))
             finally:
                 if included and alone:
-                    try:
-                        if not isinstance(included, Session) or included.owner.session() is included:
-                            turn.ends_with(*balance.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": how.model}))
-                    finally:
-                        self._one.release()
+                    self.ais.finish(included, how, turn, balance)
                 turn.seconds = round(time.monotonic() - begun)
                 if turn.stopped and not turn.trouble:
                     turn.fail("You stopped it.")
@@ -226,29 +221,6 @@ class Maker:
         turn.tell("begun", design=design.describe())
         threading.Thread(target=work, name="maker-turn", daemon=True).start()
         return self._events(turn)
-
-    def _alone(self, turn: Turn) -> bool:
-        """The AI that is included answers one message at a time. ``False``: somebody pressed Stop while it waited for the one of another design."""
-
-        if self._one.acquire(blocking=False):
-            return True
-        turn.line("Waiting for your other design to finish", "now")
-        while not turn.stopped:
-            if self._one.acquire(timeout=0.2):
-                turn.line("Thinking", "now")
-                return True
-        return False
-
-    @staticmethod
-    def _not_used_up(balance: hosted.Left) -> None:
-        """Before anything is begun, so that the words stay where they were typed."""
-
-        if balance.share == 0 or balance.full:
-            balance.ask()  # it may have begun anew meanwhile
-            if balance.full:
-                raise MakerError(409, "full", balance.full)
-            if balance.share == 0:
-                raise MakerError(409, "used_up", "You've used all of your credits.")
 
     @staticmethod
     def _events(turn: Turn) -> Iterator[tuple[str, dict[str, Any]]]:
