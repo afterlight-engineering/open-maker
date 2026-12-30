@@ -290,6 +290,52 @@ test("the main action reuses an unchanged slice after reviewing setup, until a s
   expect(calls).not.toContain("/send");
 });
 
+test("returning from Plugins replaces a disabled slicer without a manual refresh", async () => {
+  const { fetch } = fixture();
+  const page = render(<PrintPanel {...props} />);
+  expect(await take("Slicer")).toHaveTextContent("stand-in");
+  page.rerender(<PrintPanel {...props} active={false} />);
+  const base = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (path, options) => path === "/api/printing"
+    ? Response.json({ ok: true, data: { slicers: [{ id: "stand-in", allowed: false }, { id: "replacement" }] } })
+    : base(path, options));
+  page.rerender(<PrintPanel {...props} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slicer" })).toHaveTextContent("replacement"));
+});
+
+test("changing AI cancels the review and waits for another click", async () => {
+  const { fetch } = fixture();
+  const base = fetch.getMockImplementation()!;
+  const reviews: string[] = [];
+  let aborted = false;
+  fetch.mockImplementation(async (path, options) => {
+    if (path === "/api/printing/slice") return Response.json({ ok: true, data: {
+      job: "first", filename: "Tray.gcode", seconds: 90, layers: 15, grams: 3.5, warnings: [],
+      readback: { status: "match", issues: [], settings: {}, layers: 15 },
+    } });
+    if (path === "/api/printing/advice") {
+      reviews.push(JSON.parse(String(options?.body)).advice_provider);
+      if (reviews.length === 1) return new Promise<Response>((_, reject) => options?.signal?.addEventListener("abort", () => {
+        aborted = true;
+        reject(new DOMException("Cancelled", "AbortError"));
+      }));
+      return Response.json({ ok: true, data: { note: "Review finished." } });
+    }
+    return base(path, options);
+  });
+  const page = render(<PrintPanel {...props} aiReady cli="codex" />);
+  await click("Slice");
+  await click("Review G-code summary with Codex");
+  await screen.findByText(/Checking the G-code summary with Codex/);
+  page.rerender(<PrintPanel {...props} aiReady cli="claude-code" />);
+  expect(aborted).toBe(true);
+  expect(screen.queryByText(/Checking the G-code summary/)).toBeNull();
+  expect(reviews).toEqual(["codex"]);
+  await click("Review G-code summary with Claude Code");
+  expect(await screen.findByText(/Review finished/)).toBeVisible();
+  expect(reviews).toEqual(["codex", "claude-code"]);
+});
+
 test("offers only the finished file, after waiting for the local slicer", async () => {
   const { fetch } = fixture();
   const base = fetch.getMockImplementation()!;
@@ -343,7 +389,7 @@ test("stops waiting when the design closes", async () => {
   view.unmount();
   await new Promise((done) => setTimeout(done, 600));
   expect(fetch.mock.calls.some(([path]) => path.endsWith("/status"))).toBe(false);
-  expect(sessionStorage.getItem("open-maker.slicing.v1")).toContain('"ticket":"local"');
+  expect(sessionStorage.getItem("open-maker.slicing.v1/tray/4")).toContain('"ticket":"local"');
 });
 
 test("changing the workshop printer discards layers and estimates made for the previous bed", async () => {

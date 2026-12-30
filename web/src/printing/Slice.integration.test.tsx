@@ -687,6 +687,42 @@ it("opens a saved 3MF on the empty plate without replaying the design or slicing
   expect(screen.queryByText("Showing arranged parts")).toBeNull();
 });
 
+it.each(["saved_slice_changed", "temporary"])("only forgets a permanently rejected saved slice (%s)", async (code) => {
+  openDesign(false, false, false, true);
+  const original = fetch;
+  const attempts: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    const data = (data: unknown) => Response.json({ ok: true, data });
+    if (path === "/api/printing/slice") return data({ ticket: "local" });
+    if (path === "/api/printing/status") {
+      const request = JSON.parse(String(options?.body));
+      if (request.saved) {
+        attempts.push(request.saved);
+        if (attempts.length === 1) return Response.json({ ok: false, error: { code, message: "Cannot open this slice." } }, { status: 409 });
+      }
+      return data({ state: "done", result: {
+        saved: "file", job: "slice", filename: "Tray.gcode.3mf", seconds: 75, layers: 20, grams: 4, warnings: [],
+      } });
+    }
+    return original(path, options);
+  });
+  await press("Prepare");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slice" })).toBeEnabled());
+  await press("Slice");
+  await screen.findByText("Showing layers", {}, { timeout: 3000 });
+  cleanup();
+  render(<App />);
+  await screen.findByText(/Cannot open this slice/);
+  const saved = localStorage.getItem("open-maker.slicing.v1/tray/4");
+  if (code === "temporary") expect(saved).toContain("file");
+  else expect(saved).toBeNull();
+  cleanup();
+  render(<App />);
+  if (code === "temporary") await waitFor(() => expect(attempts).toHaveLength(2));
+  else await waitFor(() => expect(screen.getByRole("button", { name: "Slice" })).toBeEnabled());
+  expect(attempts).toEqual(code === "temporary" ? ["file", "file"] : ["file"]);
+});
+
 it("returns to the local Print page when the tab reloads", async () => {
   openDesign(false, false, false, true);
   await screen.findByRole("region", { name: "Adjust" });
