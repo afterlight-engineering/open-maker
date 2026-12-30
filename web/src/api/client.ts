@@ -1,7 +1,7 @@
 import type { SetupEdit } from "../printing/useChatSetup";
 import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, Outside, Permission, Plugin, PrinterWanted, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, OnPhone, Outside, Permission, Plugin, PrinterWanted, Question, Update, Version, WholeDesign } from "./types";
 import { through } from "../lib/awake";
 import { below } from "../lib/below";
 import { isHosted, setHosted } from "../lib/hosted";
@@ -67,6 +67,9 @@ export const api = {
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
   sizeLock: (design: string, number: number, name: string, locked: boolean) => ask<{ design: Design }>("/api/size-lock", { design, number, name, locked }),
   check: (design: string, number: number) => ask<{ rows: CheckRow[] }>("/api/check", { design, number }),
+  /** Opens a door in this Wi-Fi, for a phone to see this version in its AR. One at a time: it closes the one before. */
+  phone: (design: string, number: number) => ask<OnPhone>("/api/phone", { design, number }),
+  phoneStop: () => ask<object>("/api/phone/stop", {}),
   rename: (design: string, title: string) => ask<{ design: Design }>("/api/rename", { design, title }),
   duplicate: (design: string) => ask<AllDesigns & { design: string }>("/api/designs/duplicate", { design }),
   archive: (designs: string[], archived: boolean) => ask<AllDesigns>("/api/designs/archive", { designs, archived }),
