@@ -37,6 +37,10 @@ def test_size_limits_still_apply_to_individual_layers_and_unpacked_files(tmp_pat
     with pytest.raises(MakerError):
         reader.read(path.read_bytes(), path.name, path.name)
     monkeypatch.setattr(toolpaths, "MAX_SEGMENTS", 3)
+    monkeypatch.setattr(toolpaths, "MAX_LAYER_SEGMENTS", 1)
+    with pytest.raises(MakerError):
+        reader.read(path.read_bytes(), path.name, path.name)
+    monkeypatch.setattr(toolpaths, "MAX_LAYER_SEGMENTS", 3)
     monkeypatch.setattr(toolpaths, "MAX_BYTES", 5)
     with pytest.raises(MakerError):
         reader.read(path.read_bytes(), path.name, path.name)
@@ -109,3 +113,17 @@ def test_live_layer_endings_match_source_commands_even_when_paths_are_thinned(mo
     last = reader.read(long, "long.gcode", "two")["endings"][0]
     assert last["count"] == 100 and len(last["moves"]) == 24
     assert last["moves"][-1] == (100, 103, "G1 X1 E1")
+
+
+def test_detailed_round_walls_keep_every_layer_in_the_overview() -> None:
+    # Small circular supports alongside curved walls can make hundreds of
+    # thousands of drawing segments from just a few thousand G-code moves.
+    code = b"M83\n" + b"".join(
+        f";Z:{n / 5}\nG1 Z{n / 5}\n;TYPE:Outer wall\nG2 I38 E1\n;TYPE:Support\n".encode()
+        + b"".join(f"G1 X{x}\nG2 I1 E1\n".encode() for x in range(1, 10))
+        + b"G1 X0\n" for n in range(1, 451))
+    reader = toolpaths.Preview()
+    result = reader.read(code, "cup.gcode", "cup")
+    assert len(result["layers"]) == 450 and result.get("stride", 1) == 1
+    assert all({"Outer wall", "Support"} <= layer["paths"].keys() for layer in result["layers"])
+    assert result["layers"][24] == reader.read(code, "cup.gcode", "cup", "25")["layers"][0]

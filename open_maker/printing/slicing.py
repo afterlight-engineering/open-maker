@@ -26,6 +26,7 @@ from ..printers import printer
 from ..system import put
 from . import plates, process, readback, slicers, supports, toolpaths
 from .jobs import Artifact, Artifacts, Review, SliceJobs, check_size, snapshot
+from .saved import SavedSlice, changed
 from .slicers import multiplate, toolpath
 from .sockets import Profiled, Use
 
@@ -54,6 +55,7 @@ class _Request:
     identity: AdviceIdentity | None
     expected: str | None
     progress: Progress
+    saved: SavedSlice | None = None
 
 
 class Slicing:
@@ -147,7 +149,22 @@ class Slicing:
             self._batch(batch)
         return status
 
-    def request(self, operation: str, given: dict[str, Any]) -> dict[str, Any]:
+    def restore(self, given: dict[str, Any]) -> dict[str, Any]:
+        design = self.maker.designs.open(given.get("design"))
+        version = self.maker.designs.version(design, given.get("number"))
+        try:
+            saved = SavedSlice(self.maker.settings.folder, design.id, version)
+            setup = saved.open(given["saved"])
+            if (setup["design"], setup["number"]) != (design.id, version.number) or not self.maker.slicers.native(setup["slicer"]):
+                raise changed()
+            result = self.request("slice", setup, saved=saved)
+            return {"state": "done", "result": {**result, "saved": given["saved"]}}
+        except MakerError:
+            raise
+        except (KeyError, ValueError, TypeError, OSError) as exc:
+            raise changed() from exc
+
+    def request(self, operation: str, given: dict[str, Any], *, saved: SavedSlice | None = None) -> dict[str, Any]:
         if operation == "filaments" and given.keys() == {"slicer", "printer", "nozzle"}:
             # The Print page can inspect factory profiles before a design or printer is chosen.
             _validate(given, operation)
@@ -221,11 +238,25 @@ class Slicing:
                     raise MakerError(422, "slice_layout", "Choose an installed slicer to arrange objects.")
                 with self.maker.slicers.open(setup["slicer"], design) as session:
                     check()
-                    request = _Request(operation, setup, chosen, design, version, identity, expected, progress)
+                    request = _Request(operation, setup, chosen, design, version, identity, expected, progress, saved)
                     result = self._run(session, request, check)
                 session.check_current()
                 check()
-                return self.outputs.publish(result) if isinstance(result, Artifact | Review) else result
+                if not isinstance(result, Artifact | Review):
+                    return result
+                if not saved and self.maker.slicers.native(setup["slicer"]):
+                    try:
+                        store = SavedSlice(self.maker.settings.folder, design.id, version)
+                        stored: str | bool = store.save(result, setup, check)
+                    except (OSError, ValueError, KeyError, TypeError, MakerError):
+                        # A read-only folder must never prevent manual download.
+                        stored = False
+                    check()
+                    if isinstance(result, Review):
+                        return {**self.outputs.publish(result), "saved": stored}
+                    if result.result.get("saved") != stored:
+                        result = replace(result, result={**result.result, "saved": stored})
+                return self.outputs.publish(result)
             except (MakerError, OSError) as exc:
                 if operation == "supports":
                     return {"supports": None}
@@ -411,6 +442,8 @@ class Slicing:
         def run(enabled: bool) -> Artifact:
             current()
             request = {**details, "supports": enabled}
+            if job.saved:
+                return job.saved.plate(selected["plate"] - 1 if batch else 0, key, enabled, setup, state)
             if existing := self.outputs.lookup(key, enabled):
                 return existing
             with tempfile.TemporaryDirectory(prefix="open-maker-slice-") as folder:

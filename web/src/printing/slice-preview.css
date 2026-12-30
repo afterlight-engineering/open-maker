@@ -9,6 +9,7 @@
 .slice-tools > * { pointer-events: auto; }
 .slice-actions.bar { position: relative; max-width: 100%; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); flex-wrap: wrap; justify-content: center; }
 .slice-actions p { white-space: normal; }
+.sampled-preview { padding: var(--x6) var(--x12); text-align: center; }
 .slice-timeline {
   display: grid;
   grid-template-columns: 9.5rem minmax(0, 1fr) 5.5rem;
@@ -77,12 +78,14 @@
 }
 .slice-tools > [role="alert"] { grid-column: 1 / -1; white-space: normal; }
 .slice-tools .slice-actions [aria-pressed="true"] { background: var(--tile); }
-.slice-tools .slice-options { width: min(17rem, calc(100vw - 3rem)); padding: var(--x12); }
+.slice-tools .slice-options { width: min(20rem, calc(100vw - 3rem)); padding: var(--x12); }
 .plate-views.pop { width: calc(var(--menu) / 2); }
-.slice-progress { display: block; padding: var(--x8) 0; margin-bottom: var(--x4); border-bottom: 1px solid var(--rule); }
+.slice-progress { display: block; padding: var(--x8) var(--x16); border-top: 1px solid var(--rule); }
 .slice-progress > span:first-child { justify-content: space-between; }
 .slice-tools .slice-check { display: flex; align-items: center; gap: var(--x8); min-height: var(--press-small); cursor: pointer; }
-.slice-check > span { display: flex; align-items: center; gap: var(--x8); overflow-wrap: anywhere; }
+.slice-options .slice-features { justify-content: space-between; background: var(--tile); margin-top: var(--x6); }
+.slice-check > span { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--x8); padding-block: var(--x6); overflow-wrap: anywhere; }
+.slice-check .hint { grid-column: 2; line-height: 1.35; }
 .slice-swatch { display: inline-block; width: 0.58em; height: 0.58em; border-radius: 50%; flex: none; }
 .slice-timeline:has(.slice-more) { grid-template-columns: 8rem minmax(0, 1fr) auto; padding-inline: var(--x8) var(--x4); }
 .slice-more { gap: var(--x4); }
@@ -94,7 +97,6 @@
   .slice-readout output { font-size: var(--text-tiny); }
   .timeline-ticks { background-size: 20% 100%, 5% 45%; }
 }
-.slice-legend { padding-block: var(--x6); }
 
 /* Use the existing resizable column when available. Keep the conversation mounted. */
 .code-slot:empty, .side.right:has(> .code-slot:not(:empty)) > .chat { display: none; }
@@ -106,7 +108,6 @@
 }
 .gcode-panel header { display: flex; align-items: center; gap: var(--x4); padding: var(--x8) var(--x12); border-bottom: 1px solid var(--rule); }
 .gcode-panel header span { color: var(--soft); margin-inline: var(--x4) auto; font-variant-numeric: tabular-nums; }
-.gcode-panel .slice-progress { padding: var(--x8) var(--x16); border-top: 1px solid var(--rule); border-bottom: 0; margin: 0; }
 .gcode-panel > .hint { padding: var(--x16); }
 .slice-commands { display: flex; flex-direction: column; overflow-anchor: none; position: relative; overflow: auto; overscroll-behavior: contain; margin: 0; padding: var(--x8); list-style: none; user-select: text; }
 .slice-commands li:first-child { margin-top: auto; }

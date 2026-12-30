@@ -18,23 +18,8 @@ function commandAt(commands: Command[], segment: number) {
   return low;
 }
 
-interface PathProps {
-  progress: number;
+interface Props {
   move: (percent: number) => void;
-}
-
-export function PathSlider({ progress, move }: PathProps) {
-  const percent = Math.round(progress);
-  return <label className="slice-progress">
-    <span><b>Path through this layer</b><output aria-hidden="true">{percent}%</output></span>
-    <Slider min={0} max={100} value={percent} aria-label="Path through this layer"
-      aria-valuetext={percent + "%"}
-      onKeyDown={(event) => { if (event.key === "ArrowUp" || event.key === "ArrowDown") event.stopPropagation(); }}
-      onChange={(event) => move(event.target.valueAsNumber)} />
-  </label>;
-}
-
-interface Props extends Pick<PathProps, "move"> {
   pending?: boolean;
   ending?: Ending | undefined;
   layer: number;

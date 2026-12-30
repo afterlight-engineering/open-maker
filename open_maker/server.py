@@ -436,6 +436,8 @@ class Maker:
             with self.slicers.open(given.get("slicer", "")) as session:
                 return session.info
         if path == "/api/printing/status":
+            if given.keys() == {"design", "number", "saved"}:
+                return self.slicing.restore(given)
             return self.slicing.status(given.get("ticket"))
         if path in ("/api/printing/slice", "/api/printing/plates", "/api/printing/filaments", "/api/printing/advice", "/api/check/supports"):
             return self.slicing.request(path.rsplit("/", 1)[1], given)

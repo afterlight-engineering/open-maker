@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { CylinderGeometry, Float32BufferAttribute } from "three";
+import { CylinderGeometry, Float32BufferAttribute, type Material, type WebGLRenderer } from "three";
 
 export interface SliceLayer {
   height: number;
@@ -20,17 +20,42 @@ export function pathColour(role: string, filament: string | undefined) {
   return "#e0e6ea";
 }
 
-// One unit bead shared by all extrusions. Local X follows the move, Y is up.
-const bead = new CylinderGeometry(0.5, 0.5, 1, 8).rotateZ(-Math.PI / 2);
-
-// Shade the grooves where adjacent strands meet, even under diffuse light.
+// A deposited strand is flattened against the layer below. Give the top and
+// bottom a real contact face instead of stacking cylinders on a tangent.
+// Keep the same eight sides and the exact width and height from the file.
+const bead = new CylinderGeometry(0.5, 0.5, 1, 8, 1, false, Math.PI / 8).rotateZ(-Math.PI / 2);
+const positions = bead.getAttribute("position");
 const normals = bead.getAttribute("normal");
 const tones = new Float32Array(normals.count * 3);
 for (let i = 0; i < normals.count; i++) {
-  const tone = Math.abs(normals.getY(i) * normals.getZ(i)) > 0.4 ? 0.46 : 1;
-  tones.fill(tone, i * 3, i * 3 + 3);
+  const y = positions.getY(i), z = positions.getZ(i);
+  const contact = Math.abs(y) > Math.abs(z);
+  // The rotation leaves a tiny nonzero Y at each end cap’s centre.
+  if (Math.abs(y) + Math.abs(z) < 0.001) positions.setXYZ(i, positions.getX(i), 0, 0);
+  else positions.setXYZ(i, positions.getX(i), Math.sign(y) * (contact ? 0.5 : 0.31), Math.sign(z) * (contact ? 0.32 : 0.5));
+  // Keep the side walls readable even when many layers fit in a screen pixel.
+  if (contact && Math.abs(normals.getX(i)) < 0.5) normals.setXYZ(i, 0, Math.sign(y), 0);
+  else if (!contact && Math.abs(normals.getX(i)) < 0.5) normals.setXYZ(i, 0, 0, Math.sign(z));
+  tones.fill(contact ? 0.78 : 1, i * 3, i * 3 + 3);
 }
 bead.setAttribute("color", new Float32BufferAttribute(tones, 3));
+
+// Subpixel grooves alias into broad bands when zoomed out. Fade the bevel
+// within each bead’s own footprint, leaving actual gaps between paths intact.
+const viewportHeight = { value: 1 };
+function sizePreview(renderer: WebGLRenderer) {
+  viewportHeight.value = renderer.domElement.height;
+}
+const shadeBeads: Material["onBeforeCompile"] = (shader) => {
+  shader.uniforms.viewportHeight = viewportHeight;
+  shader.vertexShader = "uniform float viewportHeight;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+    #include <begin_vertex>
+    float depth = -(modelViewMatrix * instanceMatrix[3]).z;
+    float pixels = viewportHeight * projectionMatrix[1][1] * length(instanceMatrix[1].xyz) / (2.0 * max(depth, 0.001));
+    float detail = smoothstep(0.8, 3.0, pixels);
+    transformed.yz = mix(0.5 * sign(position.yz), position.yz, detail);
+  `);
+};
 
 function coordinates(layers: SliceLayer[], roles: string[], wide: number, deep: number, nozzle: number, below: number) {
   return roles.map((role) => {
@@ -102,7 +127,7 @@ export function SlicePaths({ filament, layers, roles, hidden, first, last, curre
         </lineSegments>;
         return <instancedMesh key={role} args={[bead, undefined, 0]} count={count} visible={visible} frustumCulled={false}>
           <instancedBufferAttribute attach="instanceMatrix" args={[buffer, 16]} />
-          <meshPhongMaterial color={color} vertexColors shininess={24} toneMapped={false} />
+          <meshPhongMaterial color={color} vertexColors onBeforeCompile={shadeBeads} onBeforeRender={sizePreview} shininess={24} toneMapped={false} />
         </instancedMesh>;
       })}
     </group>

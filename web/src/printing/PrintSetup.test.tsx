@@ -555,7 +555,7 @@ it("shows which plate needs support and lets me override automatic support for t
   expect(requests.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ supports: false });
 });
 
-it("slices only missing plates from Layers with the reviewed settings and keeps individual downloads separate", async () => {
+it("slices only missing plates from Preview with the reviewed settings and keeps individual downloads separate", async () => {
   const requests = batchFixture();
   const preview = vi.fn();
   const download = vi.fn();

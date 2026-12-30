@@ -3,7 +3,7 @@ import type { Process, ProcessOption } from "./SliceSettings";
 import type { LayoutAction, usePlateEditor } from "./usePlates";
 
 type SettingsEdit = { supports?: boolean; brim?: boolean; process?: Record<string, number | string> };
-export type SetupEdit = { nozzle: number } | { layout: LayoutAction } | SettingsEdit;
+export type SetupEdit = { slice: "selected" | "all" } | { nozzle: number } | { layout: LayoutAction } | SettingsEdit;
 export interface ChatSetup {
   request: { design: string; number: number; edit: SetupEdit };
   done: (failed: boolean) => void;
@@ -28,6 +28,7 @@ interface Panel {
     process: Process;
     change: (next: { process: Process; supports?: boolean; brim?: boolean }) => void;
   };
+  slice: (all: boolean) => boolean;
   changeSetup: () => void;
   changeSettings: () => void;
 }
@@ -82,6 +83,10 @@ export function useChatSetup(chat: ChatSetup | undefined, panel: Panel) {
       return finish("");
     }
     if (!panel.layoutPlates.selected) return finish("Check the selected profile and plate before editing.");
+    if ("slice" in edit) {
+      const started = panel.slice(edit.slice === "all");
+      return finish(started ? "" : "Check the printer, filament and layout before slicing.");
+    }
     finish(changeSettings(edit, panel));
   });
   return problem?.message;

@@ -34,19 +34,30 @@ it("opens sliced layers in the design viewer with just the build plate", async (
   expect(slider).toHaveValue("2");
   const paths = within(toolbar).getByRole("button", { name: "Toolpaths" });
   await userEvent.click(paths);
-  const wall = screen.getByText("Outer wall").querySelector(".slice-swatch");
-  expect(wall).toHaveStyle({ backgroundColor: "#dedede" });
+  const features = screen.getByRole("button", { name: "Visible features" });
+  expect(features).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("checkbox", { name: "Outer wall" })).toBeNull();
+  expect(screen.queryByRole("slider", { name: "Path through this layer" })).toBeNull();
+  await userEvent.click(features);
+  expect(features).toHaveAttribute("aria-expanded", "true");
+  const wall = () => screen.getByText("Outer wall").querySelector(".slice-swatch");
+  expect(wall()).toHaveStyle({ backgroundColor: "#dedede" });
   const byFeature = screen.getByRole("checkbox", { name: "Colour by feature" });
   expect(byFeature.closest("label")).toHaveClass("switch");
   expect(screen.getByRole("checkbox", { name: "Show only this layer" }).closest("label")).toHaveClass("switch");
   const filter = screen.getByRole("checkbox", { name: "Outer wall" });
+  expect(filter).toHaveAccessibleDescription("The outside of the print.");
+  expect(screen.getByText("The outside of the print.")).toBeVisible();
   expect(filter.closest("label")).toHaveClass("switch");
   await userEvent.click(filter);
   expect(filter).not.toBeChecked();
+  await userEvent.click(features);
+  await userEvent.click(features);
+  expect(screen.getByRole("checkbox", { name: "Outer wall" })).not.toBeChecked();
   await userEvent.click(byFeature);
-  expect(wall).toHaveStyle({ backgroundColor: "#f29a45" });
+  expect(wall()).toHaveStyle({ backgroundColor: "#f29a45" });
   await userEvent.click(byFeature);
-  expect(wall).toHaveStyle({ backgroundColor: "#dedede" });
+  expect(wall()).toHaveStyle({ backgroundColor: "#dedede" });
   await userEvent.click(paths);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("status", { name: "Build plate preview" })).toHaveTextContent("320 × 300 × 340");
@@ -57,21 +68,23 @@ it("opens sliced layers in the design viewer with just the build plate", async (
 });
 
 it("moves the layer and path sliders along the same track as Adjust", async () => {
-  const layers = [0.2, 0.4, 0.6].map((height) => ({ height, paths: {}, moves: [] }));
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, data: { layers } })));
+  const layers = [0.2, 0.4, 0.6].map((height) => ({ height, paths: { Wall: Array(24).fill(0) }, moves: [["Wall", 4]] }));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, data: { layers, commands: [1, 2, 3, 4].map(n => [n, n, "G1 X" + n]) } })));
   render(<Stage {...stage} sliced={{ job: "tray", plate: [320, 300, 340] }} />);
   const layer = await screen.findByRole("slider", { name: "Layer" });
   expect(layer.closest(".slide")).toHaveStyle({ "--at": "1" });
   fireEvent.change(layer, { target: { value: "2" } });
   expect(layer.closest(".slide")).toHaveStyle({ "--at": "0.5" });
   expect(layer).toHaveAttribute("aria-valuetext", "2 of 3, 0.4 millimetres");
-  await userEvent.click(screen.getByRole("button", { name: "Toolpaths" }));
-  const path = screen.getByRole("slider", { name: "Path through this layer" });
-  fireEvent.change(path, { target: { value: "25" } });
+  await userEvent.click(screen.getByRole("button", { name: "G-code" }));
+  await screen.findByText("G1 X4");
+  const panel = screen.getByRole("region", { name: "G-code" });
+  const path = within(panel).getByRole("slider", { name: "Move in layer 2" });
+  fireEvent.change(path, { target: { value: "1" } });
   expect(path.closest(".slide")).toHaveStyle({ "--at": "0.25" });
   fireEvent.change(layer, { target: { value: "1" } });
   expect(layer.closest(".slide")).toHaveStyle({ "--at": "0" });
-  expect(path).toHaveValue("100");
+  await waitFor(() => expect(path).toHaveValue("4"));
 });
 
 it("disables the layer slider for a single layer", async () => {
@@ -103,9 +116,10 @@ it("keeps a large build in view and reads the full paths for a layer between sam
   vi.stubGlobal("fetch", fetch);
   render(<Stage {...stage} sliced={{ job: "large", plate: [256, 256, 256] }} />);
   const layer = await screen.findByRole("slider", { name: "Layer" });
-  expect(screen.queryByText(/every 2 layers/i)).toBeNull();
+  expect(screen.getByRole("status", { name: "Sampled preview" })).toHaveTextContent("Showing every 2 layers");
   fireEvent.change(layer, { target: { value: "1" } });
   await userEvent.click(screen.getByRole("button", { name: "Toolpaths" }));
+  await userEvent.click(screen.getByRole("button", { name: "Visible features" }));
   expect(await screen.findByText("Perimeter")).toBeVisible();
   expect(screen.getByText(/every 2 layers/i)).toBeVisible();
   expect(fetch.mock.calls.at(-1)?.[0]).toBe("/api/printing?preview=large&layer=1");
@@ -146,6 +160,16 @@ it("draws solid extrusion instances at plate coordinates and clips the selected 
   expect(wall().props.visible).toBe(true);
   expect(wall().props.count).toBe(1);
   const matrix = wall().props.children[0].props.args[0];
+  // A flat contact patch joins adjacent beads without widening the toolpath.
+  const edge = wall().props.args[0].getAttribute("position");
+  const top = Array.from({ length: edge.count }, (_, i) => i).filter(i => edge.getY(i) > 0.499);
+  expect(Math.max(...top.map(i => edge.getZ(i))) - Math.min(...top.map(i => edge.getZ(i)))).toBeGreaterThan(0.5);
+  const shader = { uniforms: {}, vertexShader: "#include <common>\n#include <begin_vertex>" };
+  const material = wall().props.children[1].props;
+  material.onBeforeCompile(shader);
+  material.onBeforeRender({ domElement: { height: 1080 } });
+  expect(shader.uniforms).toMatchObject({ viewportHeight: { value: 1080 } });
+  expect(shader.vertexShader).toContain("instanceMatrix[1]");
   expect(matrix[12]).toBe(-140);
   expect(matrix[13]).toBeCloseTo(0.325);
   expect(matrix[14]).toBe(105);

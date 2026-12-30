@@ -23,10 +23,11 @@ interface ChoiceProps {
   noMatches?: string;
   compact?: boolean;
   placeholder?: string;
+  action?: { name: string; note: string; run: () => void } | undefined;
 }
 
 /** Labelled fields and compact selectors share the same searchable menu. */
-export function Choice({ label, options, value, choose, icon, disabled = false, search, noMatches = "No matches.", compact, placeholder = "Choose one" }: ChoiceProps) {
+export function Choice({ action, label, options, value, choose, icon, disabled = false, search, noMatches = "No matches.", compact, placeholder = "Choose one" }: ChoiceProps) {
   const [query, setQuery] = useState("");
   const rows = useRef<HTMLDivElement>(null);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -67,6 +68,12 @@ export function Choice({ label, options, value, choose, icon, disabled = false, 
               </Fragment>
             ))}
             {visible.length ? null : <p role="status">{noMatches}</p>}
+            {action && <>
+              <hr />
+              <button type="button" aria-label={action.name} aria-description={action.note} onClick={() => { close(); action.run(); }}>
+                <span className="two-lines"><b>{action.name}</b><small className="soft">{action.note}</small></span>
+              </button>
+            </>}
           </div>
         </>}
       </Pop>

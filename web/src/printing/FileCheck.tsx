@@ -12,7 +12,7 @@ export function useFileCheck(file: File | undefined, cli?: AdviceCli) {
   const [note, setNote] = useState<Note>();
   const current = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => current.current?.abort(), [cli]);
-  // Start only from an explicit slice or review action. Opening Layers never sends data.
+  // Start only from an explicit slice or review action. Opening Preview never sends data.
   async function review(slice: File) {
     if (!slice.readback) return;
     current.current?.abort();
@@ -45,7 +45,7 @@ export function FileCheck({ slice, note, retry, cli }: {
   const problems: Record<string, string> = {
     enable_support: "The file’s support setting differs from the one requested.",
     support_setting_missing: "Couldn’t verify the support setting.",
-    support_paths_missing: "Supports were enabled, but no support extrusion was identified. Check the overhangs in Layers.",
+    support_paths_missing: "Supports were enabled, but no support extrusion was identified. Check the overhangs in Preview.",
     support_paths_unknown: "Couldn’t verify the support paths.",
     unexpected_support: "Support paths were found with supports turned off.",
     layer_count: `Expected ${slice.layers} layers, found ${report.layers}.`,

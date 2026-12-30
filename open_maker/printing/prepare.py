@@ -27,11 +27,12 @@ TOOL = {
     "description": (
         "Request one change to the shown design in Prepare, for review. Choose a nozzle first in a separate call. "
         "Use layout to add an empty plate, duplicate or move an object. Optional x and y are its centre in mm from the lower left. "
-        "Or set process values, supports and brim. The page checks against the chosen profile. Never slices or prints."
+        "Or set process values, supports and brim. The page checks against the chosen profile. Only when explicitly asked to slice, send slice=selected or slice=all as a separate final call. Never prints."
     ),
     "input_schema": {
         "type": "object", "additionalProperties": False,
         "properties": {
+            "slice": {"type": "string", "enum": ["selected", "all"]},
             "layout": {"type": "object", "required": ["action"], "properties": _LAYOUT, "additionalProperties": False},
             "nozzle": {"type": "number", "description": "Nozzle diameter in millimetres."},
             "process": {"type": "object", "properties": {key: _control(field) for key, field in process.FIELDS.items()}, "additionalProperties": False},
@@ -59,6 +60,8 @@ def _placement(layout: Any) -> bool:
 
 
 def validate(given: dict[str, Any]) -> str:
+    if given.keys() == {"slice"} and given["slice"] in ("selected", "all"):
+        return "Slice all plates" if given["slice"] == "all" else "Slice the selected plate"
     if "layout" in given and len(given) == 1 and _placement(given["layout"]):
         return {"add": "Add a plate", "move": "Move an object", "duplicate": "Duplicate an object"}[given["layout"]["action"]]
     if "nozzle" in given and len(given) == 1 and is_number(given["nozzle"]) and 0 < given["nozzle"] <= 10:

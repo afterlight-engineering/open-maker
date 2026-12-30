@@ -361,6 +361,7 @@ def test_prepare_queues_bounded_changes_for_only_the_shown_version(maker: Maker)
     turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Make a copy on the second plate and change the walls")
     assert "prepare" in {tool["name"] for tool in turn.tools} and "`prepare`" in ai.instructions(maker.plugins)
     for edit in [
+        {"slice": "selected"}, {"slice": "all"},
         {"layout": {"action": "add"}},
         {"layout": {"action": "duplicate", "plate": 2}},
         {"layout": {"action": "move", "object": "Block", "copy": 2, "plate": 2, "x": 70, "y": 61.5}},
@@ -378,6 +379,7 @@ def test_prepare_queues_bounded_changes_for_only_the_shown_version(maker: Maker)
 def test_prepare_rejects_unsupported_or_ambiguous_edits(maker: Maker) -> None:
     turn = Turn(maker.engine, maker.designs, a_block(maker, 20, 20, 15), maker.plugins, "Prepare")
     for edit in [
+        {"slice": "send"}, {"slice": "all", "supports": False}, {"slice": True},
         {}, {"send": True}, {"nozzle": True}, {"nozzle": 0}, {"supports": "false"}, {"layout": []},
         {"process": {}}, {"process": {"post_process": "whoami"}}, {"process": {"wall_loops": 9}},
         {"layout": {"action": "erase"}}, {"layout": {"action": "add", "plate": 2}},

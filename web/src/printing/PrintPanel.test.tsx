@@ -41,6 +41,8 @@ function fixture(mode = "") {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -187,7 +189,7 @@ test.each(["Width", "Size"])("Returning to Adjust saves the changed %s and only 
     fireEvent.pointerDown(slider);
     fireEvent.change(slider, { target: { value: label === "Width" ? "70" : "175" } });
     fireEvent.pointerUp(slider);
-    expect(await take("Layers")).toBeDisabled();
+    expect(await take("Preview")).toBeDisabled();
     await click("Print");
     await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
     expect(screen.queryByText("4 g")).toBeNull();
@@ -341,6 +343,7 @@ test("stops waiting when the design closes", async () => {
   view.unmount();
   await new Promise((done) => setTimeout(done, 600));
   expect(fetch.mock.calls.some(([path]) => path.endsWith("/status"))).toBe(false);
+  expect(sessionStorage.getItem("open-maker.slicing.v1")).toContain('"ticket":"local"');
 });
 
 test("changing the workshop printer discards layers and estimates made for the previous bed", async () => {
@@ -354,7 +357,7 @@ test("changing the workshop printer discards layers and estimates made for the p
   await waitFor(() => expect(screen.getByRole("button", { name: "Printer" })).toHaveTextContent(mini.name));
 });
 
-test("a slicer result without a file cannot open Layers", async () => {
+test("a slicer result without a file cannot open Preview", async () => {
   const { fetch } = fixture();
   const base = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (path, options) => path.endsWith("/slice")

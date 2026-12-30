@@ -49,6 +49,7 @@ import type { Room } from "./viewer/View";
 import { useWaits } from "./waits";
 import { Without3D } from "./Without3D";
 import { below } from "./lib/below";
+import { pendingSlice } from "./printing/sliceSession";
 import { PrintPage } from "./printing/PrintPage";
 import { SliceCheck } from "./printing/SliceAdvice";
 import type { SliceSource } from "./printing/SlicePreview";
@@ -95,6 +96,15 @@ export function App() {
   const chosenPrinter = ownPrinter ?? health?.printer;
   // Colours and printer changes in Adjust can leave the design version unchanged.
   const printSetup = () => JSON.stringify([design?.title, design?.filament, design?.dressed, chosenPrinter]);
+  const [checkSlice, setCheckSlice] = useState(true);
+  if (checkSlice && version && health && design) {
+    setCheckSlice(false);
+    const interrupted = pendingSlice(version.design, version.number);
+    if (!hosted && interrupted && interrupted.design === version.design && interrupted.version === version.number && interrupted.reviewKey === printSetup()) {
+      setChecking(1);
+      setFolded((was) => ({ ...was, adjust: false, ...(small ? { chat: true } : {}) }));
+    }
+  }
   const [adjustingPrint, setAdjustingPrint] = useState<string | null>(null);
   const ai = health?.ais.find((one) => one.chosen) ?? null;
   const cli = ai?.id === "codex" || ai?.id === "claude-code" ? ai.id : undefined;

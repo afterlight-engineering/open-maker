@@ -20,6 +20,7 @@ from test_slice_review import CODE, PRINT, sliced
 from test_slicing_plates import bridge
 
 from open_maker.engine.errors import MakerError
+from open_maker.printing.jobs import Artifacts
 from open_maker.printing.registry import Registry
 from open_maker.server import Maker
 
@@ -250,3 +251,23 @@ def test_one_final_review_for_all_plates_excludes_plate_names_and_rejects_stale_
         maker.post(f"{PRINT}/advice", request)
     assert stale.value.code == "slicing_changed"
     assert len(calls) == len(engine.runs) == 2
+
+
+def test_combined_slice_survives_restart_and_failed_replacement(maker: Maker, engine: Plates) -> None:
+    request = request_for(maker, 2)
+    batch = maker.post(f"{PRINT}/slice", request)
+    folder = maker.designs.open(request["design"]).folder / "1"
+    saved = folder / "sliced.gcode.3mf"
+    data = saved.read_bytes()
+    with ZipFile(saved) as parts:
+        assert all(parts.read(f"Metadata/plate_{i}.gcode") for i in (1, 2))
+    maker.slicing.outputs = Artifacts()
+    restore = {"design": request["design"], "number": 1, "saved": batch["saved"]}
+    again = maker.post(f"{PRINT}/status", restore)["result"]
+    assert [maker.slicing.read(file["job"]) for file in again["files"]] == engine.produced
+    assert len(engine.runs) == 2
+    engine.stop_at = 4
+    with pytest.raises(MakerError):
+        maker.post(f"{PRINT}/slice", {**request, "brim": False})
+    assert saved.read_bytes() == data
+    assert len(maker.post(f"{PRINT}/status", restore)["result"]["files"]) == 2

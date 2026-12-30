@@ -349,6 +349,8 @@ class Turn:
                     return Answer(str(exc), failed=True)
                 self.line(f"Requested: {request}", "done")
                 self.tell("prepare", design=self.design.id, number=version.number, edit=given)
+                if "slice" in given:
+                    return Answer("Requested a local slice for review. Prepare checks the settings first. Do not claim it finished. Nothing prints.")
                 return Answer("Sent to Prepare for review. The page checks whether it fits. Don't claim it was applied. Nothing sliced or printed.")
             if name == "printer" and printer_tool.TOOL in self.tools and isinstance(given, dict):
                 return self._printer(given)

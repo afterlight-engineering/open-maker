@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ask, Trouble } from "../api/client";
 import { said } from "../state";
 import type { FilamentProfile } from "../filaments/FilamentProfiles";
+import { forgetSlice, type SliceSession } from "./sliceSession";
 import type { ProcessOption } from "./SliceSettings";
 import { NATIVE_SLICERS, preferredSlicer, type SlicerDevice } from "./devices";
 
@@ -13,10 +14,10 @@ export type Readback = {
   status: "match" | "incomplete" | "mismatch"; issues: string[]; settings: Basics;
   layers: number; extruding_layers: number; first_layer_mm?: number; layer_step_mm?: number;
 };
-export type Slice = { supports?: boolean; readback?: Readback; process?: Basics; plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
-type Batch = { batch: string; filename: string; files: Slice[] };
+export type Slice = { saved?: string | false | undefined; supports?: boolean; readback?: Readback; process?: Basics; plate?: number; plates?: number; parts?: string[]; job: string; filename: string; seconds: number; layers: number; grams: number; warnings: string[] };
+type Batch = { saved?: string | false; batch: string; filename: string; files: Slice[] };
 type Running = { state: "waiting" | "running"; plate?: number; plates?: number };
-type Expected = { plate: number; parts: string[] };
+export type Expected = { plate: number; parts: string[] };
 type Progress = Running | { state: "done"; result: Slice | Batch } | { state: "failed"; error: { message: string; code: string } };
 
 interface Settings {
@@ -82,14 +83,56 @@ async function finished(ticket: string, signal: AbortSignal, update: (progress: 
   }
 }
 
-export function usePrinting(design: string, number: number, colour: string, catalogued: boolean, initialSlicer?: string, active = true) {
+function reviewedFiles(made: Slice | Batch, expected?: Expected[]) {
+  const all = !!expected && expected.length > 1;
+  const files = "files" in made ? made.files : [made];
+  if (all !== ("files" in made) || ("files" in made && (!made.batch || !made.filename)) ||
+    files.some((file) => !file.job || !file.filename || !file.layers)) {
+    throw new Trouble("The slicer didn’t return a usable file. Try another profile.");
+  }
+  if (expected && (files.length !== expected.length || new Set(files.map((file) => file.job)).size !== files.length ||
+    expected.some(({ plate, parts }, index) => {
+      const file = files[index]!;
+      return file.plate !== plate || (all && file.plates !== files.length) || JSON.stringify(file.parts) !== JSON.stringify(parts);
+    }))) {
+    throw new Trouble("The parts on this plate changed. Review the layout and slice again.");
+  }
+  const bundle = "files" in made ? { id: made.batch, filename: made.filename } : undefined;
+  return files.map((file) => ({ ...file, bundle, saved: made.saved }));
+}
+
+// Only retry read-only lookups. A refresh must never resubmit a slice.
+export async function whenAvailable<T>(read: () => Promise<T>, signal: AbortSignal, waiting?: () => void) {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      return await read();
+    } catch (error) {
+      if (!(error instanceof Trouble) || error.code !== "slicer_busy" || attempt >= 30) throw error;
+      signal.throwIfAborted();
+      waiting?.();
+      await new Promise(resolve => window.setTimeout(resolve, Math.min(3, attempt + 1) * 1000));
+    }
+  }
+}
+
+export async function rejoin(session: SliceSession, signal: AbortSignal, update: (progress: Running) => void) {
+  const { ticket, saved, design, version: number, expected } = session;
+  if (!saved) return reviewedFiles(await finished(ticket, signal, update), expected);
+  const response = await whenAvailable(() => ask<Progress>("/api/printing/status", { saved, design, number }, signal), signal);
+  if (response.state !== "done") throw new Trouble("The saved slice is unavailable. Check Prepare.");
+  return reviewedFiles(response.result, expected);
+}
+
+export function usePrinting(design: string, number: number, colour: string, catalogued: boolean, initialSlicer?: string, active = true, recovering = false) {
   const { slicers: found, slicer: selected, setSlicer, problem: unavailable, refresh, looking, scan } = useSlicers(initialSlicer, active);
   const slicers = looking || unavailable ? undefined : found;
   const slicer = slicers ? selected : "";
-  const [step, setStep] = useState<"choose" | "settings" | "slicing" | "review">("choose");
+  const [step, setStep] = useState<"choose" | "settings" | "slicing" | "review">(recovering ? "slicing" : "choose");
   const [problem, setProblem] = useState("");
   const [progress, setProgress] = useState<Running>({ state: "running" });
   const current = useRef<AbortController | null>(null);
+  const tracking = useRef<string | undefined>(undefined);
   useEffect(() => () => current.current?.abort(), []);
   const openedSlicer = useRef<{ id: string; result: Promise<SlicerInfo> } | undefined>(undefined);
   const native = slicers?.find((one) => one.id === slicer)?.native === true;
@@ -117,7 +160,7 @@ export function usePrinting(design: string, number: number, colour: string, cata
     return result;
   }, [scan, native, slicer, design, number, colour, catalogued]);
 
-  async function measure(settings: Settings, printer: string, expected?: Expected[]) {
+  async function measure(settings: Settings, printer: string, expected?: Expected[], onTicket?: (ticket: string) => void) {
     if (current.current || !printer || !slicer) return;
     const controller = new AbortController();
     current.current = controller;
@@ -132,35 +175,27 @@ export function usePrinting(design: string, number: number, colour: string, cata
       const request = all ? { ...settings, plate: undefined, all_plates: true } : settings;
       const result = await ask<Slice | Batch | { ticket: string }>("/api/printing/slice", { ...request, printer, slicer, background: true }, signal);
       signal.throwIfAborted();
+      if ("ticket" in result) { tracking.current = result.ticket; onTicket?.(result.ticket); }
       const made = "ticket" in result ? await finished(result.ticket, signal, setProgress) : result;
       signal.throwIfAborted();
-      const files = "files" in made ? made.files : [made];
-      if (all !== ("files" in made) || ("files" in made && (!made.batch || !made.filename)) ||
-        files.some((file) => !file.job || !file.filename || !file.layers)) {
-        throw new Trouble("The slicer didn’t return a usable file. Try another profile.");
-      }
-      if (expected && (files.length !== expected.length || new Set(files.map((file) => file.job)).size !== files.length ||
-        expected.some(({ plate, parts }, index) => {
-          const file = files[index]!;
-          return file.plate !== plate || (all && file.plates !== files.length) || JSON.stringify(file.parts) !== JSON.stringify(parts);
-        }))) {
-        throw new Trouble("The parts on this plate changed. Review the layout and slice again.");
-      }
+      const files = reviewedFiles(made, expected);
       setStep("review");
-      const bundle = "files" in made ? { id: made.batch, filename: made.filename } : undefined;
-      return files.map((file) => ({ ...file, bundle }));
+      return files;
     } catch (error) {
       if (!signal.aborted) {
+        if (tracking.current) forgetSlice(tracking.current);
         setProblem(!native && error instanceof Trouble && error.code === "plugin_refused"
           ? "Choose a matching printer and filament profile in the slicer, then try again." : said(error));
         setStep("settings");
       }
     } finally {
-      if (current.current === controller) current.current = null;
+      if (current.current === controller) { current.current = null; tracking.current = undefined; }
     }
   }
 
   function edit() {
+    if (tracking.current) forgetSlice(tracking.current);
+    tracking.current = undefined;
     current.current?.abort();
     current.current = null;
     setProblem("");
@@ -177,5 +212,5 @@ export function usePrinting(design: string, number: number, colour: string, cata
     refresh();
   }
 
-  return { slicers, slicer, setSlicer, refreshSlicers, step, setStep, measure, native, inspectSlicer, progress, edit, resume, problem: unavailable || problem };
+  return { slicers, slicer, setSlicer, refreshSlicers, step, setStep, setProgress, measure, native, inspectSlicer, progress, edit, resume, problem: unavailable || problem };
 }

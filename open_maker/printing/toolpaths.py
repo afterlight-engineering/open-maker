@@ -18,7 +18,10 @@ from ..engine.errors import MakerError
 
 MAX_BYTES = 256 * 1024 * 1024
 MAX_LINE = 1024 * 1024
-MAX_SEGMENTS = 250_000
+# A single G2/G3 move can draw hundreds of short segments. Allow the full
+# overview up to 48 MB of instance matrices, while bounding layer seeks separately.
+MAX_SEGMENTS = 750_000
+MAX_LAYER_SEGMENTS = 250_000
 MAX_LAYERS = 5_000
 MAX_ROLES = 128  # The viewer allocates one buffer and an offset per layer for each role.
 PLATE = re.compile(r"Metadata/plate_[1-9][0-9]*\.gcode")
@@ -159,6 +162,7 @@ class Plot:
     layer: Layer | None = None
     layers: list[Layer] = field(default_factory=list)
     segments: int = 0
+    layer_segments: int = 0
     has_extrusion: bool = False
     roles: set[str] = field(default_factory=set)
     starts: list[Start] = field(default_factory=list)
@@ -188,6 +192,7 @@ class Plot:
         if self.layer and len(self.layers) % self.stride:
             self.omit(self.layer)
         self.starts.append(Start(offset, line, self.xyz, self.e, self.relative, self.relative_e, self.width))
+        self.layer_segments = 0
         self.role = "Extrusion"
         self.layer = {"height": height, "paths": {}, "moves": []}
         self.layers.append(self.layer)
@@ -222,6 +227,9 @@ class Plot:
         path = self.layer["paths"].setdefault(role, [])
         count = 0
         for point in points:
+            if self.layer_segments == MAX_LAYER_SEGMENTS:
+                raise _size()
+            self.layer_segments += 1
             if self.segments == MAX_SEGMENTS:
                 self.make_room()
             path.extend(round(value, 4) for value in (*start, *point))

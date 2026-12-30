@@ -90,7 +90,9 @@ def instructions(plugins: Plugins, knows: str = "") -> str:
             "run `check` and report any fit problem without resizing. The person can review the result in Prepare, "
             "choose Slice and download the file. For a request to change plate layout, copy a print, choose a nozzle, "
             "or adjust slice settings, use `prepare` for the shown version. Keep its shape and sizes. Use `printer` first if asked to change printer. "
-            "Request changes only when asked. The page checks them, so ask the person to review them in Prepare before slicing. You cannot start a print.\n"
+            "Request changes only when asked. When explicitly asked to slice (e.g. ‘slice it’), call `prepare` with slice='selected' "
+            "or slice='all' for every plate, separately after any edits. The page checks the current setup and starts local slicing. "
+            "Report only that you requested it. You cannot start a print.\n"
         )
     return ours + plugins.for_the_ai() + always(knows)
 

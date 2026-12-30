@@ -315,6 +315,11 @@ it("recovers from no slicer, waits for the user's first printer and notices remo
   await click(a1.name);
   await waitFor(() => expect(button("Slice")).toBeEnabled());
   expect(onChoose).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "Refresh slicers" })).toBeNull();
+  await click("Slicer");
+  const menu = screen.getByRole("group", { name: "Slicer" });
+  const refresh = within(menu).getByRole("button", { name: "Refresh slicers" });
+  expect(refresh).toHaveAccessibleDescription("Find installed slicers and reload their profiles.");
   installed.pop();
   await click("Refresh slicers");
   expect(await screen.findByRole("button", { name: "Open Plugins" })).toBeVisible();
@@ -330,6 +335,7 @@ it("retries failed discovery and reloads the same slicer's profiles", async () =
   expect(await screen.findByRole("alert")).toBeVisible();
   await click("Refresh slicers");
   await waitFor(() => expect(button("Slice")).toBeEnabled());
+  await click("Slicer");
   await click("Refresh slicers");
   await waitFor(() => expect(button("Slice")).toBeEnabled());
   expect(requests.filter(one => one.path.endsWith("/open"))).toHaveLength(2);

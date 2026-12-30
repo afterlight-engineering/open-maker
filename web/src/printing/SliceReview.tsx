@@ -42,6 +42,8 @@ export function SliceReview({ children, check, slice, files, download, changeSet
       <p><b>{slice.layers}</b>Layers</p>
     </div>
     {slice.bundle && files && <BatchTotal files={files} />}
+    {slice.saved === false && <p role="alert">Couldn’t save to the project folder. Download the file to keep it.</p>}
+    {slice.saved && <p className="hint">Saved in this version’s folder</p>}
     {check}
     {slice.warnings.map((warning, index) =>
       <SliceWarning key={slice.job + "/" + index} warning={warning} changeSetup={changeSetup} />)}

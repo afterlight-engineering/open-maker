@@ -11,6 +11,9 @@ body { overflow: hidden; background: var(--ground); color: var(--ink); font: 400
 button, input, textarea, select { font: inherit; color: inherit; }
 button { padding: 0; border: 0; background: none; cursor: pointer; }
 button, .head, .brand { user-select: none; -webkit-user-select: none; }
+/* A label, thumbnail or icon is part of its control's hit area. */
+:is(.choice-field, .print-panel, .print-workshop, .printer-picker, .slice-tools) button > *,
+.switch > span { pointer-events: none; }
 button:disabled { cursor: default; opacity: 0.35; }
 a { color: inherit; }
 ul { padding: 0; list-style: none; }

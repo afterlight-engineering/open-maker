@@ -7,13 +7,15 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
-from conftest import Ask
+from conftest import Ask, lead
 from test_designs import box_of
 from test_local_slicing import Local
 from test_printers import A1, MINI, a_block
 
 from open_maker.engine import Drawing
+from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
+from open_maker.printing.jobs import Artifacts
 from open_maker.printing.registry import Registry
 from open_maker.server import Maker
 
@@ -100,7 +102,6 @@ def test_review_retains_the_exact_slice_and_reads_one_layer(ask: Ask, maker: Mak
 
 
 def test_an_ambiguous_archive_never_becomes_a_review(maker: Maker, engine: Review) -> None:
-    from open_maker.engine.errors import MakerError
 
     engine.output, engine.name = packed(2), "out.gcode.3mf"
     with pytest.raises(MakerError) as failure:
@@ -206,7 +207,6 @@ def test_repainting_another_plate_refreshes_the_review_even_with_identical_slice
 def test_completed_ticket_stops_reporting_a_stale_review(maker: Maker, engine: Review) -> None:
     from test_plugins import until
 
-    from open_maker.engine.errors import MakerError
 
     ticket = maker.post(f"{PRINT}/slice", {"design": a_block(maker, 25, 15, 10).id, "number": 1, "background": True})
     until(lambda: not maker.slicing.jobs.busy)
@@ -221,7 +221,6 @@ def test_final_advice_uses_the_retained_file_and_one_fresh_cli_confirmation(
         maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
     import json
 
-    from open_maker.engine.errors import MakerError
     from open_maker.turn import Turn
 
     engine.output, engine.name = packed(), "out.gcode.3mf"
@@ -251,3 +250,50 @@ def test_final_advice_uses_the_retained_file_and_one_fresh_cli_confirmation(
         with pytest.raises(MakerError):
             maker.post(f"{PRINT}/advice", wrong)
     assert len(calls) == len(engine.runs) == 1
+
+
+@pytest.mark.parametrize("archive", [True, False])
+def test_latest_slice_reopens_without_running_the_engine(maker: Maker, engine: Review, archive: bool) -> None:
+    if archive:
+        engine.output, engine.name = packed(), "out.gcode.3mf"
+    design = a_block(maker, 25, 15, 10)
+    request = {"design": design.id, "number": 1}
+    first = maker.post(f"{PRINT}/slice", request)
+    file = design.folder / "1" / ("sliced.gcode.3mf" if archive else "sliced.gcode")
+    assert file.read_bytes() == engine.output
+    maker.slicing.outputs = Artifacts()
+    restore = {**request, "saved": first["saved"]}
+    again = maker.post(f"{PRINT}/status", restore)["result"]
+    assert maker.slicing.read(again["job"]) == engine.output
+    assert again["job"] != first["job"]
+    engine.revision_id = "changed"
+    with pytest.raises(MakerError):
+        maker.post(f"{PRINT}/status", restore)
+    engine.revision_id = "abc"
+    file.write_bytes(b"unexpected file")
+    with pytest.raises(MakerError):
+        maker.post(f"{PRINT}/status", restore)
+    assert len(engine.runs) == 1
+
+
+def test_reopen_when_the_project_root_uses_a_path_alias(maker: Maker, engine: Review, tmp_path: Path) -> None:
+    design = a_block(maker, 25, 15, 10)
+    alias = tmp_path / "linked-root"
+    lead(alias, tmp_path)
+    maker.designs.folder = alias / "designs"
+    design.folder = maker.designs.folder / design.id
+    request = {"design": design.id, "number": 1}
+    first = maker.post(f"{PRINT}/slice", request)
+    maker.slicing.outputs = Artifacts()
+    again = maker.post(f"{PRINT}/status", {**request, "saved": first["saved"]})["result"]
+    assert maker.slicing.read(again["job"]) == engine.output
+    assert len(engine.runs) == 1
+
+
+def test_slice_cannot_replace_an_unrelated_file(maker: Maker, engine: Review) -> None:
+    design = a_block(maker, 25, 15, 10)
+    target = design.folder / "1" / "sliced.gcode"
+    target.write_bytes(b"mine")
+    result = maker.post(f"{PRINT}/slice", {"design": design.id, "number": 1})
+    assert target.read_bytes() == b"mine"
+    assert result["saved"] is False and maker.slicing.read(result["job"]) == CODE

@@ -269,6 +269,7 @@ export function usePlateEditor(initial: ReturnType<typeof usePlates>, setup: Set
   }, [preview, active, paused, pick, index, clear, selection, actOnSelection, state.menu, moving, applyAction, slide, reset, remove, margin, empty, layout, listing.loading, editError]);
   return {
     ...listing, layout, plates, selected, arrangement, choose, applyAction, pick, index, empty, editError,
+    restore: (layout: PlateLayout) => set({ layout }),
     beds: count + Number(!!empty), reset, remove, slide,
   };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { GcodePanel, PathSlider, type Command, type Ending } from "./GcodePanel";
+import { GcodePanel, type Command, type Ending } from "./GcodePanel";
 import { ask } from "../api/client";
 import { Icon } from "../components/Icon";
 import { Pop } from "../components/Pop";
@@ -124,6 +124,49 @@ function pathsThrough(moves: SliceLayer["moves"], progress: number) {
   return visible;
 }
 
+const features = new Map([
+  ["Outer wall", "The outside of the print."],
+  ["Inner wall", "Extra outlines inside the shell."],
+  ["Overhang wall", "Edges that extend past the layer below."],
+  ["Bottom surface", "The underside of the print."],
+  ["Top surface", "The visible upper skin."],
+  ["Sparse infill", "The open pattern inside the print."],
+  ["Internal solid infill", "Dense fill inside the print."],
+  ["Gap infill", "Fills narrow spaces between walls."],
+  ["Bridge", "Strands stretched across a gap."],
+  ["Internal Bridge", "Strands spanning a gap inside the print."],
+  ["Support", "Removable material under overhangs."],
+  ["Support interface", "Where supports meet the print."],
+  ["Brim", "A rim that holds the print to the plate."],
+  ["Skirt", "A loop that primes the nozzle."],
+  ["Travel", "Nozzle movement without printing."],
+  ["Extrusion", "Other moves that lay down filament."],
+]);
+
+function VisibleFeatures({ roles, filament, hidden, change }: {
+  roles: string[]; filament: string | undefined; hidden: Set<string>; change: (next: Set<string>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="slice-features" aria-expanded={open} onClick={() => setOpen(!open)}>
+      Visible features <Icon name={open ? "up" : "down"} size="small" />
+    </button>
+    {open && roles.map(role => <label key={role} className="switch slice-check">
+      <input type="checkbox" aria-label={role} aria-description={features.get(role)} checked={!hidden.has(role)} onChange={(event) => {
+        const next = new Set(hidden);
+        if (event.target.checked) next.delete(role);
+        else next.add(role);
+        change(next);
+      }} />
+      <span>
+        <span className="slice-swatch" style={{ backgroundColor: pathColour(role, filament) }} aria-hidden="true" />
+        {role}
+        {features.has(role) && <small className="hint">{features.get(role)}</small>}
+      </span>
+    </label>)}
+  </>;
+}
+
 function PlateThumbnail({ job, number }: { job: string | undefined; number: number }) {
   const [failed, setFailed] = useState(false);
   if (!job || failed) return <span className="plate-placeholder">{job ? "No preview" : "Not sliced"}</span>;
@@ -182,24 +225,16 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
     <div className="slice-tools" role="toolbar" aria-label="Sliced preview">
       {view && current ? <>
         {inspection.codeError && !view.code && <p className="card hint" role="alert">{inspection.codeError}</p>}
+        {view.stride > 1 && !view.only && <p className="card hint sampled-preview" role="status" aria-label="Sampled preview">
+          Showing every {view.stride} layers. Pause on a layer for full detail.
+        </p>}
         {tools && <div className="card bar slice-actions">
           {views}
           <Pop button={<>Toolpaths <Icon name="down" size="small" /></>} className="text-button" label="Toolpaths" listClass="slice-options" anchor="toolbar">
             {() => <>
               <label className="switch slice-check"><input type="checkbox" checked={view.byFeature} onChange={(event) => update({ byFeature: event.target.checked })} /> Colour by feature</label>
               <label className="switch slice-check"><input type="checkbox" checked={view.only} onChange={(event) => update({ only: event.target.checked })} /> Show only this layer</label>
-              {!view.code && <PathSlider progress={view.progress} move={move} />}
-              {view.stride > 1 && <p className="hint">The overview samples every {view.stride} layers. Pause on a layer to see its full path.</p>}
-              <p className="hint slice-legend">Show or hide paths in the preview. Travel is a move without printing.</p>
-              {roles.map((role) => <label key={role} className="switch slice-check">
-                <input type="checkbox" checked={!view.hidden.has(role)} onChange={(event) => {
-                  const hidden = new Set(view.hidden);
-                  if (event.target.checked) hidden.delete(role);
-                  else hidden.add(role);
-                  update({ hidden });
-                }} />
-                <span><span className="slice-swatch" style={{ backgroundColor: pathColour(role, inspection.filament) }} aria-hidden="true" />{role}</span>
-              </label>)}
+              <VisibleFeatures roles={roles} filament={inspection.filament} hidden={view.hidden} change={(hidden) => update({ hidden })} />
             </>}
           </Pop>
           <button type="button" className="text-button" aria-pressed={view.code} onClick={() => { setExpanded(false); update({ code: !view.code }); }}><Icon name="code" size="small" /> G-code</button>
