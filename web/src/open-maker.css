@@ -316,10 +316,9 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 .credits dd { margin: 0; color: var(--soft); }
 .credits progress { grid-column: 1 / -1; }
 .credits .exact { display: flex; flex-wrap: wrap; grid-column: 1 / -1; justify-content: space-between; column-gap: var(--x12); }
-.credits > .link { justify-self: start; }
 .pop .credits { padding: var(--x6) var(--x12) var(--x8); }
-.ours { display: flex; align-items: center; gap: var(--x8); min-height: var(--row); padding: 0 var(--x12); color: var(--soft); }
-.ours b { flex: 1; font-weight: 400; }
+.ais .two-lines small { white-space: normal; }
+.box:not([data-large]) .whose > span { display: none; } /* in the chat the sun says it, and the model beside it has the room */
 
 /* on the design: how one looks at it, and what one takes away */
 .foot { position: absolute; z-index: 2; bottom: var(--x16); container-type: inline-size; padding: 0 var(--x12); pointer-events: none; }
@@ -454,3 +453,18 @@ code { display: block; padding: var(--x8) var(--x12); border-radius: var(--in); 
 /* A picture is only seen when all of it is there (components/WholePicture.tsx). Before that a browser would draw half of it, or its square for one that is missing. */
 [data-whole="no"] { opacity: 0 !important; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { [data-whole="yes"] { animation: comes 0.35s ease-out; } }
+.credit-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--x8); }
+.credit-actions a { height: 34px; padding: 0 var(--x12); border-radius: 999px; gap: var(--x6); font-size: var(--text-small); }
+.credit-actions .strong { background: var(--forest); color: var(--on-forest); }
+.credit-actions .strong:hover { background: color-mix(in srgb, var(--forest) 87%, var(--on-forest)); }
+.credit-actions .done { color: var(--body); }
+.credit-actions .done ellipse { fill: #ffe9a8; }
+.used-up p span { display: block; color: var(--soft); }
+.used-up .credit-actions { flex: 1 0 100%; }
+.used-up .credit-actions a { min-height: 40px; }
+.box .used-up:not(.getting) { padding: var(--x8) var(--x12) var(--x16); }
+.box[data-large] .used-up:not(.getting) { text-align: center; }
+.box[data-large] .credit-actions { justify-content: center; }
+.other-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--x8) var(--x16); padding: var(--x8) 0 var(--x4); }
+.other-ways .link { color: var(--soft); font-size: var(--text-tiny); }
+.other-ways .link:hover { color: var(--ink); }

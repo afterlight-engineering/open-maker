@@ -3,7 +3,8 @@ import { below } from "./below";
 
 /**
  * Who is signed in, where Open Maker runs on a server. Whoever gives the page there writes into its first line where to ask (`data-me`), and answers that
- * themselves: the Open Maker behind it, which belongs to one person, never hears their address. Without that line there is no account in this window.
+ * themselves: the Open Maker behind it, which belongs to one person, never hears their address. In the app Open Maker itself says where (`/api/health`), once
+ * somebody has signed in to Open Maker. Without either there is no account in this window.
  */
 export interface Me {
   address: string | null;
@@ -37,6 +38,8 @@ function brought(): Me | null {
 }
 
 let me: Me | null = brought();
+let inApp: string | undefined;
+const where = () => inApp ?? document.documentElement.dataset.me;
 let asked = me !== null;
 let failed = false;
 const hearing = new Set<() => void>();
@@ -47,13 +50,17 @@ export const forgetMe = () => {
   failed = false;
 };
 
+let request = 0;
 async function ask(at: string) {
+  const mine = ++request;
   try {
     const answer = await fetch(at);
     const said = (await answer.json()) as { ok?: boolean; data?: Partial<Me> };
-    if (answer.ok && said.ok && said.data) me = { address: null, ...said.data };
+    if (mine !== request) return;
+    if (answer.ok && said.ok) me = said.data ? { address: null, ...said.data } : null;
     failed = !me;
   } catch {
+    if (mine !== request) return;
     failed = !me;
     asked = false; // the next one who needs it asks again
   }
@@ -67,14 +74,24 @@ const listen = (tell: () => void) => {
 
 /** Once more: after an answer there is less left than before. */
 export const askAgain = () => {
-  const at = document.documentElement.dataset.me;
+  const at = where();
   if (at && me) void ask(at);
 };
+
+/** In the app: somebody has signed in, or out again. */
+export function asksAt(at: string | undefined) {
+  if (at === inApp) return;
+  request++;
+  inApp = at;
+  [me, asked, failed] = [null, at !== undefined, false];
+  if (at) void ask(at);
+  for (const tell of hearing) tell();
+}
 
 /** `null`: it isn't known, or there is nobody to ask. */
 export function useMe(): Me | null {
   useEffect(() => {
-    const at = document.documentElement.dataset.me;
+    const at = where();
     if (!at || asked) return;
     asked = true;
     void ask(at);
@@ -83,7 +100,7 @@ export function useMe(): Me | null {
 }
 
 /** It has been asked for and isn't there yet. Its place is kept until then. */
-export const useWaitsForMe = () => useSyncExternalStore(listen, () => !me && !failed && Boolean(document.documentElement.dataset.me));
+export const useWaitsForMe = () => useSyncExternalStore(listen, () => !me && !failed && Boolean(where()));
 
 /** Whoever gives the page does it. Afterwards nobody is signed in, and the same address shows what a stranger sees. */
 export async function logsOut(account: string): Promise<boolean> {

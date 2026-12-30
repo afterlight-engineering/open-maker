@@ -18,14 +18,16 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from collections.abc import Iterator, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, unquote
 
-from . import SOURCE, __version__, brought, files, hosted, spot
+from . import SOURCE, __version__, brought, files, hosted, outside, spot
 from .ai import AIs, looking_up
+from .ai.api_key import ApiKey
 from .ai.tools import ASKED_AT, ToolDoor
 from .designs import Design, Designs, Version, is_link, now
 from .edits import Edit, wanted
@@ -38,7 +40,6 @@ from .filaments.shelf import CARD, Filaments
 from .folder import WHICH, Folder, shown, usual
 from .moving import Moving
 from .ours import OurDesigns
-from .outside import Outside
 from .parts import named
 from .parts import page as several
 from .parts import turn as parts
@@ -51,6 +52,7 @@ from .roots import FIRST, Roots
 from .scene import says as scenes
 from .scene.plays import Plays
 from .settings import Settings
+from .signing_in import BACK, DOOR
 from .steps import page as steps
 from .turn import BY_HAND, OVER, Turn, changed, describe, may_run, set_by_hand
 from .updates import SIX_HOURS, Updates
@@ -111,14 +113,15 @@ class Maker:
         self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
-        self.outside = Outside()
+        self.outside = outside.Outside()
         self.ais = AIs(self.settings, self.plugins, self.door, self.engine)
         self.turns: dict[str, Turn] = {}  # one for each design that an AI is working on
         self._lock = threading.Lock()
         self.folder = Folder(self.settings, self.designs, self._stand_still, given=self.given)
         self.roots = Roots(self.settings, self.designs, shown)
         self.folder.sweep()
-        self.left = hosted.Left()
+        self.port = 0  # the server that shows it says which one
+        self.left = hosted.Left(lambda **how: (self.ais.included or self.ais.key).client(**how))
         self._one = threading.Lock()  # held while the AI that is included works on a message
 
     def about(self) -> dict[str, Any]:
@@ -129,8 +132,16 @@ class Maker:
             "version": __version__, "source": hosted.source(SOURCE), "api": API, "busy": bool(self.turns) or self.engine.at_work or self.slicing.jobs.busy, "draws": reason is None, "why_not": reason, "designs_folder": shown(self.designs.folder), "designs": self.folder.describe(), "knows": self.designs.knows(), "knows_chars": Designs.MAX_KNOWS,
             "ais": self.ais.describe(), "facings": spot.FACINGS, "message_chars": MAX_MESSAGE, "takes": self.brought.limits(),
             "update": self.updates.describe(), "plugins_busy": self.plugins.at_work, "plugins_when": self.plugins.when(), "print_page": PRINT_PAGE or None, "examples": self.ours.all(), "examples_state": self.ours.state(), "examples_on": self.ours.on, "filaments": self.filaments.on, **printer.about(self.settings), **({"looks_up": looking_up.is_on(self.settings)} if hosted.looks_up() else {}),
-            **hosted.about(self.left.about() if self.ais.key.included else None),
+            **hosted.about(self.left.about() if self.ais.included else None), **self._ours(),
         }  # fmt: skip
+
+    def _ours(self) -> dict[str, Any]:
+        """Open Maker in the app: what is left, and where the account is, for whoever has signed in to it."""
+
+        if hosted.on() or not self.ais.ours.key():
+            return {}
+        left = self.left.about() if self.ais.included else None
+        return {"account": {"out": f"{DOOR}/account", "me": "/api/me"}, **({"left": left} if left else {})}
 
     def whole(self, design: Design) -> dict[str, Any]:
         """A design as the page opens it."""
@@ -162,7 +173,7 @@ class Maker:
         if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE:
             raise MakerError(422, "bad_message", f"Write a message of 1 to {MAX_MESSAGE} letters.")
         (ai, how), where = self.ais.for_a_turn(), spot.spot(given.get("spot"))
-        self._not_used_up()
+        self._not_used_up(ai)
         items = self.brought.check(given.get("files"))
         design = self.designs.new(message, *_folder(given)) if given.get("design") is None else self.designs.open(given["design"])
         if given.get("shown") is not None:
@@ -178,7 +189,7 @@ class Maker:
         if self.engine.why_not() is None:
             self.engine.soon()  # the library loads while the AI thinks
 
-        included = self.ais.key.included
+        included = ai if isinstance(ai, ApiKey) and ai.included else None
 
         def work() -> None:
             alone, begun = not included or self._alone(turn), time.monotonic()
@@ -192,7 +203,7 @@ class Maker:
                 turn.fail("Your AI stopped unexpectedly. Send the message again." + ("" if hosted.on() else " The Terminal shows why."))
             finally:
                 if included and alone:
-                    turn.ends_with(*self.left.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": how.model}))  # the page asks as soon as this message is over
+                    turn.ends_with(*self.left.ask({**turn.tells_whoever_counts("Over"), "Open-Maker-Model": how.model}, included.client))  # the page asks as soon as this message is over
                     self._one.release()
                 turn.seconds = round(time.monotonic() - begun)
                 if turn.stopped and not turn.trouble:
@@ -217,10 +228,10 @@ class Maker:
                 return True
         return False
 
-    def _not_used_up(self) -> None:
+    def _not_used_up(self, ai: Any) -> None:
         """Before anything is begun, so that the words stay where they were typed."""
 
-        if self.ais.key.included and (self.left.share == 0 or self.left.full):
+        if getattr(ai, "included", False) and (self.left.share == 0 or self.left.full):
             self.left.ask()  # it may have begun anew meanwhile
             if self.left.full:
                 raise MakerError(409, "full", self.left.full)
@@ -323,6 +334,8 @@ class Maker:
             return {}
         if path.startswith("/api/files/"):
             return self.brought.post(path, given)
+        if path in ("/api/sign-in", "/api/sign-out"):
+            return self._signs(path, given)
         if path == "/api/examples":
             title, drawn = self.ours.drawn(given.get("name"))
             untouched = self.designs.untouched(drawn.program)
@@ -410,8 +423,9 @@ class Maker:
             self.ais.change(given)
             return {"ais": self.ais.describe()}
         if path == "/api/ai/look":
-            self.ais.look()
-            if self.ais.key.included:
+            if given.get("credits") is not True:
+                self.ais.look()
+            if self.ais.included:
                 self.left.ask()  # somebody opened the page
             return {"ais": self.ais.describe()}
         if path == "/api/ai/looks-up":
@@ -489,6 +503,40 @@ class Maker:
             self.roots.remove(root)
             return self.listed()
         raise MakerError(404, "not_found", "Open Maker has no such address.")
+
+    def _signs(self, path: str, given: dict[str, Any]) -> dict[str, Any]:
+        """In to Open Maker, or out of it. The page hears where the browser was sent, and never a pass."""
+
+        ours = self.ais.ours
+        if path == "/api/sign-out":
+            ours.signing_in.stops()
+            ours.signs_out()
+            if self.settings.get("ai") == ours.id:  # the one that they had before answers again
+                self.settings.set(ai=self.settings.get("ai_before"), ai_before=None)
+        elif given.get("do") == "stop":
+            ours.signing_in.stops()
+        elif given.get("do") == "email":
+            email, code = given.get("email"), given.get("code")
+            if not isinstance(email, str) or not 1 <= len(email.strip()) <= 200 or (code is not None and (not isinstance(code, str) or not code.isascii() or not code.isdigit() or len(code) != 8)):
+                raise MakerError(400, "bad_sign_in", "Check your email address and the eight-digit code.")
+            ours.signing_in.email(email.strip(), code, self._use_ours)
+        else:
+            address = ours.signing_in.begins(self.port, google=given.get("do") == "google")
+            return {**ours.signing_in.about(), "address": address, "opened": opens(address)}
+        return ours.signing_in.about()
+
+    def came_back(self, asked: str) -> bool:
+        """The person's browser, after they signed in on our website. From now on our AI answers, for that's what they did it for."""
+
+        return self.ais.ours.signing_in.comes(asked, self._use_ours)
+
+    def _use_ours(self) -> None:
+        ours = self.ais.ours
+        if (before := self.settings.get("ai")) != ours.id:
+            self.settings.set(ai_before=before)
+        self.ais.change({"id": ours.id})
+        self.ais.anew(ours.id)
+        self.left.share, self.left.more, self.left.full = None, None, ""
 
     def _resized(self, design: Design, before: Version, sizes: dict[str, float], bent: dict[str, float], edits: Sequence[Edit]) -> Version:
         """One version with everything that somebody changed by hand. Bending alone changes no shape, so nothing is drawn for it."""
@@ -597,12 +645,35 @@ class Handler(BaseHTTPRequestHandler):
         if not self.welcome:
             raise MakerError(403, "not_known", "This browser isn't known to Open Maker yet. Open the address that stands in the Terminal, or start Open Maker again.")
 
+    def _comes_back(self, asked: str) -> None:
+        """From our website, after somebody signed in there. This may be another browser than the one that shows Open Maker, so it isn't asked for its cookie. It gets
+        two sentences and nothing else, and what counts is only whether its address holds the answer to our own question (`signing_in.py`)."""
+
+        self.welcome, self.close_connection = False, True
+        try:
+            if (self.headers.get("Host") or "").lower() != f"127.0.0.1:{self.server.server_port}":
+                return self._send(403, "text/plain; charset=utf-8", b"")
+            if asked in ("done", "again"):  # without the code, so that it isn't kept among the pages that were visited
+                return self._send(200, "text/html; charset=utf-8", _after(asked == "done", "" if self.server.secret else "/"))
+            good = False
+            try:
+                good = self.server.maker.came_back(asked)
+            except Exception as exc:  # noqa: BLE001 - whatever it was: the code goes out of the address in any case, and the window says that it didn't work
+                print(f"[open-maker] {BACK}: {type(exc).__name__}", file=sys.stderr, flush=True)
+            self._send(303, "text/plain; charset=utf-8", b"", Location=f"{BACK}?{'done' if good else 'again'}")
+            if good and self.server.secret and (app := outside.the_app()):  # their browser lies over it now
+                outside.to_front(app)
+        except ConnectionError:
+            pass
+
     def _is_known(self) -> bool:
         shown = (one.strip().encode("utf-8", "replace") for one in (self.headers.get("Cookie") or "").split(";"))
         return any(hmac.compare_digest(one, self.server.cookie.encode("ascii")) for one in shown)
 
     def do_GET(self) -> None:  # noqa: N802
         path, _, asked = self.path.partition("?")
+        if path == BACK and not hosted.on():
+            return self._comes_back(asked)
         word = asked.removeprefix(WORD) if asked.startswith(WORD) else ""
         try:
             self._from_here(word)
@@ -644,6 +715,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data=maker.listed()))
         elif path == "/api/plugins":
             self._json(200, envelope(data={"plugins": maker.plugins.all()}))
+        elif path == "/api/sign-in" and not hosted.on():
+            self._json(200, envelope(data=maker.ais.ours.signing_in.about()))
+        elif path == "/api/me" and not hosted.on():
+            self._json(200, envelope(data=maker.ais.ours.who()))
         elif found := _OUR_PICTURE.match(path):
             self._send(200, "image/webp", maker.ours.picture(found[1], found[2]), Cache_Control="private, max-age=31536000, immutable")  # its address holds what is in it
         elif found := brought.ADDRESS.match(path):
@@ -813,6 +888,23 @@ STRANGER = b"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="
 <p><b>Open the address that stands in the Terminal.</b> Or start Open Maker again: then it opens its page by itself. Your designs are as they were.</p></html>"""
 
 
+def opens(address: str) -> bool:
+    """In the browser that the person uses."""
+
+    with contextlib.suppress(OSError, webbrowser.Error):
+        return webbrowser.open(address)
+    return False  # Keep the sign-in link available when the desktop cannot launch a browser.
+
+
+def _after(good: bool, back: str) -> bytes:
+    """For the browser in which somebody has signed in. ``back``: where Open Maker is, when it is in a browser as well."""
+
+    title, says = ("You’re signed in", "You can close this page and go back to Open Maker.") if good else ("That didn’t work", "Close this page, go back to Open Maker, and press “Sign in” again.")
+    link = f'<p><a href="{back}">Go to Open Maker</a></p>' if back else ""
+    style = STRANGER[STRANGER.index(b"<style>") : STRANGER.index(b"<h1>")].replace(b"</style>", b"a{color:inherit}</style>")
+    return b'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Open Maker</title>' + style + f"<h1>{title}</h1><p>{says}</p>{link}</html>".encode()
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     # On Windows this would let a second program listen at the same address, also one of another user.
@@ -827,6 +919,7 @@ class Server(ThreadingHTTPServer):
         self.key, self.new = ("", False) if secret else maker.settings.page_key()
         self._word, self._once, self._page_until, self._words = secrets.token_urlsafe(16), set[str](), 0.0, threading.Lock()
         maker.door.address = f"http://127.0.0.1:{self.server_port}/tools"
+        maker.port = self.server_port
 
     @property
     def address(self) -> str:

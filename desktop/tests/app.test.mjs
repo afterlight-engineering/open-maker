@@ -23,6 +23,21 @@ const other = async () => {
 const left = (trial) => all().some(({ command }) => command.includes(join(trial, "designs")));
 const post = (page, path, body) => page.evaluate(async ([path, body]) => (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(), [path, body]);
 
+test("Get started opens sign-in, and skipping leaves the account button available", async () => {
+  const { app, page } = await launch(folder());
+  await page.getByRole("button", { name: "Get started" }).click({ timeout: PACKED ? 240_000 : 25_000 });
+  await page.getByLabel("Email address").waitFor();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  const signIn = page.getByRole("button", { name: "Sign in for credits" });
+  await signIn.click();
+  await page.getByLabel("Email address").waitFor();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await signIn.waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await app.close();
+});
+
 test("one window shows Open Maker's own page, and everything opens in it", async () => {
   const { app, page, trial } = await start();
   await menu(app, "Settings…");

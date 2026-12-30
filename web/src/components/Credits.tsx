@@ -1,16 +1,37 @@
-import { creditsOf, percent, type Part } from "../lib/credits";
+import { creditsOf, percent, type Credits } from "../lib/credits";
 import type { Left } from "../api/types";
 import { canUpgrade, useMe } from "../lib/me";
 import { PRICING } from "../shell/places";
 
+/** Show subscriptions first, then one-time packs. Keep the design and any unsent words open. */
+export function CreditActions({ href }: { href: string }) {
+  const me = useMe();
+  if (!me?.sells) return null;
+  const upgrade = canUpgrade(me);
+  const page = { href, target: "_blank", rel: "noopener noreferrer" };
+  return (
+    <span className="credit-actions">
+      {upgrade ? <a className="strong" {...page}>Upgrade plan</a> : null}
+      <a className={upgrade ? "done" : "strong"} {...page}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+          <path d="M4 7v10a8 3.5 0 0 0 16 0V7M4 12a8 3.5 0 0 0 16 0" />
+          <ellipse cx="12" cy="7" rx="8" ry="3.5" />
+        </svg>
+        Buy credits
+      </a>
+    </span>
+  );
+}
+
 const many = (number: number) => number.toLocaleString("en");
 
 /** Its name, how much of it is used, and a bar that fills with that. What is used up has no bar. */
-function Row({ part, name = part.name, up = false }: { part: Part; name?: string; up?: boolean }) {
+function Row({ part }: { part: Credits }) {
+  if (part.free) return <><dt>{part.name}</dt><dd>{many(part.left)} {part.left === 1 ? "credit" : "credits"} left</dd></>;
   const used = percent(part);
   return (
     <>
-      <dt>{name}{up ? <a className="up" href={PRICING}>Upgrade</a> : null}</dt>
+      <dt>{part.name}</dt>
       <dd>{part.left > 0 ? `${used}% used` : "Used up"}</dd>
       {part.left > 0 ? <i aria-hidden="true"><b style={{ width: `${used}%` }} /></i> : null}
     </>
@@ -18,25 +39,18 @@ function Row({ part, name = part.name, up = false }: { part: Part; name?: string
 }
 
 /** What is left, by how much of it is used. In the menu of the models as short as it goes, and `large` in the settings, with the exact numbers of each. */
-export function CreditsLeft({ left, large = false }: { left: Left | undefined; large?: boolean }) {
+export function CreditsLeft({ left, large = false, pricing = PRICING }: { left: Left | undefined; large?: boolean; pricing?: string }) {
   const me = useMe();
   const all = creditsOf(me, left);
-  const several = all.some((one) => one.free && one.parts.length > 1); // then what is one's own is for all of them, and the free ones aren't
-  const own = all.some((one) => !one.free && one.left > 0);
   return (
     <div className="credits" data-large={large || undefined} role={large ? "status" : undefined}>
-      {!own && me?.sells && !large ? <a className="link" href={PRICING}>Get more credits</a> : null}
+      {large ? null : <CreditActions href={pricing} />}
       {all.map((one) =>
-        one.free && one.parts.length > 1 ? (
-          <section key={one.name} aria-label={one.name}>
-            <h4>{one.name}{one.ends ? <small>{one.ends}</small> : null}</h4>
-            {one.parts.map((part) => <dl key={part.name}><Row part={part} />{large && part.left > 0 ? <dd className="exact">{many(part.left)} of {many(part.of)} left</dd> : null}</dl>)}
-          </section>
-        ) : (
+        (
           <section key={one.name} aria-label={one.name}>
             <dl>
-              <Row part={one} name={one.name} up={large && one.plan && canUpgrade(me)} />
-              <dd className="exact">{one.left > 0 ? <span>{`${many(one.left)}${large ? ` of ${many(one.of)}` : one.left === 1 ? " credit" : " credits"} left${several && large ? ", for all models" : ""}`}</span> : null}<span>{one.ends}</span></dd>
+              <Row part={one} />
+              {one.free ? (one.ends ? <dd className="exact">{one.ends}</dd> : null) : <dd className="exact">{one.left > 0 ? <span>{`${many(one.left)}${large ? ` of ${many(one.of)}` : one.left === 1 ? " credit" : " credits"} left`}</span> : null}<span>{one.ends}</span></dd>}
             </dl>
           </section>
         ),

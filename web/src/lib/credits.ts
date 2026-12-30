@@ -6,13 +6,12 @@ export interface Part {
   left: number;
   of: number;
 }
-/** What belongs together: a plan, what was bought, or what was given for free. `parts`: free credits may be for some models only. */
+/** What belongs together: a plan, what was bought, or what was given for free. */
 export interface Credits extends Part {
   free: boolean;
   plan: boolean;
   /** "Renews 26 January", "Until 26 January" or "Never expires". Empty when nobody knows. */
   ends: string;
-  parts: Part[];
 }
 
 const ANY = "Any model"; // as the server calls what is for each of them
@@ -37,8 +36,11 @@ export function creditsOf(me: Me | null, left: Left | undefined): Credits[] {
     const until = Math.min(...ones.flatMap((one) => one.until ?? []));
     const plan = ones[0]!.name === "Monthly plan";
     const ends = plan && me?.again ? `Renews ${me.again}` : Number.isFinite(until) ? `Until ${day(until)}` : me?.credits && !ones[0]!.free ? "Never expires" : "";
-    return { name, left: sum("left"), of: sum("of"), free: ones[0]!.free, plan, ends, parts: ones.map((one) => ({ name: one.name, left: one.left, of: one.of })) };
+    return { name, left: sum("left"), of: sum("of"), free: ones[0]!.free, plan, ends };
   });
   const place = (one: Credits) => (one.left <= 0 ? 2 : one.free ? 1 : 0);
   return all.sort((a, b) => place(a) - place(b));
 }
+
+/** How many are left in all. The number of the last answer counts, because it is the newest. */
+export const allLeft = (left: Left | undefined, me: Me | null) => (left?.pots ?? me?.credits)?.reduce((sum, one) => sum + one.left, 0);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { api } from "./api/client";
@@ -16,7 +16,7 @@ import { Chat } from "./components/Chat";
 import { Icon, IconButton } from "./components/Icon";
 import { hasAddresses, inTheAddress } from "./lib/address";
 import { useHosted } from "./lib/hosted";
-import { useMe } from "./lib/me";
+import { askAgain, asksAt, useMe } from "./lib/me";
 import { Pop } from "./components/Pop";
 import { Printed } from "./components/Printed";
 import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
@@ -25,6 +25,7 @@ import { Sheet } from "./components/Sheet";
 import { Start } from "./components/Start";
 import { Stays } from "./components/Stays";
 import { YourAI } from "./components/YourAI";
+import { LocalSignIn } from "./components/SignIn";
 import { keys } from "./bring/context";
 import { useOlder } from "./lib/awake";
 import { useStepKeys } from "./lib/keyboard";
@@ -189,6 +190,13 @@ export function App() {
   const checks = now.checks && version && now.checks.design === version.design && now.checks.number === version.number ? now.checks.rows : null;
   const width = useWidth();
   const older = useOlder();
+  const { refresh } = maker;
+  const signedIn = useCallback(async () => {
+    await refresh();
+    // Sign-in is complete. Discovering other local AI tools can take several seconds.
+    void api.aiLook().then(refresh).catch(() => undefined);
+  }, [refresh]);
+  useEffect(() => asksAt(health?.account?.me), [health?.account?.me]);
   // It was open while Open Maker became a newer one over there. As soon as nothing goes on here, it comes anew. What stands in the fields comes back.
   useEffect(() => {
     if (older && !now.working && !now.drawing && !now.settling) window.location.reload();
@@ -290,6 +298,17 @@ export function App() {
   const named = useRef<HTMLInputElement>(null);
   const versions = useRef<HTMLButtonElement>(null); // on a phone the menu presses it
   const me = useMe();
+  // Checkout runs in the browser. Recheck both the account and what each model can spend on return.
+  const account = Boolean(health?.account);
+  useEffect(() => {
+    if (!account) return;
+    const back = () => {
+      askAgain();
+      void api.refreshCredits().then(refresh).catch(() => undefined);
+    };
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, [account, refresh]);
   useNotices(designs, open);
   const folder = (stayed: boolean) => {
     if (stayed) maker.begin(); // the open one is still in the old folder
@@ -609,7 +628,7 @@ export function App() {
           ) : null}
         </>
       ) : null}
-      list={<Sidebar shell={shell} place={place} health={health} designs={designs} folders={folders} does={does} open={design?.id ?? null} onNew={() => begin()} onOpen={open} onGo={setPlace} onSettings={settings} relaunches={relaunches} />}
+      list={<Sidebar onSignedOut={() => void refresh()} shell={shell} place={place} health={health} designs={designs} folders={folders} does={does} open={design?.id ?? null} onNew={() => begin()} onOpen={open} onGo={setPlace} onSettings={settings} relaunches={relaunches} />}
     >
       {place === "designs" && !gone ? <DesignsPage designs={designs} folders={folders} deleted={deleted} does={does} onAll={onAll} onBack={hush} wrong={wrong} open={design?.id ?? null} onNew={begin} onGone={maker.begin} onClose={back} /> : null}
       {place === "print" && !hosted ? <PrintPage onPlugins={() => setPlace("plugins")} onClose={back} /> : null}
@@ -650,7 +669,8 @@ export function App() {
       <Bring brought={brought} files={files} onArrived={() => { back(); setFolded((is) => ({ ...is, chat: false })); }} />
       {panel === "help" ? <Help commands={commands} onClose={() => setPanel(null)} /> : null}
     </Window>
-    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={health.hosted ? <IncludedAI health={health} does={maker.ai} onChanged={() => void maker.refresh()} /> : <YourAI ais={health.ais} does={maker.ai} looksUp={health.looks_up} onLooksUp={(on) => api.looksUp(on).then(maker.refresh)} />} printer={<MyPrinter printer={health.printer ?? null} onChoose={maker.printer} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
+    {health && !health.hosted ? <LocalSignIn health={health} onDone={signedIn} /> : null}
+    {part && health ? <Settings health={health} section={part} onSection={setPart} ai={health.hosted ? <IncludedAI health={health} does={maker.ai} onChanged={() => void maker.refresh()} /> : <YourAI health={health} does={maker.ai} onChanged={() => void maker.refresh()} onLooksUp={(on) => api.looksUp(on).then(maker.refresh)} />} printer={<MyPrinter printer={health.printer ?? null} onChoose={maker.printer} />} onChanged={() => void maker.refresh()} onFolder={folder} onClose={() => setPart(null)} /> : null}
     </AroundTheBox>
   );
 }

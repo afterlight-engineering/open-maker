@@ -326,7 +326,7 @@ def test_what_was_drawn_while_nobody_looked_is_there(ask: Ask, claude: Path, mak
 
 def test_without_an_ai_the_page_says_what_to_do(ask: Ask) -> None:
     status, said = ask("/api/say", {"message": "A tray"})
-    assert status == 409 and "Choose an AI first" in said["error"]["message"]
+    assert status == 409 and "Sign in to use it." in said["error"]["message"]  # ours is the one that is always there
 
 
 # Agents that have tools of their own
@@ -449,9 +449,20 @@ def after_its_test(ask: Ask, id_: str) -> dict:
 
 def test_nothing_is_called_ready_that_is_not_there(ask: Ask) -> None:
     listed = {one["id"]: one for one in ask("/api/health")[1]["data"]["ais"]}
-    assert {listed[id_]["state"] for id_ in agents()} == {"missing"} and not any(one["chosen"] for one in listed.values())
-    assert (listed["api-key"]["state"], listed["agent"]["state"], listed["local"]["state"], listed["afterlight"]["state"]) == ("no_key", "missing", "elsewhere", "soon")
-    assert ask("/api/ai", {"id": "afterlight"})[0] == 422 and ask("/api/ai", {"id": "local"})[0] == 422
+    assert {listed[id_]["state"] for id_ in agents()} == {"missing"} and [id_ for id_, one in listed.items() if one["chosen"]] == ["open-maker"]
+    assert (listed["api-key"]["state"], listed["agent"]["state"], listed["local"]["state"], listed["open-maker"]["state"]) == ("no_key", "missing", "elsewhere", "signed_out")
+    assert ask("/api/ai", {"id": "local"})[0] == 422
+
+
+def test_open_maker_comes_first_and_is_the_default_once_signed_in(maker: Maker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    standing_in("codex", tmp_path, monkeypatch)
+    ais = maker.ais
+    assert ais.describe()[0]["id"] == "open-maker"
+    assert ais.chosen() == "codex"  # skipped sign-in
+    monkeypatch.setattr(ais.ours, "key", lambda: "signed-in")
+    assert ais.chosen() == "open-maker"  # even with a previously detected agent
+    ais.change({"id": "codex"})
+    assert ais.chosen() == "codex" and ais.describe()[0]["id"] == "open-maker"
 
 
 @draws
@@ -816,7 +827,7 @@ def test_the_buttons_that_an_ai_names_are_on_the_page() -> None:
     ours = [path.read_text(encoding="utf-8") for path in (ROOT / "open_maker").rglob("*.py") if path.name != "connect.py"]  # that one names the buttons of other programs
     named = {*re.findall("“([^”]+)”", told), *re.findall("press(?:es|ed)? “([^”{]+)”", "\n".join(ours))}
     assert {"In use", "Save as a film", "Push it", "Put it together", "Cut through", "Measure", "Download", "Order a print"} <= named
-    assert not [name for name in named if not re.search(f'label="{re.escape(name)}"|> {re.escape(name)}<', page)]
+    assert not [name for name in named if not re.search(f'label="{re.escape(name)}"|> ?{re.escape(name)}<', page)]
     shapes = re.findall(r'^  "(\d+:\d+)": ', (ROOT / "web/src/inuse/film.ts").read_text(encoding="utf-8"), re.M)
     assert len(shapes) == 3 and re.findall(r"\d+:\d+", told) == shapes
 

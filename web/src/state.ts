@@ -299,7 +299,7 @@ export function useMaker() {
       };
       if (last && isAhead()) opening.current ??= opens(last).finally(() => void (opening.current = null));
       const health = await refresh();
-      void api.aiLook().then(({ ais }) => { if (here) { setAIs(ais); if (isHosted()) void refreshQuietly(); } }, () => undefined); // who is signed in, before anybody writes, and on a server what is left
+      void api.aiLook().then(({ ais }) => { if (here) { setAIs(ais); if (ais.some((one) => one.chosen && one.included)) void refreshQuietly(); } }, () => undefined); // who is signed in, before anybody writes, and on a server what is left
       if (health?.typed && !isAhead()) { // or it stands in the first line already
         const words = await (asked.current ??= api.typed(health.typed));
         if (!here) return;
@@ -378,8 +378,9 @@ export function useMaker() {
     }
     const now = latest.current;
     if (now.health?.left?.share === 0) { // used up, as far as the page knows. It may have begun anew meanwhile
-      await api.aiLook().catch(() => null);
-      if ((await refreshQuietly())?.left?.share === 0) return false;
+      await api.refreshCredits().catch(() => null);
+      const checked = await refreshQuietly();
+      if (!checked || checked.left?.share === 0) return false;
     }
     const { design, version } = now;
     const talk = now.expects ? [] : now.talk;
@@ -440,8 +441,8 @@ export function useMaker() {
       const all = mine === null || hearing.current.delete(mine);
       if (mine === open.current && all && !goesOn) change({ working: false, permission: null });
     }
-    // The free use ended with this message, and nothing came of it: then its words are there to be sent again.
-    void refreshQuietly().then((health) => void (health?.left?.share === 0 && begun && !made && mine && giveBack(`box:${mine}`, message)));
+    // The credits ended with this message, or somebody is signed out, and nothing came of it: then its words are there to be sent again.
+    void refreshQuietly().then((health) => void ((health?.left?.share === 0 || health?.ais.some((one) => one.chosen && one.included && one.state === "signed_out")) && begun && !made && mine && giveBack(`box:${mine}`, message)));
     return begun;
   };
 

@@ -7,8 +7,8 @@ import { Pop } from "./Pop";
 
 const named = (ai: AboutAI) => ai.models?.filter((one) => one.id) ?? [];
 
-/** Our AI on a server, with more than one model. With a key of one's own it is as in the app. */
-export const isIncluded = (ai: AboutAI) => !ai.can_forget && named(ai).length > 1;
+/** Our AI, with more than one model: on a server, or in the app for whoever has signed in to it. */
+export const isIncluded = (ai: AboutAI) => ai.included === true && ai.state !== "signed_out" && named(ai).length > 1;
 
 /** Which one answers now: the chosen one, or when nothing is left for it, the next best. When it isn't there for anybody, the row that chooses by itself goes on. The server does the same. */
 export function answering(ai: AboutAI, left: Left | undefined): Model | undefined {
@@ -36,7 +36,7 @@ export const inCredits = (number: number) => `${number.toLocaleString("en")} cre
 
 /** For whoever has chosen a model: its name, and what kind of designs it is good for. The first row chooses by itself, and has no such line. */
 export function GoodFor({ health }: { health: Health | null }) {
-  const ai = health?.hosted ? health.ais.find((one) => one.chosen) : undefined;
+  const ai = health?.ais.find((one) => one.chosen);
   const now = ai && isIncluded(ai) ? answering(ai, health?.left) : undefined;
   return now?.good_for ? <p className="good-for">{now.name}: {now.good_for}</p> : null;
 }
@@ -44,6 +44,10 @@ export function GoodFor({ health }: { health: Health | null }) {
 interface PickIncludedProps {
   ai: AboutAI;
   left: Left | undefined;
+  /** Where one gets more. */
+  pricing: string;
+  /** What it's called where "Your AI" stands beside it. */
+  label?: string | undefined;
   onModel: (model: string) => void;
   onOpen: () => void;
   backTo?: RefObject<HTMLElement | null>;
@@ -51,10 +55,10 @@ interface PickIncludedProps {
 }
 
 /** Which model draws, where our AI is included: it stands in the place of "Your AI" and looks like that. The best one stands first and answers until somebody chooses. */
-export function PickIncluded({ ai, left, onModel, onOpen, backTo, opener }: PickIncludedProps) {
+export function PickIncluded({ ai, left, pricing, label = "Your AI", onModel, onOpen, backTo, opener }: PickIncludedProps) {
   const now = answering(ai, left);
   return (
-    <Pop backTo={backTo} opener={opener} className="pick which" fits listClass="models left-open" label="Your AI" more="Choose which model draws for you" onOpen={() => { askAgain(); onOpen(); }} button={<><span>{now?.name}</span> <Icon name="down" size="small" /></>}>
+    <Pop backTo={backTo} opener={opener} className="pick which" fits listClass="models left-open" label={label} more="Choose which model draws for you" onOpen={() => { askAgain(); onOpen(); }} button={<><span>{now?.name}</span> <Icon name="down" size="small" /></>}>
       {(close) => (
         <>
           <div className="rows-that-scroll">
@@ -64,12 +68,12 @@ export function PickIncluded({ ai, left, onModel, onOpen, backTo, opener }: Pick
               return (
                 <button key={one.id} type="button" aria-pressed={one === now} disabled={over || away} onClick={() => { close(); if (one.id !== ai.model) onModel(one.id); }}>
                   <span className="two-lines"><b>{one.name}{one.maker ? <i> {one.maker}</i> : null}</b>{away || one.about ? <small>{away ? ["Unavailable right now", back].filter(Boolean).join(", ") : one.about}</small> : null}</span>
-                  {over ? <small>No credits left</small> : one === now ? <Icon name="good" size="small" /> : null}
+                  {over ? <small>{left?.paid?.includes(one.id) ? "Paid credits only" : "No credits left"}</small> : one === now ? <Icon name="good" size="small" /> : null}
                 </button>
               );
             })}
           </div>
-          {left?.pots ? <><hr /><CreditsLeft left={left} /></> : null}
+          {left?.pots ? <><hr /><CreditsLeft left={left} pricing={pricing} /></> : null}
         </>
       )}
     </Pop>

@@ -62,7 +62,7 @@ class _Connection(http.client.HTTPSConnection):
         self._create_connection = reach
 
 
-class _Reaching(urllib.request.HTTPSHandler):
+class Reaching(urllib.request.HTTPSHandler):
     def https_open(self, request: urllib.request.Request) -> http.client.HTTPResponse:
         return self.do_open(_Connection, request, context=ssl.create_default_context())
 
@@ -70,7 +70,7 @@ class _Reaching(urllib.request.HTTPSHandler):
 def fetch(url: str, most: int = MAX_BYTES) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "open-maker", "Accept": "application/vnd.github+json"})
     try:
-        with urllib.request.build_opener(_Reaching).open(request, timeout=20) as answer:
+        with urllib.request.build_opener(Reaching).open(request, timeout=20) as answer:
             content = answer.read(most + 1)
     except urllib.error.HTTPError as exc:
         why = {404: "GitHub does not know it.", 403: "GitHub allows no more requests for now. Try again in an hour."}.get(exc.code, f"GitHub answered with {exc.code}.")

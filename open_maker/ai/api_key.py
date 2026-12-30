@@ -78,9 +78,14 @@ class ApiKey:
 
     @property
     def included(self) -> bool:
-        """It is ours that answers, and not a key of theirs (hosted.py)."""
+        """It is ours that answers, and not a key of theirs (hosted.py, and `ours_ai.py` on somebody's own computer)."""
 
         return hosted.on() and not self.own()
+
+    def client(self, **how: Any) -> Any:
+        import anthropic
+
+        return anthropic.Anthropic(api_key=self.key() or "", max_retries=0, **how)
 
     def models(self) -> list[dict[str, Any]]:
         """Which ones this key may use. Anthropic is asked, and it costs nothing."""
@@ -90,8 +95,8 @@ class ApiKey:
         if not self.key():
             return []
         try:
-            found = from_anthropic(anthropic.Anthropic(api_key=self.key(), timeout=15, max_retries=0).models.list(), MODEL)
-            if not hosted.on() or not found:
+            found = from_anthropic(self.client(timeout=15).models.list(), MODEL)
+            if not (hosted.on() or self.included) or not found:
                 return found
             if self.included or found[0]["id"]:  # there the first one of the list is the usual one
                 found = [one for one in found if one["id"]]
@@ -109,11 +114,11 @@ class ApiKey:
             raise advice_changed()
         if not key.isascii() or not key.isprintable() or " " in key:
             raise MakerError(409, "key_refused", "There is something in this key that no key has, such as a space or “…”. Copy it once more, and only the key.")
-        client = anthropic.Anthropic(api_key=key, max_retries=0)  # see _heard
+        client = self.client()  # see _heard
         knows = "" if turn.system_prompt else turn.designs.knows()
         told, own = turn.system_prompt or instructions(self.plugins, knows), always(knows)  # one for the whole turn, even if a plugin is installed meanwhile
         model, thinking = how.model or MODEL, how.thinking or THINKING
-        cant = looking_up.why_not(turn, self.settings, able=(key, model) not in self._refused) or looking_up.ask_first(turn, knows)
+        cant = looking_up.why_not(turn, self.settings, able=self.looks_up and (key, model) not in self._refused) or looking_up.ask_first(turn, knows)
         if turn.stopped:
             return
         try:
@@ -124,9 +129,14 @@ class ApiKey:
             if isinstance(exc, anthropic.APIStatusError):
                 raise _why(exc, key, self.included) from exc
             if isinstance(exc, anthropic.APIConnectionError):
-                raise MakerError(502, "offline", "The AI could not be reached. Send it again in a minute." if hosted.on() else "Anthropic could not be reached. Are you online?") from exc
+                raise MakerError(502, "offline", "The AI could not be reached. Send it again in a minute." if hosted.on() else f"{'Open Maker' if self.included else 'Anthropic'} could not be reached. Are you online?") from exc
             # The library passes the others on as they are, once an answer has begun.
-            raise MakerError(502, "broke_off", "The connection to Anthropic broke off in the middle of the answer. Send it again.") from exc
+            raise MakerError(502, "broke_off", f"The connection to {'the AI' if self.included else 'Anthropic'} broke off in the middle of the answer. Send it again.") from exc
+
+    def _name(self) -> str:
+        """Ours may be one of several."""
+
+        return "The AI" if hosted.on() or self.included else "Claude"
 
     def _as_far_as_it_may(self, go: Callable[[str], None], turn: Turn, who: tuple[str, str], cant: str, anew: bool = False) -> None:
         """With the web, and once more without it when somebody refuses that. ``anew``: what earlier searches brought was refused, and is left out."""
@@ -186,7 +196,7 @@ class ApiKey:
                 extra_headers=turn.tells_whoever_counts("Turn") if self.included else None,
             )
             answer, begun, searched = None, False, web.searched if web else 0
-            for piece in _heard(ask, turn, web):
+            for piece in _heard(ask, turn, web, included=self.included):
                 if isinstance(piece, hosted.Who):
                     turn.answers(*piece)
                 elif isinstance(piece, str):
@@ -200,9 +210,9 @@ class ApiKey:
             if turn.stopped or answer is None:
                 return  # half a conversation is not gone on with: the next message tells it everything anew
             if answer.stop_reason == "refusal":
-                raise MakerError(422, "declined", f"{_name()} declined to answer this. Try saying it another way.")
+                raise MakerError(422, "declined", f"{self._name()} declined to answer this. Try saying it another way.")
             if answer.stop_reason == "max_tokens":
-                raise MakerError(502, "cut_off", f"{_name()}'s answer reached its longest length before it was finished, so nothing of it was used. Ask for less at once.")
+                raise MakerError(502, "cut_off", f"{self._name()}'s answer reached its longest length before it was finished, so nothing of it was used. Ask for less at once.")
             if not tools:
                 return  # a one-off answer, outside the design conversation
             messages.append({"role": "assistant", "content": [_as_it_came(block) for block in answer.content]})
@@ -307,7 +317,7 @@ def beginning(told: str, own: str, *, shared: bool) -> Any:
     return [{"type": "text", "text": told.removesuffix(own), "cache_control": {"type": "ephemeral"}}, *([{"type": "text", "text": own}] if own else [])]
 
 
-def _heard(ask: Callable[[], Any], turn: Turn, web: _Web | None = None) -> Iterator[Any]:
+def _heard(ask: Callable[[], Any], turn: Turn, web: _Web | None = None, *, included: bool = False) -> Iterator[Any]:
     """What Anthropic says to one question, piece by piece, each search and what it brought back, and at the end the whole message. Nothing
     more once the person has pressed Stop.
 
@@ -329,7 +339,7 @@ def _heard(ask: Callable[[], Any], turn: Turn, web: _Web | None = None) -> Itera
                     turn.on_stop(partial(_hang_up, stream))
                     if web:
                         web.on_off(partial(_hang_up, stream))
-                    if by := hosted.who(stream.response.headers):
+                    if included and (by := hosted.who(stream.response.headers)):
                         came.put(by)
                     for piece in stream:
                         if turn.stopped:
@@ -361,12 +371,6 @@ def _heard(ask: Callable[[], Any], turn: Turn, web: _Web | None = None) -> Itera
         turn.sleep(pause)
 
 
-def _name() -> str:
-    """On a server it may be one of several."""
-
-    return "The AI" if hosted.on() else "Claude"
-
-
 def _soon(limit: Any) -> bool:
     """Whether Anthropic says that a limit is over in a few seconds."""
 
@@ -391,7 +395,7 @@ def _why(exc: Any, key: str, included: bool = False) -> MakerError:
     error = error if isinstance(error, dict) else {}
     kind, said = error.get("type"), str(error.get("message") or "")
     details = error.get("details")
-    if hosted.on() and kind == "invalid_request_error" and said and "credit balance is too low" not in said:
+    if (hosted.on() or included) and kind == "invalid_request_error" and said and "credit balance is too low" not in said:
         return MakerError(422, "refused", (said.replace(key, "…") if key else said)[:600])  # whoever stands before Anthropic says it in a finished sentence
     if included:
         return _why_ours(kind, exc.status_code)
@@ -420,7 +424,7 @@ def _why_ours(kind: Any, status: int) -> MakerError:
         return MakerError(429, "api_busy", "That was a lot at once. Wait a moment and send it again.")
     if kind == "overloaded_error" or status == 529:
         return MakerError(502, "api_busy", "The AI has too much to do at the moment. Send it again in a minute.")
-    return MakerError(502, "api_failed", "Open Maker's AI can't answer right now. Send it again in a minute.")
+    return MakerError(502, "api_failed", "Open Maker can't answer right now. Send it again in a minute.")
 
 
 def _result(call: str, answer: Any) -> dict[str, Any]:

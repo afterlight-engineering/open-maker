@@ -436,7 +436,7 @@ describe("the AIs in the settings", () => {
 
   it("say of each one what is true, and what one can do", async () => {
     const works: AboutAI = { ...ai, version: "2.1", worked_at: new Date().toISOString(), models: [model("", "Opus 5.6", { thinking: ["low", "high"] })] };
-    render(<YourAI ais={[works, { ...codex, tried: true }, away, { ...codex, id: "gemini", name: "Gemini CLI", state: "failed", says: "It stopped." }]} does={does} looksUp onLooksUp={vi.fn()} />);
+    render(<YourAI health={{ ...health, ais: [works, { ...codex, tried: true }, away, { ...codex, id: "gemini", name: "Gemini CLI", state: "failed", says: "It stopped." }], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
     const used = within(screen.getByRole("region", { name: "In use" }));
     expect(used.getByText("It works. It last drew here just now.")).toBeVisible();
     await userEvent.click(used.getByRole("button", { name: "High" }));
@@ -454,27 +454,27 @@ describe("the AIs in the settings", () => {
   it("may look things up on the web, which one can switch off, and it says what goes where", async () => {
     const onLooksUp = vi.fn(async () => undefined);
     const [claude, its] = [{ ...ai, looks_up: true }, { ...codex, looks_up: true }];
-    const { rerender } = render(<YourAI ais={[claude, its]} does={does} looksUp onLooksUp={onLooksUp} />);
+    const { rerender } = render(<YourAI health={{ ...health, ais: [claude, its], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
     const own = screen.getByRole("checkbox", { name: /Let it look things up on the web/ });
     expect(own).toBeChecked();
     expect(screen.getByText(/asked before it searches. What goes where stands under “What leaves this computer”/)).toBeVisible();
     await userEvent.click(own);
     expect(onLooksUp).toHaveBeenCalledExactlyOnceWith(false);
-    rerender(<YourAI ais={[{ ...claude, chosen: false }, { ...its, chosen: true }]} does={does} looksUp={false} onLooksUp={onLooksUp} />);
+    rerender(<YourAI health={{ ...health, ais: [{ ...claude, chosen: false }, { ...its, chosen: true }], looks_up: false }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
     expect(screen.getByRole("checkbox", { name: /Let it look/ })).not.toBeChecked();
     expect(screen.getByText(/programs of a plugin, it doesn’t search/)).toBeVisible();
-    rerender(<YourAI ais={[{ ...claude, chosen: false }, its, { ...codex, id: "cursor", name: "Cursor", chosen: true }]} does={does} looksUp onLooksUp={onLooksUp} />);
+    rerender(<YourAI health={{ ...health, ais: [{ ...claude, chosen: false }, its, { ...codex, id: "cursor", name: "Cursor", chosen: true }], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
     expect(screen.getByText(/This switch is for Claude Code, Codex and your own API key. Cursor can have web tools of its own. It asks you before/)).toBeVisible();
-    rerender(<YourAI ais={[{ ...key, chosen: true }]} does={does} looksUp onLooksUp={onLooksUp} />);
+    rerender(<YourAI health={{ ...health, ais: [{ ...key, chosen: true }], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
     expect(screen.getByText(/Anthropic doesn’t let Claude search the web with this key/)).toBeVisible();
-    rerender(<YourAI ais={[{ ...key, chosen: true, looks_up: true }]} does={does} looksUp onLooksUp={onLooksUp} />);
+    rerender(<YourAI health={{ ...health, ais: [{ ...key, chosen: true, looks_up: true }], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
     expect(screen.getByText(/bills you one US cent for each search/)).toBeVisible();
-    rerender(<YourAI ais={[{ ...claude, looks_up: false }]} does={does} looksUp onLooksUp={onLooksUp} />);
+    rerender(<YourAI health={{ ...health, ais: [{ ...claude, looks_up: false }], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
     expect(screen.getByText(/works in another way than Open Maker knows/)).toBeVisible();
   });
 
   it("take a key in a field that hides it, and test it", async () => {
-    render(<YourAI ais={[key]} does={does} looksUp onLooksUp={vi.fn()} />);
+    render(<YourAI health={{ ...health, ais: [key], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
     expect(screen.queryByLabelText("Key from Anthropic")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add a key" }));
     const field = screen.getByLabelText("Key from Anthropic");

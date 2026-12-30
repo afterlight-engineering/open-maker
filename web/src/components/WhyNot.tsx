@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
 import type { Health } from "../api/types";
-import { OUR_APP } from "../shell/places";
+import { opensSignIn } from "../lib/signIn";
+import { OUR_APP, onWebsite, PRICING } from "../shell/places";
 import type { Maker } from "../state";
+import { CreditActions } from "./Credits";
 import { GettingReady } from "./GettingReady";
 
 interface WhyNotProps {
   health: Health | null;
   does: Maker["ai"];
   onSettings: () => void;
-  /** It stands under the box, and what was written stays in there. */
+  /** The composer already shows the credit notice above the field. */
   box?: boolean;
   /** What the box says there while there is something left. */
   left?: ReactNode;
@@ -23,9 +25,12 @@ export function WhyNot({ health, does, onSettings, box = false, left = null, wel
   return (
     <>
       {health?.hosted === true ? <GettingReady /> : null}
-      {health?.left?.full ? <p className="under-box" role="status">{health.left.full}{stays}</p> : health?.left?.share === 0 ? <UsedUp ownKey={health.own_key === true} stays={stays} onSettings={onSettings} /> : left}
+      {box ? null : <UsedUp health={health} />}
+      {health?.left?.full ? <p className="under-box" role="status">{health.left.full}{stays}</p> : health?.left?.share === 0 ? <OtherWays health={health} onSettings={onSettings} /> : left}
       {ai?.state === "failed" ? (
         <p className="under-box red" role="alert">{ai.says} <button type="button" className="link" onClick={() => void does.test(ai.id).catch(() => undefined)}>Try it again</button></p>
+      ) : ai?.included && ai.state === "signed_out" ? (
+        <p className="under-box" role="status">Open Maker draws for you once you sign in. <button type="button" className="link" onClick={opensSignIn}>Sign in</button> or <button type="button" className="link" onClick={onSettings}>use your own AI</button></p>
       ) : ai?.state === "signed_out" ? (
         <p className="under-box" role="status">{ai.says} <button type="button" className="link" onClick={() => void does.look().catch(() => undefined)}>I did</button></p>
       ) : well}
@@ -33,12 +38,22 @@ export function WhyNot({ health, does, onSettings, box = false, left = null, wel
   );
 }
 
-function UsedUp({ ownKey, stays, onSettings }: { ownKey: boolean; stays: string; onSettings: () => void }) {
+/** Above the composer, or below the design when chat is closed on a phone. */
+export function UsedUp({ health, box = false }: { health: Health | null; box?: boolean }) {
+  if (health?.left?.share !== 0 || health.left.full) return null;
   return (
     <div className="under-box used-up" role="status">
-      <p>You’ve used all of your credits.{stays} {ownKey ? "Continue here with your own API key, or in the free app with your own AI." : "Continue in the free app with your own AI."}</p>
-      {ownKey ? <button type="button" className="done" onClick={onSettings}>Use your own API key</button> : null}
-      <a className="done" href={OUR_APP} target="_blank" rel="noopener noreferrer">Get the free app</a>
+      <p>You’ve used all of your credits.{box ? <span> Your text stays here.</span> : null}</p>
+      <CreditActions href={onWebsite(health.account, PRICING)} />
+    </div>
+  );
+}
+
+function OtherWays({ health, onSettings }: { health: Health; onSettings: () => void }) {
+  return (
+    <div className="other-ways">
+      {!health.hosted || health.own_key ? <button type="button" className="link" onClick={onSettings}>{health.hosted ? "Use your own API key" : "Use your own AI"}</button> : null}
+      {health.hosted ? <a className="link" href={OUR_APP} target="_blank" rel="noopener noreferrer">Get the free app</a> : null}
     </div>
   );
 }

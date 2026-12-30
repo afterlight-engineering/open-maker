@@ -48,6 +48,7 @@ export const folder = () => {
 
 export async function start(trial = folder(), more = {}) {
   const { app, page } = await launch(trial, more);
+  await page.getByRole("button", { name: "Skip for now" }).click({ timeout: FIRST });
   await page.getByRole("navigation", { name: "Open Maker" }).waitFor({ timeout: FIRST });
   return { app, page, trial };
 }

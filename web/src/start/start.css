@@ -82,5 +82,5 @@
 /* why nothing comes yet, on a server: nothing moves for it, and the pieces aren't there then */
 .lit .getting { position: absolute; top: 100%; right: 0; left: 0; z-index: 6; }
 /* the lamp stands on the box, so what is said under the box makes that no higher */
-@container (min-width: 1060px) { .lit:has(.used-up:not(.getting)) { margin-bottom: 92px; } .lit .used-up { position: absolute; top: 100%; right: 0; left: 0; } }
+@container (min-width: 1060px) { .lit:has(.other-ways) { margin-bottom: var(--press); } .lit .other-ways { position: absolute; top: 100%; right: 0; left: 0; } }
 @container (min-width: 1060px) { .lamp { display: block; } } /* without this room it would stand over the edge */
