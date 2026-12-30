@@ -83,7 +83,7 @@ class Slicing:
         if cost and (not chosen or not chosen.get("name") or chosen.get("kind") == "resin"):
             return {"supports": None}
         if chosen and chosen.get("kind") == "resin":
-            if prepare or given.get("slicer", resin.NAME) != resin.NAME:
+            if (prepare and not given.get("panel")) or given.get("slicer", resin.NAME) != resin.NAME:
                 raise MakerError(422, "slicing_needs_filament", "Use PrusaSlicer and UVtools to export a resin plate.")
             if chosen["name"] not in resin.PIXELS:
                 raise MakerError(422, "resin_printer", "Choose the Saturn 4 Ultra by name, including 12K or 16K.")
@@ -91,10 +91,18 @@ class Slicing:
             if (plate is not None and (type(plate) is not int or plate < 1)) or given.get("appimage"):
                 raise MakerError(422, "slicing_settings", "Choose an installed resin slicer and a valid plate.")
             resin_source = Source(self.maker, design, version, chosen)
+            resin_token = self.maker.printing.begin_native(given.get("panel"), resin_source, saturn=chosen["name"]) if prepare else None
 
             def resin_work() -> dict[str, Any]:
+                if resin_token:
+                    self.maker.printing.check_native(resin_token)
                 resin_source.check()
-                return self._resin(design, version, chosen, plate)
+                result = self._resin(design, version, chosen, plate)
+                if not resin_token:
+                    return result
+                url = result["download"]
+                return {"job": self.maker.printing.resin_job(resin_token, {**result, "design": design.id, "number": version.number},
+                                                             lambda: self.download(url))}
 
             return self.jobs.submit(resin_work, given.get("background") is True)
         if not chosen or not chosen.get("name"):

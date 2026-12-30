@@ -69,6 +69,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [urllib3](https://pypi.org/project/urllib3/) | 2.8.1 | MIT |
 | [wcwidth](https://pypi.org/project/wcwidth/) | 0.9.6 | MIT License |
 | [webcolors](https://pypi.org/project/webcolors/) | 24.8.0 | BSD License |
+| [wsproto](https://pypi.org/project/wsproto/) | 1.3.2 | MIT |
 
 Besides these: [Python](https://www.python.org) (PSF License) and [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0).
 

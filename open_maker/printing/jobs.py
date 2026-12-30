@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, cast, get_args
 from ..designs import write
 from ..engine.errors import MakerError, error_payload
 from ..printers import printer as machines
+from . import elegoo
 from .sockets import Use
 from .start import Starts
 from .stdio import Unseen
@@ -64,17 +65,22 @@ class Prepared:
     slice: Slice | dict[str, Any]
     digest: bytes | None = None
     sent: str | None = None
+    plate: Callable[[], bytes] | None = None
+    sending: threading.Event | None = None
+    started: bool = False
 
     def about(self) -> dict[str, Any]:
         return {"id": self.id, "sent": self.sent is not None, **{key: value for key, value in self.slice.items() if key != "file"}}
 
 
 class Panel:
-    def __init__(self, printer: Installed | None, slicer: Installed | None) -> None:
+    def __init__(self, printer: Installed | elegoo.Saturn | None, slicer: Installed | None) -> None:
         self.id = secrets.token_urlsafe(18)
         self._cleanup = contextlib.ExitStack()
         try:
-            self.printer = PrinterTools(printer) if printer else None
+            self.printer = printer if isinstance(printer, elegoo.Saturn) else None
+            if printer is not None and not isinstance(printer, elegoo.Saturn):
+                self.printer = PrinterTools(printer)
             if self.printer:
                 self._cleanup.callback(self.printer.close)
             self.slicer = SlicerTools(slicer) if slicer else None
@@ -96,6 +102,8 @@ class Panel:
 
     def _forget_slice(self) -> None:
         self.pending = None
+        if self.prepared and self.prepared.sending:
+            self.prepared.sending.set()
         self.source = None
         self.prepared = None
         self.starts = Starts(self.printer) if self.printer else None
@@ -145,20 +153,40 @@ class Panel:
                 if job.sent is None:
                     job.sent = self.printer.send(job.slice["file"])
                 return {"job": job.about()}
+            if job.plate:
+                job.plate()  # Recheck the saved design and selected machine before confirming or starting.
             if job.sent is None:
                 raise MakerError(409, "not_sent", "Send this job before starting the print.")
             if action == "confirm":
                 if given.get("plate_empty") is not True:
                     raise MakerError(422, "confirm_plate", "Confirm the plate is empty before starting.")
+                if isinstance(self.printer, elegoo.Saturn):
+                    if job.started:
+                        raise MakerError(409, "already_started", "Clear the plate and slice again before the next print.")
+                    if any(given.get(key) is not True for key in elegoo.CHECKS):
+                        raise MakerError(422, "confirm_resin", "Confirm the plate is empty, there is enough resin and the lid is on.")
+                    self.printer.confirm(job.sent)
                 return {"word": self.starts.confirm(job.sent)}
             word = given.get("word")
-            self.starts.start(job.sent, word if isinstance(word, str) else None)
+            try:
+                self.starts.start(job.sent, word if isinstance(word, str) else None)
+            except MakerError as exc:
+                if isinstance(self.printer, elegoo.Saturn):
+                    if exc.code == "saturn_refused":
+                        job.sent = None  # A definite refusal permits a new upload and a fresh confirmation.
+                    elif exc.code == "printer_unseen":
+                        self.watching = True
+                        job.started = True  # The command may have reached the machine.
+                raise
+            job.started = True
             self.watching = True
         elif action == "pause":
             self.printer.pause()
         elif action == "go-on":
             self.printer.go_on()
         elif action == "stop":
+            if isinstance(self.printer, elegoo.Saturn) and given.get("confirmed") is not True:
+                raise MakerError(422, "confirm_stop", "Confirm that you want to stop this print.")
             self.printer.stop()
         elif action == "light":
             if type(on := given.get("on")) is not bool:
@@ -180,13 +208,19 @@ class Panel:
             except Unseen:
                 state = self.printer.state()
                 capabilities = []
-        return {"id": self.id, "state": state, "job": self.prepared.about() if self.prepared else None,
-                "can": capabilities, "loaded": loaded}
+        result: dict[str, Any] = {"id": self.id, "state": state, "job": self.prepared.about() if self.prepared else None,
+                                  "can": capabilities, "loaded": loaded}
+        if isinstance(self.printer, elegoo.Saturn):
+            result.update(printer=self.printer.model, confirmations=list(elegoo.CHECKS),
+                          after=list(elegoo.AFTER) if self.printer.finished else [])
+        return result
 
 
 class Printing:
     def __init__(self, plugins: Callable[[], dict[str, Installed]]) -> None:
         self._plugins = plugins
+        self._discovery = elegoo.Discovery()
+        self._active = 0
         self._lock = threading.Lock()
         self._panel: Panel | None = None
         self._chosen: dict[str, Installed] = {}
@@ -197,6 +231,8 @@ class Printing:
         if not self._lock.acquire(blocking=False):
             return True
         try:
+            if self._active:
+                return True
             panel = self._panel
             if panel and panel.watching and panel.printer:
                 try:
@@ -232,11 +268,14 @@ class Printing:
             if name in self._chosen:
                 self._close()
 
-    def begin_native(self, panel: Any, source: Source) -> str:
+    def begin_native(self, panel: Any, source: Source, *, saturn: str | None = None) -> str:
         with self._lock:
             self._known()
             if not self._panel or self._panel.id != panel or not self._panel.printer:
                 raise MakerError(409, "old_print_panel", "Open Print and choose a printer first.")
+            printer = self._panel.printer
+            if (isinstance(printer, elegoo.Saturn) and printer.model != saturn) or (saturn and not isinstance(printer, elegoo.Saturn)):
+                raise MakerError(422, "slicing_wrong_printer", "Choose the same printer for the design and the print.")
             self._panel._forget_slice()
             self._panel.source = source
             self._panel.pending = secrets.token_urlsafe(18)
@@ -262,6 +301,13 @@ class Printing:
             panel.prepared = Prepared(token, {**result, "file": file}, _digest(file))
             return panel.prepared.about()
 
+    def resin_job(self, token: str, result: dict[str, Any], plate: Callable[[], bytes]) -> dict[str, Any]:
+        with self._lock:
+            panel = self._pending(token)
+            panel.pending = None
+            panel.prepared = Prepared(token, result, plate=plate)
+            return panel.prepared.about()
+
     def _known(self) -> dict[str, Installed]:
         found = self._plugins()
         if any(found.get(name) != plug for name, plug in self._chosen.items()):
@@ -278,7 +324,18 @@ class Printing:
 
     def post(self, action: str, given: dict[str, Any], model: Callable[[], tuple[bytes, Source]]) -> dict[str, Any]:
         with self._lock:
+            self._active += 1
+        try:
+            return self._post(action, given, model)
+        finally:
+            with self._lock:
+                self._active -= 1
+
+    def _post(self, action: str, given: dict[str, Any], model: Callable[[], tuple[bytes, Source]]) -> dict[str, Any]:
+        with self._lock:
             found = self._known()
+            if action == "discover":
+                return {"printers": self._discovery.search()}
             if action == "open":
                 return self._open(found, given)
             if self._panel is None or self._panel.id != given.get("panel"):
@@ -292,13 +349,49 @@ class Printing:
                     raise MakerError(422, "print_settings", "Choose a material and how you want it to print.")
                 made, source = model()
                 return {"job": self._panel.slice(made, source, material, cast(Use, use), given.get("supports") is True, given.get("brim") is True)}
-            return self._panel.act(action, given)
+            panel, printer = self._panel, self._panel.printer
+            if not isinstance(printer, elegoo.Saturn) or action not in ("send", "start"):
+                return panel.act(action, given)
+            job = panel._job(given.get("job"))
+            if action == "start":
+                panel.act(action, given)
+                transfer = None
+            else:
+                if job.sent:
+                    return {"job": job.about()}
+                if job.sending is not None or job.plate is None:
+                    raise MakerError(409, "plate_unavailable", "Wait for the current plate to finish sending.")
+                content = job.plate()
+                job.sending = threading.Event()
+                transfer = (content, job.sending)
+
+        # A resin file can take minutes. Keep status, close and stop available throughout.
+        if transfer is None:
+            return {"state": printer.verify(job.sent)}
+        content, cancel = transfer
+        try:
+            uploaded = printer.upload(content, cancel)
+        except BaseException:
+            with self._lock:
+                job.sending = None
+            raise
+        with self._lock:
+            job.sending = None
+            if self._panel is not panel or panel.prepared is not job or cancel.is_set():
+                raise MakerError(409, "old_print", "This plate changed during the upload.")
+            job.sent = uploaded
+            return {"job": job.about()}
 
     def _open(self, found: dict[str, Installed], given: dict[str, Any]) -> dict[str, Any]:
         chosen: dict[str, Installed] = {}
-        printer = self._choice(found, given, "printer", chosen)
+        if "saturn" in given:
+            if "printer" in given or "slicer" in given:
+                raise MakerError(422, "saturn_only", "Choose a single printer.")
+            printer = self._discovery.select(given["saturn"])
+        else:
+            printer = self._choice(found, given, "printer", chosen)
         slicer = self._choice(found, given, "slicer", chosen)
-        if not chosen:
+        if printer is None and slicer is None:
             raise MakerError(422, "no_print_plugin", "Choose a printer or slicer plugin.")
         self._close()
         panel = Panel(printer, slicer)

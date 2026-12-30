@@ -100,3 +100,16 @@ Check the returned job's `printer`, `design`, `number`, `plate`, measurements an
 ## Try the simulated flow
 
 Run `uv run pytest -q tests/test_printing.py tests/test_printing_routes.py tests/test_slicing.py tests/test_support_cost.py`. The tests run through slicing and sending a fixture file, the start confirmation, and a ten-second simulated print. They also exercise all ten faults, a crashed or silent plugin, and the hosted and AI boundaries. The in-app Print panel is in [issue #69](https://github.com/afterlight-engineering/open-maker/issues/69).
+
+## Printing a Saturn plate
+
+Use the authenticated desktop session on a trusted local network. Discovery runs only on request. SDCP v3 uses unencrypted LAN traffic. Anyone who can impersonate a printer on the network could see the file. Check the name and address against the machine before sending.
+
+1. POST `/api/printing/discover` with `{}`. Open Maker broadcasts once on UDP 3000 and listens for two seconds. Each entry in `printers` has an opaque `id`, `name`, `model` and `address`. The next search replaces these IDs and they expire after two minutes. Discovery accepts private IPv4 replies for the Saturn 4 Ultra.
+2. POST `/api/printing/open` with `{"saturn":"<id>"}`. Check `panel.printer` against the design's chosen printer. The screen resolution determines the 12K or 16K profile. The connection uses port 3030.
+3. POST `/api/printing/slice` with the panel ID and the resin estimate fields above, including `"slicer":"PrusaSlicer"`. A background job uses the usual slicing ticket. The returned `job` includes the checks, warnings, plate, layers and download URL. Review the trial profile and the UVtools findings. Changing the printer, replacing the resin slice or changing the saved geometry invalidates the plate.
+4. POST `/api/printing/send` with `panel` and `job`. This sends the plate from Open Maker's memory. The request can take several minutes. Poll `GET /api/printing` to see the panel state. Closing the panel cancels the remaining chunks.
+5. After the person checks the machine, POST `/api/printing/confirm` with both IDs and three booleans set to true, `plate_empty`, `enough_resin` and `lid_on`. POST `/api/printing/start` with the IDs and the returned `word`. Each word works once for up to two minutes. Open Maker sends one start command, then waits up to 60 seconds for the Saturn to report that file as active or complete. If confirmation is lost, inspect the machine before taking any further action.
+6. Poll `GET /api/printing` for layer, total layers, progress and seconds left. Use the usual `/pause` and `/go-on` routes. `/stop` also requires `confirmed: true`. On completion, `panel.after` lists the six steps in order, beginning with gloves. Each new plate needs its own slice and manual confirmations.
+
+The [SDCP v3 specification](https://github.com/cbd-tech/SDCP-Smart-Device-Control-Protocol-V3.0.0) and [Saturn 4 Ultra device notes](https://github.com/alfiedennen/sdcp-saturn-4-ultra) describe the messages. The local simulator exercises the wire format. Hardware acceptance still needs a captured exchange and a small print sent from Open Maker on a real Saturn.
