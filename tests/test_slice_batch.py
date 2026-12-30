@@ -262,6 +262,7 @@ def test_combined_slice_survives_restart_and_failed_replacement(maker: Maker, en
     with ZipFile(saved) as parts:
         assert all(parts.read(f"Metadata/plate_{i}.gcode") for i in (1, 2))
     maker.slicing.outputs = Artifacts()
+    maker.slicing._last_slice = None  # A restart also forgets the plate checks.
     restore = {"design": request["design"], "number": 1, "saved": batch["saved"]}
     again = maker.post(f"{PRINT}/status", restore)["result"]
     assert [maker.slicing.read(file["job"]) for file in again["files"]] == engine.produced

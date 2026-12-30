@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import plistlib
 import socket
 import sys
 import time
@@ -428,6 +429,62 @@ time.sleep({0 if how == "exit" else 10})
     running.close()
     time.sleep(1.1)
     assert not (tmp_path / "finished").exists()
+
+
+@pytest.mark.parametrize("name", ["OrcaSlicer", "Bambu Studio"])
+def test_unchanged_mac_profiles_share_one_probe_but_launch_still_verifies(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    contents = tmp_path.resolve() / "Studio.app/Contents"
+    executable = contents / "MacOS/Studio"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"app")
+    plist = contents / "Info.plist"
+    plist.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "2.5.0"}))
+    profiles = contents / "Resources/profiles"
+    profiles.mkdir(parents=True)
+    profile = profiles / "vendor.json"
+    profile.write_bytes(b"one")
+    calls = []
+
+    def verify(command, **kwargs):
+        calls.append(command)
+        if profile.read_bytes() == b"bad":
+            raise OSError
+        if profile.read_bytes() == b"updating":
+            profile.write_bytes(b"new")
+
+    monkeypatch.setattr(mac.subprocess, "run", verify)
+
+    def probe():
+        return bambu.InstalledSlicer(name, [str(executable)], profiles, mac_bundle=True).version(bambu.Running())
+
+    assert probe() == probe() == "2.5.0"
+    assert len(calls) == 1
+    profile.write_bytes(b"bad")
+    for _ in range(2):
+        with pytest.raises(MakerError, match="verify"):
+            probe()
+    assert len(calls) == 3
+    profile.write_bytes(b"two")
+    assert probe() == "2.5.0"
+    executable.write_bytes(b"updated")
+    assert probe() == "2.5.0"
+    plist.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "2.6.0"}))
+    assert probe() == "2.6.0"
+    assert len(calls) == 6
+    profile.write_bytes(b"updating")
+    with pytest.raises(MakerError, match="changed"):
+        probe()
+    assert probe() == "2.6.0"
+    assert len(calls) == 8
+
+    # An execution must never rely on a cached metadata check.
+    def reject(*args, **kwargs):
+        raise OSError
+
+    monkeypatch.setattr(mac.subprocess, "run", reject)
+    engine = bambu.InstalledSlicer(name, [str(executable)], profiles, mac_bundle=True)
+    with pytest.raises(MakerError, match="verify"):
+        engine.prepare(b"test", tmp_path, Presets({}, {}, ()), bambu.Running())
 
 
 def test_mac_signature_checked_before_probe_and_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

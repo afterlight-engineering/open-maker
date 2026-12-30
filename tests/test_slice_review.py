@@ -15,6 +15,7 @@ from test_printers import A1, MINI, a_block
 from open_maker.engine import Drawing
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
+from open_maker.printing import plates
 from open_maker.printing.jobs import Artifacts
 from open_maker.printing.registry import Registry
 from open_maker.server import Maker
@@ -99,6 +100,37 @@ def test_review_retains_the_exact_slice_and_reads_one_layer(ask: Ask, maker: Mak
     for path in (f"{PRINT}?preview=../file.gcode", f"{PRINT}/download?job=../file.gcode"):
         assert ask(path)[0] == 404
     assert len(engine.runs) == 1
+
+
+def test_refresh_reuses_layout_until_the_inputs_change(maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
+    design = a_block(maker, 25, 15, 10)
+    request = {"design": design.id, "number": 1}
+    layout = maker.post(f"{PRINT}/plates", request)
+    first = maker.post(f"{PRINT}/slice", {**request, "background": False})
+    restore = {**request, "saved": first["saved"]}
+    plan = plates.plan
+    calls = []
+
+    def watch(*args, **kwargs):
+        calls.append(kwargs)
+        return plan(*args, **kwargs)
+
+    monkeypatch.setattr(plates, "plan", watch)
+    assert maker.post(f"{PRINT}/status", restore)["state"] == "done"
+    assert maker.post(f"{PRINT}/plates", request) == layout
+    assert not calls
+    move = {"name": design.title, "plate": 1, "x": 50, "y": 60}
+    shifted = maker.post(f"{PRINT}/plates", {**request, "layout": [move]})
+    assert shifted["arrangement"] != layout["arrangement"] and len(calls) == 1
+    engine.revision_id = "changed"
+    with pytest.raises(MakerError, match="saved slice"):
+        maker.post(f"{PRINT}/status", restore)
+    assert len(calls) == 2
+    engine.revision_id = "abc"
+    (design.folder / "1" / "part.stl").write_bytes(binary_stl(box_of((0, 0, 0), (20, 20, 20))))
+    with pytest.raises(MakerError, match="saved slice"):
+        maker.post(f"{PRINT}/status", restore)
+    assert len(calls) == 3 and len(engine.runs) == 1
 
 
 def test_reopening_identical_bytes_reuses_only_the_overview(ask: Ask, maker: Maker, engine: Review, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -286,6 +318,7 @@ def test_latest_slice_reopens_without_running_the_engine(maker: Maker, engine: R
     file = design.folder / "1" / ("sliced.gcode.3mf" if archive else "sliced.gcode")
     assert file.read_bytes() == engine.output
     maker.slicing.outputs = Artifacts()
+    maker.slicing._last_slice = None
     restore = {**request, "saved": first["saved"]}
     again = maker.post(f"{PRINT}/status", restore)["result"]
     assert maker.slicing.read(again["job"]) == engine.output

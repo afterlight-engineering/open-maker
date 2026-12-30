@@ -11,6 +11,7 @@ import tempfile
 import time
 import zlib
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import partial
 from io import BytesIO
@@ -65,6 +66,9 @@ class Slicing:
         self.outputs = Artifacts()
         self._preview = toolpaths.Preview()
         self._overview: tuple[str, bytes] | None = None
+        # Only the slicing worker uses these. Retain no meshes or additional print files.
+        self._last_layout: tuple[bytes, dict[str, Any]] | None = None
+        self._last_slice: tuple[bytes, list[tuple[int, str, bool]]] | None = None
         self._confirmation: tuple[str, bytes, AdviceIdentity, float] | None = None
 
     def close(self) -> None:
@@ -383,17 +387,38 @@ class Slicing:
             if library and library.revision(model, material) != revision:
                 raise MakerError(409, "slicing_changed", "The slicer profile changed. Slice again.")
 
+        # A page reload requests both the saved slice and the editable layout.
+        # Only reuse calculations for the same validated inputs. Still read and
+        # check the file on disk, and give the reopened review fresh job IDs.
+        stamp = b""
+        if revision and operation in ("plates", "slice") and self.maker.slicers.native(given["slicer"]):
+            state = _review_state(design, version, chosen)
+            setup = {k: v for k, v in given.items() if k != "background"}
+            inputs = [state, setup, session.info, revision, room, exclusions, edits]
+            stamp = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).digest()
+            if operation == "plates" and self._last_layout and self._last_layout[0] == stamp:
+                current()
+                return deepcopy(self._last_layout[1])
+            if request.saved and self._last_slice and self._last_slice[0] == stamp:
+                setup.pop("all_plates", None)
+                items = []
+                for index, (number, key, supports_on) in enumerate(self._last_slice[1]):
+                    settings = {**setup, "plate": number, "printer": model}
+                    _add_plate(items, request.saved.plate(index, key, supports_on, settings, state))
+                current()
+                return Review(items, file_name(design.title, version.number, "gcode.3mf")) if given.get("all_plates") else items[0]
+
         plan = plates.plan(self.maker.designs, design, version, room, brim=given.get("brim"), moves=given.get("layout"),
                            exclusions=exclusions, brim_width=edits.get("brim_width", 5.0))
         listing = plan.listing()
         current()
         if operation == "plates":
-            return {"plates": listing, "nozzle": library.nozzle(model) if library else None,
-                    "arrangement": {"size": room.size, "spacing": bed.APART_MM, "exclusions": exclusions,
-                                    "placements": plan.placements} if plan.placements else None}
-        if given.get("all_plates"):
-            setup = {key: value for key, value in given.items() if key != "all_plates"}
-            return self._slice_all(session, replace(request, given=setup), plan, listing, revision, edits, current)
+            layout = {"plates": listing, "nozzle": library.nozzle(model) if library else None,
+                      "arrangement": {"size": room.size, "spacing": bed.APART_MM, "exclusions": exclusions,
+                                      "placements": plan.placements} if plan.placements else None}
+            if stamp:
+                self._last_layout = stamp, deepcopy(layout)
+            return layout
         plate = given.get("plate")
         if operation == "advice":
             from . import advice
@@ -411,8 +436,17 @@ class Slicing:
                                     presets, given.get("intent", ""), identity=request.identity, checks=checks)
             current()
             return {**result, "checks": checks}
-        body, total = plan.model(plate, stl=session.info["input"] == "stl")
-        return self._measure(session, request, body, listing[(plate or 1) - 1], total, revision, edits, current)
+        result: dict[str, Any] | Artifact | Review
+        if given.get("all_plates"):
+            setup = {key: value for key, value in given.items() if key != "all_plates"}
+            result = self._slice_all(session, replace(request, given=setup), plan, listing, revision, edits, current)
+        else:
+            body, total = plan.model(plate, stl=session.info["input"] == "stl")
+            result = self._measure(session, request, body, listing[(plate or 1) - 1], total, revision, edits, current)
+        if stamp and isinstance(result, Artifact | Review):
+            items = result.items if isinstance(result, Review) else [result]
+            self._last_slice = stamp, [(item.setup["plate"], item.fingerprint, item.result["supports"]) for item in items]
+        return result
 
     def _slice_all(self, session: Session, request: _Request, plan: plates.Layout, listing: list[dict[str, Any]],
                    revision: str, edits: dict[str, Any], current: Callable[[], None]) -> Review:
@@ -425,10 +459,7 @@ class Slicing:
                 item = self._measure(session, request, body, row, total, revision, edits, current, batch=True)
                 if not isinstance(item, Artifact):
                     raise MakerError(422, "slice_failed", "No file was produced.")
-                pending.append(item)
-                check_size(pending)
-                if any(item.result.get(key) != pending[0].result.get(key) for key in ("version", "profile")):
-                    raise MakerError(409, "slicing_changed", "The exported slicer version or profile changed. Slice again.")
+                _add_plate(pending, item)
             except MakerError as exc:
                 raise MakerError(exc.status, exc.code, f"Plate {number} of {len(listing)} failed. {exc}") from exc
             except Exception as exc:  # noqa: BLE001 - report which plate failed without exposing local diagnostics
@@ -495,6 +526,13 @@ class Slicing:
             return {"supports": supports.compare(run(False).result, run(True).result, title), "plate": selected["plate"],
                     "slicer": details["slicer"], "use": details["use"], "material": material}
         return run(given.get("supports", selected["supports"]))
+
+
+def _add_plate(items: list[Artifact], item: Artifact) -> None:
+    items.append(item)
+    check_size(items)
+    if any(item.result.get(key) != items[0].result.get(key) for key in ("version", "profile")):
+        raise MakerError(409, "slicing_changed", "The exported slicer version or profile changed. Slice again.")
 
 
 def _review_state(design: Design, version: Version, chosen: printer.Printer | None) -> str:

@@ -120,9 +120,10 @@ class InstalledSlicer:
             mac.verify(self.name, Path(self.command[0]))
 
     def version(self, running: Running) -> str:
-        self.verify()
         program = Path(self.command[0])
         if program.parent.name == "MacOS":
+            if self.mac_bundle:
+                mac.verify_metadata(self.name, program)
             try:
                 data = plistlib.loads((program.parent.parent / "Info.plist").read_bytes())
                 version = data.get("CFBundleShortVersionString") if isinstance(data, dict) else None
@@ -130,6 +131,7 @@ class InstalledSlicer:
                     return version
             except (OSError, ValueError, plistlib.InvalidFileException):
                 pass
+        self.verify()
         windows_exe = sys.platform == "win32" and program.is_absolute() and program.suffix.lower() == ".exe"
         with tempfile.TemporaryDirectory(prefix="maker-version-") as folder, tempfile.TemporaryFile(dir=folder) as output:
             prefix = mac.sandbox(program, Path(folder)) if self.mac_bundle else []
