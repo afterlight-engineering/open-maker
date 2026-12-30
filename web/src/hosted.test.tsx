@@ -160,6 +160,9 @@ describe("the account", () => {
     await userEvent.click(sign);
     expect(screen.getByRole("group", { name: "Your account" })).toHaveTextContent("anaya@example.com Settings Account Usage34 credits left Help Send feedback Get the appMac, Windows and Linux Log out");
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
+    const download = screen.getByRole("link", { name: /Get the app.*Mac, Windows and Linux/ });
+    expect(download).toHaveAttribute("href", "https://open-maker.app/home");
+    expect(within(download).getByText("Get the app").closest(".two-lines")).toContainElement(within(download).getByText("Mac, Windows and Linux"));
     expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
     expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/pricing");
     await userEvent.click(screen.getByRole("button", { name: /Usage/ }));

@@ -38,7 +38,9 @@ export function AccountRow({ health, onSettings, onGone, onSignedOut = () => und
   const called = me.called || me.name || me.address?.split("@")[0] || "Account";
   const first = creditsOf(me, health.left)[0]; // their own, or the free ones while they have no other
   const link = (sign: SignName, says: string, href: string, more?: ReactNode, away = inApp !== undefined) => (
-    <a className="row" href={href} {...(away ? { target: "_blank", rel: "noopener noreferrer" } : {})}><Sign name={sign} /> <b>{says}</b>{more}</a>
+    <a className="row" href={href} {...(away ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+      <Sign name={sign} /> <span className="two-lines"><b>{says}</b>{more}</span>
+    </a>
   );
   return (
     <div className="group me">
