@@ -154,7 +154,7 @@ def usdz(placed: list[Placed]) -> bytes:
         colours.append(
             f'\n    def Material "Colour{at}"\n    {{\n        token outputs:surface.connect = </Design/Colour{at}/Surface.outputs:surface>\n\n'
             f'        def Shader "Surface"\n        {{\n            uniform token info:id = "UsdPreviewSurface"\n'
-            f"            color3f inputs:diffuseColor = ({red}, {green}, {blue})\n            float inputs:metallic = 0\n            float inputs:roughness = 0.7\n"
+            f"            color3f inputs:diffuseColor = ({red}, {green}, {blue})\n            float inputs:metallic = 0\n            float inputs:roughness = 0.45\n"
             f"            token outputs:surface\n        }}\n    }}\n"
         )
     scene = f'#usda 1.0\n(\n    defaultPrim = "Design"\n    metersPerUnit = 1\n    upAxis = "Y"\n)\n\ndef Xform "Design" (\n    kind = "component"\n)\n{{{"".join(shapes)}{"".join(colours)}}}\n'

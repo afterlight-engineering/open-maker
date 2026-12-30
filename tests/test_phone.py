@@ -81,6 +81,7 @@ def test_the_usdz_is_a_zip_that_is_not_packed_and_begins_at_64_bytes() -> None:
     assert "float3[] extent = [(-0.020000, 0.000000, -0.010000), (0.020000, 0.010000, 0.010000)]" in scene
     assert scene.split("point3f[] points = [", 1)[1].split("]", 1)[0].count("(") == 36
     assert "color3f inputs:diffuseColor = ({}, {}, {})".format(*phone._linear("#c0392b")) in scene
+    assert "float inputs:roughness = 0.45" in scene  # a soft shine, as printed plastic has, so that the room shows in it
     assert phone._linear("#808080") == pytest.approx([0.21586] * 3, abs=1e-5)
 
 
