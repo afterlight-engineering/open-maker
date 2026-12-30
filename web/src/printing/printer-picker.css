@@ -1,0 +1,42 @@
+.printer-choice > :is(img, svg:not(.icon)) { flex: none; width: var(--row); height: var(--row); }
+.printer-picker .panel { height: min(100%, var(--sheet-high)); }
+.printer-picker .inside { display: flex; flex-direction: column; overflow: hidden; }
+.printer-catalogues { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x8); }
+.printer-catalogues small { flex: 1 1 15em; }
+.printer-filters { flex: none; display: flex; gap: var(--x8); }
+.printer-filters .choice-field { flex: 0 0 13em; }
+.printer-filters .drop { height: var(--row); border-radius: calc(var(--r) + var(--x4)); }
+:is(.printer-picker, .printer-choice) img { object-fit: contain; }
+.printer-grid img { padding: var(--x4); }
+.printer-picker .search:focus-within { background: color-mix(in srgb, var(--olive) 7%, var(--paper)); color: var(--olive); }
+.printer-results { overflow-y: auto; overscroll-behavior: contain; }
+.printer-results section + section { margin-top: var(--x24); }
+.printer-results h3 { margin-bottom: var(--x8); font-size: var(--text-small); color: var(--soft); }
+.printer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--theme-least), 1fr)); gap: var(--x12); }
+.printer-grid button {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--x2);
+  min-width: 0; padding: var(--x12) var(--x8); border-radius: var(--r-tile); background: var(--tile);
+  text-align: center; line-height: 1.35; overflow-wrap: anywhere;
+}
+.printer-grid button:enabled:hover { background: var(--tile-over); }
+.printer-grid button:disabled { color: var(--soft); opacity: 1; }
+.printer-grid button:disabled > :is(img, svg) { opacity: 0.45; }
+.printer-grid button[aria-pressed="true"] { background: color-mix(in srgb, var(--olive) 10%, var(--paper)); }
+.printer-grid button > :is(img, svg:not(.icon)) { width: 100%; height: calc(5 * var(--icon)); margin-bottom: var(--x6); }
+.printer-grid small { font-size: var(--text-tiny); }
+.printer-grid button > .icon {
+  width: calc(var(--icon) + var(--x2)); height: calc(var(--icon) + var(--x2));
+  position: absolute; top: var(--x8); right: var(--x8); padding: var(--x2); border-radius: 50%;
+  background: var(--olive); color: var(--paper);
+}
+@media (max-width: 699px), (max-width: 1023px) and (pointer: coarse) {
+  .printer-picker .behind { top: var(--pan, 0); bottom: auto; height: calc(100dvh - var(--keys, 0px)); }
+}
+@media (max-width: 699px) {
+  .printer-filters { flex-direction: column; }
+  .printer-filters :is(.search, .choice-field) { flex: none; }
+  .printer-picker .behind { padding: var(--x12); }
+  .printer-picker .inside { padding: 0 var(--x12) var(--x12); }
+  .printer-picker .head { padding-left: var(--x12); }
+  .printer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--x8); }
+}

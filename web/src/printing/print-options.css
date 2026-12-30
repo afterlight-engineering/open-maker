@@ -1,0 +1,12 @@
+.print-device { position: relative; display: flex; align-items: stretch; gap: var(--x8); min-width: 0; }
+.print-machine { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--x8); }
+.print-machine > .choice-field { width: 7.5em; }
+.print-machine .printer-choice b { white-space: normal; overflow-wrap: anywhere; }
+.print-machine .drop:disabled { opacity: 1; }
+.print-machine .drop:disabled > .icon:last-child { visibility: hidden; }
+.print-swatch {
+  display: inline-block; vertical-align: middle; flex: none; width: var(--icon); height: var(--icon);
+  border-radius: 50%; box-shadow: inset 0 0 0 var(--hair) var(--over);
+}
+.print-spool-summary { display: flex; gap: var(--x6); align-items: center; flex-wrap: wrap; }
+.print-spool-summary .print-swatch { margin: 0; }

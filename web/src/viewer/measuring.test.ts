@@ -27,6 +27,14 @@ describe("measuring between two points", () => {
     expect(pointOf({ feature: edge, point: middle }, above, across, down).toArray()).toEqual(middle.toArray());
   });
 
+  it("snaps to the closer end when both ends are within reach", () => {
+    const edge = edges.find((one) => !one.closed && one.size === "36 mm")!;
+    const [first, last] = [edge.line[0]!, edge.line.at(-1)!];
+    const small = (point: Vector3) => [point.distanceTo(first) / 3, 0, 1] as const;
+    const nearLast = first.clone().lerp(last, 0.9);
+    expect(pointOf({ feature: edge, point: nearLast }, small, 11, 0)).toEqual(last);
+  });
+
   it("takes the place itself on a face", () => {
     const face = all.find((one) => one.kind === "face")!;
     const here = new Vector3(3, 4, 5);

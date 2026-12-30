@@ -7,18 +7,16 @@
 
 <h1 align="center">If you can describe it, you can make it</h1>
 
-<p align="center">Free AI text-to-CAD for 3D printing, on your own Mac or PC. An alternative to Claude's 3D Builds.<br><b>Beta</b></p>
+<p align="center">Free AI text-to-CAD for 3D printing, on your own Mac, Windows or Linux computer. An alternative to Claude's 3D Builds.<br><b>Beta</b></p>
 
 Tell [Open Maker](https://open-maker.app/) what you want, and the AI you already use designs it in 3D. Change whatever you like, take it apart, see it on your desk, and 3D print it.
 
-It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key.
+It's open source, and it runs on your own computer with Claude Code, Codex, Cursor, OpenCode or your own Anthropic API key. Or [start free in your browser](https://open-maker.app/), on your phone too.
 
 <p align="center">
   <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
   <a href="https://github.com/afterlight-engineering/open-maker/discussions">Discussions</a> ·
   <a href="https://discord.gg/VsUXsETWeS">Discord</a> ·
-  <a href="https://t.me/openmakerapp">Telegram</a> ·
-  <a href="https://www.reddit.com/r/openmaker/">Reddit</a> ·
   <a href="https://x.com/openmakerapp">X</a> ·
   <a href="https://www.youtube.com/@openmakerapp">YouTube</a> ·
   <a href="https://afterlight.engineering">Afterlight Engineering</a>
@@ -26,15 +24,17 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 
 ## Get Open Maker
 
-**On a Mac or on Windows,** paste this into the Terminal, or on Windows into the Command Prompt:
+**In your browser,** go to [open-maker.app](https://open-maker.app/). There's nothing to install, and an AI is already there. It works on your phone too.
+
+**On your own computer,** paste this into the Terminal, or on Windows into the Command Prompt:
 
 ```sh
 npx open-maker
 ```
 
-On a Mac it installs Open Maker and opens it in your browser, and your Mac doesn't stop you. On Windows it installs the app and opens that. When we tried it on Windows 11, the blue warning didn't come up. The same line starts it again later.
+On a Mac and on Linux it installs Open Maker and opens it in your browser, and your Mac doesn't stop you. On Windows it installs the app and opens that. When we tried it on Windows 11, the blue warning didn't come up. The same line starts it again later.
 
-You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal). On Windows, download the app below.
+You need [Node](https://nodejs.org) for it. No Node? On a Mac, [use this line](docs/install.md#in-the-terminal), and on Linux [this one](docs/install.md#on-linux). On Windows, download the app below.
 
 **Or let your AI do it.** Paste this into Claude Code, Codex, Cursor or whatever agent you use:
 
@@ -47,7 +47,7 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 **Or download the app.** It's the same Open Maker, in a window of its own.
 
 > [!WARNING]
-> **Your computer will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. That will come. For now, open it like this. You only have to do it once.
+> **Macs and Windows will stop the app the first time.** It isn't signed yet, so Apple and Microsoft don't know us. That will come. For now, open it like this. You only have to do it once.
 >
 > | | On a Mac | On Windows |
 > | --- | --- | --- |
@@ -61,8 +61,11 @@ Install Open Maker from https://github.com/afterlight-engineering/open-maker and
 <p align="center">
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.dmg"><img src="docs/brand/download-for-mac.svg" height="46" alt="Download for Mac"></a>
   <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.exe"><img src="docs/brand/download-for-windows.svg" height="46" alt="Download for Windows"></a>
+  <a href="https://github.com/afterlight-engineering/open-maker/releases/latest/download/Open-Maker.deb"><img src="docs/brand/download-for-linux.svg" height="46" alt="Download for Linux"></a>
   <br><sub><a href="https://github.com/afterlight-engineering/open-maker/releases/latest">Every version, with its source code</a></sub>
 </p>
+
+The one for Linux is made for Ubuntu 22.04 and newer. Open the file, or type `sudo apt install ./Open-Maker.deb` in the folder where it lies.
 
 It's a beta, so some things can still go wrong. [Tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) when they do. New versions come by themselves.
 
@@ -79,10 +82,10 @@ We wanted one that runs on our own computers, works with the AI you already use,
 Your AI writes each design as a parametric CAD model. So the sizes that matter stay sliders, and you get real files for your 3D printer or your CAD program: STL, 3MF and STEP.
 
 <table>
-<tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="A message is typed into the box of Open Maker, and the AI draws an aeroplane engine"><br><b>Say it</b><br>Type what you want, like you'd explain it to a friend. You can add a photo, a sketch, a PDF or a 3D file too. If your AI needs to know something, like how wide it should be, it just asks you.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="In the chat somebody asks for a white engine with dark moving parts, and it changes part by part"><br><b>Change it</b><br>Don't like something? Just say so. You can also click on the exact spot you mean, or pull a slider to make it bigger or thinner. Every version is kept, so you can always go back.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-say.webp" alt="A message is typed into the box of Open Maker, and the AI draws an aeroplane engine"><br><b>Say it</b><br>Type what you want, like you'd explain it to a friend. You can add a photo, a sketch, a PDF or a 3D file too. If your AI needs to know something, like how wide it should be, it just asks you. And it can look things up on the web: say "a lamp for a light I can buy", and it finds a real one and uses its sizes.</td><td width="50%" valign="top"><img src="docs/made/see-change.webp" alt="In the chat somebody asks for a white engine with dark moving parts, and it changes part by part"><br><b>Change it</b><br>Don't like something? Just say so. You can also click on the exact spot you mean, or pull a slider to make it bigger or thinner. Every version is kept, so you can always go back.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-apart.webp" alt="Two sliders: one turns the engine, the other pulls it apart"><br><b>Take it apart</b><br>Want to know how it works inside? Pull a slider and all the parts come apart. Turn the crank and watch everything move. Press <i>Put it together</i> to see every step, or <i>Push it</i> to see if it tips over.</td><td width="50%" valign="top"><img src="docs/made/see-life.webp" alt="A green mechanical dragon on a desk breathes fire"><br><b>Bring it to life</b><br>See your design standing on a desk, at its real size, and moving. Ask for snow, or let your dragon breathe fire. Then save it as a video and show your friends.</td></tr>
 <tr><td width="50%" valign="top"><img src="docs/made/see-print.webp" alt="The check says: Nothing speaks against it"><br><b>Print it</b><br>Open Maker looks for what often goes wrong in a print, like parts that hang in the air, and tells you. Then download the file for your printer. Don't have one? Press a button, we'll email you a price and print it for you.</td><td width="50%" valign="top"><img src="docs/made/see-projects.webp" alt="Folders and designs as pictures, like in a file manager"><br><b>My projects</b><br>Everything you make stays on your own computer, in normal folders. Drag things around, sort them into projects, and if you delete something by mistake, just undo it.</td></tr>
-<tr><td width="50%" valign="top"><img src="docs/made/see-plugins.webp" alt="A list of plugins, each with a switch or a button that says Add"><br><b>Plugins</b><br>Plugins teach your AI things it doesn't know yet, like the exact sizes of screws and bearings, or how to make boxes that stack. Pick one from the list and press Add.</td><td width="50%" valign="top"><img src="docs/made/see-community.webp" alt="Our designs on coloured cards: a stepwell organiser, a phone stand, a toothbrush holder"><br><b>Community, coming soon</b><br>Soon you'll be able to share what you made, and take someone else's design and make it your own. Until then, you can start from one of ours.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/made/see-plugins.webp" alt="A list of plugins, each with its picture: text-to-cad, MCP for Blender, Autodesk Fusion MCP, Sculta, SolidCraft, FreeCAD MCP"><br><b>Plugins</b><br>Plugins teach your AI things it doesn't know yet, like the exact sizes of screws and bearings, or connect it to a program you have. Blender, Autodesk Fusion, FreeCAD, SolidWorks, Rhino, OpenSCAD, OrcaSlicer, KiCad, MuJoCo and more are on the list. Open Maker tells you when one could help, or you pick one and press Add.</td><td width="50%" valign="top"><img src="docs/made/see-community.webp" alt="Our designs on coloured cards: a stepwell organiser, a phone stand, a toothbrush holder"><br><b>Community, coming soon</b><br>Soon you'll be able to share what you made, and take someone else's design and make it your own. Until then, you can start from one of ours.</td></tr>
 </table>
 
 Some things that came out of it:
@@ -111,11 +114,12 @@ Some things that came out of it:
 | Stress test | ✅ | Working on it |
 | Open a CAD file and change it | ✅ | Working on it |
 | Things to cut from wood or cardboard | ✅ | Working on it |
-| Share it with a link, use it on your phone | ✅ | Later |
+| Use it on your phone | ✅ | ✅, at [open-maker.app](https://open-maker.app/) |
+| Share it with a link | ✅ | Later |
 | Which AI | Claude | Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |
-| Runs on your own computer | No | ✅ |
+| Runs on your own computer | No | ✅, on Mac, Windows and Linux |
 | Open source: read it, change it, pass it on | No | ✅ |
-| Price | Paid Claude plan | Free, you bring your own AI |
+| Price | Paid Claude plan | Free with your own AI, or start free in the browser |
 
 ## Where we're going
 
@@ -123,7 +127,6 @@ We want Open Maker to be good enough for real engineering, and still as easy as 
 
 | | What you'll be able to do | When |
 | --- | --- | --- |
-| **The web for your AI** | Say "a lamp for a light I can buy", and it finds a real one and uses its sizes | Next |
 | **Your own printer** | Pick yours from a list, and every design fits it | Next |
 | **Any scene** | See your design anywhere you describe, even on Mars, and save it as a film | Next |
 | **Several colours in one piece** | Letters or stripes in a colour of their own, for printers that change the filament by themselves | Next |
@@ -142,9 +145,9 @@ Is something missing? [Tell us](https://github.com/afterlight-engineering/open-m
 
 ## Is it safe?
 
-Every design is a small program that your AI writes. We run that program in a locked box on your computer, so it can't get at your files. The box for Windows is new. [How that works](SECURITY.md)
+Every design is a small program that your AI writes. We run that program in a locked box on your computer, so it can't get at your files. The boxes for Windows and Linux are new. [How that works](SECURITY.md)
 
-Your designs are yours and stay in a folder on your computer.
+Your designs are yours and stay in a folder on your computer. If you use Open Maker in the browser, they're in your account there.
 
 ## Help us build it
 
@@ -152,13 +155,15 @@ If you make something with it, please show us in [Discussions](https://github.co
 
 If you want to build with us, [start here](CONTRIBUTING.md). A new starter design or a plugin is an afternoon of work.
 
+Everywhere we meet, on GitHub, on Discord and elsewhere, [we treat each other kindly](CODE_OF_CONDUCT.md).
+
 ## Who we are
 
 We're [Afterlight Engineering](https://afterlight.engineering), four founders in Bengaluru, India. We make personalised products. Our AI designs them and we 3D print them ourselves.
 
 We think everyone should be able to say what they want and get it made. Open Maker is our way of giving that to everybody.
 
-[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Discord](https://discord.gg/VsUXsETWeS) · [Telegram](https://t.me/openmakerapp) · [Reddit](https://www.reddit.com/r/openmaker/) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
+[open-maker.app](https://open-maker.app) · [afterlight.engineering](https://afterlight.engineering) · [Discord](https://discord.gg/VsUXsETWeS) · [X](https://x.com/openmakerapp) · [YouTube](https://www.youtube.com/@openmakerapp) · [hello@afterlight.engineering](mailto:hello@afterlight.engineering)
 
 ## Licence
 

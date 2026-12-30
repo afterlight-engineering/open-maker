@@ -26,23 +26,18 @@ export interface Measuring {
 
 /** "Measure": the sizes around it, and between two points that somebody presses. The design can still be turned meanwhile. */
 export function useMeasure({ built, surface }: { built: BuiltRevision | null; surface: RefObject<Shown | null> }): Measuring {
-  const [on, setOn] = useState(false);
-  const [state, setState] = useState<{ revision: string | null; ends: End[] }>({ revision: null, ends: [] });
+  const [state, setState] = useState<{ revision: string | null; ends: End[] } | null>(null);
   const [hover] = useState(() => teller<Feature | null>(null));
   const revision = built?.revision ?? null;
   // Another version has other points.
-  const ends = state.revision === revision ? state.ends : [];
-  const take = useCallback((end: End) => setState((now) => ({ revision, ends: added(now.revision === revision ? now.ends : [], end) })), [revision]);
-  const active = on && built !== null;
+  const ends = state?.revision === revision ? state.ends : [];
+  const take = useCallback((end: End) => setState((now) => ({ revision, ends: added(now?.revision === revision ? now.ends : [], end) })), [revision]);
   return {
-    on,
-    start: () => setOn(true),
-    stop: () => {
-      setOn(false);
-      setState({ revision: null, ends: [] });
-    },
+    on: state !== null,
+    start: () => setState({ revision, ends: [] }),
+    stop: () => setState(null),
     says: saysOf(ends),
-    probe: active ? <Probe mesh={built.mesh} surface={surface} ends={ends} hover={hover} onEnd={take} /> : null,
+    probe: state && built ? <Probe key={revision} mesh={built.mesh} surface={surface} ends={ends} hover={hover} onEnd={take} /> : null,
   };
 }
 
@@ -58,11 +53,16 @@ function Probe({ mesh, surface, ends, hover, onEnd }: { mesh: Mesh; surface: Ref
       const { left, top } = picture.getBoundingClientRect();
       return [event.clientX - left, event.clientY - top] as const;
     };
-    let pressed: [number, number] | null = null;
+    let pressed: PointerEvent | null = null;
     let frame = 0;
-    const press = (event: PointerEvent) => void (pressed = event.button === 0 ? [event.clientX, event.clientY] : null);
+    const cancel = () => { pressed = null; };
+    const press = (event: PointerEvent) => {
+      pressed = event.isPrimary && event.button === 0 ? event : null;
+    };
+    const stillAt = (event: PointerEvent) => pressed && event.pointerId === pressed.pointerId &&
+      Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) <= STILL;
     const lift = (event: PointerEvent) => {
-      const still = pressed && Math.hypot(event.clientX - pressed[0], event.clientY - pressed[1]) <= STILL;
+      const still = stillAt(event);
       pressed = null;
       if (!still || !finder.current || !surface.current) return;
       const [x, y] = on(event);
@@ -75,16 +75,19 @@ function Probe({ mesh, surface, ends, hover, onEnd }: { mesh: Mesh; surface: Ref
     // While nothing is pressed, what a press would take glows: the edge, the hole or the face.
     const move = (event: PointerEvent) => {
       window.cancelAnimationFrame(frame);
+      if (pressed && !stillAt(event)) cancel();
       if (event.buttons) return hover.say(null);
       frame = window.requestAnimationFrame(() => hover.say(finder.current?.at(...on(event))?.feature ?? null));
     };
     listens.addEventListener("pointerdown", press);
     listens.addEventListener("pointerup", lift);
+    listens.addEventListener("pointercancel", cancel);
     listens.addEventListener("pointermove", move);
     return () => {
       window.cancelAnimationFrame(frame);
       listens.removeEventListener("pointerdown", press);
       listens.removeEventListener("pointerup", lift);
+      listens.removeEventListener("pointercancel", cancel);
       listens.removeEventListener("pointermove", move);
       hover.say(null);
     };

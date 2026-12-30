@@ -146,7 +146,7 @@ class Draws:
         self.asked: list[float] = []
         self.shapes = shapes or (lambda share: machine(share))
 
-    def rough(self, _code: str, sizes: dict[str, float], stopped: Any) -> Rough | None:
+    def rough(self, _code: str, sizes: dict[str, float], stopped: Any, _edits: Any = ()) -> Rough | None:
         self.asked.append(sizes["crank"])
         parts = self.shapes(sizes["crank"] / 360)
         if "Piston" in parts:
@@ -222,7 +222,7 @@ def test_what_is_found_out_goes_where_the_design_is_by_then(maker: Maker, machin
     class Slow(Draws):
         """Somebody does something with the design in the middle of the drawings."""
 
-        def rough(self, code: str, sizes: dict[str, float], stopped: Any) -> Rough | None:
+        def rough(self, code: str, sizes: dict[str, float], stopped: Any, _edits: Any = ()) -> Rough | None:
             if len(self.asked) == 6:
                 does()
             return super().rough(code, sizes, stopped)

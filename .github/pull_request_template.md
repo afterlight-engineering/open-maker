@@ -1,7 +1,10 @@
 **What is different now, for somebody who uses Open Maker?**
 
 
-**How did you try it?** If one can see it, a picture says most.
+**Show it.** A screenshot or two, before and after if something changed. Nothing to see? Then a small diagram of how it works: GitHub draws one from a block that starts with ` ```mermaid `.
+
+
+**How did you try it?** And what couldn't you try?
 
 
 - [ ] There is a test that fails without this change, or I say here why there can't be one.

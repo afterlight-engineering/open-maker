@@ -15,6 +15,7 @@ const PATHS = {
   display: "M12 3.5 19.5 7.8v8.4L12 20.5l-7.5-4.3V7.8ZM4.5 7.8 12 12l7.5-4.2M12 12v8.5",
   cut: "M12 3.5v17M12 6H6.5A1.5 1.5 0 0 0 5 7.5v9A1.5 1.5 0 0 0 6.5 18H12M15.2 6h2.3A1.5 1.5 0 0 1 19 7.5v.8M19 11.2v1.6M19 15.7v.8a1.5 1.5 0 0 1-1.5 1.5h-2.3",
   push: "M4 19.500h16M12.700 19.300 9.300 8.700l7-2.200 3.400 10.600ZM2.800 8.200h3.700M4.300 5.900l2.300 2.300-2.300 2.300",
+  printer: "M4 17V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v12M4 8h5m6 0h5M9 7h6v4h-6zM12 11v2M3 17h18v3H3Z",
   use: "M3.500 15.500h17M6 15.500v4.500M18 15.500v4.500M12 15.500V11M8.300 11h7.400l-1.900-6.500h-3.600Z",
   spot: "M4.5 8.5v-3a1 1 0 0 1 1-1h3M15.5 4.5h3a1 1 0 0 1 1 1v3M19.5 15.5v3a1 1 0 0 1-1 1h-3M8.5 19.5h-3a1 1 0 0 1-1-1v-3M12 9.5v5M9.5 12h5",
   send: "M12 18.5v-13M6.5 11 12 5.5l5.5 5.5",
@@ -49,7 +50,7 @@ export function Drawn({ d, size, dots = false }: { d: string; size?: SignSize; d
 
 export const Icon = ({ name, size }: { name: IconName; size?: SignSize }) => <Drawn d={PATHS[name]} size={size} />;
 
-/** Open Maker itself: our sun while it is being printed. Around it is the same air as around a sign, so it stands in line with them. The same drawing is in index.html, and in docs/brand for larger sizes. */
+/** Open Maker itself: our sun while it is being printed. Around it is the same air as around a sign, so it stands in line with them. The same drawing is in index.html, on our home page (see AGENTS.md), and in docs/brand for larger sizes. */
 export const OpenMaker = () => (
   <svg className="icon sun" viewBox="-1 -1 18 18" aria-hidden="true">
     <circle cx="8" cy="9" r="7" fill="#ffe9a8" />

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { api, Trouble } from "../api/client";
 import type { BuiltRevision, Change, Version } from "../api/types";
-import { follow, same, slopesFrom, type Drawn, type Slopes, type Stand } from "./follow";
+import { atPercent, percentOf } from "../byhand/edits";
+import { isHosted } from "../lib/hosted";
+import { drawnAt, follow, percentIn, same, slopesFrom, type Drawn, type Slopes, type Stand } from "./follow";
 import { AS_SAVED, here, isNothing, NO_STEPS, sameChange, since, step, without, type Steps } from "./steps";
 
 /**
@@ -19,24 +21,29 @@ interface Moving {
   now: Change;
   /** The newest first. */
   drawn: Drawn[];
-  /** Sizes that can't be drawn. */
-  refused: Record<string, number>[];
+  /** What can't be drawn. */
+  refused: Wanted[];
   /** The hand is still on it. */
   held: boolean;
 }
 
-type Asked = { sizes: Record<string, number>; fine: boolean; since: number; stop: AbortController };
+/** The numbers of the sliders, and how large all of it is. */
+type Wanted = { sizes: Record<string, number>; percent: number };
+type Asked = Wanted & { fine: boolean; since: number; stop: AbortController };
 
 const KEEP = 8;
 /** Whoever has waited for so long may ask for a newer size on top. Then the older one is given up, if it isn't nearly done. */
 const SLOW = 1000;
 /** But not with each step of the hand. */
 const PAUSE = 250;
+/** On a server each question goes through the internet. So while the hand is on a slider there is this much between two. */
+const APART = 400;
 
 let moving: Moving | null = null;
 let turn = 0; // goes up with each change, so that everybody looks again
 let asked: Asked[] = [];
 let again = 0;
+let last = -APART; // when a rough one was asked for
 /** The steps of each version that somebody changed, by its name. */
 const kept = new Map<string, Steps>();
 let writing: Promise<void> = Promise.resolve();
@@ -59,7 +66,10 @@ const listen = (tell: () => void) => {
 const nameOf = (version: Pick<Version, "design" | "number">) => `${version.design}/${version.number}`;
 const belongs = (version: Version | null): version is Version => Boolean(moving && version && nameOf(moving.from) === nameOf(version));
 const stepsOf = (version: Version) => kept.get(nameOf(version)) ?? NO_STEPS;
-const all = () => ({ ...moving!.from.sizes, ...moving!.now.sizes });
+const all = (): Wanted => ({ sizes: { ...moving!.from.sizes, ...moving!.now.sizes }, percent: percentOf(moving!.now.edits ?? moving!.from.edits) });
+const its = (version: Version): Wanted => ({ sizes: version.sizes, percent: percentOf(version.edits) });
+const equal = (a: Wanted, b: Wanted) => a.percent === b.percent && same(a.sizes, b.sizes);
+const asDrawn = (version: Version): Drawn => drawnAt(percentOf(version.edits), { sizes: version.sizes, mesh: version.mesh, size_mm: version.size_mm });
 
 function learn(code: string, slopes: Slopes) {
   learned = { code, slopes: { ...(learned.code === code ? learned.slopes : {}), ...slopes } };
@@ -90,8 +100,8 @@ async function study() {
     if (sizes[next]! < min) continue;
     const { mesh, size_mm } = await api.moving(version.design, version.number, sizes, false, new AbortController().signal).catch(() => ({ mesh: null, size_mm: [] }));
     if (!mesh || !size_mm) continue;
-    const one = { sizes, mesh, size_mm, rough: true };
-    learn(version.code, slopesFrom(one, [version]));
+    const one = drawnAt(percentOf(version.edits), { sizes, mesh, size_mm, rough: true });
+    learn(version.code, slopesFrom(one, [asDrawn(version)]));
     drawn.push(one);
     helps(version, one);
   }
@@ -108,7 +118,7 @@ function helps(version: Version, one: Drawn) {
 function begin(version: Version) {
   if (belongs(version)) return;
   drop();
-  moving = { from: version, now: here(stepsOf(version)), drawn: [version, ...(near?.version === version ? near.drawn : [])], refused: [], held: false };
+  moving = { from: version, now: here(stepsOf(version)), drawn: [asDrawn(version), ...(near?.version === version ? near.drawn : [])], refused: [], held: false };
 }
 
 function drop() {
@@ -118,11 +128,11 @@ function drop() {
   asked = [];
 }
 
-/** The hand is here now: at a size, or at a joint. */
+/** The hand is here now: at a size, at a joint, or at how large all of it is. */
 function set(version: Version, more: Partial<Change>) {
   begin(version);
   const { now } = moving!;
-  moving = { ...moving!, held: true, now: since(version, { sizes: { ...now.sizes, ...more.sizes }, bent: { ...now.bent, ...more.bent } }) };
+  moving = { ...moving!, held: true, now: since(version, { sizes: { ...now.sizes, ...more.sizes }, bent: { ...now.bent, ...more.bent }, edits: more.edits ?? now.edits }) };
   changed();
   ask();
 }
@@ -149,37 +159,41 @@ function take(steps: Steps) {
 function ask() {
   window.clearTimeout(again);
   if (!moving) return;
-  const [sizes, fine] = [all(), !moving.held];
-  const does = (one: { sizes: Record<string, number> }, finely: boolean) => same(sizes, one.sizes) && (finely || !fine);
-  if (moving.drawn.some((one) => does(one, !one.rough)) || asked.some((one) => does(one, one.fine)) || moving.refused.some((one) => same(sizes, one))) return;
+  const [wanted, fine] = [all(), !moving.held];
+  // While the hand is on it, all of it larger or smaller needs no drawing: what is there is stretched, and that is exact.
+  const does = (one: Wanted, finely: boolean) => (fine ? finely && equal(wanted, one) : same(wanted.sizes, one.sizes));
+  if (moving.drawn.some((one) => does({ sizes: one.sizes, percent: percentIn(one) }, !one.rough)) || asked.some((one) => does(one, one.fine)) || moving.refused.some((one) => equal(wanted, one))) return;
   const [first, second] = asked;
   const now = performance.now();
-  const wait = Math.max(first && !fine ? first.since + SLOW - now : 0, second ? second.since + PAUSE - now : 0);
+  const wait = Math.max(first && !fine ? first.since + SLOW - now : 0, second ? second.since + PAUSE - now : 0, !fine && isHosted() ? last + APART - now : 0);
   if (wait > 0) {
     again = window.setTimeout(ask, wait);
     return;
   }
   second?.stop.abort(); // it was only waiting for its turn
-  void send(moving.from, sizes, fine);
+  void send(moving.from, wanted, fine);
 }
 
-async function send(from: Version, sizes: Record<string, number>, fine: boolean) {
-  const one: Asked = { sizes, fine, since: performance.now(), stop: new AbortController() };
+/** A rough one always comes in the size of the version, so that the server can go on in the box that is open. */
+async function send(from: Version, wanted: Wanted, fine: boolean) {
+  const { sizes, percent } = wanted;
+  const one: Asked = { ...wanted, fine, since: performance.now(), stop: new AbortController() };
   asked = [...asked.slice(0, 1), one];
+  if (!fine) last = one.since;
   let given = true;
   try {
-    const { mesh, size_mm } = await api.moving(from.design, from.number, sizes, fine, one.stop.signal);
+    const { mesh, size_mm } = await api.moving(from.design, from.number, sizes, fine, one.stop.signal, fine && percent !== percentOf(from.edits) ? atPercent(percent) : undefined);
     given = Boolean(mesh && size_mm);
     if (moving?.from === from && mesh && size_mm) {
-      const real = { sizes, mesh, size_mm, rough: !fine };
+      const real = drawnAt(fine ? percent : percentOf(from.edits), { sizes, mesh, size_mm, rough: !fine });
       learn(from.code, slopesFrom(real, moving.drawn));
       moving = { ...moving, drawn: [real, ...moving.drawn].slice(0, KEEP) };
       changed();
     }
   } catch (error) {
     if (moving?.from === from && !one.stop.signal.aborted) {
-      moving = { ...moving, refused: [...moving.refused, sizes] };
-      if (fine && !moving.held && same(all(), sizes) && !(error instanceof Trouble && error.silent)) {
+      moving = { ...moving, refused: [...moving.refused, wanted] };
+      if (fine && !moving.held && equal(all(), wanted) && !(error instanceof Trouble && error.silent)) {
         take(without(stepsOf(from))); // back to the last sizes that could be drawn, and somebody is told
         troubled(error);
       }
@@ -209,6 +223,9 @@ export function toSave(version: Version): Change | null {
   return version.ours && !isNothing(now) ? now : null;
 }
 
+/** The same as a question only. A hand that is still moving isn't told to let go. */
+export const isUnsaved = (version: Version) => version.ours && !isNothing(belongs(version) ? moving!.now : here(stepsOf(version)));
+
 /** The versions that came of a hand here. Whatever else changes a size, somebody else did. */
 const byHand = new Set<string>();
 export const madeByHand = (version: Version) => byHand.has(nameOf(version));
@@ -222,6 +239,7 @@ export function saved(before: Version, made: Version) {
 /** As if nobody had touched anything. For tests. */
 export function forget() {
   drop();
+  last = -APART;
   kept.clear();
   changed();
 }
@@ -245,17 +263,23 @@ export function useChanges(version: Version | null): Changes {
     take(to);
   };
   return {
-    unsaved: !isNothing(belongs(version) ? moving!.now : here(steps)),
+    unsaved: isUnsaved(version),
     undo: steps.at > 0 ? go({ ...steps, at: steps.at - 1 }) : undefined,
     redo: steps.at < steps.all.length - 1 ? go({ ...steps, at: steps.at + 1 }) : undefined,
     reset: go(step(steps, AS_SAVED)), // a step like any other, so it can be undone, too
   };
 }
 
-export interface Shown {
-  sizes: Record<string, number>;
+export interface Shown extends Wanted {
   size_mm: readonly number[];
   stand: Stand;
+}
+
+/** How large all of it is on the screen, in percent of what its program draws. */
+export function usePercent(version: Version | null): number {
+  useSyncExternalStore(listen, () => turn);
+  const own = percentOf(version?.edits);
+  return belongs(version) ? all().percent : own;
 }
 
 /** What is on the screen for this version while its sizes are others, and `null` when they are its own. */
@@ -269,17 +293,18 @@ export function useMoving(version: Version | null): Shown | null {
     changed();
     ask();
   });
-  if (!belongs(version) || same(all(), version.sizes)) return null;
-  const stand = follow(moving!.drawn, moving!.from.schema, all(), learned.code === version.code ? learned.slopes : {});
-  return { sizes: all(), size_mm: stand.size_mm, stand };
+  if (!belongs(version) || equal(all(), its(version))) return null;
+  const wanted = all();
+  const stand = follow(moving!.drawn, moving!.from.schema, wanted.sizes, learned.code === version.code ? learned.slopes : {}, wanted.percent);
+  return { ...wanted, size_mm: stand.size_mm, stand };
 }
 
 /** The version with the sizes that are on the screen, for whoever points at a spot on it. `null` until it is drawn as finely as a version. */
 export function useSeen(built: BuiltRevision | null): BuiltRevision | null {
   const shown = useMoving(built?.of ?? null);
   const others = shown !== null;
-  const real = shown && moving?.drawn.find((one) => !one.rough && same(shown.sizes, one.sizes));
-  return useMemo(() => (!built || !others ? built : real ? { ...built, mesh: real.mesh, revision: `${built.revision} ${JSON.stringify(real.sizes)}` } : null), [built, others, real]);
+  const real = shown && moving?.drawn.find((one) => !one.rough && equal(shown, { sizes: one.sizes, percent: percentIn(one) }));
+  return useMemo(() => (!built || !others ? built : real ? { ...built, mesh: real.mesh, revision: `${built.revision} ${JSON.stringify(real.sizes)} ${percentIn(real)}` } : null), [built, others, real]);
 }
 
 /** How the joints stand that somebody bent, by the names of their parts. */
@@ -305,6 +330,13 @@ export function useSizes(version: Version) {
   return {
     sizes: shown?.sizes ?? version.sizes,
     size_mm: shown?.size_mm ?? version.size_mm,
+    /** How large all of it is, against what its program draws. */
+    percent: (shown ?? its(version)).percent,
+    grow: (percent: number) => version.ours && set(version, { edits: atPercent(percent) }),
+    grown: (percent: number) => {
+      if (version.ours) set(version, { edits: atPercent(percent) });
+      letGo();
+    },
     /** For the place of one size. Whoever only crosses it is not meant. */
     near: (name: string) => ({
       onPointerEnter: () => {

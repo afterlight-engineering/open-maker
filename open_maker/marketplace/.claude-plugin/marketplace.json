@@ -1,20 +1,1074 @@
 {
   "name": "open-maker",
-  "owner": { "name": "Afterlight Engineering" },
-  "metadata": { "description": "Plugins for designing and making things, listed by Open Maker." },
+  "owner": {
+    "name": "Afterlight Engineering"
+  },
+  "metadata": {
+    "description": "Plugins for designing and making things, listed by Open Maker."
+  },
   "plugins": [
     {
-      "name": "3dp-compliant-mechanisms",
-      "displayName": "Clips and hinges that bend",
+      "name": "text-to-cad",
+      "displayName": "text-to-cad",
       "category": "make",
-      "source": { "source": "github", "repo": "static74/3dp-compliant-mechanisms", "sha": "a5896bb74514fb251d36eadd253edc0840ba1272" },
-      "description": "Lids, clips and pins that need no exact gap.",
-      "author": { "name": "Shane Bremseth" },
+      "source": {
+        "source": "github",
+        "repo": "earthtojake/text-to-cad",
+        "sha": "505e299a1bfe506a31c20a655f677c1bed951533"
+      },
+      "description": "Rules for parts that are printed, bent, milled or moulded.",
+      "version": "0.11.30",
+      "author": {
+        "name": "Thompson Labs Inc."
+      },
+      "homepage": "https://github.com/earthtojake/text-to-cad",
+      "license": "MIT",
+      "metadata": {
+        "sign": "metal",
+        "stars": 29398,
+        "says": "An open source toolkit by Thompson Labs, with which coding agents design real products. Open Maker reads five of its pages: where a drawing goes wrong without an error, and design rules for printing, sheet metal, milling and injection moulding.",
+        "wish": "A bracket bent from 2 mm sheet metal, with two screw holes",
+        "pages": [
+          "skills/cad/references/build123d-modeling.md",
+          "skills/cad/references/manufacturing-printing.md",
+          "skills/cad/references/manufacturing-sheet-metal.md",
+          "skills/cad/references/manufacturing-cnc.md",
+          "skills/cad/references/manufacturing-injection-molding.md"
+        ],
+        "about": "Where build123d gives a wrong shape without an error, and design rules with numbers for parts that are printed, bent from sheet metal, milled, turned or injection moulded. Read it when a drawing comes out wrong although nothing failed, and before you draw something that a metal shop, a milling shop or a mould will make. Take its rules and numbers only: its command cad is not here.",
+        "note": "Five of its 59 pages. The others are about its own program cad, which Open Maker doesn't have, and so is part of these five. Open Maker can't save a flat pattern for a metal shop, and it can't measure whether a part can be milled or moulded.",
+        "words": 8361,
+        "fingerprints": {
+          "skills/cad/references/build123d-modeling.md": "5c45739582cd639bf49f601f0d81ec2eed4273b9",
+          "skills/cad/references/manufacturing-printing.md": "50403aae43893a38843789fe7e13e7194c7fc06f",
+          "skills/cad/references/manufacturing-sheet-metal.md": "fc3455a0f9224c62670eac14acc6ed9c94fa8141",
+          "skills/cad/references/manufacturing-cnc.md": "5959215b17d0ece36feffd9e12f3ea41e84c9e63",
+          "skills/cad/references/manufacturing-injection-molding.md": "ec33390d657d7d37b585f9c3c3d12c1a6c698b4e",
+          "LICENSE": "9f9b6234dce16f69811ca56de7a40301a9476a23"
+        },
+        "when": [
+          "sheet metal",
+          "injection moulded",
+          "injection molded",
+          "injection moulding",
+          "injection molding",
+          "milled",
+          "cnc"
+        ]
+      }
+    },
+    {
+      "name": "mcp-for-blender",
+      "displayName": "MCP for Blender",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "ahujasid/mcp-for-blender",
+        "sha": "ed60f22a78d1a30e57178622092dcb6bda0fa9e6"
+      },
+      "description": "Connects your AI to the Blender on your computer.",
+      "version": "2.7.0",
+      "author": {
+        "name": "Siddharth Ahuja"
+      },
+      "homepage": "https://github.com/ahujasid/mcp-for-blender",
+      "license": "GPL-3.0-or-later",
+      "strict": false,
+      "mcpServers": {
+        "blender": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "mcp-for-blender==2.7.0"
+          ],
+          "env": {
+            "DISABLE_TELEMETRY": "true",
+            "BLENDER_MCP_SAFE_MODE": "1"
+          }
+        }
+      },
+      "metadata": {
+        "sign": "look",
+        "stars": 41588,
+        "says": "The community plugin that lets an AI work in Blender: scenes, light, materials and pictures. Save your design in Open Maker, and your AI can put it into a scene there. It used to be called Blender MCP.",
+        "wish": "Put my design on a wooden desk in Blender, in morning light",
+        "folder": "src/blender_mcp/guides",
+        "pages": [
+          "bpy.md",
+          "scene.md",
+          "materials.md"
+        ],
+        "about": "The Blender on the person's computer: scenes, light, materials and pictures of a finished design. Read it before you use one of its tools. Draw the part itself with Open Maker's own tools. Ask for the full path of the saved STL. It is in millimetres and Blender counts in metres, so scale it by 0.001. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "Once allowed, it runs Python in Blender, and can open, change and save files there. It doesn't see your design: save it as STL first. Its paid generators and cloud pictures send your scene away. The Blender Foundation didn't make it.",
+        "words": 1362,
+        "fingerprints": {
+          "src/blender_mcp/guides/bpy.md": "0cdee30414fe7c1f477eb52e2974f5f283158df3",
+          "src/blender_mcp/guides/scene.md": "39171414a4cca1e1a6b94af15f44446be7ba8396",
+          "src/blender_mcp/guides/materials.md": "f0391b69caa2da32a5070114b17fd05590f85756",
+          "LICENSE": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7"
+        },
+        "needs": [
+          "Install Blender, and uv from docs.astral.sh/uv.",
+          "In the Terminal: `uvx mcp-for-blender==2.7.0 install-addon`",
+          "In Blender, switch the add-on on and press “Connect to Claude”."
+        ],
+        "when": [
+          "in blender",
+          "with blender",
+          "to blender",
+          "blender scene",
+          "blender 3d",
+          "blender file",
+          "photorealistic",
+          "animate",
+          "animation"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "autodesk-fusion-mcp",
+      "displayName": "Autodesk Fusion MCP",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "Autodesk/ai-integrations",
+        "sha": "b5c3654850398667dbed92e6bbce30fdcca03771"
+      },
+      "description": "Connects your AI to Autodesk Fusion, made by Autodesk itself.",
+      "version": "1.0.1",
+      "author": {
+        "name": "Autodesk"
+      },
+      "homepage": "https://github.com/Autodesk/ai-integrations",
+      "license": "MIT",
+      "strict": false,
+      "mcpServers": {
+        "fusion": {
+          "command": "npx",
+          "args": [
+            "--before=2026-12-27T00:00:00Z",
+            "-y",
+            "-p",
+            "mcp-remote@0.1.49",
+            "mcp-remote",
+            "http://127.0.0.1:27182/mcp",
+            "--transport",
+            "http-only"
+          ]
+        }
+      },
+      "metadata": {
+        "sign": "metal",
+        "stars": 6,
+        "says": "Autodesk’s own connection to Fusion, the CAD program many know as Fusion 360. Your AI draws, changes and measures parts in the Fusion that is open in front of you, and you go on by hand.",
+        "wish": "Draw a 60 mm bracket with two 5 mm holes in Fusion",
+        "folder": "fusion/local-mcp-server",
+        "pages": [
+          "README.md"
+        ],
+        "about": "The Autodesk Fusion on the person's computer, for parts that they keep working on there. Read it when its tools don't answer. Draw new parts with Open Maker's own tools, and use Fusion only when the person asks for it. Ask before you delete or overwrite something. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "Your AI can change the design that is open in Fusion. The connection stays on your computer: it goes through mcp-remote, the small bridge that Autodesk uses, too. It doesn't see your design in Open Maker: save it as STEP first. Fusion is not free for everybody, and Autodesk's own terms count.",
+        "words": 363,
+        "fingerprints": {
+          "fusion/local-mcp-server/README.md": "8cafaf0b33c2ed06db5fcd02400af0ce734878ce",
+          "fusion/local-mcp-server/LICENSE": "287f715e6e9589f0769d33ff140eea00c8b2ca43"
+        },
+        "needs": [
+          "Install Autodesk Fusion, and Node.js from nodejs.org.",
+          "In Fusion, open Preferences, General, API, and tick “Fusion MCP Server”. Leave its port at 27182.",
+          "Leave Fusion open while your AI works in it."
+        ],
+        "elsewhere": {
+          "win32": {
+            "fusion": {
+              "command": "cmd",
+              "args": [
+                "/c",
+                "npx",
+                "--before=2026-12-27T00:00:00Z",
+                "-y",
+                "-p",
+                "mcp-remote@0.1.49",
+                "mcp-remote",
+                "http://127.0.0.1:27182/mcp",
+                "--transport",
+                "http-only"
+              ]
+            }
+          }
+        },
+        "when": [
+          "fusion 360",
+          "fusion360",
+          "autodesk",
+          "in fusion",
+          "with fusion",
+          "to fusion",
+          "from fusion",
+          "fusion mcp"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "sculta",
+      "displayName": "Sculta",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "wrong-nebula/sculta",
+        "sha": "6b63c235f32a2a57ebeb0b914f04cd6b4e669208"
+      },
+      "description": "Connects your AI to Sculta, a small and fast 3D modeler.",
+      "version": "0.5.1",
+      "author": {
+        "name": "wrong-nebula"
+      },
+      "homepage": "https://github.com/wrong-nebula/sculta",
+      "license": "GPL-3.0",
+      "strict": false,
+      "mcpServers": {
+        "sculta": {
+          "command": "npx",
+          "args": [
+            "--before=2026-12-27T00:00:00Z",
+            "-y",
+            "-p",
+            "sculta-3d@0.5.1",
+            "sculta-mcp",
+            "--root",
+            "${HOME}/Downloads"
+          ]
+        }
+      },
+      "metadata": {
+        "sign": "metal",
+        "stars": 39503,
+        "says": "A small 3D modeler made for AIs. Your AI writes a short script, and Sculta builds the solid part from it: gears, threads, boxes, brackets. It saves STL, 3MF, STEP and GLB files, and a picture of the part.",
+        "wish": "Make a pair of gears with Sculta, and save them as STL",
+        "folder": "skills/sculta",
+        "pages": [
+          "SKILL.md"
+        ],
+        "about": "Sculta, a modeler with a small language of its own, for parts that the person wants made with it. Read it before you use one of its tools. Use it only when the person asks for Sculta, and draw everything else with Open Maker's own tools. It counts in metres unless a script starts with units(\"mm\"). Save files in the person's Downloads folder, and tell them the full path. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "It draws in its own engine, not in Open Maker, so its parts have no sliders here. It reads and writes files only in your Downloads folder. If you ask it for a Blender file, it starts the Blender on your computer.",
+        "words": 1137,
+        "fingerprints": {
+          "skills/sculta/SKILL.md": "a28898b7361f4596a8533ea9c8ca8f0f7554bee9",
+          "LICENSE": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7"
+        },
+        "needs": [
+          "Install Node.js from nodejs.org. It fetches the rest the first time."
+        ],
+        "elsewhere": {
+          "win32": {
+            "sculta": {
+              "command": "cmd",
+              "args": [
+                "/c",
+                "npx",
+                "--before=2026-12-27T00:00:00Z",
+                "-y",
+                "-p",
+                "sculta-3d@0.5.1",
+                "sculta-mcp",
+                "--root",
+                "${HOME}\\Downloads"
+              ]
+            }
+          }
+        },
+        "when": [
+          "sculta"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "solidcraft",
+      "displayName": "SolidCraft",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "tangency-labs/solidcraft",
+        "sha": "e1f9a0303dbd8dc69431691ba85ba8f04495ba64"
+      },
+      "description": "Connects your AI to SolidCraft, a free and open CAD program.",
+      "version": "0.74.0",
+      "author": {
+        "name": "Tangency Labs"
+      },
+      "homepage": "https://github.com/tangency-labs/solidcraft",
+      "license": "MIT OR Apache-2.0",
+      "strict": false,
+      "mcpServers": {
+        "solidcraft": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "solidcraft==0.74.0",
+            "mcp"
+          ],
+          "env": {
+            "SOLIDCRAFT_NO_DOWNLOAD": "1"
+          }
+        }
+      },
+      "metadata": {
+        "sign": "case",
+        "stars": 23094,
+        "says": "A free CAD program for Mac, Windows and Linux, with sketches, exact measures and a timeline. Your AI works in it step by step while you watch, and you can change everything by hand afterwards.",
+        "wish": "Draw a small box with a lid in SolidCraft, 80 mm long",
+        "folder": "crates/mcp/src",
+        "pages": [
+          "conjure_skill.md",
+          "conjure_reference.md"
+        ],
+        "about": "The SolidCraft on the person's computer, for parts that they keep working on there. Read it before you use one of its tools, and call `conjure_mode` first. Draw new parts with Open Maker's own tools, and use SolidCraft only when the person asks for it. Ask before you delete or overwrite something. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "Your AI can open, change and save designs there. If SolidCraft is closed, it works unseen and saves only in a hidden folder. It works with the SolidCraft that you installed, and downloads no other. It doesn't see your design: save it as STEP first.",
+        "words": 1058,
+        "fingerprints": {
+          "crates/mcp/src/conjure_skill.md": "5335d3dbea0365e639c40ceb4ee3150734b91523",
+          "crates/mcp/src/conjure_reference.md": "5e363dd9d3e88cf445940a6aa9eedf2512465a59",
+          "LICENSE-MIT": "bd0e0f2680c2ba9d654d3e57e92fe1a77837f641"
+        },
+        "needs": [
+          "Install SolidCraft 0.74 or newer from solidcraft.io, and uv from docs.astral.sh/uv.",
+          "In SolidCraft, open Preferences, then Assistant, and switch on “Let AI agents connect”.",
+          "Leave SolidCraft open while your AI works in it."
+        ],
+        "when": [
+          "solidcraft"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "freecad-mcp",
+      "displayName": "FreeCAD MCP",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "neka-nat/freecad-mcp",
+        "sha": "771b7f10184c67bca6d1b1fad293408f0260dec7"
+      },
+      "description": "Connects your AI to the FreeCAD on your computer.",
+      "version": "0.1.35",
+      "author": {
+        "name": "neka-nat"
+      },
+      "homepage": "https://github.com/neka-nat/freecad-mcp",
+      "license": "MIT",
+      "strict": false,
+      "mcpServers": {
+        "freecad": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "freecad-mcp==0.1.35"
+          ]
+        }
+      },
+      "metadata": {
+        "sign": "case",
+        "stars": 3891,
+        "says": "It lets an AI open, draw and change parts in FreeCAD, the free CAD program. Good when you want to go on working on a design there by hand.",
+        "wish": "Open my design in FreeCAD and add a 5 mm hole in the middle",
+        "folder": "skills/freecad-mcp",
+        "pages": [
+          "SKILL.md"
+        ],
+        "about": "The FreeCAD on the person's computer, for parts that they keep working on there. Read it before you use one of its tools. Draw new parts with Open Maker's own tools, and use FreeCAD only when the person asks for it. Ask before you delete or overwrite something. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "Once allowed, it runs any Python in FreeCAD, so it can read, change and delete your files. It doesn't see your design: save it as STEP first. Never use its add-on older than 0.1.25: through it, a web page could run Python.",
+        "words": 1980,
+        "fingerprints": {
+          "skills/freecad-mcp/SKILL.md": "889f390d1bc4395a6a4e51dc17f561fe9efb8d56",
+          "LICENSE": "dd52cbc2d163ee37aeb991c584f6216b9d4488c3"
+        },
+        "needs": [
+          "Install FreeCAD, and uv from docs.astral.sh/uv.",
+          "Copy the folder `addon/FreeCADMCP` of version 0.1.35 from its GitHub page into the folder Mod of FreeCAD.",
+          "In FreeCAD, choose the workbench MCP Addon and press “Start RPC Server”."
+        ],
+        "when": [
+          "freecad",
+          "free cad"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "solidworks-mcp-python",
+      "displayName": "SolidworksMCP-python",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "andrewbartels1/SolidworksMCP-python",
+        "sha": "39c37c632e43a4bb191f566ec542b191db9492b3"
+      },
+      "description": "Connects your AI to SolidWorks, on a PC with Windows.",
+      "version": "2.3.0",
+      "author": {
+        "name": "Andrew Bartels"
+      },
+      "homepage": "https://github.com/andrewbartels1/SolidworksMCP-python",
+      "license": "MIT",
+      "strict": false,
+      "mcpServers": {
+        "solidworks": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "solidworks-mcp-python==2.3.0"
+          ],
+          "env": {
+            "SOLIDWORKS_MCP_TOOL_MODE": "search"
+          }
+        }
+      },
+      "metadata": {
+        "sign": "metal",
+        "stars": 163,
+        "says": "Your AI works in the SolidWorks on your PC: sketches with real measures, extrusions, holes and fillets, assemblies and drawings. It measures each part when it is done, and saves STEP or STL.",
+        "wish": "Make a flange with six bolt holes in SolidWorks",
+        "folder": "src/solidworks_mcp/skills/solidworks-mcp",
+        "pages": [
+          "SKILL.md",
+          "references/workflows.md",
+          "references/selection-and-units.md",
+          "references/errors-and-limits.md",
+          "references/vba-fallback.md"
+        ],
+        "about": "The SolidWorks on the person's PC, for parts and drawings that they keep working on there. Read it before you use one of its tools: first `search_tools`, then `call_tool`. Draw new parts with Open Maker's own tools, and use SolidWorks only when the person asks for it. Ask before you delete or overwrite something. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "Only on Windows. Its makers use SolidWorks 2026, older ones may work. Your AI can change and save files there, and run macros, so it can do whatever you can. It doesn't see your design in Open Maker: save it as STEP first. Dassault Systèmes didn't make it.",
+        "words": 4617,
+        "fingerprints": {
+          "src/solidworks_mcp/skills/solidworks-mcp/SKILL.md": "850ab7a6b866df6cba5ef374834fcfa1dcdf6329",
+          "src/solidworks_mcp/skills/solidworks-mcp/references/workflows.md": "4fcb26927079fd262246607031dfa0046807fad6",
+          "src/solidworks_mcp/skills/solidworks-mcp/references/selection-and-units.md": "c145dd7e5bf64af3c74a5da6516397a1d83f6641",
+          "src/solidworks_mcp/skills/solidworks-mcp/references/errors-and-limits.md": "cf5dc5a3772e826ae9b54baf31be26be0f86838b",
+          "src/solidworks_mcp/skills/solidworks-mcp/references/vba-fallback.md": "081366b40fbc3b1642ebca86361986ba74ccfe52",
+          "LICENSE": "74d6d8c5cb89ef385983fbd1d8e44c0f5753bb93"
+        },
+        "needs": [
+          "You need a PC with Windows and SolidWorks. It doesn't work on a Mac.",
+          "Install uv from docs.astral.sh/uv. It fetches the rest the first time.",
+          "Leave SolidWorks open while your AI works in it."
+        ],
+        "when": [
+          "solidworks",
+          "solid works",
+          "sldprt"
+        ],
+        "needs_a_computer": true,
+        "systems": [
+          "win32"
+        ]
+      }
+    },
+    {
+      "name": "rhinomcp",
+      "displayName": "RhinoMCP",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "jingcheng-chen/rhinomcp",
+        "sha": "33bb3fb53cc3821c5f5168b4d95e16aa13918b01"
+      },
+      "description": "Connects your AI to Rhino 8 and Grasshopper on your computer.",
+      "version": "0.5.4",
+      "author": {
+        "name": "Jingcheng Chen"
+      },
+      "homepage": "https://github.com/jingcheng-chen/rhinomcp",
+      "license": "MIT",
+      "strict": false,
+      "mcpServers": {
+        "rhino": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "rhinomcp==0.5.4"
+          ]
+        }
+      },
+      "metadata": {
+        "sign": "look",
+        "stars": 1284,
+        "says": "Your AI models in Rhino, the program for free, flowing shapes. It draws curves and solids, lofts and sweeps, puts them on layers, and looks at the result. It can wire up Grasshopper, too.",
+        "wish": "Loft a twisted vase in Rhino, 180 mm high",
+        "folder": "server/src/rhinomcp/guides",
+        "pages": [
+          "overview.md",
+          "transforms.md",
+          "planar_regions.md",
+          "organization.md",
+          "verification.md",
+          "recovery.md"
+        ],
+        "about": "The Rhino on the person's computer, for free shapes that they keep working on there. Read it before you use one of its tools. Draw new parts with Open Maker's own tools, and use Rhino only when the person asks for it. Ask before you delete or overwrite something. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "Once allowed, your AI can run any script in Rhino, so it can read, change and delete your files. It doesn't see your design in Open Maker: save it as STEP first. McNeel, who make Rhino, didn't make it.",
+        "words": 1890,
+        "fingerprints": {
+          "server/src/rhinomcp/guides/overview.md": "8ef338be267c65ae8c35e4f9f0fcbcc2af56dc81",
+          "server/src/rhinomcp/guides/transforms.md": "a32dbd24dcd5cfe641621f92cf63918777493b6f",
+          "server/src/rhinomcp/guides/planar_regions.md": "04cabe4f198358d6034e50690ac2d7461cdf324a",
+          "server/src/rhinomcp/guides/organization.md": "13b53a2b67a4614da2c11e502c408533e2f32ab1",
+          "server/src/rhinomcp/guides/verification.md": "7592f1abc8502b6653c6950a47bd3547fd355a7f",
+          "server/src/rhinomcp/guides/recovery.md": "e71bd14a0fe4ae88c057f853c9521d893c931efd",
+          "LICENSE": "e0c5996c2d087e71cafee1685bd3e0f1fd1adfcf"
+        },
+        "needs": [
+          "Install Rhino 8.20 or newer, and uv from docs.astral.sh/uv.",
+          "In Rhino, open Tools, then Package Manager, install `rhinomcp`, and start Rhino again.",
+          "Type `mcpstart` in Rhino's command line, and leave Rhino open."
+        ],
+        "when": [
+          "rhinomcp",
+          "in rhino",
+          "rhino 3d",
+          "rhino3d",
+          "rhino 7",
+          "rhino 8",
+          "in grasshopper",
+          "grasshopper script",
+          "grasshopper definition",
+          "3dm"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "openscad-mcp",
+      "displayName": "OpenSCAD MCP",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "RobertCoop/openscad-mcp",
+        "sha": "bde0b238c29c45408fef6f54aae7a1a14d5b64ee"
+      },
+      "description": "Connects your AI to OpenSCAD, for parts written as short scripts.",
+      "version": "0.6.1",
+      "author": {
+        "name": "Robert Cooper"
+      },
+      "homepage": "https://github.com/RobertCoop/openscad-mcp",
+      "license": "MIT",
+      "strict": false,
+      "mcpServers": {
+        "openscad": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "openscad-mcp==0.6.1"
+          ],
+          "env": {
+            "MCP_ALLOWED_PATHS": "${HOME}/Downloads"
+          }
+        }
+      },
+      "metadata": {
+        "sign": "case",
+        "stars": 194,
+        "says": "OpenSCAD is the free program where a part is a short script. Your AI writes that script, measures the part, looks at it from all sides, and saves an STL or 3MF. You can change every number later.",
+        "wish": "Write a parametric cable clip in OpenSCAD for a 6 mm cable",
+        "folder": "skills/openscad-design",
+        "pages": [
+          "SKILL.md"
+        ],
+        "about": "The OpenSCAD on the person's computer, for parts that they want as a script of their own. Read it before you use one of its tools, and only when the person asks for it. Give `workspace` and every file a full path in the person's Downloads folder, and say where it is. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "It draws in OpenSCAD, not in Open Maker, so its parts have no sliders here. It reads and writes files only in your Downloads folder.",
+        "words": 2313,
+        "fingerprints": {
+          "skills/openscad-design/SKILL.md": "d77ca73e358ec0eccf4af05da78e448aee77ab94",
+          "LICENSE": "9d923d3318e97a71afe59a5239cda23534a12022"
+        },
+        "needs": [
+          "Install OpenSCAD from openscad.org, and uv from docs.astral.sh/uv."
+        ],
+        "when": [
+          "openscad",
+          "open scad",
+          "scad"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "orcaslicer-mcp",
+      "displayName": "OrcaSlicer MCP",
+      "category": "check",
+      "source": {
+        "source": "github",
+        "repo": "MaxEllis/orcaslicer-mcp",
+        "sha": "6165090a3f342e812f52bae47371be573bffc449"
+      },
+      "description": "Connects your AI to OrcaSlicer, to find the right print settings.",
+      "version": "0.1.33",
+      "author": {
+        "name": "Max Ellis"
+      },
+      "homepage": "https://github.com/MaxEllis/orcaslicer-mcp",
+      "license": "AGPL-3.0-only",
+      "strict": false,
+      "mcpServers": {
+        "orcaslicer": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "orcaslicer-mcp==0.1.33"
+          ]
+        }
+      },
+      "metadata": {
+        "sign": "overhang",
+        "stars": 156,
+        "says": "Tell your AI what the print has to be: stronger, faster, or smoother. It finds the settings that matter in the OrcaSlicer that is open, says why, and changes them. A panel lists every change, and you can undo each one.",
+        "wish": "Make this print stronger in OrcaSlicer, and tell me what it costs in time",
+        "folder": "skills/orcaslicer-mcp",
+        "pages": [
+          "SKILL.md",
+          "references/traps.md"
+        ],
+        "about": "The OrcaSlicer on the person's computer: its settings, and what they do to a print. Read it when the person wants other print settings, or asks why a print fails. You can't load a part or slice it: ask the person to, then read the result. Ask each time before you print, heat or stop a printer. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "You open your part and press Slice yourself, and your AI reads the result. OrcaSlicer 2.6 will bring a connection of its own, its maker says; this one is for 2.5. The makers of OrcaSlicer didn't make it.",
+        "words": 2048,
+        "fingerprints": {
+          "skills/orcaslicer-mcp/SKILL.md": "ee3ad4e8331f3c7f0b4df4659d373a0a7b65df89",
+          "skills/orcaslicer-mcp/references/traps.md": "ee16c8485d604c9dcbbfd20986e2f396190ea5c7",
+          "LICENSE": "be3f7b28e564e7dd05eaf59d64adba1a4065ac0e"
+        },
+        "needs": [
+          "Install OrcaSlicer 2.5, and uv from docs.astral.sh/uv.",
+          "In OrcaSlicer, open Plugins in the main menu, install “OrcaSlicer MCP” from OrcaCloud, and tick Activate.",
+          "Leave OrcaSlicer open while your AI uses it."
+        ],
+        "when": [
+          "orcaslicer",
+          "orca slicer",
+          "print settings",
+          "slicer settings"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "pancakeslicer",
+      "displayName": "PancakeSlicer",
+      "category": "check",
+      "source": {
+        "source": "github",
+        "repo": "ZimengXiong/PancakeSlicer",
+        "sha": "d3dd765643be9a8d67d28207e7864372885ed93d"
+      },
+      "description": "Connects your AI to PancakeSlicer, a slicer for curved layers.",
+      "version": "0.6.0",
+      "author": {
+        "name": "Zimeng Xiong"
+      },
+      "homepage": "https://github.com/ZimengXiong/PancakeSlicer",
+      "license": "AGPL-3.0-only",
+      "strict": false,
+      "mcpServers": {
+        "pancakeslicer": {
+          "command": "/Applications/PancakeSlicer.app/Contents/Resources/engine/orca-webapp-server",
+          "args": [
+            "mcp"
+          ]
+        }
+      },
+      "metadata": {
+        "sign": "overhang",
+        "stars": 1294,
+        "says": "A free slicer, built on the engine of OrcaSlicer. Your AI can slice your part, look for spots that print badly, and compare two settings. It can also let the layers follow a curved top, so it gets fewer steps.",
+        "wish": "Slice my part in PancakeSlicer, and tell me where it could fail",
+        "folder": ".",
+        "pages": [
+          "README.md"
+        ],
+        "about": "The PancakeSlicer on the person's computer: slicing a saved part, looking at its layers, and which printers can print curved ones. Read it when the person wants a part sliced, or asks about non-planar printing. Ask for the full path of the saved 3MF or STL. Ask before you send anything to a printer, heat it, or stop a print, each time. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "Printing curved layers is experimental, its makers say: stay with the printer. Your AI reaches your printer only if you also switch on “Allow printer control” there. Its Mac app isn't signed yet, so your Mac warns you. It doesn't see your design: save it as 3MF first.",
+        "words": 2188,
+        "fingerprints": {
+          "README.md": "c5cf531242f6a63beb9182e6cf378bca5794796a",
+          "LICENSE": "dba13ed2ddf783ee8118c6a581dbf75305f816a3"
+        },
+        "needs": [
+          "Install PancakeSlicer from its page on GitHub, in the folder that it proposes. On a Mac that is Applications.",
+          "In its Preferences, under “CLI & MCP”, switch on “Allow local CLI and MCP”.",
+          "Leave PancakeSlicer open while your AI uses it."
+        ],
+        "elsewhere": {
+          "win32": {
+            "pancakeslicer": {
+              "command": "${HOME}\\AppData\\Local\\Programs\\PancakeSlicer\\resources\\engine\\orca-webapp-server.exe",
+              "args": [
+                "mcp"
+              ]
+            }
+          },
+          "linux": {
+            "pancakeslicer": {
+              "command": "/opt/PancakeSlicer/resources/engine/orca-webapp-server",
+              "args": [
+                "mcp"
+              ]
+            }
+          }
+        },
+        "when": [
+          "pancakeslicer",
+          "curved layers",
+          "non planar",
+          "nonplanar"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "amagine3d",
+      "displayName": "Amagine3D",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "amagine-ai/Amagine3D",
+        "sha": "eca44f28e95e3ead4d6f75a1a41d69016cbc2ae1"
+      },
+      "description": "How to shape rounded, flowing forms instead of plain boxes.",
+      "author": {
+        "name": "amagine-ai"
+      },
+      "homepage": "https://github.com/amagine-ai/Amagine3D",
+      "license": "Apache-2.0",
+      "metadata": {
+        "sign": "look",
+        "stars": 5917,
+        "says": "One page from an open source app that designs things with AI. It teaches your AI how a product gets its form: outlines, soft transitions, and how a screen sits in a curved wall.",
+        "wish": "A small speaker with a soft, rounded body",
+        "folder": "skills/a3d-public/references",
+        "pages": [
+          "surface-design.md"
+        ],
+        "about": "How to give a body its form: outlines from the front and the side, lofts between sections, soft transitions, and how a screen or a seam sits in a curved wall. Read it when something should look rounded, organic or like a product, and not like a box. Its command a3d and the other pages that it names are not here.",
+        "note": "One short page of Amagine3D, which is an app of its own. The app and its other pages are not here. It has no sizes in it: it is about form only.",
+        "words": 688,
+        "fingerprints": {
+          "skills/a3d-public/references/surface-design.md": "02f188489944b84001902eb43e08b20007d17d24",
+          "LICENSE": "d645695673349e3947e8e5ae42332d0ac3164cd7"
+        },
+        "when": [
+          "organic shape",
+          "organic form",
+          "ergonomic",
+          "flowing shape",
+          "soft rounded",
+          "curvy"
+        ]
+      }
+    },
+    {
+      "name": "bob",
+      "displayName": "Bob",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "Bndrwe/bob",
+        "sha": "3cf0390702a8fcc2bcec4c53d822e604b845525a"
+      },
+      "description": "Connects your AI to Bob, for solid parts and realistic pictures.",
+      "version": "1.3.1",
+      "author": {
+        "name": "Bndrwe"
+      },
+      "homepage": "https://github.com/Bndrwe/bob",
+      "license": "MIT",
+      "strict": false,
+      "mcpServers": {
+        "bob": {
+          "command": "python3",
+          "args": [
+            "${HOME}/.local/bin/bob-mcp.py"
+          ],
+          "env": {
+            "BOB_MCP_DIR": "${HOME}/Downloads"
+          }
+        }
+      },
+      "metadata": {
+        "sign": "look",
+        "stars": 4273,
+        "says": "A small modeler that also makes realistic pictures. Your AI writes a short script, and Bob builds the part, checks that it is closed, and draws it in real light, with materials like wood, glass and clay.",
+        "wish": "Make a clay mug with Bob, and a picture of it on a table",
+        "folder": "skills/bob",
+        "pages": [
+          "SKILL.md",
+          "scenes.md"
+        ],
+        "about": "Bob, a modeler with a small language of its own that also draws realistic pictures. Read it before you use one of its tools, and call `spec` first. Use it only when the person asks for Bob, and draw everything else with Open Maker's own tools. It counts in metres. Its files go to the person's Downloads folder: tell them the full path. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "It draws in its own engine, not in Open Maker, so its parts have no sliders here. Its files go to your Downloads folder, but it can read and write others, too. You install Bob yourself, so it is the version that you chose.",
+        "words": 838,
+        "fingerprints": {
+          "skills/bob/SKILL.md": "fc99edbf997ddbda240ed6cb08069e40ddec1f18",
+          "skills/bob/scenes.md": "dd3182b0dfa3d8ea8667f748be4e9aac0ec387b7",
+          "LICENSE": "a9f1fcec955615b67fbdc3ba9f904fcbf7587847"
+        },
+        "needs": [
+          "Install Bob: its page on GitHub has one line for it. It needs Python 3, too."
+        ],
+        "elsewhere": {
+          "win32": {
+            "bob": {
+              "command": "py",
+              "args": [
+                "-3",
+                "${HOME}\\.local\\bin\\bob-mcp.py"
+              ],
+              "env": {
+                "BOB_MCP_DIR": "${HOME}\\Downloads"
+              }
+            }
+          }
+        },
+        "when": [
+          "bob mcp",
+          "in bob",
+          "clay render"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "mujoco",
+      "displayName": "MuJoCo",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "google-deepmind/mujoco",
+        "sha": "f282b94579a3818c7aa13b42f30fad1e9f0b97ef"
+      },
+      "description": "Teaches your AI to try out your robot in MuJoCo, a free simulator.",
+      "version": "2026-12-23",
+      "author": {
+        "name": "Google DeepMind"
+      },
+      "homepage": "https://github.com/google-deepmind/mujoco",
+      "license": "Apache-2.0",
+      "metadata": {
+        "sign": "hinge",
+        "stars": 19296,
+        "says": "MuJoCo is Google DeepMind’s free simulator, where robots learn to walk before anybody builds them. These are its makers’ own pages. Your AI learns to describe your robot there: joints, motors, weight and friction.",
+        "wish": "A robot leg with two joints, and a MuJoCo model of it to try how it walks",
+        "folder": "doc/skills",
+        "pages": [
+          "python/SKILL.md",
+          "spec_editing/SKILL.md",
+          "rendering/SKILL.md"
+        ],
+        "about": "How to build a model for MuJoCo, a physics simulator: bodies, joints, motors, friction, steps and pictures. Read it when the person wants to see how a robot or a mechanism would move, or names MuJoCo. It is not part of Open Maker. With a Terminal of your own you can run it there, when the person has it. Without one, say so, and never act as if you had run it.",
+        "note": "MuJoCo itself is not in Open Maker. It runs with Claude Code or another agent on your computer, which installs it when you say so. Save your parts as STL for it.",
+        "words": 5846,
+        "fingerprints": {
+          "doc/skills/python/SKILL.md": "6bdbf5918096c0c6493f779cb79e56a0fbf389ea",
+          "doc/skills/spec_editing/SKILL.md": "9173780ff6554813e31723522c6bc4400d769477",
+          "doc/skills/rendering/SKILL.md": "ab14e966ec922f72616d0a2c988fc3d6026b5721",
+          "LICENSE": "d645695673349e3947e8e5ae42332d0ac3164cd7"
+        },
+        "when": [
+          "mujoco",
+          "mjcf",
+          "simulate",
+          "simulation"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "mechanical-engineering-skills",
+      "displayName": "mechanical-engineering-skills",
+      "category": "check",
+      "source": {
+        "source": "github",
+        "repo": "BaratiLab/mechanical-engineering-skills",
+        "sha": "119b1a946e2ea43784f5d045057b59757a1a7dd1"
+      },
+      "description": "Formulas for beams, shafts and plates, and how to compare materials.",
+      "author": {
+        "name": "Barati Lab"
+      },
+      "homepage": "https://github.com/BaratiLab/mechanical-engineering-skills",
+      "license": "MIT",
+      "metadata": {
+        "sign": "beam",
+        "stars": 531,
+        "says": "From Barati Lab, a university lab. It teaches your AI to work out loads, and rules for milling, sheet metal, moulding and printing.",
+        "wish": "How thick must a printed shelf of 300 mm be to hold 8 kg?",
+        "folder": "skills",
+        "pages": [
+          "quick-fea/references/hand_calcs.md",
+          "dfm-review/references/rules.md",
+          "dfm-review/references/process_select.md",
+          "material-selection/references/indices.md"
+        ],
+        "about": "Formulas for beams, shafts and plates, design rules for milling, sheet metal, moulding and printing, and how to compare materials. Read it when a load has to be worked out, or when something is milled, bent or moulded.",
+        "note": "Four pages of tables. Its calculators for screws, springs, gears and tolerances are programs and stay behind.",
+        "words": 1149,
+        "fingerprints": {
+          "skills/quick-fea/references/hand_calcs.md": "65824b9ee5e081b21d399c28767bfbcf5953b892",
+          "skills/dfm-review/references/rules.md": "adb51fc656e8726e679e4f9acc0f3226901e56a5",
+          "skills/dfm-review/references/process_select.md": "2fdc068f027a995aab5663d9832a9a7033eed246",
+          "skills/material-selection/references/indices.md": "2dd9aa918485f4aa202f8d676e8e44d7b9a1920b",
+          "LICENSE": "811b884241b77b3433de4d4917937b00da58b3eb"
+        },
+        "when": [
+          "torque",
+          "deflection",
+          "bending stress",
+          "safety factor",
+          "how thick must",
+          "how thick should",
+          "drive shaft"
+        ]
+      }
+    },
+    {
+      "name": "bambu-studio-ai",
+      "displayName": "Bambu Studio AI",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "heyixuan2/bambu-studio-ai",
+        "sha": "96d6fc850661227338012fc6df68fe98183ca43b"
+      },
+      "description": "Bed sizes, heat limits and plastics of 13 Bambu Lab printers.",
+      "version": "2.0.0",
+      "author": {
+        "name": "Yixuan He"
+      },
+      "homepage": "https://github.com/heyixuan2/bambu-studio-ai",
+      "license": "MIT",
+      "metadata": {
+        "sign": "bin",
+        "stars": 366,
+        "says": "Name your Bambu Lab printer, and your AI knows how large a part may be and which plastic it can print. An independent project, not made by Bambu Lab.",
+        "wish": "The largest round planter that fits on a Bambu Lab A1 mini",
+        "folder": "references",
+        "pages": [
+          "model-specs.md"
+        ],
+        "about": "Bed sizes, heat limits, nozzles and AMS of 13 Bambu Lab printers, and what 21 plastics need. Read it when the person names a Bambu Lab printer, or asks whether a part fits its bed or which plastic it can print. Where two nozzles print one part, the size under \"both\" counts. Its smallest wall of 0.9 mm is thinner than Open Maker's own: keep ours.",
+        "note": "One of its 11 pages. The others steer its own programs, which don't run here: from Open Maker it can't slice, print or read your printer. Its numbers come from Bambu Studio 02.07, as of September 2026. It is an independent project and not made by Bambu Lab.",
+        "words": 1680,
+        "fingerprints": {
+          "references/model-specs.md": "86dd02ee7feb764061b5eac8ab2dbc036bea0e5b",
+          "LICENSE": "f71dd329b941964b7fce715d7a5749392cdc6377"
+        },
+        "when": [
+          "bambu",
+          "bambulab",
+          "a1 mini",
+          "p1s",
+          "p1p",
+          "p2s",
+          "x1c",
+          "x1 carbon",
+          "h2d",
+          "h2s"
+        ]
+      }
+    },
+    {
+      "name": "mesh-repair-mcp",
+      "displayName": "Mesh Repair MCP",
+      "category": "check",
+      "source": {
+        "source": "github",
+        "repo": "alphadl/mesh-repair-mcp",
+        "sha": "86dd3a99c6927b32767099b91a0e5a736fff3f1d"
+      },
+      "description": "Finds holes, flipped faces and wrong sizes in an STL file.",
+      "version": "0.10.0",
+      "author": {
+        "name": "alphadl"
+      },
+      "homepage": "https://github.com/alphadl/mesh-repair-mcp",
+      "license": "MIT",
+      "strict": false,
+      "mcpServers": {
+        "mesh-repair": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "mesh-repair-mcp==0.10.0",
+            "--core",
+            "--workspace",
+            "${HOME}/.mesh-repair-workspace"
+          ]
+        }
+      },
+      "metadata": {
+        "sign": "look",
+        "stars": 226,
+        "says": "For STL files from elsewhere. It tells your AI whether a file can be printed and what is wrong with it. It turns flipped faces round on a copy, but it closes no holes.",
+        "wish": "Look at this STL and tell me whether it will print",
+        "folder": "plugins/mesh-repair-core/skills",
+        "pages": [
+          "verify-mesh/SKILL.md"
+        ],
+        "about": "Looks at a saved STL file: open edges, faces that point the wrong way, and sizes against what was asked for. Read it when the person has an STL from elsewhere and wants to know whether it can be printed. Ask for its full path and its unit. It doesn't close holes: say so. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "You type the full path of an STL. A design from Open Maker needs no repair: it is a closed solid already.",
+        "words": 362,
+        "fingerprints": {
+          "plugins/mesh-repair-core/skills/verify-mesh/SKILL.md": "5cf378c070a57a8c9d38ce500fc1f4dcd8d33596",
+          "LICENSE": "83fdd0533eb6cb05d8badebc2b3d4a5ac50af75a"
+        },
+        "needs": [
+          "Install uv from docs.astral.sh/uv. It fetches the rest the first time."
+        ],
+        "when": [
+          "repair this stl",
+          "repair my stl",
+          "fix this stl",
+          "fix my stl",
+          "check this stl",
+          "check my stl",
+          "broken stl",
+          "broken mesh",
+          "mesh repair",
+          "non manifold"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "3dp-compliant-mechanisms",
+      "displayName": "3dp-compliant-mechanisms",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "static74/3dp-compliant-mechanisms",
+        "sha": "a5896bb74514fb251d36eadd253edc0840ba1272"
+      },
+      "description": "Lids, clips and pins that bend, so they need no exact gap.",
+      "author": {
+        "name": "Shane Bremseth"
+      },
       "homepage": "https://github.com/static74/3dp-compliant-mechanisms",
       "license": "MIT",
       "metadata": {
         "sign": "hinge",
         "on_from_the_start": true,
+        "stars": 1,
+        "says": "A skill by Shane Bremseth about parts that bend on purpose. It teaches your AI lids, snap-fits, pins and joints that also fit from a printer that isn't exact.",
+        "wish": "A box for paper clips with a lid that clicks shut",
         "folder": "skill",
         "pages": [
           "SKILL.md",
@@ -38,131 +1092,83 @@
           "skill/references/pins-and-holes.md": "c18a0eec5bbb370e3e2722bd18b3a19ded531e04",
           "skill/references/glue-features.md": "31383cffa10cbab69f8e3a667e916c5b6b34aa6f",
           "LICENSE": "b0386f627602c71c281d702ac4202dee92e6467f"
-        }
+        },
+        "when": [
+          "click shut",
+          "clicks shut",
+          "snap shut",
+          "snaps shut",
+          "snap fit",
+          "living hinge",
+          "compliant"
+        ]
       }
     },
     {
-      "name": "text-to-cad",
-      "displayName": "Bent sheet metal",
-      "category": "make",
-      "source": { "source": "github", "repo": "earthtojake/text-to-cad", "sha": "505e299a1bfe506a31c20a655f677c1bed951533" },
-      "description": "Rules for bends, and for finding mistakes.",
-      "version": "0.11.30",
-      "author": { "name": "Thompson Labs Inc." },
-      "homepage": "https://github.com/earthtojake/text-to-cad",
+      "name": "pre-3d-print-check",
+      "displayName": "pre-3d-print-check",
+      "category": "check",
+      "source": {
+        "source": "github",
+        "repo": "210nacho/pre-3d-print-check",
+        "sha": "2b84e76e6feaf5b6467e11cabde5ef07d87d3be1"
+      },
+      "description": "Gaps and hole sizes for screws, nuts, inserts, bearings and magnets.",
+      "author": {
+        "name": "José Ignacio Correa"
+      },
+      "homepage": "https://github.com/210nacho/pre-3d-print-check",
       "license": "MIT",
       "metadata": {
-        "sign": "metal",
+        "sign": "screw",
+        "on_from_the_start": true,
+        "stars": 7,
+        "says": "Tables by José Ignacio Correa for everything that has to fit something you bought. Each size says how sure it is.",
+        "wish": "A small wheel that holds a 608 bearing",
         "pages": [
-          "skills/cad/references/build123d-modeling.md",
-          "skills/cad/references/manufacturing-printing.md",
-          "skills/cad/references/manufacturing-sheet-metal.md"
+          "references/tolerances.md",
+          "references/checks.md"
         ],
-        "about": "Where build123d gives a wrong shape without an error, and design rules for printing and for bent sheet metal. Read it when a drawing comes out wrong although nothing failed, like parts that melt together, and before you draw something bent from sheet metal. Take its rules and numbers only.",
-        "note": "Three of its 59 pages. The others are about its own program cad, which Open Maker doesn't have. Open Maker can't save a flat pattern for a metal shop yet.",
-        "words": 5289,
+        "about": "Sizes of gaps, screw holes, nuts, inserts, bearings, magnets and snap-fits for printing. Read its page `references/tolerances.md` when a part has to fit another one or something bought.",
+        "note": "Each size says how sure it is. A small piece printed on your own printer is surer than any of them.",
+        "words": 3679,
         "fingerprints": {
-          "skills/cad/references/build123d-modeling.md": "5c45739582cd639bf49f601f0d81ec2eed4273b9",
-          "skills/cad/references/manufacturing-printing.md": "50403aae43893a38843789fe7e13e7194c7fc06f",
-          "skills/cad/references/manufacturing-sheet-metal.md": "fc3455a0f9224c62670eac14acc6ed9c94fa8141",
-          "LICENSE": "9f9b6234dce16f69811ca56de7a40301a9476a23"
-        }
-      }
-    },
-    {
-      "name": "print3d-kit",
-      "displayName": "Walls, holes and overhangs",
-      "category": "make",
-      "source": { "source": "github", "repo": "skurzynowski/print3d-kit", "sha": "9daf6093e1f942738ee8f9c0af6bf6654bd69e2a" },
-      "description": "One short page of rules for printing.",
-      "version": "0.2.1",
-      "author": { "name": "Sebastian Kurzynowski" },
-      "homepage": "https://github.com/skurzynowski/print3d-kit",
-      "license": "MIT",
-      "metadata": {
-        "sign": "overhang",
-        "pages": [
-          "skills/print3d/SKILL.md"
-        ],
-        "about": "One short page on printable walls, holes, lids and overhangs, with build123d. Read it before you draw a box, a lid or a part with holes, when no other plugin here is about it.",
-        "note": "Half of its page is about a command and ready-made parts that Open Maker doesn't have.",
-        "words": 1344,
-        "fingerprints": {
-          "skills/print3d/SKILL.md": "9730d77f6727baf5a70761594649e1e1c225c6f0",
-          "LICENSE": "49142d844750623d15be8db75245743e8a1c07e8"
-        }
-      }
-    },
-    {
-      "name": "agentcad",
-      "displayName": "Cases in two parts",
-      "category": "make",
-      "source": { "source": "github", "repo": "n3r/AgentCAD", "sha": "4b00aa503776eef9404bea9e489f3a244f423d3c" },
-      "description": "Snaps and walls, with worked numbers.",
-      "author": { "name": "n3r" },
-      "homepage": "https://github.com/n3r/AgentCAD",
-      "license": "Apache-2.0",
-      "metadata": {
-        "sign": "case",
-        "folder": "agentcad/skills",
-        "pages": [
-          "enclosures/SKILL.md",
-          "snap-fits/SKILL.md",
-          "fdm-design-rules/SKILL.md",
-          "selectors-and-occt-failures/SKILL.md"
-        ],
-        "about": "Two-part cases, snap-fits with worked formulas, print rules, and how build123d's selectors and fillets fail. Read it when a case has two parts, when something snaps in, or when a fillet fails. Its programs use helpers that don't exist here: take the numbers, not the code.",
-        "note": "Four of its 16 topics. The others need the helpers of its own app, or give a wrong hole for M2.5 inserts.",
-        "words": 7722,
-        "fingerprints": {
-          "agentcad/skills/enclosures/SKILL.md": "dc51061099d75c944c4683478291816e445396b9",
-          "agentcad/skills/snap-fits/SKILL.md": "87c1e92be2216142d64f71de7c190bdff5972f3e",
-          "agentcad/skills/fdm-design-rules/SKILL.md": "71d1343cfa8b9b69c1ffc44876d133aaabe4554a",
-          "agentcad/skills/selectors-and-occt-failures/SKILL.md": "f53e0fd48daaa9cb4ef5c802dc1fd0f332c04cf1",
-          "LICENSE": "d645695673349e3947e8e5ae42332d0ac3164cd7"
-        }
-      }
-    },
-    {
-      "name": "vibe-cading",
-      "displayName": "Parts that carry weight",
-      "category": "make",
-      "source": { "source": "github", "repo": "fa-mc/vibe-cading", "sha": "94f5b7688f2903ad6ec8c98d7c9fd47a8b206573" },
-      "description": "Which way to print, how thick, which plastic.",
-      "author": { "name": "Marcus Chen" },
-      "homepage": "https://github.com/fa-mc/vibe-cading",
-      "license": "Apache-2.0",
-      "metadata": {
-        "sign": "weight",
-        "folder": "vibe/skills",
-        "pages": [
-          "dfam-fdm/references/rules.md",
-          "structural-integrity/references/rules.md",
-          "material-selection/references/materials.md"
-        ],
-        "about": "Rules for the way a part lies on the bed, for load and wall thickness, and for choosing the plastic. Read it when a part has to carry something, or when it matters which plastic it is printed in. In them n is the nozzle (0.4 mm), e one line (0.45) and h one layer (0.2).",
-        "note": "Its own programs don't run here. Its strengths are first guesses for calculating, not measured values. Nobody has tested that a part holds.",
-        "tried": "Tried twice, with a bracket for 5 kg. With it the AI asked for PETG both times, because PLA slowly sags under a constant load, and its first drawing stood. Without it, it named no plastic and had to correct the drawing, both times.",
-        "words": 6181,
-        "fingerprints": {
-          "vibe/skills/dfam-fdm/references/rules.md": "6ff7ecaaa3aab00957cfac01b02e56d1fd8fd7fc",
-          "vibe/skills/structural-integrity/references/rules.md": "994b82dc18064642ad0f10ea3693c9f05918052f",
-          "vibe/skills/material-selection/references/materials.md": "dae1ce21d5f38137b9d1f61a3e16564505ec4690",
-          "LICENSE": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
-        }
+          "references/tolerances.md": "c8933d162ae296776aa64a49b1e9d81000f70d87",
+          "references/checks.md": "d83d3618c5c215aa7cc2a638fbd1a11e5f8da6d8",
+          "LICENSE": "683132a00625cc134b0fa2915c9f03be68c50bf9"
+        },
+        "when": [
+          "bearing",
+          "bearings",
+          "heat set insert",
+          "heat set inserts",
+          "threaded insert",
+          "threaded inserts",
+          "magnet",
+          "magnets"
+        ]
       }
     },
     {
       "name": "workshop",
-      "displayName": "Gridfinity bins",
+      "displayName": "workshop",
       "category": "make",
-      "source": { "source": "github", "repo": "alexnodeland/workshop", "sha": "0e0b7412faac403026574c0099b8c30252c1770c" },
-      "description": "Bins that stack, and boxes that close.",
-      "author": { "name": "Alex Nodeland" },
+      "source": {
+        "source": "github",
+        "repo": "alexnodeland/workshop",
+        "sha": "0e0b7412faac403026574c0099b8c30252c1770c"
+      },
+      "description": "Gridfinity bins and baseplates, boxes with lids, clasps and hinges.",
+      "author": {
+        "name": "Alex Nodeland"
+      },
       "homepage": "https://github.com/alexnodeland/workshop",
       "license": "MIT",
       "metadata": {
         "sign": "bin",
+        "stars": 4,
+        "says": "By Alex Nodeland, who designs and prints in code. It knows the Gridfinity standard, so your bins stack and fit on the baseplates that you have already.",
+        "wish": "A Gridfinity bin for eight AA batteries",
         "folder": "plugins/workshop/skills",
         "pages": [
           "gridfinity/SKILL.md",
@@ -188,44 +1194,36 @@
           "plugins/workshop/skills/fits-and-tolerances/references/fit-table.md": "531dbdf1f31ea029b1e151b3267215833f084ccf",
           "plugins/workshop/skills/design-for-fdm/SKILL.md": "32c0cde22c463a145117d5041e91c891aac2e54c",
           "LICENSE": "38135585ee89304ab374ce36d2c0cb2d98ebe3f6"
-        }
-      }
-    },
-    {
-      "name": "torno",
-      "displayName": "Wrong shapes without an error",
-      "category": "make",
-      "source": { "source": "github", "repo": "luisg0nc/torno", "sha": "587bc7c14da5778e86d9cb3305409ba3c536e58b" },
-      "description": "How your AI finds them and mends them.",
-      "author": { "name": "luisg0nc" },
-      "homepage": "https://github.com/luisg0nc/torno",
-      "license": "Apache-2.0",
-      "metadata": {
-        "sign": "look",
-        "folder": "skill/build123d",
-        "pages": [
-          "SKILL.md"
-        ],
-        "about": "Where build123d goes wrong without an error, how to notice it, and how to pick edges and faces. Read it when a drawing comes out wrong or fails.",
-        "note": "Written for build123d 0.13. Open Maker has 0.11.1: the ten statements that we tried hold there, too. Its own app isn't here.",
-        "words": 2012,
-        "fingerprints": {
-          "skill/build123d/SKILL.md": "10849b6dc80dc5763ca77ec114fdecc4d53b0bd1",
-          "LICENSE": "d645695673349e3947e8e5ae42332d0ac3164cd7"
-        }
+        },
+        "when": [
+          "gridfinity",
+          "hinged lid",
+          "hinged box",
+          "box with a hinge",
+          "clasp"
+        ]
       }
     },
     {
       "name": "woodworking-skill",
-      "displayName": "Wooden boards with printed corners",
+      "displayName": "Woodworking Skill",
       "category": "make",
-      "source": { "source": "github", "repo": "bacarndiaye/woodworking-skill", "sha": "d701b00a23a11c53ef72a2cb16c1e6b30ebc269d" },
-      "description": "Joints, hinges, and how far a shelf may span.",
-      "author": { "name": "bacarndiaye" },
+      "source": {
+        "source": "github",
+        "repo": "bacarndiaye/woodworking-skill",
+        "sha": "d701b00a23a11c53ef72a2cb16c1e6b30ebc269d"
+      },
+      "description": "Joints, shelves and furniture from wooden boards.",
+      "author": {
+        "name": "bacarndiaye"
+      },
       "homepage": "https://github.com/bacarndiaye/woodworking-skill",
       "license": "MIT",
       "metadata": {
         "sign": "boards",
+        "stars": 26,
+        "says": "By bacarndiaye. It knows how far a shelf may span, which joints hold, and which gaps doors and drawers need. Good for printed corners that hold real boards.",
+        "wish": "A printed corner that holds two 18 mm boards",
         "folder": "skill/references",
         "pages": [
           "joinery-calculations.md",
@@ -239,44 +1237,138 @@
           "skill/references/joinery-calculations.md": "fef206b512092027ab3dba38f8825a4b9e01247f",
           "skill/references/materials-hardware.md": "a89537ad55a443d536e6dfaec051ecebbdf1a133",
           "LICENSE": "7c9c1ebf55e182977c523b84a0a9906b788ec167"
-        }
+        },
+        "when": [
+          "plywood",
+          "woodworking",
+          "wooden shelf",
+          "wooden boards",
+          "bookcase",
+          "build a cabinet",
+          "build a bookshelf",
+          "wooden furniture"
+        ]
       }
     },
     {
-      "name": "design-build-fab",
-      "displayName": "Stands, carts and tables",
+      "name": "agentcad",
+      "displayName": "AgentCAD",
       "category": "make",
-      "source": { "source": "github", "repo": "jonoisart/design-build-fab", "sha": "644d7b8cebfd9d4713319dbbc7055339419d4063" },
-      "description": "Load, tipping and a list of what to cut.",
-      "author": { "name": "jonoisart" },
-      "homepage": "https://github.com/jonoisart/design-build-fab",
-      "license": "MIT",
+      "source": {
+        "source": "github",
+        "repo": "n3r/AgentCAD",
+        "sha": "4b00aa503776eef9404bea9e489f3a244f423d3c"
+      },
+      "description": "Cases in two parts, snap-fits and print rules, with worked numbers.",
+      "author": {
+        "name": "n3r"
+      },
+      "homepage": "https://github.com/n3r/AgentCAD",
+      "license": "Apache-2.0",
       "metadata": {
-        "sign": "table",
-        "folder": "skills/design-build-fab",
+        "sign": "case",
+        "stars": 14,
+        "says": "Four topics from an open source CAD system for AI agents. They teach your AI how the two halves of a case hold together, and how thick a snap has to be.",
+        "wish": "A case in two parts for a circuit board of 60 by 40 mm",
+        "folder": "agentcad/skills",
         "pages": [
-          "SKILL.md"
+          "enclosures/SKILL.md",
+          "snap-fits/SKILL.md",
+          "fdm-design-rules/SKILL.md",
+          "selectors-and-occt-failures/SKILL.md"
         ],
-        "about": "A method for stands, carts, frames and tables: real sizes first, then material, load, tipping and a cut list. Read it when something has to stand by itself and carry a load.",
-        "note": "It also asks for a search on the web and for a 3D page of its own. Neither works here.",
-        "words": 1092,
+        "about": "Two-part cases, snap-fits with worked formulas, print rules, and how build123d's selectors and fillets fail. Read it when a case has two parts, when something snaps in, or when a fillet fails. Its programs use helpers that don't exist here: take the numbers, not the code.",
+        "note": "Four of its 16 topics. The others need the helpers of its own app, or give a wrong hole for M2.5 inserts.",
+        "words": 7722,
         "fingerprints": {
-          "skills/design-build-fab/SKILL.md": "800cce5eaa38bbcd5266d938fad7e9938573e767",
-          "LICENSE": "10fe214ff8c9bd6a875eb6e723ff3116cb810d18"
-        }
+          "agentcad/skills/enclosures/SKILL.md": "dc51061099d75c944c4683478291816e445396b9",
+          "agentcad/skills/snap-fits/SKILL.md": "87c1e92be2216142d64f71de7c190bdff5972f3e",
+          "agentcad/skills/fdm-design-rules/SKILL.md": "71d1343cfa8b9b69c1ffc44876d133aaabe4554a",
+          "agentcad/skills/selectors-and-occt-failures/SKILL.md": "f53e0fd48daaa9cb4ef5c802dc1fd0f332c04cf1",
+          "LICENSE": "d645695673349e3947e8e5ae42332d0ac3164cd7"
+        },
+        "when": [
+          "enclosure",
+          "two part case",
+          "case in two parts",
+          "case for a circuit board",
+          "case for my circuit board",
+          "pcb case",
+          "project box"
+        ]
+      }
+    },
+    {
+      "name": "vibe-cading",
+      "displayName": "vibe-cading",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "fa-mc/vibe-cading",
+        "sha": "94f5b7688f2903ad6ec8c98d7c9fd47a8b206573"
+      },
+      "description": "Parts that carry weight: how thick, which plastic, which way to print.",
+      "author": {
+        "name": "Marcus Chen"
+      },
+      "homepage": "https://github.com/fa-mc/vibe-cading",
+      "license": "Apache-2.0",
+      "metadata": {
+        "sign": "weight",
+        "stars": 9,
+        "says": "By Marcus Chen. It teaches your AI to think about load first: how a part lies on the bed, how thick its walls are, and which plastic doesn't sag.",
+        "wish": "A shelf bracket for 5 kg",
+        "folder": "vibe/skills",
+        "pages": [
+          "dfam-fdm/references/rules.md",
+          "structural-integrity/references/rules.md",
+          "material-selection/references/materials.md"
+        ],
+        "about": "Rules for the way a part lies on the bed, for load and wall thickness, and for choosing the plastic. Read it when a part has to carry something, or when it matters which plastic it is printed in. In them n is the nozzle (0.4 mm), e one line (0.45) and h one layer (0.2).",
+        "note": "Its own programs don't run here. Its strengths are first guesses for calculating, not measured values. Nobody has tested that a part holds.",
+        "tried": "Tried twice, with a bracket for 5 kg. With it the AI asked for PETG both times, because PLA slowly sags under a constant load, and its first drawing stood. Without it, it named no plastic and had to correct the drawing, both times.",
+        "words": 6181,
+        "fingerprints": {
+          "vibe/skills/dfam-fdm/references/rules.md": "6ff7ecaaa3aab00957cfac01b02e56d1fd8fd7fc",
+          "vibe/skills/structural-integrity/references/rules.md": "994b82dc18064642ad0f10ea3693c9f05918052f",
+          "vibe/skills/material-selection/references/materials.md": "dae1ce21d5f38137b9d1f61a3e16564505ec4690",
+          "LICENSE": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+        },
+        "when": [
+          "shelf bracket",
+          "wall bracket",
+          "carry weight",
+          "strong enough",
+          "holds # kg",
+          "hold # kg",
+          "carry # kg",
+          "carries # kg",
+          "for # kg",
+          "holds # lbs",
+          "hold # lbs"
+        ]
       }
     },
     {
       "name": "boulder-hardware-skills",
-      "displayName": "Sensors, motors and batteries",
+      "displayName": "boulder-hardware-skills",
       "category": "electronics",
-      "source": { "source": "github", "repo": "gkochievi/boulder-hardware-skills", "sha": "f668966ecf29b53c5305883023ab47d79b18fda8" },
-      "description": "Which ones to choose, and cases for boards.",
-      "author": { "name": "Gela Kochiev" },
+      "source": {
+        "source": "github",
+        "repo": "gkochievi/boulder-hardware-skills",
+        "sha": "f668966ecf29b53c5305883023ab47d79b18fda8"
+      },
+      "description": "Choosing sensors, motors, screens and batteries, and cases for boards.",
+      "author": {
+        "name": "Gela Kochiev"
+      },
       "homepage": "https://github.com/gkochievi/boulder-hardware-skills",
       "license": "MIT",
       "metadata": {
         "sign": "electronics",
+        "stars": 7,
+        "says": "By Gela Kochiev. Ask which part to buy, and your AI compares sensors, motors, drivers and power supplies. It also knows what a case for a circuit board needs.",
+        "wish": "A case for a temperature sensor with a small screen",
         "folder": "skills",
         "pages": [
           "enclosure-design/references/enclosure-design.md",
@@ -295,63 +1387,426 @@
           "skills/electronics-fundamentals/references/power-and-batteries.md": "cdfe06993b98496ddda7e3948f247590ea9fa565",
           "skills/motion-control/SKILL.md": "cfea1e7a0e8234f0032460db0676855f5dda9fa8",
           "LICENSE": "23403e01b89a2e458e6adb0aca4b186faec566f4"
-        }
+        },
+        "when": [
+          "sensor",
+          "sensors",
+          "servo",
+          "stepper motor",
+          "oled",
+          "raspberry pi",
+          "arduino",
+          "battery pack"
+        ]
       }
     },
     {
-      "name": "pre-3d-print-check",
-      "displayName": "Screw and bearing sizes",
-      "category": "check",
-      "source": { "source": "github", "repo": "210nacho/pre-3d-print-check", "sha": "2b84e76e6feaf5b6467e11cabde5ef07d87d3be1" },
-      "description": "Gaps for screws, nuts, inserts and magnets.",
-      "author": { "name": "José Ignacio Correa" },
-      "homepage": "https://github.com/210nacho/pre-3d-print-check",
+      "name": "mcu-skills",
+      "displayName": "mcu-skills",
+      "category": "electronics",
+      "source": {
+        "source": "github",
+        "repo": "alexex1993/mcu-skills",
+        "sha": "816967f30a7dbdf4759ad585b822eda3575f720c"
+      },
+      "description": "Pins, limits and traps of two common boards, the ESP32 and ESP8266.",
+      "author": {
+        "name": "Alex New"
+      },
+      "homepage": "https://github.com/alexex1993/mcu-skills",
       "license": "MIT",
       "metadata": {
-        "sign": "screw",
-        "on_from_the_start": true,
-        "pages": [
-          "references/tolerances.md",
-          "references/checks.md"
-        ],
-        "about": "Sizes of gaps, screw holes, nuts, inserts, bearings, magnets and snap-fits for printing. Read its page `references/tolerances.md` when a part has to fit another one or something bought.",
-        "note": "Each size says how sure it is. A small piece printed on your own printer is surer than any of them.",
-        "words": 3679,
-        "fingerprints": {
-          "references/tolerances.md": "c8933d162ae296776aa64a49b1e9d81000f70d87",
-          "references/checks.md": "d83d3618c5c215aa7cc2a638fbd1a11e5f8da6d8",
-          "LICENSE": "683132a00625cc134b0fa2915c9f03be68c50bf9"
-        }
-      }
-    },
-    {
-      "name": "mechanical-engineering-skills",
-      "displayName": "Beams, shafts and plates",
-      "category": "check",
-      "source": { "source": "github", "repo": "BaratiLab/mechanical-engineering-skills", "sha": "119b1a946e2ea43784f5d045057b59757a1a7dd1" },
-      "description": "Sums for loads, and rules for milling.",
-      "author": { "name": "Barati Lab" },
-      "homepage": "https://github.com/BaratiLab/mechanical-engineering-skills",
-      "license": "MIT",
-      "metadata": {
-        "sign": "beam",
+        "sign": "electronics",
+        "stars": 46,
+        "says": "By Alex New. Your AI knows which pins are free on these two boards, and which ones stop them from starting.",
+        "wish": "Which pins for a small screen and two buttons on my ESP32?",
         "folder": "skills",
         "pages": [
-          "quick-fea/references/hand_calcs.md",
-          "dfm-review/references/rules.md",
-          "dfm-review/references/process_select.md",
-          "material-selection/references/indices.md"
+          "esp32/esp32-wroom-30pin/SKILL.md",
+          "esp32/esp32-wroom-30pin/reference/board-hardware.md",
+          "esp8266/esp8266-nodemcu-30pin/SKILL.md"
         ],
-        "about": "Formulas for beams, shafts and plates, design rules for milling, sheet metal, moulding and printing, and how to compare materials. Read it when a load has to be worked out, or when something is milled, bent or moulded.",
-        "note": "Four pages of tables. Its calculators for screws, springs, gears and tolerances are programs and stay behind.",
-        "words": 1149,
+        "about": "Pins, power and start-up traps of two boards: the ESP32 with 30 pins, and the NodeMCU with the ESP8266. Read it when a design holds one of them and somebody asks what to connect where. Ask them to count the pins first: both have 15 on each side. Leave out its parts on programs, flashing and templates: Open Maker can't do them.",
+        "note": "Three pages on two of its 21 boards. Open Maker can't draw a circuit or put a program on a board. Boards with the same name differ, so compare the print on yours. The size of the ESP32 board isn't in it: measure yours before you draw a case.",
+        "words": 8716,
         "fingerprints": {
-          "skills/quick-fea/references/hand_calcs.md": "65824b9ee5e081b21d399c28767bfbcf5953b892",
-          "skills/dfm-review/references/rules.md": "adb51fc656e8726e679e4f9acc0f3226901e56a5",
-          "skills/dfm-review/references/process_select.md": "2fdc068f027a995aab5663d9832a9a7033eed246",
-          "skills/material-selection/references/indices.md": "2dd9aa918485f4aa202f8d676e8e44d7b9a1920b",
-          "LICENSE": "811b884241b77b3433de4d4917937b00da58b3eb"
+          "skills/esp32/esp32-wroom-30pin/SKILL.md": "8e00db3583f9e2a8b6b54dbdab8f354b4f3862d8",
+          "skills/esp32/esp32-wroom-30pin/reference/board-hardware.md": "871a43918332f2c867c6a392551bd8ec00805675",
+          "skills/esp8266/esp8266-nodemcu-30pin/SKILL.md": "845dfd45dbb3b8cd3bb43d0bb63aaebac13da74b",
+          "LICENSE": "64a3c2d13cc54d91adabe1163ce9a95648434811"
+        },
+        "when": [
+          "esp32",
+          "esp8266",
+          "nodemcu",
+          "gpio"
+        ]
+      }
+    },
+    {
+      "name": "kicad-mcp-pro",
+      "displayName": "KiCad MCP Pro",
+      "category": "electronics",
+      "source": {
+        "source": "github",
+        "repo": "oaslananka/kicad-mcp-pro",
+        "sha": "aed5014022aab700609e5681342ac0c0cd784137"
+      },
+      "description": "Lets your AI look over your KiCad boards for mistakes.",
+      "version": "4.41.0",
+      "author": {
+        "name": "oaslananka"
+      },
+      "homepage": "https://github.com/oaslananka/kicad-mcp-pro",
+      "license": "AGPL-3.0-only",
+      "strict": false,
+      "mcpServers": {
+        "kicad": {
+          "command": "uvx",
+          "args": [
+            "--exclude-newer",
+            "2026-12-27T00:00:00Z",
+            "kicad-mcp-pro==4.41.0",
+            "--transport",
+            "stdio"
+          ],
+          "env": {
+            "KICAD_MCP_PROFILE": "default",
+            "KICAD_MCP_OPERATING_MODE": "readonly"
+          }
         }
+      },
+      "metadata": {
+        "sign": "electronics",
+        "stars": 329,
+        "says": "KiCad is the free program for circuit boards. Your AI reads your schematic and your board, runs KiCad's own rules over them, and tells you in plain words what is wrong before you order it.",
+        "wish": "Look over my KiCad board and tell me what would fail",
+        "folder": "skills",
+        "pages": [
+          "kicad-design-review/SKILL.md",
+          "schematic-review/SKILL.md",
+          "drc-check/SKILL.md"
+        ],
+        "about": "The KiCad projects on the person's computer. Read it when the person asks you to look over a schematic or a board. Ask for the full path of the project. Here you can only read and run its rules: you can't change a board or make the files for a factory. For a case around a board, use Open Maker's own tools. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "It only reads your boards: it can't change them here. Its sums about heat and signals are rough ones, its maker says, so a board that matters needs a person who knows. The KiCad team didn't make it.",
+        "words": 1711,
+        "fingerprints": {
+          "skills/kicad-design-review/SKILL.md": "07f28e836b27e84f99766722aef272b2f084f4e8",
+          "skills/schematic-review/SKILL.md": "9044fc79f85f49b964d77315310314ad295f4474",
+          "skills/drc-check/SKILL.md": "25b9fad4895909cfba74bb973a55e2a31060f034",
+          "LICENSE": "be3f7b28e564e7dd05eaf59d64adba1a4065ac0e"
+        },
+        "needs": [
+          "Install KiCad from kicad.org, and uv from docs.astral.sh/uv. It fetches the rest the first time."
+        ],
+        "when": [
+          "kicad",
+          "schematic",
+          "gerber",
+          "gerbers"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "platformio-mcp",
+      "displayName": "PlatformIO MCP",
+      "category": "electronics",
+      "source": {
+        "source": "github",
+        "repo": "jl-codes/platformio-mcp",
+        "sha": "29d4900940a5e15dc6b5877172d0408eb850e881"
+      },
+      "description": "Connects your AI to PlatformIO, to put code on your ESP32 or Arduino.",
+      "version": "3.1.0",
+      "author": {
+        "name": "jl-codes"
+      },
+      "homepage": "https://github.com/jl-codes/platformio-mcp",
+      "license": "MIT",
+      "strict": false,
+      "mcpServers": {
+        "platformio": {
+          "command": "npx",
+          "args": [
+            "--before=2026-12-27T00:00:00Z",
+            "-y",
+            "-p",
+            "platformio-mcp@3.1.0",
+            "platformio-mcp"
+          ]
+        }
+      },
+      "metadata": {
+        "sign": "electronics",
+        "stars": 58,
+        "says": "PlatformIO is the free tool that puts code on small boards like the ESP32 or an Arduino. Your AI writes the code, builds it, puts it on the board at your USB port, and reads what the board says back.",
+        "wish": "Make the two LEDs on my ESP32 blink in turn",
+        "folder": "plugins/platformio-mcp/skills",
+        "pages": [
+          "pio-manager/SKILL.md",
+          "pio-manager/references/mcp-agent-reference.md",
+          "firmware-bringup/SKILL.md",
+          "esp32-flash-monitor/SKILL.md",
+          "serial-diagnostics/SKILL.md",
+          "platformio-debug/SKILL.md"
+        ],
+        "about": "PlatformIO on the person's computer: code for small boards, built, put on the board and watched. Read it when the person wants a board to do something. Ask before you put new code on a board, each time. For the case around a board, use Open Maker's own tools. If its tools are missing, the person has not allowed it, or their AI can't use it.",
+        "note": "Your AI can put new code on every board that is plugged in, and the code that was on it is gone then. It writes files in your project folder and runs its scripts. The PlatformIO team didn't make it.",
+        "words": 3523,
+        "fingerprints": {
+          "plugins/platformio-mcp/skills/pio-manager/SKILL.md": "7bb5c36a56215319bf70ac430d94fde930dac039",
+          "plugins/platformio-mcp/skills/pio-manager/references/mcp-agent-reference.md": "320c0c33b1e9a499710c36cd6051b6571286fd7f",
+          "plugins/platformio-mcp/skills/firmware-bringup/SKILL.md": "2d3a9e07d8f92ba54ef3b435b2f2cf1a0b82e318",
+          "plugins/platformio-mcp/skills/esp32-flash-monitor/SKILL.md": "fd299a68ef79a84f0d9bbb4091a21707aee78164",
+          "plugins/platformio-mcp/skills/serial-diagnostics/SKILL.md": "0ff1bfc5872a0b828347ecb9856009f3776ba44b",
+          "plugins/platformio-mcp/skills/platformio-debug/SKILL.md": "6bce6950b0358b63f045ce790b3d5e22072e529c",
+          "LICENSE": "8e42d0088740053b05b3d86a1a968de4d2c1e06e"
+        },
+        "needs": [
+          "Install PlatformIO from platformio.org, and Node.js 20 or newer from nodejs.org.",
+          "Plug your board in with a USB cable that carries data."
+        ],
+        "elsewhere": {
+          "win32": {
+            "platformio": {
+              "command": "cmd",
+              "args": [
+                "/c",
+                "npx",
+                "--before=2026-12-27T00:00:00Z",
+                "-y",
+                "-p",
+                "platformio-mcp@3.1.0",
+                "platformio-mcp"
+              ]
+            }
+          }
+        },
+        "when": [
+          "platformio",
+          "firmware",
+          "serial monitor",
+          "flash my board",
+          "code for my esp32",
+          "code for my arduino"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "tscircuit",
+      "displayName": "tscircuit",
+      "category": "electronics",
+      "source": {
+        "source": "github",
+        "repo": "tscircuit/skill",
+        "sha": "a3e7a6aa89c3521c1ac1fd0f32230f03e4bba95b"
+      },
+      "description": "Teaches your AI to design circuit boards as code, with tscircuit.",
+      "version": "2026-12-25",
+      "author": {
+        "name": "tscircuit"
+      },
+      "homepage": "https://github.com/tscircuit/skill",
+      "license": "MIT",
+      "metadata": {
+        "sign": "electronics",
+        "stars": 45,
+        "says": "tscircuit draws circuit boards from code, in the way web pages are written with React. Your AI learns its parts, its commands and the checks before you order a board. Then Open Maker can draw the case around it.",
+        "wish": "A small board with an ESP32 and two buttons in tscircuit, and a case for it",
+        "folder": ".",
+        "pages": [
+          "SKILL.md",
+          "SYNTAX.md",
+          "WORKFLOW.md",
+          "FOOTPRINTS.md",
+          "SCHEMATIC_PLACEMENT.md",
+          "CLI.md",
+          "CHECKLIST.md"
+        ],
+        "about": "How to describe a circuit and its board in tscircuit, with TypeScript: parts, footprints, wires, its commands and its checks. Read it when the person wants a circuit board of their own, or names tscircuit. It is not part of Open Maker. With a Terminal of your own you can run it there, when the person has it. Without one, say so, and never act as if you had run it.",
+        "note": "tscircuit itself is not in Open Maker. It runs with Claude Code or another agent on your computer. Let somebody who knows electronics look at a board before you order it.",
+        "words": 6032,
+        "fingerprints": {
+          "SKILL.md": "0aa92df72193848b4971dc06ea6b7eb9d38648bb",
+          "SYNTAX.md": "cecdd6542b3c8f8fd2271e3c27c2858f0917ac99",
+          "WORKFLOW.md": "38ac0336be9abff6fd37d87af32b057fd1d38f1c",
+          "FOOTPRINTS.md": "f78ac97a697159c19fef56e47c2622ef9baac6ba",
+          "SCHEMATIC_PLACEMENT.md": "434efe5a7f323950fcd21afd8f2e58f7b52ab586",
+          "CLI.md": "f498d588d958785f929da4b1254d0ecd473d602c",
+          "CHECKLIST.md": "2c5fcbb54df220b314545e7161e34df768be2189",
+          "LICENSE": "962286f0e0bb1da7816d577f74071c44d63cb4d8"
+        },
+        "when": [
+          "tscircuit",
+          "design a pcb",
+          "design a circuit board",
+          "make a pcb",
+          "make a circuit board"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "atopile",
+      "displayName": "atopile",
+      "category": "electronics",
+      "source": {
+        "source": "github",
+        "repo": "atopile/atopile",
+        "sha": "619eda7f777558a3e500dbad9cc2941712881495"
+      },
+      "description": "Teaches your AI to write circuit boards in the language of atopile.",
+      "version": "2026-10-14",
+      "author": {
+        "name": "atopile"
+      },
+      "homepage": "https://github.com/atopile/atopile",
+      "license": "MIT",
+      "metadata": {
+        "sign": "electronics",
+        "stars": 4300,
+        "says": "atopile is a small language for circuit boards. You write what the circuit has to do, and it picks the parts that fit and hands the board to KiCad. Your AI learns the language from its makers’ own pages.",
+        "wish": "A small board that measures the temperature of a room, written in atopile",
+        "folder": ".claude/skills",
+        "pages": [
+          "ato/SKILL.md",
+          "ato-language/SKILL.md",
+          "ato-language/EXTENSION.md"
+        ],
+        "about": "The language ato: modules, connections, values with tolerances, its library, and how a board grows from a plan. Read it when the person names atopile or has `.ato` files. It is not part of Open Maker, and the tools that its pages name belong to its own editor. With a Terminal of your own you can run it there, when the person has it. Without one, say so, and never act as if you had run it.",
+        "note": "atopile itself is not in Open Maker. It runs with Claude Code or another agent on your computer, and needs KiCad for the board. Let somebody who knows electronics look at a board before you order it.",
+        "words": 9236,
+        "fingerprints": {
+          ".claude/skills/ato/SKILL.md": "91f883b9dee789b9ec6346945c09ba7d3ca13884",
+          ".claude/skills/ato-language/SKILL.md": "b98bf18af4aa4f743ac41c31f649722a712ea0d9",
+          ".claude/skills/ato-language/EXTENSION.md": "77d94c806ca73714c992ee4c9f4eb83fac95a74a",
+          "LICENSE": "83a6d8495200e79f6f0f1eff096b01d55dcc79ae"
+        },
+        "when": [
+          "atopile",
+          "ato file"
+        ],
+        "needs_a_computer": true
+      }
+    },
+    {
+      "name": "design-build-fab",
+      "displayName": "design-build-fab",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "jonoisart/design-build-fab",
+        "sha": "644d7b8cebfd9d4713319dbbc7055339419d4063"
+      },
+      "description": "Stands, carts, frames and tables, with load, tipping and a cut list.",
+      "author": {
+        "name": "jonoisart"
+      },
+      "homepage": "https://github.com/jonoisart/design-build-fab",
+      "license": "MIT",
+      "metadata": {
+        "sign": "table",
+        "stars": 1,
+        "says": "By jonoisart. It gives your AI a method for things that stand by themselves: real sizes first, then material, load and what to cut.",
+        "wish": "A stand for a printer of 10 kg",
+        "folder": "skills/design-build-fab",
+        "pages": [
+          "SKILL.md"
+        ],
+        "about": "A method for stands, carts, frames and tables: real sizes first, then material, load, tipping and a cut list. Read it when something has to stand by itself and carry a load.",
+        "note": "It also asks for a search on the web and for a 3D page of its own. Neither works here.",
+        "words": 1092,
+        "fingerprints": {
+          "skills/design-build-fab/SKILL.md": "800cce5eaa38bbcd5266d938fad7e9938573e767",
+          "LICENSE": "10fe214ff8c9bd6a875eb6e723ff3116cb810d18"
+        },
+        "when": [
+          "printer stand",
+          "cut list",
+          "aluminium extrusion",
+          "aluminum extrusion",
+          "build a workbench"
+        ]
+      }
+    },
+    {
+      "name": "print3d-kit",
+      "displayName": "print3d-kit",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "skurzynowski/print3d-kit",
+        "sha": "9daf6093e1f942738ee8f9c0af6bf6654bd69e2a"
+      },
+      "description": "Walls, holes, lids and overhangs that print, on one short page.",
+      "version": "0.2.1",
+      "author": {
+        "name": "Sebastian Kurzynowski"
+      },
+      "homepage": "https://github.com/skurzynowski/print3d-kit",
+      "license": "MIT",
+      "metadata": {
+        "sign": "overhang",
+        "stars": 13,
+        "says": "By Sebastian Kurzynowski. The shortest plugin here: one page of rules for simple parts such as boxes, lids and hooks.",
+        "wish": "A wall hook for a heavy coat",
+        "pages": [
+          "skills/print3d/SKILL.md"
+        ],
+        "about": "One short page on printable walls, holes, lids and overhangs, with build123d. Read it before you draw a box, a lid or a part with holes, when no other plugin here is about it.",
+        "note": "Half of its page is about a command and ready-made parts that Open Maker doesn't have.",
+        "words": 1344,
+        "fingerprints": {
+          "skills/print3d/SKILL.md": "9730d77f6727baf5a70761594649e1e1c225c6f0",
+          "LICENSE": "49142d844750623d15be8db75245743e8a1c07e8"
+        },
+        "when": [
+          "wall hook",
+          "overhang",
+          "overhangs",
+          "without supports",
+          "no supports"
+        ]
+      }
+    },
+    {
+      "name": "torno",
+      "displayName": "torno",
+      "category": "make",
+      "source": {
+        "source": "github",
+        "repo": "luisg0nc/torno",
+        "sha": "587bc7c14da5778e86d9cb3305409ba3c536e58b"
+      },
+      "description": "Where a CAD drawing goes wrong without an error, and how to notice it.",
+      "author": {
+        "name": "luisg0nc"
+      },
+      "homepage": "https://github.com/luisg0nc/torno",
+      "license": "Apache-2.0",
+      "metadata": {
+        "sign": "look",
+        "stars": 14,
+        "says": "By luisg0nc. It helps your AI when a drawing fails or looks wrong: which edges to round first, and how to pick the right face.",
+        "wish": "The rounded edge on my box came out wrong. Find out why",
+        "folder": "skill/build123d",
+        "pages": [
+          "SKILL.md"
+        ],
+        "about": "Where build123d goes wrong without an error, how to notice it, and how to pick edges and faces. Read it when a drawing comes out wrong or fails.",
+        "note": "Written for build123d 0.13. Open Maker has 0.11.1: the ten statements that we tried hold there, too. Its own app isn't here.",
+        "words": 2012,
+        "fingerprints": {
+          "skill/build123d/SKILL.md": "10849b6dc80dc5763ca77ec114fdecc4d53b0bd1",
+          "LICENSE": "d645695673349e3947e8e5ae42332d0ac3164cd7"
+        },
+        "when": [
+          "came out wrong",
+          "came out broken",
+          "fillet failed"
+        ]
       }
     }
   ]

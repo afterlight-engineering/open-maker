@@ -49,6 +49,12 @@ test("one window shows Open Maker's own page, and everything opens in it", async
   await until("Open Maker's end", () => !left(trial));
 });
 
+test("the page can show something in 3D, also without a graphics card", { skip: process.platform !== "linux" }, async () => {
+  const { app, page } = await start(); // GitHub's computers have none
+  assert.ok(await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2"))));
+  await app.close();
+});
+
 test("Open Maker answers this app and nobody else, and the page finds what it kept", async () => {
   const { app, page, trial } = await start();
   const address = page.url();
@@ -158,9 +164,12 @@ test("a design is drawn, and quitting meanwhile asks first", { skip: PACKED !== 
 
   const cores = all().filter(({ command }) => command.includes(join(trial, "designs"))).map(({ id }) => id); // before it draws: on Windows this takes seconds
   const health = () => page.evaluate(async () => (await (await fetch("/api/health")).json()).data);
-  let said = "nothing yet";
-  void draw(35).then((answer) => (said = JSON.stringify(answer ?? "no answer").slice(0, 300)));
-  await until("the second drawing", async () => (await health()).busy, 20_000, async () => {
+  let [said, side, underway] = ["nothing yet", 35, false];
+  const again = () => {
+    [side, underway] = [side === 35 ? 34 : 35, true];
+    void draw(side).then((answer) => ([said, underway] = [JSON.stringify(answer ?? "no answer").slice(0, 300), false]));
+  };
+  await until("the second drawing", async () => (underway || again(), (await health()).busy), 20_000, async () => { // in a box that was opened ahead one can be over between two looks, and then the next one begins
     const { busy, draws, why_not } = await health();
     return `The drawing said ${said}. Open Maker says ${JSON.stringify({ busy, draws, why_not })}. Its programs: ${JSON.stringify(all().filter(({ id, parent }) => cores.includes(id) || cores.includes(parent)))}`;
   });

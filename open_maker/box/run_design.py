@@ -272,6 +272,20 @@ class Rounding:
 
 
 ROUNDING_HERE = Rounding()
+BY_HAND: dict = {}
+
+
+def _by_hand(text: str) -> types.ModuleType:
+    """Open Maker's own functions for what somebody changed by hand (`open_maker/edits/shape.py`).
+
+    Their text comes with the job, because nothing may lie beside this file. It is loaded once, before the design's program runs.
+    """
+
+    if text not in BY_HAND:
+        ours = types.ModuleType("by_hand")
+        exec(compile(text, "<by hand>", "exec"), ours.__dict__)  # noqa: S102 - written by us, and handed in by the parent
+        BY_HAND[text] = ours
+    return BY_HAND[text]
 
 
 def main(argv: list[str], sizes: dict | None = None) -> int:
@@ -285,9 +299,12 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         output = request["stl"]
         ROUNDING_HERE.begin()
         ROUNDING_HERE.apply()
+        by_hand = _by_hand(request["by_hand"]) if request.get("edits") else None
         namespace = {"__builtins__": SAFE_BUILTINS, "__name__": "custom_cad"}
         exec(compile(source, "<custom CAD>", "exec"), namespace, namespace)  # noqa: S102 - source passed the parent AST policy
         given, parts = namespace["build"](params), None
+        if by_hand:
+            given = by_hand.on_a_design(given, request["edits"], _solid)
         if isinstance(given, dict):
             parts = _export_parts(given, output, sizes is not None)
         elif not _export(_solid(given), output, sizes is not None):
@@ -295,7 +312,7 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         if sizes is None and request.get("step") and not _step(_named(given, request["name"]), request["step"]):
             raise ValueError("build123d could not write the STEP file")
         result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts}
-    except Exception as exc:  # Child sends a structured, parent-sanitised failure only.
+    except Exception as exc:  # Child sends a structured, parent-sanitised failure only.  # noqa: BLE001
         result = {"ok": False, "exception": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
     beside = result_path.with_suffix(".new")
     beside.write_text(json.dumps(result), encoding="utf-8")
@@ -310,8 +327,9 @@ def wait() -> None:
     A box draws one program only: a line can bring sizes, and never another program.
     """
 
-    if sys.platform == "win32":  # the box doesn't know who you are, and the drawing library asks, to look for your fonts
+    if sys.platform != "darwin":  # the box doesn't know who you are, and the drawing library asks, to look for your fonts
         os.getlogin = lambda: "nobody"
+    if sys.platform == "win32":
         platform.system = lambda: "Windows"  # it would ask a service of Windows, wait for a second, and be refused
     # Finding round shapes in a scan is the one part that needs a machine-learning library. No drawing asks for it.
     scans = types.ModuleType("build123d.brep_from_stl")

@@ -16,11 +16,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-WINDOWS = sys.platform == "win32"
+WINDOWS, LINUX = sys.platform == "win32", sys.platform.startswith("linux")
 
 if WINDOWS:
     import ctypes
     import msvcrt
+    import winreg
     from ctypes import wintypes
 
     _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -45,6 +46,18 @@ if WINDOWS:
     _kernel.Process32FirstW.argtypes = _kernel.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
 else:
     import fcntl
+
+
+def path_now() -> list[str]:
+    """The folders on the PATH as Windows keeps it. A program only knows the one from when it was started, so what was installed since is
+    not on it. On a Mac nobody keeps one for all."""
+
+    found: list[str] = []
+    if sys.platform == "win32":  # and not WINDOWS, so that basedpyright knows it, too
+        for whose, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), (winreg.HKEY_CURRENT_USER, "Environment")):
+            with contextlib.suppress(OSError), winreg.OpenKey(whose, key) as kept:  # not everybody has one of their own
+                found += winreg.ExpandEnvironmentStrings(str(winreg.QueryValueEx(kept, "Path")[0])).split(os.pathsep)
+    return [folder for folder in found if folder]
 
 
 def lock(file: int, *, alone: bool, wait: bool = False) -> bool:
@@ -188,18 +201,25 @@ def of_windows(*names: str) -> str:
     return str(Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", *names))
 
 
-FILES = "the Explorer" if WINDOWS else "Finder"  # the program that shows a person their files
+FILES = "the Explorer" if WINDOWS else "the program for your files" if LINUX else "Finder"  # what shows a person their files
+SYSTEM_NAME = "Windows" if WINDOWS else "Linux" if LINUX else "macOS"
+_A_PART_OF_US = (sys.executable, "-I", "-X", "utf8", "-m")
+# What asks for a folder, and what throws something away: a program of its own, so nothing that goes wrong in there takes Open Maker along.
+# On a Mac both are programs of macOS (folder.py).
+OWN_WINDOW = (*_A_PART_OF_US, "open_maker.ask_linux" if LINUX else "open_maker.ask_windows")
+OWN_TRASH = (*_A_PART_OF_US, "open_maker.trash_linux" if LINUX else "open_maker.trash_windows")
+NO_WINDOW = "Install zenity, which shows it, or start Open Maker with --designs and the folder." if LINUX else "Start Open Maker with --designs and the folder."
 
 
 def may_not_look(where: str) -> str:
     """What to say when the system keeps Open Maker out of a folder."""
 
-    if WINDOWS:
-        return f"Windows did not let Open Maker look into {where}. Choose another folder."
+    if WINDOWS or LINUX:
+        return f"{SYSTEM_NAME} did not let Open Maker look into {where}. Choose another folder."
     return f"macOS did not let Open Maker look into {where}. Allow it in the System Settings, under Privacy & Security, Files & Folders, or choose another folder."
 
 
 def ssh_keygen() -> str:
-    """It looks at our signatures. Both systems bring it along."""
+    """It looks at our signatures. A Mac and Windows bring it along, and so does Ubuntu (openssh-client)."""
 
     return of_windows("OpenSSH", "ssh-keygen.exe") if WINDOWS else "/usr/bin/ssh-keygen"

@@ -1,3 +1,4 @@
+import type { Edit } from "../byhand/edits";
 import type { PartOfDesign } from "../parts/pose";
 import type { Feature } from "../viewer/features";
 
@@ -32,6 +33,8 @@ export interface Version {
   code: string;
   /** This Open Maker wrote its program, so it may be drawn again. */
   ours: boolean;
+  /** What was changed by hand after its program: how large all of it is. It is in the mesh already. */
+  edits?: Edit[] | undefined;
   mesh: Mesh;
 }
 
@@ -49,14 +52,18 @@ export interface Design {
   unsaved?: Record<string, Change>;
 }
 
-/** What differs from a version: its sizes, and the joints by the names of their parts, in degrees. */
+/** What differs from a version: its sizes, how large all of it is, and the joints by the names of their parts, in degrees. */
 export interface Change {
   sizes: Record<string, number>;
   bent: Record<string, number>;
+  /** Only when all of it is larger or smaller than the version. */
+  edits?: Edit[] | undefined;
 }
 
 /** A real filament, or one of our own eight colours: then it has no maker and no `id`. */
 export interface Filament {
+  /** Restore this preset only if it is still offered for the selected printer. */
+  profile?: string;
   id: string;
   maker: string;
   /** What the maker calls it, such as “PLA Matte”. */
@@ -72,9 +79,50 @@ export interface Filament {
   density?: number;
 }
 
+export interface PrinterAppearance {
+  frame?: "gantry" | "cantilever" | "enclosed";
+  body?: string;
+  accent?: string;
+}
+
+export interface PrinterPreview {
+  /** How wide, deep and high it prints, in mm. */
+  size: number[];
+  enclosed?: boolean;
+  appearance?: PrinterAppearance;
+}
+
+export interface Printer extends PrinterPreview {
+  /** Maker and name, as on our list. Empty when it isn’t on it: then only its sizes are known. */
+  name: string;
+  kind: "filament" | "resin";
+  slicer?: string;
+}
+
+/** One on our list, with its maker’s page that this is from. */
+export type ListedPrinter = Printer & {
+  from?: string;
+  maker?: string;
+  cover?: boolean;
+  nozzles?: number[];
+  /** For these beds size is the printable square inside the bed. */
+  bed?: "round" | "polygon";
+  unavailable?: boolean;
+  reason?: string;
+};
+
+/** One from the list, one by its size, or none: for a design that means the one for all designs again. */
+export type PrinterWanted = { name: string } | Printer | { size: number[]; enclosed?: boolean } | { none: true };
+
+export interface FoundInSlicers {
+  found: (Printer & { slicer: string })[];
+  /** Where it looked. */
+  looked: string[];
+}
+
 export interface Filaments {
   on: boolean;
-  makers: { name: string; lines: { line: string; colours: number }[] }[];
+  makers: { name: string; lines: { line: string; colours: number; material?: string }[] }[];
   mine: Filament[];
   sources: { name: string; by: string; link: string }[];
 }
@@ -149,6 +197,10 @@ export interface Deleted {
 export interface Line {
   says: string;
   status: "now" | "done" | "failed";
+  /** Only of a line about the web: the addresses that a search brought back, or the one that was opened. */
+  links?: string[];
+  /** What the AI wants to know from the page that was opened. */
+  asks?: string;
 }
 
 export interface Question {
@@ -161,6 +213,14 @@ export interface Question {
 export interface Said {
   who: "you" | "ai";
   text: string;
+  /** The name of the model that answered, where there are several. */
+  model?: string;
+  /** Another model than the chosen one answered, and why. */
+  note?: string;
+  /** So many did it take, where credits are counted. What is left is what there was without the sum of these. */
+  credits?: number;
+  /** Another one goes on from here, and why. It stands below the finished design. */
+  after?: string;
   /** What went along with it. */
   files?: Card[];
   lines?: Line[];
@@ -180,6 +240,8 @@ export interface WholeDesign {
   talk: Said[];
   /** An AI is working on it, and maybe asks for a permission. */
   busy: boolean;
+  /** The one at work is an agent from outside, such as Claude in its own window. */
+  visitor?: boolean | undefined;
   permission: Permission | null;
 }
 
@@ -203,6 +265,27 @@ export interface Model {
   about: string;
   older: boolean;
   thinking: string[];
+  /** Who made it, where those of several makers are offered. */
+  maker?: string;
+  /** What kind of designs it is good for, in a sentence for whoever has chosen it. */
+  good_for?: string;
+  /** One word beside its name, such as "Open". */
+  sign?: string;
+  /** So many credits does a design usually take, where credits are counted. Of the row that chooses by itself: the most. */
+  takes?: number;
+  /** The kind of models it belongs to, by its name in what is left. */
+  pot?: string;
+}
+
+/** What is left of the free use, from 0 to 1. Where credits are counted, how many for each kind of models, and for which models there are none. */
+export interface Left {
+  share: number;
+  pots?: { name: string; left: number; of: number }[];
+  over?: string[];
+  /** Those that nobody can use now, however much somebody has left, and when they are back: "back tomorrow", or "" when nobody knows. */
+  away?: Record<string, string>;
+  /** Nobody can begin any more today, however much is left for them. In a sentence. */
+  full?: string;
 }
 
 export interface AboutAI {
@@ -213,6 +296,8 @@ export interface AboutAI {
   says: string;
   /** One of us has made designs with it. */
   tried?: boolean;
+  /** It can look things up on the web here. */
+  looks_up?: boolean;
   /** Its own, when its makers agreed to that: a picture as an address of its own. */
   logo?: string;
   /** The page that says how to get it. */
@@ -254,6 +339,17 @@ export interface Plugin {
   sign: string;
   /** What was different when the same wish was drawn with it and without it. Empty: it is knowledge for the AI, and nothing more. */
   tried: string;
+  /** What it is, in two or three sentences for people, and one thing to ask for with it. Only from our list. */
+  says: string;
+  wish: string;
+  /** On GitHub, on the day that our list was written. */
+  stars: number | null;
+  /** What to install before its program can start, step by step. What stands between ` is typed or copied. */
+  needs: string[];
+  /** Words that call for it, when somebody types them. A # stands for any number. Only from our list. */
+  when: string[];
+  /** It works only where Open Maker runs on a computer of one's own. */
+  needs_a_computer: boolean;
   /** What stands in its pages, and what one should know before using it. Only from our list. */
   teaches: string;
   note: string;
@@ -283,6 +379,7 @@ export interface Plugin {
   words: number | null;
   programs: { name: string; starts: string }[];
   programs_allowed: boolean;
+  fills?: "slicer";
   /** What goes on with it at the moment. The server knows, so each window shows the same. */
   job: PluginJob | null;
 }
@@ -332,6 +429,14 @@ export interface FolderPlan {
   there: number;
 }
 
+/** What agents outside did, such as Claude in its own window (`open_maker/outside.py`). */
+export interface Outside {
+  at: number;
+  changed: string[];
+  /** One has finished, and its design should be shown. */
+  wish: { number: number; design: string; title: string; by: string } | null;
+}
+
 export interface Health extends Limits {
   version: string;
   /** Where the source code of exactly this version lies. Settings, About shows it. */
@@ -346,18 +451,36 @@ export interface Health extends Limits {
   ais: AboutAI[];
   message_chars: number;
   takes: Takes;
-  /** Where “Have it printed” leads; without it there is no such button. */
+  /** Where “Order a print” leads; without it there is no such button. */
   print_page: string | null;
   update: Update;
   /** The plugin “Filament colours” is switched on. */
   filaments?: boolean;
+  /** The one for all designs, once somebody has chosen it. */
+  printer?: Printer | null;
+  /** The designs that are for another one, by their ids. */
+  own_printers?: Record<string, Printer>;
   /** A plugin is being fetched or removed. */
   plugins_busy?: boolean;
+  /** For each plugin on our list that isn't on: the words that call for it. */
+  plugins_when?: Record<string, string[]>;
   examples: OurDesign[];
   /** Our designs come from our server when the page is opened for the first time. */
   examples_state: "here" | "coming" | "missing";
   /** It looks for new ones of ours each day. */
   examples_on: boolean;
+  /** Open Maker runs on a server, and its AI is included (`open_maker/hosted.py`). The next three are only there then. */
+  hosted?: boolean;
+  /** A key of one's own may be used instead. */
+  own_key?: boolean;
+  /** How much of the free use is left, from 0 to 1. Missing when nobody has said it, and with a key of one's own. */
+  left?: Left;
+  /** Where one signs out, and deletes everything. */
+  account?: { out: string };
+  /** Where the page asks, once, for what somebody typed before they signed in. */
+  typed?: string;
+  /** An AI that can may look things up on the web. Missing on a server where none can (`open_maker/hosted.py`): then there is no switch for it. */
+  looks_up?: boolean;
 }
 
 /** One of our own to begin with, and its pictures: by day, by night, and its shadow alone. */
@@ -372,6 +495,8 @@ export interface OurDesign {
 export interface Permission {
   id: string;
   wants: string;
+  /** A sentence of Open Maker's own to put before it, when it is not the agent that asks. */
+  why?: string;
   options: { id: string; says: string; kind: "allow_once" | "allow_always" | "reject_once" | "reject_always" }[];
 }
 

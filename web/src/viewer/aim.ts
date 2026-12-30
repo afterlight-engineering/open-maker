@@ -9,8 +9,8 @@ export interface Aims {
 }
 
 /** How far one stands from a ball of this radius so that it fills the free share of the picture's height. `field` is the camera's, in degrees. */
-export function awayFor(radius: number, field: number, free: number): number {
-  return (radius * 1.12) / (Math.tan((field * Math.PI) / 360) * free);
+export function awayFor(radius: number, field: number, free: number, phone = false): number {
+  return (radius * (phone ? 1 : 1.12)) / (Math.tan((field * Math.PI) / 360) * free);
 }
 
 /** Target and eye after turning around `point`: both move by the same, so it is seen the same way and from as far. */

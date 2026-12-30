@@ -3,24 +3,32 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
+import plistlib
 import shlex
 import signal
+import socket
 import stat
 import subprocess
 import sys
+import threading
 import time
+import urllib.request
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
 from conftest import TRAY, a_program, draws
 
-from open_maker import mcp_server
+from open_maker import mcp_server, outside
 from open_maker.ai import INSTRUCTIONS
+from open_maker.engine.errors import MakerError
 from open_maker.mcp_server import ABOUT, TOOLS, Link, NotThere, Visitors, how_to_draw, let_in
+from open_maker.outside import Outside, to_front
 from open_maker.server import APP_HEADER, Maker, Server
 
 Use = Callable[..., tuple[str, bool]]
@@ -88,7 +96,7 @@ def test_beside_a_design_stands_a_name_that_one_knows(client: dict[str, Any], ca
 def test_an_agent_from_outside_gets_no_advertisement() -> None:
     page = how_to_draw()
     assert "“Download” has the files, STL and 3MF" in page
-    for offer in ("Have it printed", "prints things to order", "you know no dates"):
+    for offer in ("Order a print", "prints things to order", "you know no dates"):
         assert offer in INSTRUCTIONS.read_text(encoding="utf-8") and offer not in page
 
 
@@ -180,6 +188,28 @@ def test_an_agent_that_thinks_for_long_goes_on_with_the_same_message(use: Use, s
 
 
 @draws
+def test_an_agent_from_outside_may_have_read_files(use: Use, server: Server) -> None:
+    """So in this design the person is asked before a search on the web (ai/looking_up.py)."""
+
+    design = design_of(use("draw", title="Tray", program=TRAY, change="First")[0])
+    assert not server.maker.designs.alone(server.maker.designs.open(design))
+
+
+@draws
+def test_a_disk_that_is_full_for_a_moment_leaves_no_design_busy(use: Use, server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    design = server.maker.designs.new("Tray").id
+
+    def full(_: Any) -> None:
+        raise MakerError(507, "disk_full", "The disk is full.")
+
+    with monkeypatch.context() as now:
+        now.setattr(server.maker.designs, "brings", full)
+        assert use("draw", design=design, title="Tray", program=TRAY, change="First") == ("The disk is full.", True)
+    assert not server.maker.turns
+    assert not use("draw", design=design, title="Tray", program=TRAY, change="First")[1]
+
+
+@draws
 def test_only_one_ai_at_a_time_and_the_design_comes_back_by_itself(use: Use, server: Server, ask: Any) -> None:
     design = design_of(use("draw", title="Tray", program=TRAY, change="First")[0])
     server.maker.settings.set(agent_command=shlex.join([Path(sys.executable).as_posix(), "-c", "import sys; sys.stdin.read()"]), ai="agent")
@@ -207,15 +237,259 @@ def test_nothing_is_looser(use: Use, server: Server, ask: Any, tmp_path: Path) -
     assert use("sh", command="ls") == ("Open Maker has no such tool.", True) and use(["draw"])[1]  # type: ignore[arg-type]
 
 
-def test_an_app_keeps_its_secret_and_no_browser_opens(maker: Any, browser: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+# Into the window of the app
+
+
+class Window:
+    """The page in the app's window, as far as it is needed here: it asks what is new, and says whether it went to a design."""
+
+    def __init__(self, server: Server, goes: bool = True) -> None:
+        self.server, self.goes, self.wishes, self.changed, self.at = server, goes, [], [], None
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    def ask(self, **given: Any) -> dict[str, Any]:
+        request = urllib.request.Request(f"{self.server.address}api/outside", json.dumps(given).encode(), {"Content-Type": "application/json", APP_HEADER: self.server.secret})
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return json.loads(answer.read())["data"]
+
+    def listen(self) -> None:
+        with contextlib.suppress(OSError, ValueError):  # the server is gone
+            while True:
+                news = self.ask(after=self.at)
+                self.at = news["at"]
+                self.changed += news["changed"]
+                if news["wish"]:
+                    self.wishes.append(news["wish"])
+                    self.ask(number=news["wish"]["number"], went=self.goes)
+
+
+@pytest.fixture
+def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """The app: it isn't there until `comes`, and each start of it is only written down. Its folders are the usual ones of a home of its own."""
+
     monkeypatch.setattr(mcp_server.atexit, "register", lambda *_, **__: None)
-    app = Server(0, maker, "a-secret-of-this-start")
-    let_in(app)
-    design = maker.designs.new("Tray")
-    said = Visitors(app).use("open_window", {"design": design.id})
-    assert "in its list" in said.text and not browser.exists()
-    assert APP_HEADER not in next(maker.settings.folder.glob("running-*.json")).read_text()
-    app.server_close()
+    monkeypatch.setattr(mcp_server, "AT_ONCE_SECONDS", 0.5)
+    monkeypatch.setattr(mcp_server, "SHOW_SECONDS", 1.0)
+    monkeypatch.setattr(mcp_server, "APP_SECONDS", 3.0)
+    settings, servers, me = tmp_path / "home" / "settings", [], os.getpid()
+    monkeypatch.setattr(mcp_server, "usual_folder", lambda: settings)
+
+    class App:
+        path, starts, on_start = tmp_path / "Open Maker.app", 0, staticmethod(lambda: None)
+        browser: list[str] = []  # what the browser was asked to open
+
+        def an_open_maker(self, secret: str = "") -> Server:
+            made = Maker(None, settings)
+            made.ours.soon = lambda: None
+            servers.append(Server(0, made, secret))
+            threading.Thread(target=servers[-1].serve_forever, daemon=True).start()
+            monkeypatch.setattr(mcp_server.os, "getpid", lambda: me if secret else os.getppid())  # two of them in one program: each needs a number that runs
+            let_in(servers[-1])
+            return servers[-1]
+
+        def comes(self) -> None:
+            monkeypatch.setattr(mcp_server.outside, "the_app", lambda: self.path)
+
+        def to_front(self, at: Path) -> bool:
+            assert at == self.path
+            self.starts += 1
+            self.on_start()
+            return True
+
+    one = App()
+    monkeypatch.setattr(mcp_server.webbrowser, "open", lambda address: one.browser.append(address) or True)
+    monkeypatch.setattr(mcp_server.outside, "the_app", lambda: None)
+    monkeypatch.setattr(mcp_server.outside, "to_front", one.to_front)
+    yield one
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+        server.maker.engine.close()
+
+
+def test_the_window_of_the_app_goes_to_the_design_and_comes_to_the_front(app: Any) -> None:
+    app.comes()
+    server = app.an_open_maker("a-secret-of-this-start")
+    window, design = Window(server), server.maker.designs.new("Tray")
+    said = Visitors(server).use("open_window", {"design": design.id, "by": "Claude"})
+    assert said.text == "“Tray” is open in the window of the Open Maker app." and app.starts == 1 and not app.browser
+    assert [(wish["design"], wish["title"], wish["by"]) for wish in window.wishes] == [(design.id, "Tray", "Claude")]
+    assert APP_HEADER not in next(server.maker.settings.folder.glob("running-*.json")).read_text()
+
+
+def test_nobody_is_taken_out_of_what_they_do(app: Any) -> None:
+    app.comes()
+    server = app.an_open_maker("a-secret-of-this-start")
+    Window(server, goes=False)
+    said = Visitors(server).use("open_window", {"design": server.maker.designs.new("Tray").id})
+    assert "in the middle of something else" in said.text and "with a button to open it" in said.text and app.starts == 0
+
+
+def test_a_closed_window_opens_and_one_that_never_answers_is_not_said_to_be_open(app: Any) -> None:
+    app.comes()
+    server = app.an_open_maker("a-secret-of-this-start")
+    design = server.maker.designs.new("Tray").id
+    app.on_start = lambda: Window(server)
+    assert "is open in the window" in Visitors(server).use("open_window", {"design": design}).text and app.starts == 1
+    other = app.an_open_maker("another-secret-of-this-start")
+    app.on_start = lambda: None
+    assert "did not go there by itself" in Visitors(other).use("open_window", {"design": design}).text
+    assert other.maker.outside.hear({"after": 0, "number": 0})["wish"] is None  # nobody is taken there later
+
+
+def ended(server: Server) -> bool:
+    with contextlib.suppress(OSError), socket.create_connection(("127.0.0.1", server.server_port), timeout=0.5) as line:
+        line.settimeout(0.5)
+        line.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        return not line.recv(1)
+    return True
+
+
+def test_an_app_that_is_closed_is_started_and_the_one_in_the_background_ends(app: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(mcp_server.BACKGROUND, "yes")
+    monkeypatch.setattr(mcp_server, "ALONE_LOOKS_SECONDS", 0.1)
+    monkeypatch.setattr(mcp_server, "SHOW_SECONDS", 5.0)
+    app.comes()
+    behind = app.an_open_maker()
+    design = behind.maker.designs.new("Tray").id
+    servers: list[Server] = []
+    windows: list[Window] = []
+
+    def starts() -> None:
+        if not servers:
+            servers.append(app.an_open_maker("a-secret-of-this-start"))
+            threading.Timer(1.5, lambda: windows.append(Window(servers[0]))).start()  # its page takes a while, and nobody may end meanwhile
+
+    app.on_start = starts
+    said = next(iter(behind.maker.door._turns.values())).use("open_window", {"design": design, "by": "Claude"})
+    assert said.text == "“Tray” is open in the window of the Open Maker app." and not app.browser and not ended(behind)
+    assert [wish["design"] for wish in windows[0].wishes] == [design]
+    until = time.monotonic() + 8
+    while not ended(behind) and time.monotonic() < until:
+        time.sleep(0.1)
+    assert ended(behind) and not ended(servers[0])
+    app.an_open_maker()  # somebody types `open-maker` in the Terminal, too
+    time.sleep(0.5)
+    assert not ended(servers[0])  # the one of the app never goes by itself
+
+
+def test_an_app_that_takes_long_gets_no_browser_page_that_would_die(app: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(mcp_server.BACKGROUND, "yes")
+    monkeypatch.setattr(mcp_server, "APP_SECONDS", 0.5)
+    monkeypatch.setattr(Visitors, "end_when_alone", lambda _: None)
+    app.comes()
+    behind = app.an_open_maker()
+    design = behind.maker.designs.new("Tray").id
+    said = Visitors(behind).use("open_window", {"design": design})
+    assert "isn't ready yet" in said.text and f"open/{design}?word=" in said.text and app.starts == 1 and not app.browser
+
+
+def test_two_designs_at_once_are_shown_one_after_the_other(app: Any) -> None:
+    app.comes()
+    server = app.an_open_maker("a-secret-of-this-start")
+    window, visitors = Window(server), Visitors(server)
+    designs = [server.maker.designs.new(title) for title in ("Hook", "Tray", "Cup")]
+    with ThreadPoolExecutor() as calls:
+        said = list(calls.map(lambda one: visitors.use("open_window", {"design": one.id}).text, designs))
+    assert said == [f"“{one.title}” is open in the window of the Open Maker app." for one in designs]
+    assert sorted(wish["title"] for wish in window.wishes) == ["Cup", "Hook", "Tray"]
+
+
+def test_an_app_with_an_older_open_maker_is_not_waited_for(app: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Until 0.1.6 an Open Maker didn't write down whether an app started it, and its window can't go to a design."""
+
+    monkeypatch.setenv(mcp_server.BACKGROUND, "yes")
+    monkeypatch.setattr(Visitors, "end_when_alone", lambda _: None)
+    app.comes()
+    behind = app.an_open_maker()
+    design = behind.maker.designs.new("Tray").id
+
+    def older() -> None:
+        old = app.an_open_maker("a-secret-of-this-start")
+        monkeypatch.setattr(Visitors, "_in_our_window", lambda *_: "“Tray” is in its list, at the top.")
+        file = max(old.maker.settings.folder.glob("running-*.json"), key=lambda one: one.stat().st_mtime)
+        file.write_text(json.dumps({key: said for key, said in json.loads(file.read_text()).items() if key != "app"}))
+
+    app.on_start = older
+    begun = time.monotonic()
+    said = Visitors(behind).use("open_window", {"design": design})
+    assert said.text == "“Tray” is in its list, at the top." and time.monotonic() - begun < 2 and not app.browser
+
+
+@pytest.mark.parametrize("why", ["no app", "it does not start", "own folders", "somebody started it", "somebody works there"])
+def test_otherwise_it_is_the_browser_as_ever(why: str, app: Any, maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    if why != "somebody started it":
+        monkeypatch.setenv(mcp_server.BACKGROUND, "yes")
+        monkeypatch.setattr(Visitors, "end_when_alone", lambda _: None)
+    if why != "no app":
+        app.comes()
+    server = Server(0, maker) if why == "own folders" else app.an_open_maker()  # the maker of the test has some
+    if why == "it does not start":
+        monkeypatch.setattr(mcp_server.outside, "to_front", lambda _: False)
+    if why == "somebody works there":  # their page is open in a browser. The app would end it
+        threading.Thread(target=server.maker.outside.hear, args=({},), daemon=True).start()
+        time.sleep(0.2)
+    design = server.maker.designs.new("Tray").id
+    said = Visitors(server).use("open_window", {"design": design})
+    assert "in their browser" in said.text and f"open/{design}?word=" in app.browser[0]
+    assert app.starts == 0
+    server.server_close()
+
+
+@draws
+def test_the_window_hears_of_each_change_at_once(use: Use, visitors: Visitors, server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    hears = server.maker.outside.hear
+    design = design_of(use("draw", title="Tray", program=TRAY, change="First")[0])
+    use("open_window", design=design)
+    at = server.maker.outside._at
+    monkeypatch.setattr(mcp_server, "HOLD_SECONDS", 60.0)
+    monkeypatch.setattr(mcp_server, "RESIZED_SECONDS", 0.5)
+    news: list[dict[str, Any]] = []
+    asking = threading.Thread(target=lambda: news.append(hears({"after": at})))
+    asking.start()
+    use("resize", design=design, sizes={"width": 60}, request="Make it wider.")
+    assert server.maker.outside._at >= at + 2  # when it begins, and again when the version is there
+    asking.join(10)
+    assert news[0]["changed"] == [design] and news[0]["at"] > at
+    whole = server.maker.whole(server.maker.designs.open(design))
+    assert whole["version"]["sizes"]["width"] == 60 and whole["talk"][-2]["text"] == "Make it wider." and whole["talk"][-1]["versions"] == [2]
+    until = time.monotonic() + 5
+    while server.maker.turns and time.monotonic() < until:
+        time.sleep(0.05)
+    assert not server.maker.turns  # after a size alone nobody waits a minute for their sliders
+
+
+def test_nothing_but_the_app_itself_is_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    started, around = [], {}
+    monkeypatch.setattr(outside.subprocess, "run", lambda command, env, **_: started.append(command) or around.update(env) or subprocess.CompletedProcess(command, 0))
+    monkeypatch.setenv(mcp_server.BACKGROUND, "yes")
+    app = tmp_path / "home" / "Applications" / "Open Maker.app"
+    assert to_front(app)
+    assert started[0][-1] == str(app) and len(started[0]) == (2 if sys.platform == "win32" else 3)  # no design, no file and no address goes with it
+    assert "PATH" in around and not any(name.startswith("OPEN_MAKER_") for name in around)  # a Mac hands it on, and the app's Open Maker is none in the background
+    if sys.platform != "darwin":
+        return
+    monkeypatch.setattr(outside, "Path", lambda at="", *more: tmp_path / "everybody" if at == "/Applications" else Path(at, *more))
+    monkeypatch.setattr(outside.Path, "home", lambda: tmp_path / "home", raising=False)
+    assert outside.the_app() is None
+    (app / "Contents").mkdir(parents=True)
+    (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "somebody.else"}))
+    assert outside.the_app() is None
+    (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": outside.APP_ID}))
+    assert outside.the_app() == app
+    assert f"appId: {outside.APP_ID}\n" in (Path(__file__).parents[1] / "desktop" / "electron-builder.yml").read_text(encoding="utf-8")
+
+
+def test_a_page_that_has_just_come_hears_only_of_what_comes() -> None:
+    there = Outside()
+    there.changed("tray")
+    monkey = threading.Timer(0.1, there.changed, ["hook"])
+    monkey.start()
+    assert there.hear({}) == {"at": 2, "changed": ["hook"], "wish": None}
+    assert there.hear({"after": 0})["changed"] == ["tray", "hook"]
+    threading.Timer(0.1, there.changed, ["hook"]).start()
+    assert there.hear({"after": 99})["at"] == 3  # Open Maker has started anew, and counts from the beginning
+    assert there.hear({"number": 7, "went": True}) == {}  # nobody asked for that one
 
 
 # The program that the agent starts

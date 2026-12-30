@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Card } from "./api";
 import { Sent } from "./Sent";
@@ -83,7 +83,13 @@ describe("a picture above a sent message", () => {
 
   it("says so when it is gone, and looks again once it lies with its design", () => {
     const { rerender } = render(<Sent files={[desk]} design={null} />);
-    fireEvent.error(screen.getByRole("img"));
+    vi.useFakeTimers();
+    for (const after of [1000, 3000, 8000, 0]) { // it is asked for again by itself
+      expect(screen.queryByText(/isn’t there any more/)).toBeNull();
+      fireEvent.error(screen.getByRole("img"));
+      act(() => void vi.advanceTimersByTime(after));
+    }
+    vi.useRealTimers();
     expect(screen.getByText("The picture desk.jpg isn’t there any more.")).toBeVisible();
     rerender(<Sent files={[desk]} design="tray-1" />); // a new design has got its name
     expect(screen.getByRole("img", { name: "desk.jpg" })).toBeVisible();

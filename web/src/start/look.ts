@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
+import { isHosted } from "../lib/hosted";
+import { keepThere } from "../lib/keeps";
 import { putOn, soften } from "../themes/on";
 
-/** Light, dark, or as the computer has it. Kept on this computer. */
+/** Light, dark, or as the computer has it. Kept on this computer. On a server it is light until somebody chooses: there one comes from a light page. */
 export type Look = "light" | "dark" | "auto";
 
 const KEY = "open-maker.look";
@@ -11,9 +13,9 @@ const told = new Set<() => void>();
 export function chosenLook(): Look {
   try {
     const kept = window.localStorage.getItem(KEY);
-    return kept === "light" || kept === "dark" ? kept : "auto";
+    return kept === "light" || kept === "dark" ? kept : isHosted() && kept !== "auto" ? "light" : "auto";
   } catch {
-    return "auto";
+    return isHosted() ? "light" : "auto";
   }
 }
 
@@ -33,6 +35,7 @@ export function chooseLook(look: Look) {
   } catch {
     // Then it is as the computer has it next time.
   }
+  keepThere();
   soften(applyLook);
 }
 

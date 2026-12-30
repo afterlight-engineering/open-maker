@@ -14,18 +14,35 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ..system import WINDOWS, end
+from ..system import LINUX, WINDOWS, end, path_now, put
 from ..turn import Turn
 
 # Where installers put programs. An app that is started from the Dock does not know the Terminal's PATH.
 USUAL = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin")
+if LINUX:
+    USUAL = ("~/.local/bin", "/usr/local/bin", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
 if WINDOWS:
-    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin")
+    USUAL = ("~/.local/bin", "~/AppData/Roaming/npm", "~/.opencode/bin", "~/.bun/bin", "~/.cargo/bin", "~/AppData/Local/cursor-agent", "~/AppData/Local/qwen-code/bin")
+    # Codex' installer puts it into the first one, and the Codex app a copy into a folder for each version in the second one
+    USUAL += ("~/AppData/Local/Programs/OpenAI/Codex/bin", "~/AppData/Local/OpenAI/Codex/bin/*")
 
 
 def path() -> str:
     known = os.environ.get("PATH", "" if WINDOWS else "/usr/bin:/bin").split(os.pathsep)
-    return os.pathsep.join([*known, *(folder for folder in (str(Path(usual).expanduser()) for usual in USUAL) if folder not in known)])
+    more = [*path_now(), *(folder for usual in USUAL for folder in _folders(Path(usual).expanduser()))]
+    return os.pathsep.join(dict.fromkeys([*known, *more]))
+
+
+def _folders(usual: Path) -> list[str]:
+    """This one, or with a ``*`` each that is there, the newest first. One may go while we look, and a link may lead nowhere."""
+
+    if usual.name != "*":
+        return [str(usual)]
+    since = {}
+    for folder in usual.parent.glob("*"):
+        with contextlib.suppress(OSError):
+            since[str(folder)] = folder.stat().st_mtime
+    return sorted(since, key=since.__getitem__, reverse=True)
 
 
 def find(name: str) -> list[str] | None:
@@ -82,7 +99,28 @@ def _itself(found: Path) -> list[str] | None:
         behind = found.parent / starts[-1] if starts else None
         if behind and behind.is_file():
             return [str(behind.resolve())]
-    return None
+    return _with_its_own_node(found)
+
+
+_A_VERSION = re.compile(r"(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-\d\d-\d\d-\d\d)?-[0-9a-f]+")  # as Cursor calls the folders of its versions
+
+
+def _with_its_own_node(found: Path) -> list[str] | None:
+    """Cursor and Qwen Code bring a Node of their own, behind scripts of another kind: that of Cursor has PowerShell look for its newest
+    version, and that of Qwen Code calls a second one. So both files are taken from where their makers put them, beside the script. That
+    of npx is of a third kind, and there it is the same."""
+
+    if found.stem.lower() == "npx":
+        node, script = _node(found.parent), found.parent / "node_modules" / "npm" / "bin" / "npx-cli.js"
+        return [node, str(script)] if node and script.is_file() else None
+    places: list[tuple[Path, Path]] = []
+    if found.stem.lower() in ("cursor-agent", "agent"):  # Cursor puts the same script there under both names
+        versions = [(tuple(map(int, its.groups())), folder) for folder in found.parent.glob("versions/*") if (its := _A_VERSION.fullmatch(folder.name))]
+        places = [(folder / "node.exe", folder / "index.js") for _day, folder in sorted(versions, reverse=True)]
+    elif found.stem.lower() == "qwen":
+        its_own = found.parent.parent / "qwen-code"
+        places = [(its_own / "node" / "node.exe", its_own / "lib" / "cli-entry.js")]
+    return next(([str(node), str(script)] for node, script in places if node.is_file() and script.is_file()), None)
 
 
 def _node(beside: Path) -> str | None:
@@ -94,6 +132,25 @@ def _node(beside: Path) -> str | None:
     return found if found and found.lower().endswith(".exe") else None
 
 
+def for_a_plugin(what: dict[str, Any], folder: Path) -> dict[str, Any]:
+    """What a plugin starts, so that nobody else who uses this computer can put something in its place. By its full path, because a name
+    alone may be looked for in other folders first. On Windows everybody may make a folder in ``C:\\`` and in ``C:\\ProgramData``. npx looks for
+    packages in every folder above the one where it starts, up to the first with a package.json, so there is one in ours. uvx takes orders
+    from a file for all users of the computer, and is told not to. A person's own go into the environment."""
+
+    command, args = what["command"], what["args"]
+    if WINDOWS and command.lower() == "cmd" and args[:1] == ["/c"] and len(args) > 1:  # it was only there for a script
+        command, args = args[1], args[2:]
+    found, name = find(command), Path(command).stem.lower()
+    if name == "npx" and not (folder / "package.json").is_file():
+        folder.mkdir(parents=True, exist_ok=True)
+        put(folder / "package.json", b"{}\n")
+    environment = {"UV_NO_CONFIG": "1", **what["env"]} if name in ("uv", "uvx") else what["env"]
+    if found:
+        command, args = found[0], [*found[1:], *args]
+    return {"command": command, "args": args, "env": environment}
+
+
 # To look whether an AI is ready, or to start it, must never open a sign-in in the browser. Somebody signs in themselves, in the Terminal.
 NO_BROWSER = {"NO_OPEN_BROWSER": "1", "DEBIAN_FRONTEND": "noninteractive"}  # for Cursor, and for Gemini CLI
 
@@ -102,6 +159,14 @@ def environment() -> dict[str, str]:
     """As the person has it. Open Maker takes nothing away: how they sign in to their AI is between the two of them."""
 
     return {**os.environ, **NO_BROWSER, "PATH": path()}
+
+
+def straight_to_us() -> dict[str, str]:
+    """For a program that asks Open Maker something: whoever has a proxy sends everything there, and from there nobody finds back to this
+    computer. What they have excepted themselves stays, whichever of the two names it stands under."""
+
+    excepted = {name: os.environ.get(name) or os.environ.get(other) or "" for name, other in (("NO_PROXY", "no_proxy"), ("no_proxy", "NO_PROXY"))}
+    return {name: its if its.strip() == "*" else ",".join(filter(None, (its, "127.0.0.1", "localhost"))) for name, its in excepted.items()}
 
 
 class Running:

@@ -8,8 +8,31 @@
 - The mouse wheel goes nearer to what the pointer is on, and much nearer than before. A double press on the design turns it around that spot from then on, and one on the empty ground shows all of it again. *View*, then *Fill the view*, makes the part you pressed, or the whole design, as large as it fits.
 - *Measure* also measures between two points that you press: how far apart, and how far across, deep and high. A hole counts from its middle, an edge from its end. You can still turn the design meanwhile.
 
+- **Your AI looks things up on the web.** Say "a stand for my iPhone 17 Pro" or "a lamp for a light I can buy", and it finds the real size and uses it. It works with Claude Code, Codex and your own Anthropic API key, from the start. The chat shows each search, and the pages it came from. When it may know files or notes of yours, you’re asked before it searches. You can switch it off under *Settings*, *Your AI*. [Who learns what](docs/your-data.md#when-it-looks-something-up-on-the-web)
+- **Every design has a slider for its size.** *Size* is the first one under *Adjust*, also in the designs that you have already. It makes all of it larger or smaller, from 50 to 200 %, and you can type any number from 5 to 2000. The design follows your hand, and *Undo*, *Reset* and *Save* work as with the other sliders. Your files come out in that size, and *Will it print?* looks at the design as large as you'll print it. Holes for a screw or a phone grow along too, and a line says so.
+- **Your AI chooses better sliders.** First comes what you'd change first, such as how tall or how many. Then what it has to fit, such as your phone. Walls and gaps are only there when strength or a fit depends on them.
+
+## 0.2.0, December 2026
+
+- **Every plugin has its own name now,** the one its author gave it, with a picture, who made it, what it is in plain words and one thing to ask for. *Bent sheet metal* is text-to-cad again.
+- **Twenty plugins are new.** Fourteen connect your AI to a program on your computer: MCP for Blender, Autodesk Fusion MCP, Sculta, SolidCraft, FreeCAD MCP, SolidworksMCP-python, RhinoMCP, OpenSCAD MCP, OrcaSlicer MCP, PancakeSlicer, Bob, Mesh Repair MCP, KiCad MCP Pro and PlatformIO MCP. They start it only after you allowed it, and Open Maker shows you the exact command first.
+- **Six teach your AI something:** MuJoCo, tscircuit, atopile, Amagine3D, Bambu Studio AI and mcu-skills. text-to-cad has two more pages.
+- **Open Maker tells you when a plugin could help.** Write about Fusion, a Gridfinity bin or a shelf for 5 kg, and one line beside the box names the plugin for it. One press adds it, or shows you what it needs. Nothing is added by itself, and one that you send away doesn't come again.
+- **In a design from somebody else the programs of your plugins stay off,** and your AI knows that what was said there isn't from you.
+- **A plugin that you added stays.** When two Open Makers were open, such as the app and the one in the Terminal, one could take away what you had added in the other.
+- **Open Maker runs in your browser, too,** at [open-maker.app](https://open-maker.app), with an AI that is already there. The code for it is part of Open Maker now. On your own computer nothing changes.
+- **Open Maker runs on Linux:** Ubuntu 22.04 and newer, as an app and from the Terminal. Every design is drawn in a locked box there, too, which the kernel of Linux holds shut. [How to get it](docs/install.md#on-linux). [JeevanV24](https://github.com/JeevanV24) made that.
+- **On a phone** the design has the upper part of the screen, and Adjust and the chat come as one sheet from below.
+- **What Claude or another agent designs for you opens in the app,** if you have it, and otherwise in your browser. The app starts for it when it is closed. While you're in the middle of something there, it stays where it is, and a line says that the design is ready.
+- An open design goes on by itself when an agent outside changes it: the new version, the chat and the list.
 - On Windows, `open-maker connect claude-desktop` finds the settings where Claude Desktop keeps them now.
+- On Windows, Open Maker finds Cursor, the Codex app, and Codex and Qwen Code from their own installers. And *Look again who is here* finds an AI that you installed while Open Maker was open.
+- An AI that draws, looks and checks in one go gets all of its tries. Until now it had to give up after two drawings that failed.
+- People, animals and characters are drawn smooth, unless you ask for facets.
+- *Have it printed* is called *Order a print* now, and *Notices* in the settings are *Notifications*.
 - An agent in which you sit, such as Claude Code, shows what each tool is called, and knows which of them replace something. It hears nothing about our printing service or our plans.
+- **A picture is only seen when all of it is there,** and then comes softly. When one doesn't come, Open Maker asks for it again by itself, and there is never a browser's empty square or a shadow without its design.
+- When your computer goes off while Open Maker is installed for the first time, or while it brings a new version, it begins afresh the next time. Until now it could go on failing.
 
 ## 0.1.6, December 2026
 

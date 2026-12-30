@@ -8,19 +8,22 @@ import { FromGitHub } from "./plugins/FromGitHub";
 import { Rows, keyOf } from "./plugins/Rows";
 import { usePlugins } from "./plugins/usePlugins";
 import { Sign } from "./signs";
+import { useHosted } from "../lib/hosted";
 
 /** With fewer than these one sees them all at once, and there is nothing to search. */
 const MANY = 10;
 
 /** One calm list: what one has, and under it what one can add. Everything else about a plugin stands in its sheet. */
 export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onClose: () => void }) {
-  const { plugins, wrong, read, ...does } = usePlugins(onChanged);
+  const { plugins: all, wrong, read, ...does } = usePlugins(onChanged);
+  const hosted = useHosted();
+  const plugins = hosted ? (all?.filter((one) => one.installed || one.needs_a_computer) ?? null) : all; // there nothing is fetched. What isn't there is shown only when the app has it
   const [words, setWords] = useState("");
   const [opened, setOpened] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   /** What one had when one came. What is added now stays in its place until one looks away, so that nothing moves under the pointer. */
   const [had, setHad] = useState<ReadonlySet<string> | null>(null);
-  if (plugins && !had) setHad(new Set(plugins.filter((one) => one.installed).map(keyOf)));
+  if (!hosted && plugins && !had) setHad(new Set(plugins.filter((one) => one.installed).map(keyOf)));
   const field = useRef<HTMLInputElement>(null);
   /** One from an address comes at the end of the list, so the page goes there. */
   const end = useRef<HTMLDivElement>(null);
@@ -44,10 +47,9 @@ export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onC
 
   const looked = words.trim().toLowerCase();
   const found = plugins?.filter((one) => looked.split(/\s+/).every((word) => [one.title, one.name, one.description, one.teaches, one.by].join(" ").toLowerCase().includes(word))) ?? [];
-  const added = found.filter((one) => had?.has(keyOf(one)));
+  const added = found.filter((one) => hosted ? one.installed : had?.has(keyOf(one)));
   const others = found.filter((one) => !added.includes(one));
-  // those that made a difference when we tried them come first
-  const more = others.filter((one) => one.listed).sort((one, other) => Number(!one.tried) - Number(!other.tried));
+  const more = others.filter((one) => one.listed); // as in our list: what most people know comes first
   const strange = others.filter((one) => !one.listed);
   const list = { does, onOpen: (plugin: Plugin) => setOpened(keyOf(plugin)) };
 
@@ -68,12 +70,12 @@ export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onC
         }
       >
         {wrong ? <p className="red" role="alert">{wrong}{plugins ? null : <> <button type="button" className="link" onClick={() => void read()}>Try again</button></>}</p> : null}
-        {plugins || wrong ? null : <div className="plugin-list" aria-busy="true" aria-label="Loading">{Array.from({ length: 6 }, (_, at) => <article key={at}><span className="its-sign" /></article>)}</div>}
+        {plugins || wrong ? null : <div className="plugin-list" aria-busy="true" aria-label="Loading">{Array.from({ length: 6 }, (_, at) => <article key={at}><span className="its-picture" /></article>)}</div>}
         {added.length ? <Rows name="Added" plugins={added} {...list} /> : null}
-        {more.length ? <Rows name="More to add" says="They teach your AI new things. Other people made them: an AI of ours has read them, none of us has printed with them yet." plugins={more} {...list} /> : null}
+        {more.length ? <Rows name={hosted ? "In the app" : "More to add"} says={hosted ? "They work with programs on your computer." : "They teach your AI new things, or connect it to a program that you have."} plugins={more} {...list} /> : null}
         {strange.length ? <Rows name="From GitHub" says="Nobody of us has looked at these." plugins={strange} {...list} /> : null}
         {looked && plugins && !found.length ? <p className="nothing">Nothing here has “{words.trim()}” in it. <button type="button" className="link" onClick={() => setWords("")}>Show all again</button></p> : null}
-        {plugins ? <div ref={end}><button type="button" className="text-button another" onClick={() => setAsking(true)}><Icon name="plus" /> Add one from GitHub</button></div> : null}
+        {plugins && !hosted ? <div ref={end}><button type="button" className="text-button another" onClick={() => setAsking(true)}><Icon name="plus" /> Add one from GitHub</button></div> : null}
       </Page>
       {open ? <Details plugin={open} does={does} onClose={() => setOpened(null)} /> : null}
       {asking ? <FromGitHub onAdd={async (repo) => { const says = await does.install({ repo }); if (!says) setBrought((so) => so + 1); return says; }} onClose={() => setAsking(false)} /> : null}

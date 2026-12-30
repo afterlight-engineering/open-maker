@@ -71,8 +71,14 @@ jobs:
           last=$(git ls-remote --tags --refs --sort=-v:refname origin 'v*' | head -n 1 | cut -f 2)
           git fetch --quiet --depth=1 origin "$last:$last"
           uv run --no-sync python tools/release.py --window
+      - name: The kinds of values fit together
+        run: uv run --no-sync basedpyright --baselinemode=discard
+      - name: These checks themselves are safe
+        run: uv run --no-sync zizmor --offline --min-severity medium .github/workflows
       - name: The tests that need no drawing
         run: uv run --no-sync pytest -q
+        env:
+          DRAWS_NOTHING: "yes" # that is for "Linux", when a change can have broken it
 
   page:
     name: Page
@@ -95,6 +101,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run unused
       - run: npm test
       - run: npm run build
       - name: The built page is the one of this source
@@ -141,6 +148,62 @@ jobs:
             echo "::error::These libraries don't say their licence in a way that can be read. Look it up, and write it into KNOWN in tools/third_party.py."
             exit 1
           fi
+
+  holes:
+    name: Known holes
+    needs: changes
+    if: needs.changes.outputs.libraries == 'yes' # and once a week, so that a new hole somewhere doesn't stop a change that has nothing to do with it
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Only what comes onto somebody's computer. The Pillow one is in ImageMath, which nothing here uses.
+      - name: In the libraries for Python
+        run: uv audit --locked --no-dev --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
+      - name: In those of the page
+        if: ${{ !cancelled() }}
+        run: npm audit --omit=dev --prefix web
+      - name: In those of the app
+        if: ${{ !cancelled() }}
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const { readFileSync } = require("node:fs");
+            const pkg = JSON.parse(readFileSync("desktop/package.json", "utf8"));
+            let out;
+            try { out = execFileSync("npm", ["audit", "--prefix", "desktop", "--json"], { encoding: "utf8" }); }
+            catch (e) {
+              if (typeof e.stdout !== "string" || !e.stdout.trim()) {
+                console.error("npm audit failed without a report:", e.message);
+                process.exit(1);
+              }
+              out = e.stdout;
+            }
+            const report = JSON.parse(out);
+            const hasVersion = typeof report?.auditReportVersion === "number";
+            const hasVulns = report?.vulnerabilities && typeof report.vulnerabilities === "object" && !Array.isArray(report.vulnerabilities);
+            if (!report || typeof report !== "object" || report.error || !hasVersion || !hasVulns) {
+              console.error("npm audit returned an unreadable report:", report?.error ?? report);
+              process.exit(1);
+            }
+            const shipped = ["electron", ...Object.keys(pkg.dependencies || {})];
+            const found = shipped.filter((name) => report.vulnerabilities[name]);
+            if (found.length) {
+              for (const name of found) console.error(name, report.vulnerabilities[name]);
+              process.exit(1);
+            }
+          '
 
   commits:
     name: Commits
@@ -235,6 +298,36 @@ jobs:
           HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
           PART: ${{ matrix.part }}/4
 
+  linux:
+    name: Linux, part ${{ matrix.part }} of 4
+    needs: changes
+    if: needs.changes.outputs.mac == 'yes' # what needs a Mac needs Linux, too: all of them run these tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true
+      - run: uv sync --locked --group dev
+      - name: The locked box is shut, and something is drawn in it
+        if: matrix.part == 1
+        run: uv run --no-sync open-maker --try
+      - name: A quarter of all tests, with those that draw
+        run: uv run --no-sync pytest -q
+        env:
+          HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
+          PART: ${{ matrix.part }}/4
+
   # The app with the real Open Maker behind it, and the real installer. It shows no window.
   app:
     name: App, part ${{ matrix.part }} of 2
@@ -266,7 +359,8 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: uv sync --locked
         working-directory: .
-      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
       - run: npm run typecheck
       - run: npm run build
       - name: Every second file of its tests
@@ -303,15 +397,57 @@ jobs:
         run: printf 'UV_PYTHON_INSTALL_DIR=%s\nUV_LINK_MODE=copy\n' "$GITHUB_WORKSPACE\\.open-maker\\python" >> "$GITHUB_ENV"
       - run: uv sync --locked
         working-directory: .
-      - run: npm ci --no-audit --no-fund # with its scripts: one of them brings Electron
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
       - name: All of its tests that are not about the Mac
         run: npm test
+
+  linux-app:
+    name: App on Linux
+    needs: changes
+    if: needs.changes.outputs.app == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: true
+          prune-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: uv sync --locked
+        working-directory: .
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - name: Its page may have a box of its own, which Ubuntu gives only to programs that were installed. "Installer for Linux" tries that
+        run: sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: All of its tests that are not about the Mac, on a screen that nobody sees
+        run: xvfb-run -a npm test
 
   windows-installer:
     name: Installer for Windows
     needs: changes
     if: needs.changes.outputs.app == 'yes'
     uses: ./.github/workflows/windows-installer.yml
+    permissions:
+      contents: read
+
+  linux-installer:
+    name: Installer for Linux
+    needs: changes
+    if: needs.changes.outputs.app == 'yes'
+    uses: ./.github/workflows/linux-installer.yml
     permissions:
       contents: read
 
@@ -341,7 +477,7 @@ jobs:
 
   all:
     name: All checks
-    needs: [changes, python, page, licences, commits, mac, windows, app, windows-app, windows-installer]
+    needs: [changes, python, page, licences, holes, commits, mac, windows, linux, app, windows-app, windows-installer, linux-app, linux-installer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2

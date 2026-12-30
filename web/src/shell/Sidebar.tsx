@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Health } from "../api/types";
 import type { Folders } from "../explorer/useFolders";
 import { useEscape } from "../lib/keyboard";
+import { useMe, useWaitsForMe } from "../lib/me";
 import { LookSwitch } from "../start/LookSwitch";
+import { AccountRow } from "./Account";
 import { DesignMenu, Rename } from "./DesignMenu";
 import { byRightButton } from "./More";
 import { SHOP, type Place, type Section } from "./places";
@@ -34,6 +36,7 @@ interface SidebarProps {
 /** The list at the left: everything one can go to. All of it opens in this window, only the shop is our website. */
 export function Sidebar({ shell: { folded, over, onFold }, place, health, designs, folders, open, does, onNew, onOpen, onGo, onSettings, relaunches }: SidebarProps) {
   const list = useRef<HTMLElement>(null);
+  const known = [useMe() !== null, useWaitsForMe()].some(Boolean);
   const [renaming, setRenaming] = useState<string | null>(null);
   const recent = designs?.filter((one) => !one.archived).slice(0, LAST) ?? [];
   const called = over && !folded;
@@ -61,6 +64,7 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
       <div className="places">
         {row("new", "New design", place === "make" && !open, onNew)}
         {row("designs", "My projects", place === "designs", () => onGo("designs"))}
+        {health && !health.hosted ? row("print", "Print", place === "print", () => onGo("print")) : null}
         {row("plugins", "Plugins", place === "plugins", () => onGo("plugins"), health?.plugins_busy ? <i className="fetches" role="status" aria-label="Fetching" data-hint="A plugin is being fetched" /> : undefined)}
         {row("community", "Community", place === "community", () => onGo("community"), <Soon />)}
         <a href={SHOP} target="_blank" rel="noopener noreferrer" data-hint="Our website, in your browser"><Sign name="shop" /> <span>Shop</span> <Sign name="out" size="small" /></a>
@@ -82,10 +86,15 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
       ) : null}
       <div className="end">
         {relaunches ? <Relaunch of={relaunches} /> : null}
-        <div className="last-row">
-          {row("settings", "Settings", false, () => onSettings())}
-          <LookSwitch />
-        </div>
+        {health?.account && known ? <AccountRow health={health} onSettings={onSettings} onGone={() => over && onFold()} /> : (
+          <>
+            <div className="last-row">
+              {row("settings", "Settings", false, () => onSettings())}
+              <LookSwitch />
+            </div>
+            {health?.account ? <a href={health.account.out}><Sign name="account" /> <span>Account</span></a> : null}
+          </>
+        )}
       </div>
     </nav>
   );

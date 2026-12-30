@@ -17,6 +17,8 @@ If you want to remove Open Maker, disconnect your agents first.
 | | Have we tried it? |
 | --- | --- |
 | **Claude Code** | Yes, with version 2.1.355 on 23 December 2026 |
-| **Codex CLI, OpenCode, Cursor** | They read the setting, but we haven't made a design from there yet |
+| **Codex CLI** | Yes, with version 0.160.1 on 27 December 2026 |
+| **Cursor,** called Grok Build since November 2026 | Yes, with its agent in the Terminal, version 2026.12.23, on 27 December 2026. We haven't tried the app itself. It asks before it uses one of Open Maker's tools: choose to allow them |
+| **OpenCode** | It reads the setting, but we haven't made a design from there yet |
 | **Claude Desktop, VS Code with GitHub Copilot, GitHub Copilot CLI, OpenClaw, Antigravity, Cline, Kimi CLI, Kiro, Pi, Mistral Vibe CLI, Hermes, DeepSeek Reasonix, Raven, Gemini CLI, Goose** | Not yet, but they should work |
 | **Trae, DeepSeek Harness** | Not yet. For these, Open Maker prints the lines and you paste them in yourself |

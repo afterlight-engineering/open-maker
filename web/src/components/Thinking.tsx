@@ -7,10 +7,11 @@ export const levelOf = (level: string) => WORDS[level] ?? level.charAt(0).toUppe
 export function Thinking({ levels, chosen, onChoose }: { levels: string[]; chosen: string; onChoose: (level: string) => void }) {
   return (
     <div className="thinking" role="group" aria-label="Thinking">
-      <p><b>Thinking</b> <span>{chosen === "medium" ? "right for most designs" : ["low", "minimal", "none"].includes(chosen) ? "quicker, for simple shapes" : "better shapes, slower, uses more"}</span></p>
+      <p><b>Thinking</b></p>
       <div className="choice">
         {levels.map((level) => <button key={level} type="button" aria-pressed={level === chosen} onClick={() => onChoose(level)}>{levelOf(level)}</button>)}
       </div>
+      <p>{chosen === "medium" ? "Right for most designs" : ["low", "minimal", "none"].includes(chosen) ? "Quicker, for simple shapes" : "Better shapes, but slower, and it uses more"}</p>
     </div>
   );
 }

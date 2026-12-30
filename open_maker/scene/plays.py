@@ -132,7 +132,7 @@ class Plays:
             return
         except MakerError as exc:
             play.trouble = exc.message
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             play.trouble = f"Its parts could not be followed ({type(exc).__name__})."
 
     def _where_it_jerks(self, play: Play, version: Version, drawn: dict[float, list[ways.Solid]], draw: Callable[[float], list[ways.Solid]], fine: list[ways.Solid]) -> None:
@@ -177,7 +177,7 @@ class Plays:
             self._designs.keep_with(self._designs.open(play.key[0]), play.key[1], _file(play), as_json(play.ways))
 
     def _solids(self, play: Play, version: Version, sizes: dict[str, float]) -> list[ways.Solid]:
-        rough = self._engine.rough(version.code, {**version.sizes, **sizes}, play.stopped.is_set)
+        rough = self._engine.rough(version.code, {**version.sizes, **sizes}, play.stopped.is_set, version.edits)
         if rough is None or play.stopped.is_set():
             raise _StoppedError
         return ways.solids(np.asarray(rough.triangles, dtype=np.float64), [(part["name"], part["triangles"]) for part in rough.parts])

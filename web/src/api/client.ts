@@ -1,26 +1,31 @@
+import type { SetupEdit } from "../printing/useChatSetup";
+import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, Outside, Permission, Plugin, PrinterWanted, Question, Update, Version, WholeDesign } from "./types";
+import { through } from "../lib/awake";
+import { below } from "../lib/below";
+import { isHosted, setHosted } from "../lib/hosted";
 
 /** An error whose message can be shown as it is. `silent`: nobody answered, so nothing was refused either. `code`: which one it is, for the page. */
 export class Trouble extends Error {
-  constructor(message: string, readonly silent = false, readonly code = "") {
+  constructor(message: string, readonly silent = false, readonly code = "", readonly fields?: Record<string, string>) {
     super(message);
   }
 }
 
-const GONE = "Open Maker does not answer. Is it still running in the Terminal?";
+const gone = () => (isHosted() ? "Open Maker does not answer. Are you online? Then try it again in a moment." : "Open Maker does not answer. Is it still running in the Terminal?");
 
 /** `body` goes as JSON, and a file goes as it is. `keepalive`: it arrives also when the page is closed in this moment. */
 export async function ask<T>(path: string, body?: object, signal: AbortSignal | null = null, more: Record<string, string> = {}, keepalive = false): Promise<T> {
   let answer: Response;
   const file = body instanceof Blob;
   try {
-    answer = await fetch(path, body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : undefined);
+    answer = await through(() => fetch(below(path), body ? { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json", ...more }, body: file ? body : JSON.stringify(body), signal, keepalive } : signal ? { signal } : undefined), signal);
   } catch {
-    throw new Trouble(GONE, true);
+    throw new Trouble(gone(), true);
   }
-  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; traceback?: string } } | null;
-  if (!said?.ok) throw new Trouble([said?.error?.message ?? GONE, said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code);
+  const said = (await answer.json().catch(() => null)) as { ok: boolean; data: T; error?: { message: string; code?: string; fields?: Record<string, string>; traceback?: string } } | null;
+  if (!said?.ok) throw new Trouble([said?.error?.message ?? gone(), said?.error?.traceback].filter(Boolean).join(" "), false, said?.error?.code, said?.error?.fields);
   return said.data;
 }
 
@@ -30,9 +35,23 @@ interface Added {
 }
 
 export const api = {
-  health: () => ask<Health>("/api/health"),
+  health: async () => {
+    const health = await ask<Health>("/api/health");
+    setHosted(health.hosted === true);
+    return health;
+  },
+  /** What somebody typed before they signed in. Whoever stands in front of Open Maker kept it, and gives it once. */
+  typed: async (address: string): Promise<string> => {
+    const said = (await fetch(address, { method: "POST" }).then((answer) => answer.json()).catch(() => null)) as { data?: { words?: unknown } | null } | null;
+    const words = said?.data?.words;
+    return typeof words === "string" ? words.trim() : "";
+  },
   designs: () => ask<AllDesigns>("/api/designs"),
   open: (design: string) => ask<WholeDesign>(`/api/designs/${design}`),
+  /** What agents outside did since `after`. The answer waits until there is something, for half a minute at most. */
+  outside: (after: number | undefined, signal: AbortSignal) => ask<Outside>("/api/outside", { after }, signal),
+  /** What came of the wish to show a design of theirs. `null`: it could not be opened. */
+  wentThere: (number: number, went: boolean | null) => ask<object>("/api/outside", { number, went }),
   example: (name: string, into: Where | null) => ask<WholeDesign>("/api/examples", { name, ...into }),
   show: (design: string, number: number) => ask<Added>("/api/show", { design, number }),
   /** One version with all that was changed by hand. */
@@ -42,7 +61,7 @@ export const api = {
   /** For a design that isn't open: what was not saved becomes a version, and this is the number to take. */
   settle: (design: string) => ask<{ number: number }>("/api/settle", { design }),
   /** The shape with these sizes, roughly and soon, or `fine` as a version would have it. There is none when newer ones were asked for meanwhile. */
-  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine }, signal),
+  moving: (design: string, number: number, sizes: Record<string, number>, fine: boolean, signal: AbortSignal, edits?: Edit[]) => ask<{ mesh: Mesh | null; size_mm?: number[] }>("/api/moving", { design, number, sizes, fine, ...(edits ? { edits } : {}) }, signal),
   /** How much longer, deeper and higher a design of ours gets with each size. Nothing for any other. */
   moves: (design: string, number: number) => ask<{ slopes: Record<string, number[]> }>("/api/moves", { design, number }),
   program: (design: string, code: string) => ask<Added>("/api/program", { design, code }),
@@ -85,20 +104,31 @@ export const api = {
   remove: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/remove", { name }),
   stopPlugin: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/stop", { name }),
   switchPlugin: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/switch", { name, yes }),
-  allow: (name: string, yes: boolean) => ask<{ plugins: Plugin[] }>("/api/plugins/allow", { name, yes }),
+  allow: (name: string, yes: boolean, starts: string[]) => ask<{ plugins: Plugin[] }>("/api/plugins/allow", { name, yes, starts }),
   /** Fetch the newest version and try it. The one that runs goes on. */
   update: () => ask<Update>("/api/update", {}),
   /** Start again with the new version, as soon as nothing is being drawn. */
   relaunch: () => ask<Update>("/api/update", { relaunch: true }),
   updates: (on: boolean) => ask<Update>("/api/updates", { on }),
+  /** Whether the AI may look things up on the web. */
+  looksUp: (on: boolean) => ask<{ on: boolean }>("/api/ai/looks-up", { on }),
   /** Look for new designs of ours each day. */
   ours: (on: boolean) => ask<{ on: boolean }>("/api/ours", { on }),
   /** Look for a new version: at once, or only if the last time was six hours ago. */
   look: (now: boolean) => ask<Update>("/api/updates/look", { now }),
+  printers: (slicer?: string) => ask<{ printers: ListedPrinter[] }>(`/api/printers${slicer ? "?slicer=" + encodeURIComponent(slicer) : ""}`),
+  /** For all designs, or for this one alone. */
+  choosePrinter: (wanted: PrinterWanted, design?: string) => ask<Pick<Health, "printer" | "own_printers">>("/api/printer", { ...wanted, design }),
+  /** Looks into the slicers on this computer. Only when somebody pressed the button for it. */
+  printersInSlicers: () => ask<FoundInSlicers>("/api/printer/slicers", {}),
   filaments: () => ask<Filaments>("/api/filaments"),
-  findFilaments: (what: { words: string } | { maker: string; line: string }) => ask<FoundFilaments>("/api/filaments/find", what),
+  findFilaments: (what: { words?: string; maker?: string; line?: string; material?: string; offset?: number }) => ask<FoundFilaments>("/api/filaments/find", what),
   myFilament: (id: string, yes: boolean) => ask<{ mine: Filament[] }>("/api/filaments/mine", { id, yes }),
-  paint: (design: string, { id, name, hexes }: Filament, part?: string) => ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(id ? { id } : { name, hex: hexes[0] }) }),
+  paint: (design: string, colour: Filament, part?: string, keepParts = false) => {
+    const { id, name, hexes } = colour;
+    const paint = colour.profile || (!id && colour.material) ? { swatch: colour } : id ? { id } : { name, hex: hexes[0] };
+    return ask<{ design: Design }>("/api/filaments/paint", { design, part, ...(keepParts ? { keep_parts: true } : {}), ...paint });
+  },
 };
 
 export interface Message {
@@ -117,10 +147,16 @@ export interface Message {
 export type Heard =
   | { kind: "begun"; design: Design }
   | { kind: "text"; piece: string }
+  | { kind: "model"; name: string }
+  | { kind: "note"; says: string }
+  | { kind: "credits"; number: number }
+  | { kind: "after"; says: string }
   | ({ kind: "line" } & Line)
   | { kind: "version"; design: Design; version: Version }
   | { kind: "checked"; number: number; rows: CheckRow[] }
   | { kind: "filament"; design: Design }
+  | { kind: "prepare"; design: string; number: number; edit: SetupEdit }
+  | { kind: "printer"; design: string; printer: NonNullable<Health["printer"]> }
   | { kind: "scene"; design: Design }
   | { kind: "questions"; questions: Question[] }
   | ({ kind: "permission" } & Permission)
@@ -128,16 +164,16 @@ export type Heard =
   | { kind: "trouble"; message: string }
   | { kind: "over"; design: Design; seconds: number; next: string[] };
 
-export async function say(message: Message, hear: (heard: Heard) => void): Promise<void> {
+export async function say(message: Message, hear: (heard: Heard) => void, signal: AbortSignal | null = null): Promise<void> {
   let answer: Response;
   try {
-    answer = await fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message) });
+    answer = await through(() => fetch(below("/api/say"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message), signal }), signal);
   } catch {
-    throw new Trouble(GONE);
+    throw new Trouble(gone());
   }
   if (!answer.ok || !answer.body) {
     const said = (await answer.json().catch(() => null)) as { error?: { message: string } } | null;
-    throw new Trouble(said?.error?.message ?? GONE);
+    throw new Trouble(said?.error?.message ?? gone());
   }
   let over = false;
   await readEvents(answer.body, (kind, data) => {

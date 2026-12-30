@@ -6,10 +6,11 @@ The sizes come faster than anything can be drawn. So only the last ones count, a
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from .designs import Designs
+from .edits import Edit, wanted
 from .engine import Drawing, Engine, never
 from .engine.errors import MakerError
 from .engine.geometry import is_number, size_mm
@@ -48,7 +49,7 @@ class Moving:
         self._asked = 0
         self._counting = threading.Lock()
         self._finely = threading.Lock()
-        self._last: tuple[tuple[str, dict[str, float]], Drawing] | None = None
+        self._last: tuple[tuple[str, dict[str, float], list[Edit]], Drawing] | None = None
 
     def draw(self, given: dict[str, Any]) -> dict[str, Any]:
         """The mesh, or none when newer sizes came in the meantime. ``fine``: the hand let go, so it is drawn as a version would be."""
@@ -57,6 +58,7 @@ class Moving:
         sizes = given.get("sizes")
         if not isinstance(sizes, dict) or not all(name in before.sizes and is_number(value) for name, value in sizes.items()):
             raise MakerError(422, "bad_sizes", "Give each size as a number.")
+        edits = wanted(before, given)
         with self._counting:
             self._asked += 1
             mine = self._asked
@@ -66,21 +68,21 @@ class Moving:
 
         if given.get("fine") is True:
             try:
-                drawn = self.drawn(before.code, {**before.sizes, **sizes}, newer)
+                drawn = self.drawn(before.code, {**before.sizes, **sizes}, newer, edits)
             except MakerError as exc:
                 if exc.code != "stopped":
                     raise
                 return {"mesh": None}
             return {"mesh": named.mesh(drawn.triangles, named.kept(drawn.parts)), "size_mm": size_mm(drawn.triangles)}
-        shape = self._engine.rough(before.code, {**before.sizes, **sizes}, newer)
+        shape = self._engine.rough(before.code, {**before.sizes, **sizes}, newer, edits)
         if shape is None:
             return {"mesh": None}
         return {"mesh": named.mesh(shape.triangles, named.kept(named.divided(shape.parts, shape.triangles))), "size_mm": size_mm(shape.triangles)}
 
-    def drawn(self, code: str, sizes: dict[str, float], stopped: Callable[[], bool] = never) -> Drawing:
+    def drawn(self, code: str, sizes: dict[str, float], stopped: Callable[[], bool] = never, edits: Sequence[Edit] = ()) -> Drawing:
         """As a version has it. The last one stays here: what somebody looks at is saved without drawing it again."""
 
         with self._finely:  # whoever saves while it is still being drawn waits for that one
-            if self._last is None or self._last[0] != (code, sizes):
-                self._last = ((code, dict(sizes)), self._engine.draw(code, sizes, stopped))
+            if self._last is None or self._last[0] != (code, sizes, list(edits)):
+                self._last = ((code, dict(sizes), list(edits)), self._engine.draw(code, sizes, stopped, edits))
             return self._last[1]

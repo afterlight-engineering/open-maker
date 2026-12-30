@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
+from ..edits import Edit, percent
 from ..engine.errors import MakerError
 from ..engine.geometry import is_number, size_mm, viewer_mesh
 from ..engine.stl import Triangle
@@ -26,11 +27,14 @@ class Part(NamedTuple):
     bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn
 
 
-def read(said: Any, triangles: int) -> list[dict[str, Any]]:
+def read(said: Any, triangles: int, edits: Sequence[Edit] = ()) -> list[dict[str, Any]]:
     """The names of the parts, how many of the triangles belong to each, on which side it lies and how it opens."""
 
     if not isinstance(said, list) or not 1 <= len(said) <= MOST or not all(isinstance(one, dict) for one in said):
         raise _odd(f"A design has 1 to {MOST} parts.")
+    # The box and a saved version both give us the scaled distance. Check it
+    # against the same original travel limit, using the validated Size edit.
+    travel = FARTHEST_MM * (percent(edits) / 100)
     found: list[dict[str, Any]] = []
     for one in said:
         name, count = one.get("name"), one.get("triangles")
@@ -41,7 +45,7 @@ def read(said: Any, triangles: int) -> list[dict[str, Any]]:
             raise _odd(f"Two parts are called “{name}”. Give each its own name.")
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
-        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends"))})
+        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens"), travel), "on": one.get("on"), "bends": _bends(name, one.get("bends"))})
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
     _carried(found)
@@ -77,7 +81,7 @@ def _side(name: str, said: Any) -> str:
     return side
 
 
-def _opens(name: str, said: Any) -> dict[str, Any] | None:
+def _opens(name: str, said: Any, travel: float) -> dict[str, Any] | None:
     if said is None:
         return None
     if isinstance(said, dict) and set(said) == {"to", "by"}:  # as it is kept
@@ -90,7 +94,7 @@ def _opens(name: str, said: Any) -> dict[str, Any] | None:
     if isinstance(said, dict) and len(said) == 1:
         way, by = next(iter(said.items()))
         way = SIDES.get(way, way)
-        if way in WAYS and is_number(by) and 0 < by <= FARTHEST_MM:
+        if way in WAYS and is_number(by) and 0 < by <= travel:
             return {"to": way, "by": float(by)}
     raise _odd(f"“{name}”: opens has to be a direction with millimetres, like {{\"up\": 40}}, or {{\"turn\": 110, \"round\": [(x, y, z), (x, y, z)]}} with two points on the edge that it turns on. The directions are {', '.join(WAYS)}.")
 
@@ -146,7 +150,7 @@ def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict
     return found
 
 
-def again(about: Any) -> list[dict[str, Any]]:
+def again(about: Any, edits: Sequence[Edit] = ()) -> list[dict[str, Any]]:
     """What :func:`kept` wrote into a file. If that is damaged, the design is still there, as a whole."""
 
     try:
@@ -154,7 +158,7 @@ def again(about: Any) -> list[dict[str, Any]]:
         sizes = [one["size_mm"] for one in about]
         if not all(len(size) == 3 and all(map(is_number, size)) for size in sizes):
             return []
-        return [{**one, "size_mm": size} for one, size in zip(read(about, sum(counts)), sizes, strict=True)] if len(about) > 1 else []
+        return [{**one, "size_mm": size} for one, size in zip(read(about, sum(counts), edits), sizes, strict=True)] if len(about) > 1 else []
     except (MakerError, KeyError, TypeError, ValueError):
         return []
 

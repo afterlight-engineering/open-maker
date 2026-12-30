@@ -21,11 +21,15 @@ export function pointOf({ feature, point }: Pointed, screen: Screen | null, x: n
     return middle.clone().addScaledVector(axis, point.clone().sub(middle).dot(axis));
   }
   if (feature.kind === "edge" && !feature.closed && screen) {
-    const end = [feature.line[0]!, feature.line.at(-1)!].find((one) => {
-      const [across, down] = screen(one);
-      return Math.hypot(across - x, down - y) < NEAR_END;
-    });
-    if (end) return end.clone();
+    let nearest = NEAR_END;
+    for (const end of [feature.line[0]!, feature.line.at(-1)!]) {
+      const [across, down] = screen(end);
+      const distance = Math.hypot(across - x, down - y);
+      if (distance < nearest) {
+        point = end;
+        nearest = distance;
+      }
+    }
   }
   return point.clone();
 }
@@ -50,7 +54,7 @@ export const mm = (value: number) => number(Number(value.toFixed(1)));
 
 /** What the bar says while somebody measures. */
 export function saysOf(ends: End[]): string {
-  if (ends.length === 0) return "Press two points on the design. A hole counts from its middle, an edge from its end.";
+  if (ends.length === 0) return "Press two points on the design. Snap to hole centres or edge ends.";
   if (ends.length === 1) return "And now the second point.";
   const { long, across, deep, high } = apart(ends[0]!.at, ends[1]!.at);
   return `${mm(long)} mm apart: ${mm(across)} across, ${mm(deep)} deep, ${mm(high)} high.`;

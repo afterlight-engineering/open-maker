@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { aboveOrBelow } from "../bring/place";
 import { useEscape } from "../lib/keyboard";
 
 interface PopProps {
@@ -15,6 +16,10 @@ interface PopProps {
   onOpen?: () => void;
   /** It stays when the whole window loses the focus, for a list that opens another page. */
   stays?: boolean;
+  /** It may be long: then it ends at the edge of the window, and scrolls. */
+  fits?: boolean;
+  /** Float a selector out of a scrolling panel, or clear both rows of a toolbar. */
+  anchor?: "field" | "toolbar";
   /** Where the focus goes after a choice. Without it, back to the button. */
   backTo?: RefObject<HTMLElement | null> | undefined;
   /** For somebody else who opens it: a command. */
@@ -23,13 +28,15 @@ interface PopProps {
   children: (close: () => void) => ReactNode;
 }
 
+const EDGE = 24; // so much stays free at the edge of the window
+const LEAST = 200;
 const ROWS = "a[href], button:not(:disabled), input";
 
 /**
  * A button with a small list. The list goes when something is chosen, with Escape, with a press anywhere else, and when the focus leaves.
  * It stands where its nearest positioned parent puts it.
  */
-export function Pop({ button, label, hint, more, className = "", listClass = "", disabled = false, onOpen, stays = false, backTo, opener: given, children }: PopProps) {
+export function Pop({ button, label, hint, more, className = "", listClass = "", disabled = false, onOpen, stays = false, fits = false, anchor, backTo, opener: given, children }: PopProps) {
   const [state, setState] = useState<"shut" | "open" | "done">("shut"); // done: shut by a choice or with Escape, so the focus goes back
   const open = state === "open";
   const own = useRef<HTMLButtonElement>(null);
@@ -60,6 +67,49 @@ export function Pop({ button, label, hint, more, className = "", listClass = "",
     };
   }, [open, stays, opener]);
 
+  useLayoutEffect(() => {
+    if (!open || !fits || !list.current || !opener.current) return;
+    const [it, by] = [list.current.getBoundingClientRect(), opener.current.getBoundingClientRect()];
+    list.current.style.maxHeight = `${Math.max(LEAST, (it.top > by.top ? window.innerHeight - it.top : it.bottom) - EDGE)}px`; // it opens below its button or above it
+  }, [open, fits, opener]);
+
+  useLayoutEffect(() => {
+    const menu = list.current;
+    const trigger = opener.current;
+    if (!anchor || !open || !menu || !trigger) return;
+    // The top layer escapes clipped sheets while keeping focus and events inside their dialog.
+    if (menu.showPopover && !menu.matches(":popover-open")) menu.showPopover();
+    const toolbar = anchor === "toolbar" ? trigger.closest('[role="toolbar"]') : null;
+    const place = () => {
+      const button = trigger.getBoundingClientRect();
+      const bounds = toolbar?.getBoundingClientRect() ?? button;
+      if (anchor === "field") menu.style.width = `${Math.max(button.width, 200)}px`;
+      const width = menu.offsetWidth;
+      const left = toolbar ? button.left + (button.width - width) / 2 : button.left;
+      const spot = aboveOrBelow({ left, right: left + width, top: bounds.top, bottom: bounds.bottom },
+        { width, height: menu.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, toolbar ? "above" : "below");
+      // When a list opens upwards, shrinking it on each keystroke would move the search field.
+      if (anchor === "field" && spot.top < button.top && !menu.style.height && menu.querySelector("input")) {
+        menu.style.height = `${menu.offsetHeight}px`;
+      }
+      menu.style.left = `${spot.left}px`;
+      menu.style.setProperty("--room", `${spot.maxHeight}px`);
+      menu.style.top = `${spot.top}px`;
+      menu.style.transformOrigin = spot.from;
+    };
+    place();
+    const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    resize?.observe(menu);
+    resize?.observe(toolbar ?? trigger);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      resize?.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [anchor, open, opener]);
+
   const walk = (event: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step || !list.current) return;
@@ -74,7 +124,8 @@ export function Pop({ button, label, hint, more, className = "", listClass = "",
         {button}
       </button>
       {/* Safari gives a pressed button no focus, but the nearest thing around it that takes one. That has to be the list, or it would go before the click comes. */}
-      {open ? <div ref={list} className={`card pop ${listClass}`} role="group" aria-label={label} tabIndex={-1} onKeyDown={walk}>{children(done)}</div> : null}
+      {open ? <div ref={list} data-anchor={anchor} popover={anchor && typeof HTMLElement.prototype.showPopover === "function" ? "manual" : undefined}
+        className={`card pop ${listClass}`} role="group" aria-label={label} tabIndex={-1} onKeyDown={walk}>{children(done)}</div> : null}
     </>
   );
 }

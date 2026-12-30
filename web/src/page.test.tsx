@@ -39,6 +39,16 @@ describe("what comes back while the AI works", () => {
     expect(now.version).toBe(version);
   });
 
+  it("puts what a search brought back to the search, and takes no other line away", () => {
+    const now = hear({ kind: "line", says: "Web search: “a”", status: "done", links: [] }, { kind: "line", says: "Web search: “b”", status: "done", links: [] }, { kind: "line", says: "Version 1", status: "done" }, { kind: "line", says: "Web search: “a”", status: "done", links: ["https://a.example/"] });
+    expect(now.talk[1]?.lines).toEqual([{ says: "Web search: “b”", status: "done", links: [] }, { says: "Version 1", status: "done" }, { says: "Web search: “a”", status: "done", links: ["https://a.example/"] }]);
+  });
+
+  it("keeps both questions to one page", () => {
+    const line = { kind: "line" as const, says: "Web page: https://a.example/", status: "done" as const, links: ["https://a.example/"] };
+    expect(hear({ ...line, asks: "How wide?" }, { ...line, asks: "How deep?" }).talk[1]?.lines).toHaveLength(2);
+  });
+
   it("forgets a permission only when that one is over", () => {
     const asked = hear({ kind: "permission", id: "ask-2", wants: "rm", options: [] });
     expect(heard(asked, { kind: "permission_over", id: "ask-1" }).permission?.id).toBe("ask-2");
@@ -67,7 +77,7 @@ it("goes back to what one saw before, not to the version with the number before"
 
 const ai: AboutAI = { id: "claude-code", name: "Claude Code", chosen: true, state: "ready", says: "", models: [], model: "" };
 const codex: AboutAI = { ...ai, id: "codex", name: "Codex", chosen: false, state: "untested" };
-const health = { facings: {}, version: "", source: "", draws: true, why_not: null, designs_folder: "", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai, codex], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [{ name: "pen-cup", title: "Pen cup", colour: "Orange", pictures: { day: "/d", night: "/n", shade: "/s" } }], examples_state: "here", examples_on: true } satisfies Health;
+const health = { facings: {}, version: "", source: "", draws: true, why_not: null, designs_folder: "", designs: { folder: "~/Open Maker", there: true, count: 0, moving: null, note: null }, knows: "", knows_chars: 4000, ais: [ai, codex], message_chars: 100, takes: { files: 10, bytes: {}, kinds: {}, folder: true }, print_page: null, update, examples: [{ name: "pen-cup", title: "Pen cup", colour: "Orange", pictures: { day: "/d", night: "/n", shade: "/s" } }], examples_state: "here", examples_on: true, looks_up: true } satisfies Health;
 const model = (id: string, name: string, more: Partial<Model> = {}): Model => ({ id, name, about: "", older: false, thinking: [], ...more });
 const does = { look: vi.fn().mockResolvedValue(undefined), change: vi.fn().mockResolvedValue(undefined), test: vi.fn().mockResolvedValue(undefined) };
 const waits = { ones: [], says: "", going: false, onAway: vi.fn(), onChange: () => "", elsewhere: null };
@@ -229,11 +239,84 @@ describe("the chat", () => {
     expect(nothing.onAnswer).toHaveBeenCalledWith("no");
   });
 
+  it("says before a page, in a design with files, why it asks", () => {
+    const permission = { id: "ask-1", wants: "Web page: https://lights.example/", why: "Files of yours may be in this design, so you’re asked first.", options: [{ id: "yes", says: "Allow it", kind: "allow_once" as const }] };
+    render(<Chat {...nothing} working talk={[{ who: "you", text: "x" }, { who: "ai", text: "" }]} permission={permission} />);
+    expect(screen.getByText(/so you’re asked first/)).toBeVisible();
+    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.queryByText(/something of its own/)).toBeNull();
+    expect(screen.getByText("Web page: https://lights.example/").tagName).toBe("P"); // words of people, and no command
+  });
+
+  it("still shows the answer when a saved search has damaged links", () => {
+    const lines = JSON.parse('[{"says":"Web search: lamps","status":"done","links":"missing"},{"says":"Web page: lamp","status":"done","links":[null,{}, "https://lights.example/a"]}]');
+    render(<Chat {...nothing} talk={[{ who: "ai", text: "Here.", lines }]} />);
+    expect(screen.getByText("Here.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "lights.example" })).toHaveAttribute("href", "https://lights.example/a");
+  });
+
+  it("shows each search and each page whole, and not among the steps", () => {
+    const words = `R70 bulb ${"long ".repeat(40)}end`;
+    const page = "https://www.lights.example/in/r70?size=mm&colour=warm#top";
+    const lines = [
+      { says: "Drawing", status: "done" as const },
+      { says: `Web search: “${words}”`, status: "done" as const, links: [page, "https://shop.example/r70", "javascript:alert(1)", "http://plain.example/"] },
+      { says: `Web page: ${page}`, status: "done" as const, links: [page], asks: "How wide is it?" },
+      { says: "Web page: javascript:alert(1)", status: "done" as const, links: ["javascript:alert(1)"] },
+      { says: "Web page: https://evil.example/?text=x", status: "done" as const, links: [] },
+      { says: "Web page: https://home.example/", status: "failed" as const, links: [] },
+    ];
+    const talk = [{ who: "you" as const, text: "x" }, { who: "ai" as const, text: "Here.", lines }];
+    const { rerender } = render(<Chat {...nothing} talk={talk} />);
+    const web = within(screen.getByText(/Looked up on the web/).closest("details")!);
+    expect(web.getAllByRole("listitem").map((one) => one.textContent)).toEqual([`Web search: “${words}” lights.exampleshop.example`, `Web page:  ${page}It wanted to know: “How wide is it?”`, "Web page: javascript:alert(1) ", "Web page: https://evil.example/?text=x ", "Web page: https://home.example/ It stayed shut, because it doesn’t lead out to the web."]);
+    expect(screen.getByText(/Looked up on the web/)).toHaveTextContent("Looked up on the web: 1 search and 4 pages");
+    expect(web.getAllByRole("listitem")[0]).not.toBeVisible(); // many fold up behind the answer
+    expect(web.getAllByRole("link").map((one) => one.getAttribute("href"))).toEqual([page, "https://shop.example/r70", page]);
+    expect(screen.getAllByText(/Web search/)).toHaveLength(1);
+    rerender(<Chat {...nothing} working talk={talk} />);
+    for (const one of web.getAllByRole("listitem")) expect(one).toBeVisible(); // while it works nobody has to open it first
+    expect(screen.getByText("Looking it up")).toBeVisible(); // and it isn't said twice
+    rerender(<Chat {...nothing} talk={[talk[0]!, { ...talk[1]!, lines: lines.slice(0, 4) }]} />);
+    for (const one of web.getAllByRole("listitem")) expect(one).toBeVisible(); // three stay open, with three links
+    const same = ["https://www.phone.example/a", "https://www.phone.example/b"];
+    rerender(<Chat {...nothing} talk={[talk[0]!, { ...talk[1]!, lines: [{ says: "Web search: “a”", status: "done", links: [...same, page, "https://shop.example/"] }] }]} />);
+    expect(screen.getByText(/Looked up on the web/)).toHaveTextContent("Looked up on the web: 1 search");
+    expect(screen.getByText("www.phone.example/b")).not.toBeVisible(); // more than three links fold up, too, and two pages of one website can be told apart
+    rerender(<Chat {...nothing} talk={[talk[0]!, { ...talk[1]!, lines: [{ says: "Web search: “a”", status: "failed", links: [] }] }]} />);
+    expect(screen.getByText("It brought nothing back.")).toBeVisible();
+  });
+
+  it("has one button for the switch, once, where an AI has said that it can’t look something up", async () => {
+    const can = { ...health, looks_up: false, ais: [{ ...ai, looks_up: true }] };
+    const says = "I can’t look it up while “Let it look things up on the web” is switched off under Settings, Your AI.";
+    const talk = [{ who: "you" as const, text: "x" }, { who: "ai" as const, text: "Here." }, { who: "ai" as const, text: says }, { who: "you" as const, text: says }, { who: "ai" as const, text: says }];
+    const button = () => screen.queryAllByRole("button", { name: "Open Settings, Your AI" });
+    const { rerender } = render(<Chat {...nothing} health={can} talk={talk} />);
+    expect(button()).toHaveLength(1);
+    expect(screen.getAllByText(says)[0]?.closest(".ai")).toContainElement(button()[0]!);
+    await userEvent.click(button()[0]!);
+    expect(nothing.onSettings).toHaveBeenCalledOnce();
+    for (const other of [{ ...can, looks_up: true }, { ...can, ais: [ai] }, { ...can, ais: [{ ...codex, looks_up: true }, ai] }]) {
+      rerender(<Chat {...nothing} health={other} talk={talk} />);
+      expect(button()).toHaveLength(0);
+    }
+    rerender(<Chat {...nothing} health={can} talk={talk.slice(0, 2)} />);
+    expect(button()).toHaveLength(0); // nobody has spoken of it
+  });
+
   it("ends an answer with what was made, how long it took, and what one might want next", async () => {
     render(<Chat {...nothing} talk={[{ who: "you", text: "x" }, { who: "ai", text: "Here.", versions: [1], seconds: 34, next: ["Make it wider"] }]} />);
-    expect(screen.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Drawn in 34 seconds");
+    expect(screen.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Drawn in 34 seconds"); // and by whom only where there are several (hosted.py)
     await userEvent.click(screen.getByRole("button", { name: "Make it wider" }));
     expect(nothing.onSend).toHaveBeenCalledWith("Make it wider");
+  });
+
+  it("says under each answer how many credits it took, where they are counted", () => {
+    const talk = [{ who: "you", text: "x" }, { who: "ai", text: "Here.", versions: [1], seconds: 34, model: "Brio", credits: 1234 }, { who: "you", text: "y" }, { who: "ai", text: "", trouble: "You stopped it.", model: "Brio", credits: 1 }] as const;
+    render(<Chat {...nothing} talk={talk.map((one) => ({ ...one, versions: "versions" in one ? [...one.versions] : undefined }))} />);
+    expect(screen.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Brio · 1,234 credits");
+    expect(screen.getByText("Brio · 1 credit")).toBeVisible(); // also when somebody stopped it, so that the numbers add up
   });
 
   it("asks after five minutes whether to go on", () => {
@@ -329,12 +412,12 @@ describe("having it printed", () => {
     const onOpen = vi.fn();
     const card = { version, title: "Tray für Clips", page: "https://example.com/custom", onOpen };
     const { rerender } = render(<Printed {...card} wait={<p>Saving what you changed</p>} />);
-    const button = screen.getByRole("button", { name: "Have it printed" });
+    const button = screen.getByRole("button", { name: "Order a print" });
     await userEvent.click(button);
     expect(onOpen).toHaveBeenCalledOnce();
     expect(screen.queryByRole("link", { name: /Continue/ })).toBeNull(); // nobody gets the sizes of before
     rerender(<Printed {...card} wait={null} />);
-    expect(screen.getByRole("heading")).toHaveTextContent("Afterlight Engineering prints it and sends it to you");
+    expect(screen.getByRole("heading")).toHaveTextContent("Afterlight Engineering prints it and ships it to you");
     expect(saved).toEqual([]);
     await userEvent.click(screen.getByRole("link", { name: /Continue/ }));
     expect(saved).toEqual(["/api/designs/tray-1/1.3mf Tray-fur-Clips-v1.3mf"]);
@@ -353,7 +436,7 @@ describe("the AIs in the settings", () => {
 
   it("say of each one what is true, and what one can do", async () => {
     const works: AboutAI = { ...ai, version: "2.1", worked_at: new Date().toISOString(), models: [model("", "Opus 5.6", { thinking: ["low", "high"] })] };
-    render(<YourAI ais={[works, { ...codex, tried: true }, away, { ...codex, id: "gemini", name: "Gemini CLI", state: "failed", says: "It stopped." }]} does={does} />);
+    render(<YourAI ais={[works, { ...codex, tried: true }, away, { ...codex, id: "gemini", name: "Gemini CLI", state: "failed", says: "It stopped." }]} does={does} looksUp onLooksUp={vi.fn()} />);
     const used = within(screen.getByRole("region", { name: "In use" }));
     expect(used.getByText("It works. It last drew here just now.")).toBeVisible();
     await userEvent.click(used.getByRole("button", { name: "High" }));
@@ -368,8 +451,30 @@ describe("the AIs in the settings", () => {
     await waitFor(() => expect(does.test).toHaveBeenCalledExactlyOnceWith("codex"));
   });
 
+  it("may look things up on the web, which one can switch off, and it says what goes where", async () => {
+    const onLooksUp = vi.fn(async () => undefined);
+    const [claude, its] = [{ ...ai, looks_up: true }, { ...codex, looks_up: true }];
+    const { rerender } = render(<YourAI ais={[claude, its]} does={does} looksUp onLooksUp={onLooksUp} />);
+    const own = screen.getByRole("checkbox", { name: /Let it look things up on the web/ });
+    expect(own).toBeChecked();
+    expect(screen.getByText(/asked before it searches. What goes where stands under “What leaves this computer”/)).toBeVisible();
+    await userEvent.click(own);
+    expect(onLooksUp).toHaveBeenCalledExactlyOnceWith(false);
+    rerender(<YourAI ais={[{ ...claude, chosen: false }, { ...its, chosen: true }]} does={does} looksUp={false} onLooksUp={onLooksUp} />);
+    expect(screen.getByRole("checkbox", { name: /Let it look/ })).not.toBeChecked();
+    expect(screen.getByText(/programs of a plugin, it doesn’t search/)).toBeVisible();
+    rerender(<YourAI ais={[{ ...claude, chosen: false }, its, { ...codex, id: "cursor", name: "Cursor", chosen: true }]} does={does} looksUp onLooksUp={onLooksUp} />);
+    expect(screen.getByText(/This switch is for Claude Code, Codex and your own API key. Cursor can have web tools of its own. It asks you before/)).toBeVisible();
+    rerender(<YourAI ais={[{ ...key, chosen: true }]} does={does} looksUp onLooksUp={onLooksUp} />);
+    expect(screen.getByText(/Anthropic doesn’t let Claude search the web with this key/)).toBeVisible();
+    rerender(<YourAI ais={[{ ...key, chosen: true, looks_up: true }]} does={does} looksUp onLooksUp={onLooksUp} />);
+    expect(screen.getByText(/bills you one US cent for each search/)).toBeVisible();
+    rerender(<YourAI ais={[{ ...claude, looks_up: false }]} does={does} looksUp onLooksUp={onLooksUp} />);
+    expect(screen.getByText(/works in another way than Open Maker knows/)).toBeVisible();
+  });
+
   it("take a key in a field that hides it, and test it", async () => {
-    render(<YourAI ais={[key]} does={does} />);
+    render(<YourAI ais={[key]} does={does} looksUp onLooksUp={vi.fn()} />);
     expect(screen.queryByLabelText("Key from Anthropic")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add a key" }));
     const field = screen.getByLabelText("Key from Anthropic");

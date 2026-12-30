@@ -10,6 +10,7 @@ import { keys, useAround } from "./context";
 import { edgesOf, first, Floating, usePressElsewhere, walk } from "./Floating";
 import { aboveOrBelow, toTheSide } from "./place";
 import { Drawing, type Drawn } from "./signs";
+import { isHosted, useHosted } from "../lib/hosted";
 
 type Second = "design" | "slash" | "plugins";
 /** Printing with us belongs to the program. It is no plugin to anybody who looks, and nobody switches it off. */
@@ -35,6 +36,7 @@ export function PlusMenu({ below = false, backTo, onCommand }: PlusMenuProps) {
   const timer = useRef(0);
   const byKey = useRef(false);
   const plugins = usePlugins(open, onSwitched);
+  const hosted = useHosted();
 
   const close = () => {
     window.clearTimeout(timer.current);
@@ -103,7 +105,7 @@ export function PlusMenu({ below = false, backTo, onCommand }: PlusMenuProps) {
       {open ? (
         <Floating list={list} label="Add something" of="plus" onKeyDown={press} where={(size, window) => button.current && aboveOrBelow(button.current.getBoundingClientRect(), size, window, below ? "below" : "above")}>
           {line("files", "Add files or photos", onFiles, <kbd>{keys("U")}</kbd>, !ready)}
-          {line("folder", "Add folder", brought.folder, null, !brought.takes?.folder)}
+          {hosted ? null : line("folder", "Add folder", brought.folder, null, !brought.takes?.folder)}
           {more("design", "design", names.design)}
           {more("slash", "slash", names.slash)}
           {more("plugins", "plugins", names.plugins)}
@@ -180,7 +182,7 @@ function Plugins({ installed, wrong, onTurn, onMore }: ReturnType<typeof usePlug
       ))}
       {installed?.length === 0 ? <p>None yet</p> : null}
       {wrong ? <p className="red" role="alert">{wrong}</p> : null}
-      <button type="button" role="menuitem" onClick={onMore}><b>Get more</b></button>
+      <button type="button" role="menuitem" onClick={onMore}><b>{isHosted() ? "All plugins" : "Get more"}</b></button>
     </>
   );
 }
