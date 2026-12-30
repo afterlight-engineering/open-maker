@@ -41,7 +41,7 @@ If the start answer is lost, check the printer before confirming another start. 
 
 ## What the installed slicer needs
 
-Call `POST /api/slicing/slicers` with `{}`. Each entry in `slicers` has a `name`, `installed` flag and installation `link`. The `appimage` flag says whether a Linux AppImage may be selected. Only pass the absolute path of a slicer the person chose and trusts. Enabling an AI plugin does not install its desktop application. If no slicer is available, offer the 3MF download and the installation links.
+Call `POST /api/slicing/slicers` with `{}`. Each entry in `slicers` has a `name`, `installed` flag and installation `link`. The `appimage` flag says whether a Linux AppImage may be selected. Only pass the absolute path of a slicer the person chose and trusts. Before running an AppImage, Open Maker asks the person to select the same file in Zenity or KDialog. The approval lasts until the file changes or Open Maker closes. Enabling an AI plugin does not install its desktop application. If no slicer is available, offer the 3MF download and the installation links.
 
 The person must choose a matching filament printer in Open Maker and a printer, process and filament in their slicer. A custom build volume alone cannot identify a machine profile. A mismatch returns `slicing_wrong_printer`. An incompatible layer height returns `slicing_incompatible`.
 

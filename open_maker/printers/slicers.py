@@ -72,7 +72,10 @@ def _size(said: dict[str, Any]) -> list[float] | None:
 
     bed, high, each = _wide_and_deep(said["printable_area"]), _number(said["printable_height"]), said.get("extruder_printable_area")
     reach = [area for one in each if isinstance(one, str) and (area := _wide_and_deep(one.split(",")))] if isinstance(each, list) else []
-    return [*min(bed, max(reach, default=bed)), high] if bed and high else None
+    if not bed or not high:
+        return None
+    width, depth = max(reach, default=bed)
+    return [min(bed[0], width), min(bed[1], depth), high]
 
 
 def _page(home: Path, name: Any) -> dict[str, Any]:

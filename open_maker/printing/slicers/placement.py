@@ -46,8 +46,19 @@ def _supports(corners: np.ndarray) -> bool:
 
 
 def _bridges(corners: np.ndarray, heights: np.ndarray) -> float:
+    if not len(heights):
+        return 0
+    # Align the grid with the broadest upright face. Turning a bridge on the bed
+    # must not make its span longer just because the grid crosses it diagonally.
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    walls = normals[np.abs(normals[:, 2]) < 1e-8, :2]
+    if len(walls):
+        largest = walls[np.argmax(np.linalg.norm(walls, axis=1))]
+        if np.linalg.norm(largest) > 0:
+            x, y = largest / np.linalg.norm(largest)
+            corners = corners @ np.array([[x, -y, 0], [y, x, 0], [0, 0, 1]])
     lines = rays.grid(2, *rays.box_of(corners), fine=140)
-    if lines is None or not len(heights):
+    if lines is None:
         return 0
     through = rays.through(corners, lines)
     nx, ny = len(lines.u), len(lines.v)
@@ -71,6 +82,6 @@ def _short(gaps: np.ndarray, solid: np.ndarray, pitch: float) -> np.ndarray:
     for row, gap in enumerate(gaps):
         edges = np.flatnonzero(np.diff(np.r_[False, gap, False]))
         for left, right in zip(edges[::2], edges[1::2], strict=True):
-            if left and right < len(gap) and (right - left) * pitch <= 10 and solid[row, left - 1] and solid[row, right]:
+            if left and right < len(gap) and (right - left) * pitch <= 10 + 1e-6 and solid[row, left - 1] and solid[row, right]:
                 bridged[row, left:right] = True
     return bridged

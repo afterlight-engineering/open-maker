@@ -324,6 +324,28 @@ def test_each_bed_gets_its_own_slice_and_totals(ask: Ask, maker: Maker, used_set
     assert ask("/api/slicing/estimate", {**given, "plate": 3})[0] == 422
 
 
+def test_a_new_mesh_during_slicing_leaves_no_prepared_job(
+    ask: Ask, maker: Maker, used_settings: list[Presets], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_printing_plugins(maker, tmp_path)
+    install(maker.plugins, None, f"{REVIEW_OWNER}/pretend-printer")
+    allow(maker.plugins, "pretend-printer")
+    panel = ask("/api/printing/open", {"printer": "pretend-printer"})[1]["data"]["panel"]["id"]
+    assert ask("/api/printer", {"name": A1})[0] == 200
+    design = a_block(maker, 20, 20, 20)
+    replacement = maker.designs.version(a_block(maker, 25, 25, 25), 1).stl
+    request = {"design": design.id, "number": 1, "slicer": "Bambu Studio", "use": "every_day", "panel": panel}
+
+    def changed(command: list[str], folder: Path, model: bytes, presets: Presets, running: bambu.Running) -> Path:
+        (design.folder / "1" / "part.stl").write_bytes(replacement)
+        return sliced(folder / "sliced.3mf")
+
+    monkeypatch.setattr(bambu, "_slice", changed)
+    assert ask("/api/printing/slice", request)[0] == 409
+    assert ask("/api/printing")[1]["data"]["panel"]["job"] is None
+    assert ask("/api/printing/slice", request)[0] == 200
+
+
 def test_a_native_job_uses_a_private_slice_and_can_finish_on_a_plugin(
     ask: Ask, maker: Maker, used_settings: list[Presets], tmp_path: Path,
 ) -> None:
@@ -371,7 +393,8 @@ def test_advice_uses_the_selected_provider_with_only_print_information(
     original = api_key._heard
     requests = []
 
-    def capture(request: Any, turn: Turn) -> Any:
+    def capture(request: Any, turn: Turn, web: object | None = None) -> Any:
+        assert web is None  # A print recommendation must never start a web search.
         requests.append(request.keywords)
         return original(request, turn)
 
@@ -397,3 +420,58 @@ def test_oversized_design_and_missing_slicer_report_background_errors(
         until(lambda ticket=ticket: ask("/api/slicing/status", ticket)[1]["data"]["state"] == "failed")
         assert ask("/api/slicing/status", ticket)[1]["data"]["error"]["code"] == code
     assert not used_settings
+
+
+@pytest.mark.parametrize("angle", [15, 30, 45, 70])
+def test_turning_a_bridge_on_the_bed_keeps_the_same_span(angle: int) -> None:
+    c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+    turn = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    for gap in (2, 3):
+        rotated = (np.asarray(bridge(gap)) @ turn).tolist()
+        assert placement.options(rotated)[0] is (gap == 3)
+
+
+def test_replacing_a_cached_slice_triggers_a_fresh_measurement(ask: Ask, maker: Maker, used_settings: list[Presets]) -> None:
+    design = a_block(maker, 20, 20, 20)
+    assert ask("/api/printer", {"name": A1})[0] == 200
+    request = {"design": design.id, "number": 1, "slicer": "Bambu Studio", "use": "every_day"}
+    before = ask("/api/slicing/estimate", request)
+    assert before[0] == 200
+    cached = next((design.folder / "1").glob("slice-*.3mf"))
+    sliced(cached, '<config><plate><metadata key="prediction" value="1000"/><metadata key="weight" value="3.7"/></plate></config>')
+    assert ask("/api/slicing/estimate", request) == before
+    assert len(used_settings) == 2
+    large = a_block(maker, 300, 300, 300)
+    (design.folder / "1" / "part.stl").write_bytes(maker.designs.version(large, 1).stl)
+    assert ask("/api/slicing/estimate", request)[1]["error"]["code"] == "too_large"
+    assert len(used_settings) == 2
+
+
+def test_the_linux_picker_is_only_looked_up_in_system_folders(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
+    def missing(program: str) -> None:
+        asked.append(program.replace(chr(92), "/"))
+
+    monkeypatch.setattr(bambu.programs, "find", missing)
+    with pytest.raises(MakerError, match="Zenity or KDialog"):
+        bambu._choose_image()
+    assert {name.rsplit("/", 1)[1] for name in asked} == {"zenity", "kdialog"}
+    assert all(name.rsplit("/", 1)[0] in bambu.ask_linux.WHERE.split(":") for name in asked)
+
+
+def test_appimage_approval_is_local_and_expires_when_the_file_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "OrcaSlicer.AppImage"
+    file.write_bytes(b"first")
+    answers = iter((None, tmp_path, file, None, file))
+    monkeypatch.setattr(bambu, "_choose_image", lambda: next(answers))
+    running = bambu.Running()
+    for _ in range(2):
+        with pytest.raises(MakerError, match="same trusted"):
+            running.approve_image(file)
+    running.approve_image(file)
+    running.approve_image(file)
+    file.write_bytes(b"other")
+    with pytest.raises(MakerError, match="same trusted"):
+        running.approve_image(file)
+    running.approve_image(file)
