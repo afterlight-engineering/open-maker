@@ -52,9 +52,9 @@ async function opened(hook: Partial<WholeDesign> = {}, printing?: (path: string)
     await waitFor(() => expect(answers).toHaveLength(1));
     return answers[0];
   };
-  const review = async (id: string, at = 6) => {
+  const review = async (id: string, at = 6, token = "retained") => {
     await waitFor(() => expect(give).toBeDefined());
-    await act(async () => give({ at, changed: [], wish: { number: at, design: id, title: id, by: "Claude", review: "retained" } }));
+    await act(async () => give({ at, changed: [], wish: { number: at, design: id, title: id, by: "Claude", review: token } }));
   };
   return { finishes, review, answers };
 }
@@ -171,4 +171,44 @@ it("keeps the download when only the layer preview failed", async () => {
   expect(answers).toEqual([null]);
   expect(screen.getByRole("link", { name: "Download plate 1 .gcode" })).toHaveAttribute("href", "/api/printing/download?job=plate-1&format=gcode");
   expect(printing).toHaveBeenCalledTimes(2);
+});
+
+it.each(["opened", "dismissed", "expired"])("keeps a second waiting slice after the first is %s", async action => {
+  const printing = vi.fn(async (path: string) => {
+    if (path !== "/api/printing/review") return says({ layers: [layer, layer] });
+    if (action === "expired" && reviews().length === 1) throw new Error("Expired");
+    return says(reviewed(reviews().at(-1)?.design ?? ""));
+  });
+  const { review, answers } = await opened({}, printing);
+  const reviews = () => vi.mocked(fetch).mock.calls.flatMap(([path, init]) =>
+    path === "/api/printing/review" ? [JSON.parse(String(init?.body)) as { design: string; review: string }] : []);
+  const field = document.querySelector<HTMLInputElement>(".strip input")!;
+  act(() => field.focus());
+  fireEvent.input(field, { target: { value: "In progress" } });
+  await review("Tray", 6, "first");
+  await waitFor(() => expect(answers).toEqual([false]));
+  await review("Hook", 7, "second");
+  await waitFor(() => expect(answers).toEqual([false, false]));
+  expect(screen.getByText(/sliced “Tray”/)).toBeVisible();
+  expect(screen.getByText("1 more")).toBeVisible();
+  expect(reviews()).toEqual([]);
+  const next = () => screen.getByRole("button", { name: "Review slice" });
+  const dismiss = () => fireEvent.click(document.querySelector<HTMLButtonElement>(".outside [aria-label='Close']")!);
+  if (action === "dismissed") dismiss();
+  else {
+    fireEvent.click(next());
+    if (action === "expired") {
+      await screen.findByText(/Couldn’t open this slice/);
+      dismiss();
+    } else await waitFor(() => expect(title()).toBe("Tray"));
+  }
+  expect(await screen.findByText(/sliced “Hook”/)).toBeVisible();
+  fireEvent.click(next());
+  await waitFor(() => expect(title()).toBe("Hook"));
+  await waitFor(() => expect(screen.queryByText("Review slice")).toBeNull());
+  expect(reviews()).toEqual([
+    ...(action === "dismissed" ? [] : [{ design: "Tray", review: "first" }]),
+    { design: "Hook", review: "second" },
+  ]);
+  expect(answers).toEqual([false, false]);
 });

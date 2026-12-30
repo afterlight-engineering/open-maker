@@ -85,7 +85,7 @@ class Slicing:
     def _check_review(self, item: Artifact, *, source: str | None = None) -> None:
         design = self.maker.designs.open(item.setup["design"])
         version = self.maker.designs.version(design, item.setup["number"])
-        chosen = printer.chosen(self.maker.settings, design)
+        chosen = printer.chosen(self.maker.settings, design, for_slice=True)
         if source and source != agent.stamp(str(version.folder), item.state):
             raise agent.changed()
         if design.shown != version.number or item.state != _review_state(design, version, chosen):
@@ -196,12 +196,8 @@ class Slicing:
         if not design.shown or design.archived or setup.get("number", design.shown) != design.shown:
             raise agent.changed()
         setup["number"] = design.shown
-        chosen = printer.chosen(self.maker.settings, design)
+        chosen = printer.chosen(self.maker.settings, design, for_slice=True)
         available = self.maker.slicers.installed()
-        overrides = self.maker.settings.get("own_printers")
-        if isinstance(overrides, dict) and design.id in overrides and not printer.sound(overrides[design.id]):
-            # A removed slicer must not quietly redirect the design to the workshop printer.
-            chosen = None
         result = {"design": design.id, "number": design.shown}
         if not chosen or not chosen["name"] or chosen["kind"] != "filament":
             return {**result, "state": "needs_input", "code": "slicer_printer"}
@@ -281,8 +277,10 @@ class Slicing:
         _validate(given, operation)
         design = self.maker.designs.open(given.get("design"))
         version = self.maker.designs.version(design, given.get("number"))
-        chosen = printer.chosen(self.maker.settings, design)
+        chosen = printer.chosen(self.maker.settings, design, for_slice=True)
         if not chosen or chosen["kind"] != "filament":
+            if planned is not None:
+                raise MakerError(409, "printer_changed", "The chosen printer changed. Check the settings again.")
             if operation == "supports":
                 return {"supports": None}
             raise MakerError(422, "slicer_printer", "Choose a filament printer before slicing.")
@@ -305,7 +303,7 @@ class Slicing:
             if identity is not None and self.maker.ais.advice_identity() != identity:
                 raise advice_changed()
             current = self.maker.designs.open(design.id)
-            if printer.chosen(self.maker.settings, current) != chosen:
+            if printer.chosen(self.maker.settings, current, for_slice=True) != chosen:
                 raise MakerError(409, "printer_changed", "The chosen printer changed. Slice again.")
             if current.shown != version.number or _state(current, self.maker.designs.version(current, version.number), geometry) != initial:
                 raise MakerError(409, "design_changed", "The design changed. Save it and slice again.")

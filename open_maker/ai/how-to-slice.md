@@ -32,7 +32,7 @@ Stop if the same finding recurs, the fix is unsupported or a requested dimension
 
 ## Report and hand over
 
-On **done**, name the version, printer, setup and assumptions. Report the selected plates, layers per plate, estimated time and grams, and any warnings or omitted details. Keep unknowns explicit. These are estimates. You have seen the model and the slicer's summary, not inspected every toolpath or tested a print.
+On **done**, name the version, printer, setup and assumptions. Report the selected plates, layers per plate, estimated time and grams, and any warnings or omitted details. For each plate, report any G-code mismatch or incomplete check from `readback`, including which settings differ. A completed slice alone does not verify the file. Keep unknowns explicit. These are estimates. You have seen the model and the slicer's summary, not inspected every toolpath or tested a print.
 
 If the person wants a preview, call `open_window` once with that design and the returned review. Only **opened** confirms the preview. For **pending**, point to the notice in Open Maker. For **unconfirmed** or an error, explain what could not be verified. Never substitute a plain design window. For a summary alone, leave the window closed. The files are temporary until the person downloads them. They decide when to print.
 

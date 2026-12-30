@@ -172,7 +172,15 @@ class SliceCalls:
         summaries = []
         for row in rows:
             summary = {key: row[key] for key in ("plate", "layers", "seconds", "grams", "supports", "brim")}
-            warnings = row["warnings"]
+            # Only share the local check's numeric settings and issue codes, never file contents.
+            report = row.get("readback")
+            warnings = list(row["warnings"])
+            if report:
+                summary["readback"] = {key: report[key] for key in ("status", "issues", "settings")}
+                if report["status"] == "mismatch":
+                    warnings.insert(0, "G-code differs from the requested settings. Check this plate in Preview.")
+                elif report["status"] == "incomplete":
+                    warnings.insert(0, "Some G-code settings could not be verified. Check this plate in Preview.")
             summary.update(warnings=warnings[:12], warnings_omitted=max(0, len(warnings) - 12))
             if "profile" in row:
                 profile = dict(row["profile"])

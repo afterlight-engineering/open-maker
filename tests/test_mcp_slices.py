@@ -238,6 +238,31 @@ def test_draw_and_review_in_the_desktop_owner(server: Server, maker: Maker, adap
         agent.leave()
 
 
+@pytest.mark.parametrize(("walls", "expected"), [(2, "match"), (3, "mismatch"), (None, "incomplete")])
+def test_agent_gets_file_checks_without_raw_gcode(visitor: Visitors, maker: Maker, adapter: Plates,
+                                                monkeypatch: pytest.MonkeyPatch, walls: int | None, expected: str) -> None:
+    import test_slice_batch
+
+    config = b"; CONFIG_BLOCK_START\n; layer_height = 0.2\n; sparse_infill_density = 15%\n; enable_support = 0\n"
+    if walls:
+        config += f"; wall_loops = {walls}\n".encode()
+    monkeypatch.setattr(test_slice_batch, "CODE", config + b"; private note\n; CONFIG_BLOCK_END\n" + test_slice_batch.CODE)
+    monkeypatch.setattr(adapter, "here", lambda: {"name": "Test", "version": "1", "capabilities": {
+        "schema": 1, "options": ["layer_height", "wall_loops", "sparse_infill_density"]}})
+    plan = call(visitor, "plan_slice", design=request_for(maker, 2)["design"], supports=False)
+    ticket = call(visitor, "slice", plan=plan["plan"], all_plates=True)
+    until(lambda: not maker.slicing.jobs.busy)
+    done = call(visitor, "slice_status", **ticket)
+    assert done["state"] == "done" and len(done["plates"]) == 2
+    assert "private note" not in str(done) and "job" not in str(done)
+    for plate in done["plates"]:
+        report = plate["readback"]
+        assert report["status"] == expected
+        assert report["issues"] == (["wall_loops"] if walls == 3 else [] if walls else ["settings_missing"])
+        assert report["settings"].get("wall_loops") == walls
+        assert bool(plate["warnings"]) == (expected != "match")
+
+
 def test_failed_batch_is_safe_for_chat(visitor: Visitors, maker: Maker, adapter: Plates) -> None:
     adapter.error_at = 2
     plan = call(visitor, "plan_slice", design=request_for(maker, 2)["design"])
