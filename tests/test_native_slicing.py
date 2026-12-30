@@ -78,7 +78,8 @@ def test_linux_orca_appimage_profiles_are_a_fallback(tmp_path: Path, monkeypatch
         assert engine and engine.profiles != profiles
     (tmp_path / "AppRun").touch()
     engine = bambu.available("OrcaSlicer")
-    assert engine and engine.profiles == profiles
+    # A case-insensitive volume can return the same directory as Resources.
+    assert engine and engine.profiles.samefile(profiles)
     local = executable.parent / "resources" / "profiles"
     local.mkdir(parents=True)
     engine = bambu.available("OrcaSlicer")
