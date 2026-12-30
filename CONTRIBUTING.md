@@ -61,7 +61,7 @@ Everything that we take from others is locked to one version and to the checksum
 
 ## What GitHub checks
 
-Everything is checked in your pull request, and it can be merged once **All checks** is green. That takes a few minutes. After the merge nothing runs a second time, so your branch has to contain the newest `main`: if it doesn't, press *Update branch* on the page of your pull request.
+Everything is checked in your pull request, and it can be merged once **All checks** and **Your rights and ours** are green. The second one only looks whether you ticked the last box of the pull request, as [Your rights and ours](#your-rights-and-ours) says. That takes a few minutes. After the merge nothing runs a second time, so your branch has to contain the newest `main`: if it doesn't, press *Update branch* on the page of your pull request.
 
 Somebody else reads every pull request before it is merged, so please make that easy: say what is different now, and show it with a screenshot or a small diagram.
 
@@ -109,3 +109,16 @@ By sending a change you say that it is yours to give, and you agree to two thing
 2. **We may also use it and pass it on under other terms.** “We” is Opus Aether Private Limited, trading as Afterlight Engineering. That covers our own apps and our web version, licences for companies that can't use the AGPL, and another open licence later. You give us this right for good, for the whole world and free of charge, together with any patents of yours that your change needs, and we may pass it on to others.
 
 Your change stays yours. You keep your copyright and may use it elsewhere in any way you like. What people have received under the AGPL stays under the AGPL, whatever we do.
+
+**You agree by ticking the last box of your pull request:** “It is mine to give”. A check called *Your rights and ours* stays red until you do, and turns green by itself once you save the text. If your pull request has no such box, the check says which line to add.
+
+### Why we ask for the second point
+
+Many open projects don’t ask for it, so here is why we do.
+
+- **Open Maker is paid for by things we sell:** our apps, our web version, and licences for companies whose rules don't let them use the AGPL. Without this right we couldn't put your change into them, and we would have to keep a version of Open Maker without it.
+- **We could change the licence one day,** for example to a more permissive open one. Without this right we would have to find and ask everybody who ever sent a change, or take their work out.
+- **It is not a transfer.** Your copyright stays yours, and you may do with your change whatever you like, also give it to somebody else.
+- **What is out stays out.** Every version that people received under the AGPL stays under the AGPL for them. Nothing we do takes that back.
+
+Have a question about it, or does your employer have to agree first? Ask us before you send the change: hello@afterlight.engineering.

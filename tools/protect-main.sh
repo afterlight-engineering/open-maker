@@ -7,7 +7,7 @@
 # 1. Nobody can delete `main` or force a push to it, not even an owner.
 # 2. Whatever comes into `main` comes with a pull request and green checks, as one single commit, and nobody pushes to it, not even an owner.
 #
-# "All checks" has to be green, the Mac's tests among them, and the branch has to have the newest `main` in it. So what is merged
+# "All checks" and "Your rights and ours" have to be green, the Mac's tests among them, and the branch has to have the newest `main` in it. So what is merged
 # is exactly what was checked, and nothing has to run again afterwards. If no Mac comes at GitHub's for hours, an owner can merge
 # without: that is what `bypass_actors` is for, and it holds for pull requests only. With many people at work, look at GitHub's
 # merge queue instead of the up-to-date branch. No approval is asked for: nobody can approve a pull request of their own, and as
@@ -81,7 +81,10 @@ rule "main: pull request and green checks" <<'RULE'
       "type": "required_status_checks",
       "parameters": {
         "strict_required_status_checks_policy": true,
-        "required_status_checks": [{ "context": "All checks", "integration_id": 15368 }]
+        "required_status_checks": [
+          { "context": "All checks", "integration_id": 15368 },
+          { "context": "Your rights and ours", "integration_id": 15368 }
+        ]
       }
     }
   ]

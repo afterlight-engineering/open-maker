@@ -1,0 +1,33 @@
+# Whether the person who sends a pull request agrees to "Your rights and ours" in CONTRIBUTING.md (tools/rights.py).
+#
+# It stands apart from ci.yml because it runs again whenever the text of the pull request changes: somebody who ticks the box later
+# shouldn't have to wait for all the other checks a second time. Dependabot is a program, and agrees to nothing.
+name: Your rights and ours
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rights:
+    name: Your rights and ours
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/rights.py
+          sparse-checkout-cone-mode: false
+      - name: The box is ticked
+        run: python3 tools/rights.py
+        env:
+          PULL_REQUEST: ${{ github.event.pull_request.body }}
