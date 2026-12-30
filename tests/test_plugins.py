@@ -782,6 +782,12 @@ def test_on_a_server_those_that_need_a_computer_have_their_card_and_nothing_else
     assert there.all() == [*works, *away] and there.settings.get("plugins") == before and not there.at_work and github.asked == []
 
 
+def test_a_server_starts_with_the_usual_plugins_when_the_setting_is_malformed(tmp_path: Path) -> None:
+    settings = Settings(tmp_path / "settings")
+    settings.set(plugins=True)
+    assert Plugins(settings, own_computer=False).all() == Plugins(Settings(tmp_path / "fresh"), own_computer=False).all()
+
+
 def test_settings_that_say_otherwise_start_nothing_on_a_server(tmp_path: Path) -> None:
     """They may come from a computer where it was on and allowed."""
 

@@ -152,8 +152,8 @@ class Plugins:
     def _listed(self) -> dict[str, dict[str, Any]]:
         """Those of our list that can be used here."""
 
-        there = self.settings.get("plugins")  # on a server also those that whoever runs it has put there, with their picture and our words
-        return {one["name"]: one for one in self._our_list() if self.own_computer or ((_ships(one) or one["name"] in (there or {})) and not _needs_a_computer(one))}
+        there = _named(self.settings.get("plugins"))  # on a server also those that whoever runs it has put there, with their picture and our words
+        return {one["name"]: one for one in self._our_list() if self.own_computer or ((_ships(one) or one["name"] in there) and not _needs_a_computer(one))}
 
     def _only_in_the_app(self) -> dict[str, dict[str, Any]]:
         """On a server those of our list that need a computer of one's own. They have a card there, and nothing else."""
