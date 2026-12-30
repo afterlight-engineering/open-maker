@@ -43,7 +43,8 @@ def _stamp(bundle: Path) -> bytes:
     def visit(folder: str) -> None:
         with os.scandir(folder) as entries:
             for entry in sorted(entries, key=lambda item: item.name):
-                info = entry.stat(follow_symlinks=False)
+                # Directory listings on Windows can lag behind the file itself.
+                info = os.stat(entry.path, follow_symlinks=False)
                 digest.update(repr((entry.path, info.st_dev, info.st_ino, info.st_mode, info.st_size,
                                     info.st_mtime_ns, info.st_ctime_ns)).encode())
                 if entry.is_dir(follow_symlinks=False):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import plistlib
 import socket
 import sys
@@ -433,16 +434,25 @@ time.sleep({0 if how == "exit" else 10})
 
 @pytest.mark.parametrize("name", ["OrcaSlicer", "Bambu Studio"])
 def test_unchanged_mac_profiles_share_one_probe_but_launch_still_verifies(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Even consecutive edits of the same size need distinct timestamps on every test filesystem.
+    modified = 1_700_000_000
+
+    def write(path: Path, data: bytes) -> None:
+        nonlocal modified
+        modified += 2
+        path.write_bytes(data)
+        os.utime(path, (modified, modified))
+
     contents = tmp_path.resolve() / "Studio.app/Contents"
     executable = contents / "MacOS/Studio"
     executable.parent.mkdir(parents=True)
-    executable.write_bytes(b"app")
+    write(executable, b"app")
     plist = contents / "Info.plist"
-    plist.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "2.5.0"}))
+    write(plist, plistlib.dumps({"CFBundleShortVersionString": "2.5.0"}))
     profiles = contents / "Resources/profiles"
     profiles.mkdir(parents=True)
     profile = profiles / "vendor.json"
-    profile.write_bytes(b"one")
+    write(profile, b"one")
     calls = []
 
     def verify(command, **kwargs):
@@ -450,7 +460,7 @@ def test_unchanged_mac_profiles_share_one_probe_but_launch_still_verifies(name: 
         if profile.read_bytes() == b"bad":
             raise OSError
         if profile.read_bytes() == b"updating":
-            profile.write_bytes(b"new")
+            write(profile, b"new")
 
     monkeypatch.setattr(mac.subprocess, "run", verify)
 
@@ -459,19 +469,19 @@ def test_unchanged_mac_profiles_share_one_probe_but_launch_still_verifies(name: 
 
     assert probe() == probe() == "2.5.0"
     assert len(calls) == 1
-    profile.write_bytes(b"bad")
+    write(profile, b"bad")
     for _ in range(2):
         with pytest.raises(MakerError, match="verify"):
             probe()
     assert len(calls) == 3
-    profile.write_bytes(b"two")
+    write(profile, b"two")
     assert probe() == "2.5.0"
-    executable.write_bytes(b"updated")
+    write(executable, b"updated")
     assert probe() == "2.5.0"
-    plist.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "2.6.0"}))
+    write(plist, plistlib.dumps({"CFBundleShortVersionString": "2.6.0"}))
     assert probe() == "2.6.0"
     assert len(calls) == 6
-    profile.write_bytes(b"updating")
+    write(profile, b"updating")
     with pytest.raises(MakerError, match="changed"):
         probe()
     assert probe() == "2.6.0"
