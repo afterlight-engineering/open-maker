@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from ..engine.errors import MakerError
 from ..printers import printer
 from . import process as controls
-from .result import checked, text
+from .result import checked, existing, text
 from .sockets import Unseen, Use
 from .tools import SlicerTools
 
@@ -47,10 +47,11 @@ class Session:
             raise MakerError(422, "slice_settings", "Check the material and slice settings.")
         edits = controls.validate({} if process is None else process, self.info["options"])
         profile = text(self.adapter.settings(self._printer, material, use, process=edits))
+        before = existing(model.parent)
         self.check()
         result = self.adapter.slice([model], profile, supports, brim)
         self.check()
-        return checked(result, model)
+        return checked(result, model, before)
 
     def close(self) -> None:
         with self._closing:
