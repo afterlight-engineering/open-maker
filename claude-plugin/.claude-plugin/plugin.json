@@ -1,7 +1,7 @@
 {
   "name": "open-maker",
   "displayName": "Open Maker",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Design a part in Open Maker, or ask Claude to slice a saved design and show you the print preview. Needs the free Open Maker app. Slicing also needs OrcaSlicer or Bambu Studio.",
   "author": { "name": "Afterlight Engineering", "email": "hello@afterlight.engineering", "url": "https://afterlight.engineering" },
   "homepage": "https://open-maker.app/",
