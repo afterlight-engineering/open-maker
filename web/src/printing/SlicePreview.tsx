@@ -1,27 +1,37 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ask } from "../api/client";
-import { Choice } from "../components/Choice";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { GcodePanel, type Command, type Ending } from "./GcodePanel";
+import { ask, Trouble } from "../api/client";
 import { Icon } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import { Slider } from "../components/Slider";
+import { below } from "../lib/below";
 import { said } from "../state";
 import { pathColour, type SliceLayer } from "./SlicePaths";
+import type { PlateOverview } from "./usePlates";
 import "./slice-preview.css";
 
 export interface SliceSource {
-  job: string;
+  job?: string | undefined;
+  onExpired?: () => void;
+  onInspected?: (loaded: boolean) => void;
+  arranged?: PlateOverview | undefined;
+  nozzle?: number | undefined;
   colour?: string;
   plate: readonly number[];
   batch?: {
     id: string;
-    plates: { name: string; warning: boolean }[];
+    plates: { name: string; job?: string | undefined; warnings: string[] }[];
     selected: number;
+    readOnly?: boolean;
     choose: (plate: number) => void;
   } | undefined;
 }
 
 interface SliceView {
+  code: boolean;
   layers: SliceLayer[];
+  endings?: Ending[] | undefined;
   stride: number;
   layer: number;
   only: boolean;
@@ -30,26 +40,31 @@ interface SliceView {
   byFeature: boolean;
 }
 
-type Result = { job: string; view: SliceView } | { job: string; error: string };
+type Result = { job: string; view: SliceView } | { job: string; error: string; expired: boolean };
+
+function failure(error: unknown) {
+  return { error: said(error), expired: error instanceof Trouble && error.code === "unknown_slice" };
+}
 
 // Keep one full-resolution layer alongside the sampled overview. While scrubbing,
-// read only the layer where the slider comes to rest.
+// show indexed moves immediately and fetch full geometry only when it settles.
 function useDetail(job: string | undefined, layer: number | undefined) {
-  const [detail, setDetail] = useState<{ job: string; layer: number; data?: SliceLayer; error?: string }>();
+  const [detail, setDetail] = useState<{ job: string; layer: number; data?: SliceLayer; commands?: Command[] | undefined; error?: string; expired?: boolean }>();
   const active = detail && detail.job === job && detail.layer === layer ? detail : undefined;
   const loaded = active?.data;
   useEffect(() => {
     if (!job || !layer || loaded) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void ask<{ layers: [SliceLayer] }>(`/api/printing?preview=${encodeURIComponent(job)}&layer=${layer}`, undefined, controller.signal).then(
-        ({ layers }) => { if (!controller.signal.aborted) setDetail({ job, layer, data: layers[0] }); },
-        (error: unknown) => { if (!controller.signal.aborted) setDetail({ job, layer, error: said(error) }); },
+      void ask<{ layers: [SliceLayer]; commands?: Command[] }>(`/api/printing?preview=${encodeURIComponent(job)}&layer=${layer}`, undefined, controller.signal).then(
+        ({ layers, commands }) => { if (!controller.signal.aborted) setDetail({ job, layer, commands, data: layers[0] }); },
+        (error: unknown) => { if (!controller.signal.aborted) setDetail({ job, layer, ...failure(error) }); },
       );
-    }, 80);
+    }, 160);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [job, layer, loaded]);
-  return active;
+  // Never show commands from another file while the selected layer loads.
+  return { active, displayed: detail?.job === job && layer ? detail : undefined };
 }
 
 export function useSliceInspection(job: string | undefined, colour: string | undefined, batch?: string) {
@@ -67,48 +82,51 @@ export function useSliceInspection(job: string | undefined, colour: string | und
   const loaded = result && "view" in result ? result.job : undefined;
   useEffect(() => {
     if (!batch || result?.job !== job || !result || !("view" in result)) return;
-    const { layer, progress, only, byFeature, hidden } = result.view;
-    positions.current.set(result.job, { layer, progress, only, byFeature, hidden });
+    const { layer, progress, only, byFeature, hidden, code } = result.view;
+    positions.current.set(result.job, { layer, progress, only, byFeature, hidden, code });
   }, [batch, job, result]);
   useEffect(() => {
     if (!job || job === loaded) return;
     const controller = new AbortController();
-    void ask<{ layers: SliceLayer[]; stride?: number }>(`/api/printing?preview=${encodeURIComponent(job)}`, undefined, controller.signal).then(
-      ({ layers, stride = 1 }) => {
-        if (!controller.signal.aborted) setResult({
-          job, view: { layers, stride, layer: layers.length, only: false, progress: 100, hidden: new Set(["Travel"]), byFeature: false, ...positions.current.get(job) },
+    void ask<{ layers: SliceLayer[]; endings?: Ending[]; stride?: number }>(`/api/printing?preview=${encodeURIComponent(job)}`, undefined, controller.signal).then(
+      ({ layers, endings, stride = 1 }) => {
+        if (controller.signal.aborted) return;
+        if (!layers.length) {
+          setResult({ job, error: "No layers are available to preview.", expired: false });
+          return;
+        }
+        setResult({
+          job, view: { layers, endings, stride, code: false, layer: layers.length, only: false, progress: 100, hidden: new Set(["Travel"]), byFeature: false, ...positions.current.get(job) },
         });
       },
-      (error: unknown) => { if (!controller.signal.aborted) setResult({ job, error: said(error) }); },
+      (error: unknown) => { if (!controller.signal.aborted) setResult({ job, ...failure(error) }); },
     );
     return () => controller.abort();
   }, [job, loaded]);
   const found = result?.job === job ? result : undefined;
-  const base = found && "view" in found ? found.view : undefined;
+  const view = found && "view" in found ? found.view : undefined;
   // The overview includes every stride-th layer and always the top layer.
-  const wanted = base && base.layer !== base.layers.length && base.layer % base.stride ? base.layer : undefined;
-  const detail = useDetail(job, wanted);
-  const overview = base?.layers;
-  const layers = useMemo(() => {
-    if (!overview || !detail?.data) return overview;
-    const copy = overview.slice();
-    copy[detail.layer - 1] = detail.data;
-    return copy;
-  }, [overview, detail]);
-  const view = base && layers ? { ...base, layers } : undefined;
-  const status = wanted && !detail ? "Reading layer…" : detail?.error;
-  const roles = useMemo(() => [...new Set(layers?.flatMap((one) => Object.keys(one.paths)))].sort(), [layers]);
-  const current = view?.layers[view.layer - 1];
+  const wanted = view && view.layer !== view.layers.length && view.layer % view.stride ? view.layer : undefined;
+  const { active: detail, displayed } = useDetail(job, view?.code ? view.layer : wanted);
+  const layers = view?.layers;
+  const overviewRoles = useMemo(() => [...new Set(layers?.flatMap((one) => Object.keys(one.paths)))].sort(), [layers]);
+  // A skipped layer gets its own draw buffers. Never re-upload the overview just to
+  // add or remove a single high-resolution layer while scrubbing.
+  const extra = wanted ? detail?.data : undefined;
+  const overlay = useMemo(() => extra ? { layers: [extra], roles: Object.keys(extra.paths) } : undefined, [extra]);
+  const roles = overlay ? [...new Set([...overviewRoles, ...overlay.roles])].sort() : overviewRoles;
+  const current = extra ?? view?.layers[view.layer - 1];
   const visible = useMemo(() => pathsThrough(current?.moves ?? [], view?.progress ?? 100), [current, view?.progress]);
   const update = (change: Partial<SliceView>) => {
     setResult((previous) => previous?.job === job && previous && "view" in previous
       ? { ...previous, view: { ...previous.view, ...change } } : previous);
   };
-  return { view, status, roles, current, visible, filament: view?.byFeature ? undefined : colour, error: found && "error" in found ? found.error : undefined, update };
+  const expired = detail?.expired || (found && "expired" in found && found.expired);
+  return { view, expired, roles, overviewRoles, overlay, current, visible, commands: displayed?.commands, commandLayer: displayed?.layer, codeError: detail?.error, filament: view?.byFeature ? undefined : colour, error: found && "error" in found ? found.error : undefined, update };
 }
 
 function pathsThrough(moves: SliceLayer["moves"], progress: number) {
-  let left = Math.floor(moves.reduce((sum, [, count]) => sum + count, 0) * progress / 100);
+  let left = Math.floor(moves.reduce((sum, [, count]) => sum + count, 0) * progress / 100 + 1e-7);
   const visible = new Map<string, number>();
   for (const [role, count] of moves) {
     if (left <= 0) break;
@@ -119,79 +137,146 @@ function pathsThrough(moves: SliceLayer["moves"], progress: number) {
   return visible;
 }
 
-function PlateSwitch({ batch }: { batch: NonNullable<SliceSource["batch"]> }) {
+const features = new Map([
+  ["Outer wall", "The outside of the print."],
+  ["Inner wall", "Extra outlines inside the shell."],
+  ["Overhang wall", "Edges that extend past the layer below."],
+  ["Bottom surface", "The underside of the print."],
+  ["Top surface", "The visible upper skin."],
+  ["Sparse infill", "The open pattern inside the print."],
+  ["Internal solid infill", "Dense fill inside the print."],
+  ["Gap infill", "Fills narrow spaces between walls."],
+  ["Bridge", "Strands stretched across a gap."],
+  ["Internal Bridge", "Strands spanning a gap inside the print."],
+  ["Support", "Removable material under overhangs."],
+  ["Support interface", "Where supports meet the print."],
+  ["Brim", "A rim that holds the print to the plate."],
+  ["Skirt", "A loop that primes the nozzle."],
+  ["Travel", "Nozzle movement without printing."],
+  ["Extrusion", "Other moves that lay down filament."],
+]);
+
+function VisibleFeatures({ roles, filament, hidden, change }: {
+  roles: string[]; filament: string | undefined; hidden: Set<string>; change: (next: Set<string>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="slice-features" aria-expanded={open} onClick={() => setOpen(!open)}>
+      Visible features <Icon name={open ? "up" : "down"} size="small" />
+    </button>
+    {open && roles.map(role => <label key={role} className="switch slice-check">
+      <input type="checkbox" aria-label={role} aria-description={features.get(role)} checked={!hidden.has(role)} onChange={(event) => {
+        const next = new Set(hidden);
+        if (event.target.checked) next.delete(role);
+        else next.add(role);
+        change(next);
+      }} />
+      <span>
+        <span className="slice-swatch" style={{ backgroundColor: pathColour(role, filament) }} aria-hidden="true" />
+        {role}
+        {features.has(role) && <small className="hint">{features.get(role)}</small>}
+      </span>
+    </label>)}
+  </>;
+}
+
+function PlateThumbnail({ job, number }: { job: string | undefined; number: number }) {
+  const [failed, setFailed] = useState(false);
+  if (!job || failed) return <span className="plate-placeholder">{job ? "No preview" : "Not sliced"}</span>;
+  return <img alt={`Plate ${number} preview`} src={below("/api/printing?thumbnail=" + encodeURIComponent(job))} onError={() => setFailed(true)} />;
+}
+
+function ReviewPlates({ batch }: { batch: NonNullable<SliceSource["batch"]> }) {
   const { plates, selected, choose } = batch;
-  const options = plates.map(({ name, warning }, i) => ({
-    value: String(i + 1), name: `Plate ${i + 1}`, note: warning ? name + " · Check warnings" : name, warning,
-  }));
-  if (plates.length > 3) return <Choice label="Review plate" options={options} value={String(selected)} choose={(value) => choose(Number(value))} />;
-  return <div className="slice-presets plate-switch" role="group" aria-label="Review plate">
-    {options.map(({ name, note, warning }, i) => <button type="button" key={name} aria-pressed={selected === i + 1}
-      aria-description={note} data-hint={note} onClick={() => choose(i + 1)}>
-      {name}{warning && <i aria-hidden="true" />}
-    </button>)}
+  const current = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
+  return <div className="card review-plates" role="group" aria-label="Build plates">
+    {plates.map(({ name, warnings, job }, i) => {
+      const number = i + 1;
+      const title = `Plate ${number}`;
+      const status = job ? "Sliced" : batch.readOnly ? "Not sliced" : "Slice this plate";
+      return <div className="review-plate" key={job ?? number} ref={selected === number ? current : undefined}>
+        <button type="button" aria-label={title} aria-description={name + " · " + status} data-hint={name + " · " + status}
+          disabled={batch.readOnly && !job} aria-pressed={selected === number} onClick={() => { if (selected !== number) choose(number); }}>
+          <PlateThumbnail job={job} number={number} />
+          <span>{title}</span>
+        </button>
+        {warnings.length > 0 && <Pop label={title + " warnings"} anchor="toolbar" className="plate-warnings" listClass="plate-notices"
+          button={<><Icon name="look" size="small" />{warnings.length} {warnings.length === 1 ? "warning" : "warnings"}</>}>
+          {() => <><b>{title} · Slicer warnings</b>{warnings.map((warning, index) => <p key={index}>{warning}</p>)}</>}
+        </Pop>}
+      </div>;
+    })}
   </div>;
 }
 
 interface Props {
-  batch?: SliceSource["batch"];
+  source: SliceSource;
   inspection: ReturnType<typeof useSliceInspection>;
-  close: () => void;
-  top: () => void;
-  reset: () => void;
+  views: ReactNode;
+  codeHost: HTMLElement | null;
+  compact: boolean;
 }
 
-export function SlicePreview({ inspection, close, top, reset, batch }: Props) {
+export function SlicePreview({ inspection, views, source, codeHost, compact }: Props) {
   const { view, error, roles, current, update } = inspection;
-  return (
-    <div className="card bar slice-tools" role="toolbar" aria-label="Sliced preview">
-      {batch && <PlateSwitch batch={batch} />}
+  const [expanded, setExpanded] = useState(false);
+  const { batch, onExpired, onInspected } = source;
+  useEffect(() => {
+    if (view || error) onInspected?.(!!view?.layers.length && !inspection.expired);
+  }, [view, error, inspection.expired, onInspected]);
+  useEffect(() => {
+    if (inspection.expired) onExpired?.();
+  }, [inspection.expired, onExpired]);
+  const tools = !compact || expanded;
+  const move = (progress: number) => update({ progress });
+  const pending = view && inspection.commandLayer !== view.layer;
+  const ending = pending && view.progress === 100 ? view.endings?.[view.layer - 1] : undefined;
+  const panel = view?.code && <GcodePanel layer={ending ? view.layer : inspection.commandLayer ?? view.layer}
+    pending={!!pending} ending={ending} commands={inspection.commands} error={inspection.codeError}
+    segment={Array.from(inspection.visible.values()).reduce((a, b) => a + b, 0)}
+    move={move} close={() => update({ code: false })} />;
+  return <>
+    {codeHost && panel ? createPortal(panel, codeHost) : panel}
+    {batch && batch.plates.length > 1 && <ReviewPlates batch={batch} />}
+    <div className="slice-tools" role="toolbar" aria-label="Sliced preview">
       {view && current ? <>
-        {view.stride > 1 && <small className="slice-detail" role="status">
-          {inspection.status ?? (view.only ? "Showing this layer only" : `Layer ${view.layer} in detail · Overview every ${view.stride} layers`)}
-        </small>}
-        <label className="slice-layer">
-          <b>Layer</b>
-          <Slider min={1} max={view.layers.length} value={view.layer} aria-label="Layer"
-            aria-valuetext={`${view.layer} of ${view.layers.length}, ${current.height} millimetres`}
-            onChange={(event) => update({ layer: event.target.valueAsNumber, progress: 100 })} />
-          <output aria-hidden="true">{view.layer} / {view.layers.length} <span>· {current.height} mm</span></output>
-        </label>
-        <div className="slice-actions">
-          <Pop button={<>View <Icon name="down" size="small" /></>} className="text-button" label="View" listClass="slice-views" anchor="toolbar">
-            {(dismiss) => <>
-              <button type="button" onClick={() => { top(); dismiss(); }}>Top view</button>
-              <button type="button" onClick={() => { reset(); dismiss(); }}>Reset view</button>
-            </>}
-          </Pop>
+        {inspection.codeError && !view.code && <p className="card hint" role="alert">{inspection.codeError}</p>}
+        {view.stride > 1 && !view.only && <p className="card hint sampled-preview" role="status" aria-label="Sampled preview">
+          Showing every {view.stride} layers. Pause on a layer for full detail.
+        </p>}
+        {tools && <div className="card bar slice-actions">
+          {views}
           <Pop button={<>Toolpaths <Icon name="down" size="small" /></>} className="text-button" label="Toolpaths" listClass="slice-options" anchor="toolbar">
             {() => <>
               <label className="switch slice-check"><input type="checkbox" checked={view.byFeature} onChange={(event) => update({ byFeature: event.target.checked })} /> Colour by feature</label>
               <label className="switch slice-check"><input type="checkbox" checked={view.only} onChange={(event) => update({ only: event.target.checked })} /> Show only this layer</label>
-              <label className="slice-progress">
-                <span><b>Path through this layer</b><output aria-hidden="true">{view.progress}%</output></span>
-                <Slider min={0} max={100} value={view.progress} aria-label="Path through this layer"
-                  aria-valuetext={`${view.progress}%`}
-                  onKeyDown={(event) => { if (event.key === "ArrowUp" || event.key === "ArrowDown") event.stopPropagation(); }}
-                  onChange={(event) => update({ progress: event.target.valueAsNumber })} />
-              </label>
-              {roles.map((role) => <label key={role} className="slice-check">
-                <input type="checkbox" checked={!view.hidden.has(role)} onChange={(event) => {
-                  const hidden = new Set(view.hidden);
-                  if (event.target.checked) hidden.delete(role);
-                  else hidden.add(role);
-                  update({ hidden });
-                }} />
-                <span className="slice-swatch" style={{ backgroundColor: pathColour(role, inspection.filament) }} aria-hidden="true" />{role}
-              </label>)}
+              <VisibleFeatures roles={roles} filament={inspection.filament} hidden={view.hidden} change={(hidden) => update({ hidden })} />
             </>}
           </Pop>
-          <button type="button" className="text-button" onClick={close}>Back to design</button>
+          <button type="button" className="text-button" aria-pressed={view.code} onClick={() => { setExpanded(false); update({ code: !view.code }); }}><Icon name="code" size="small" /> G-code</button>
+        </div>}
+        <div className="card slice-timeline">
+          <span className="slice-readout"><b>Layer</b><output aria-hidden="true">{view.layer} / {view.layers.length}</output></span>
+          <Slider min={1} max={view.layers.length} value={view.layer} aria-label="Layer"
+            aria-valuetext={`${view.layer} of ${view.layers.length}, ${current.height} millimetres`}
+            onChange={(event) => update({ layer: event.target.valueAsNumber, progress: 100 })}>
+            <span className="timeline-ticks" aria-hidden="true" />
+          </Slider>
+          <span className="slice-height">{current.height} mm</span>
+          {compact && <button type="button" className="text-button slice-more" aria-label="Layer tools"
+            aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            <Icon name={expanded ? "close" : "adjust"} />
+          </button>}
         </div>
-      </> : <div className="slice-actions">
-        <p role={error ? "alert" : "status"}>{error || "Reading the sliced file…"}</p>
-        <button type="button" className="text-button" onClick={close}>Back to design</button>
+      </> : <div className="card bar slice-actions">
+        {error ? <p role="alert">{error}</p> : <div className="loading-layers" role="status">
+          <b>Loading layers…</b>
+          <progress aria-label="Loading layers" />
+        </div>}
       </div>}
     </div>
-  );
+  </>;
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProp
 import { flushSync } from "react-dom";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { api } from "./api/client";
-import type { AreaSelection, BuiltRevision } from "./api/types";
+import type { AreaSelection, BuiltRevision, Filament } from "./api/types";
 import { announce, doingOf } from "./atwork/doing";
 import { Words } from "./atwork/Words";
 import { AroundTheBox, Bring, commandsOf, Help, useBrought } from "./bring";
@@ -38,6 +38,7 @@ import { useChanges, useSeen } from "./live/live";
 import { Unsaved } from "./live/Unsaved";
 import { SaveParts } from "./parts";
 import { DesignPrinter, MyPrinter } from "./printers/MyPrinter";
+import { OUR_APP } from "./shell/places";
 import { Sign } from "./shell/signs";
 import { CommunityPage, DesignsPage, FolderGone, IncludedAI, PluginsPage, DesignMenu, Settings, Sidebar, Window, useActions, useDesigns, useNotices, useRelaunch, useShell, type Place, type Section } from "./shell";
 import { said, useMaker } from "./state";
@@ -49,10 +50,14 @@ import type { Room } from "./viewer/View";
 import { useWaits } from "./waits";
 import { Without3D } from "./Without3D";
 import { below } from "./lib/below";
+import { lastView, pendingSlice, rememberView } from "./printing/sliceSession";
+import { AgentPanel, useAgentReview } from "./printing/AgentReview";
 import { PrintPage } from "./printing/PrintPage";
+import { SliceCheck } from "./printing/SliceAdvice";
 import type { SliceSource } from "./printing/SlicePreview";
 import type { PlateOverview } from "./printing/usePlates";
 import { SliceDownload, type SliceFile } from "./printing/SliceDownload";
+import { SliceNote, type SliceActivity } from "./printing/SliceNote";
 import { PrintPath } from "./printing/PrintPath";
 import { PrintCard, PrintSidebar } from "./printing/PrintSidebar";
 
@@ -74,9 +79,21 @@ export function App() {
   const { now } = maker;
   const { design, version, health, talk } = now;
   const [panel, setPanel] = useState<Open>(null);
-  const [place, setPlace] = useState<Place>("make");
-  const [part, setPart] = useState<Section | null>(null); // of the settings, while they are open
   const hosted = useHosted();
+  const [place, setPlace] = useState<Place>(() => {
+    if (!hosted) {
+      try {
+        const saved = sessionStorage.getItem("open-maker.place");
+        if (saved === "designs" || saved === "print" || saved === "plugins" || saved === "community") return saved;
+      } catch { /* Session storage may be disabled. */ }
+    }
+    return "make";
+  });
+  useEffect(() => {
+    if (hosted) return;
+    try { sessionStorage.setItem("open-maker.place", place); } catch { /* Navigation still works. */ }
+  }, [hosted, place]);
+  const [part, setPart] = useState<Section | null>(null); // of the settings, while they are open
   const small = useSmall();
   const phone = small === "below";
   const keyboard = useKeyboard(small);
@@ -84,21 +101,45 @@ export function App() {
   const [reads, setReads] = useState<number | null>(null); // the same while somebody reads the last answer
   const [tall, staysRef] = useTall(); // what stays below while the sheet is away
   const [printRequest, setPrintRequest] = useState<{ revision: string; fix: boolean; sending: boolean } | null>(null);
-  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null }, small !== null, phone && !talk.at(-1)?.trouble, printRequest?.fix === true);
   const [spot, setSpot] = useState<AreaSelection | null>(null);
   /** Print or the hosted checks are open. Another request brings the checks into view again. */
   const [checking, setChecking] = useState(0);
-  const printing = !hosted && checking > 0;
   const ownPrinter = design ? health?.own_printers?.[design.id] : undefined;
   const chosenPrinter = ownPrinter ?? health?.printer;
   // Colours and printer changes in Adjust can leave the design version unchanged.
   const printSetup = () => JSON.stringify([design?.title, design?.filament, design?.dressed, chosenPrinter]);
+  const agent = useAgentReview(version?.design, version?.number, printSetup(), maker.tell);
+  const [folded, setFolded] = useFolding({ design: design?.id ?? null, version, working: now.working, asks: now.permission !== null }, small !== null, phone && !talk.at(-1)?.trouble, printRequest?.fix === true || !!agent.current);
+  const printing = !hosted && (checking > 0 || !!agent.current);
+  const [savedPreview, setSavedPreview] = useState<string>();
+  const [checkSlice, setCheckSlice] = useState(true);
+  if (checkSlice && !agent.current && place === "make" && version && health && design) {
+    setCheckSlice(false);
+    const interrupted = pendingSlice(version.design, version.number);
+    const view = lastView(version.design, version.number, printSetup());
+    const canOpen = interrupted && interrupted.design === version.design && interrupted.version === version.number && interrupted.reviewKey === printSetup();
+    if (!hosted && canOpen && view === "adjust") setSavedPreview(JSON.stringify([version.design, version.number, printSetup()]));
+    if (!hosted && (view === "prepare" || view === "settings" || (canOpen && view !== "adjust"))) {
+      setChecking(1);
+      setFolded((was) => ({ ...was, adjust: false, ...(small ? { chat: true } : {}) }));
+    }
+  }
+  useEffect(() => {
+    if (!checkSlice && version && !hosted && !printing) rememberView(version.design, version.number, "adjust");
+  }, [checkSlice, version, hosted, printing]);
   const [adjustingPrint, setAdjustingPrint] = useState<string | null>(null);
-  const printRevision = (printing || adjustingPrint) && version ? `${version.design}/${version.number}` : null;
+  const ai = health?.ais.find((one) => one.chosen) ?? null;
+  const cli = ai?.id === "codex" || ai?.id === "claude-code" ? ai.id : undefined;
+  const [reviewRequest, setReviewRequest] = useState("");
+  const reviewId = version ? JSON.stringify([version.design, version.number, printSetup(), ai?.id, ai?.model]) : "";
+  const reviewing = !!reviewRequest && reviewRequest === reviewId && !printing;
+  if (reviewRequest && !reviewing) setReviewRequest("");
+  const printRevision = (printing || adjustingPrint || reviewing) && version ? `${version.design}/${version.number}` : null;
   const [lastSlicer, setLastSlicer] = useState<{ design: string; name: string }>();
   const designSlicer = lastSlicer && lastSlicer.design === design?.id ? lastSlicer.name : ownPrinter?.slicer;
   const [preview, setPreview] = useState<{ revision: string; source: SliceSource } | null>(null);
-  const sliced = printing && printRevision && preview?.revision === printRevision && !now.working && !now.drawing ? preview.source : undefined;
+  const activePreview = agent.current ? agent.source : preview?.revision === printRevision ? preview.source : undefined;
+  const sliced = printing && printRevision && !now.working && !now.drawing ? activePreview : undefined;
   const onPreview = (source: SliceSource | null) => setPreview(source && printRevision ? { revision: printRevision, source } : null);
   const [lastPrintRevision, setLastPrintRevision] = useState<string | null>(null);
   if (adjustingPrint && (printing || lastPrintRevision !== printRevision || adjustingPrint !== printSetup())) setAdjustingPrint(null);
@@ -114,6 +155,19 @@ export function App() {
     setFolded((is) => ({ ...is, adjust: false, ...(small ? { chat: true } : {}) }));
   }
   if (printRequest && !printRequest.sending && !now.working) setPrintRequest(null);
+  const [printerChanges, setPrinterChanges] = useState(now.printerChanges);
+  const [setupChanges, setSetupChanges] = useState(now.setupChanges);
+  if (printerChanges !== now.printerChanges || setupChanges !== now.setupChanges) {
+    if (printerChanges !== now.printerChanges) setLastSlicer(undefined);
+    setSetupChanges(now.setupChanges);
+    if (agent.current) agent.close();
+    setPrinterChanges(now.printerChanges);
+    setPreview(null);
+    if (version && !hosted) {
+      setChecking(1);
+      setFolded((is) => ({ ...is, adjust: false, ...(small ? { chat: true } : {}) }));
+    }
+  }
 
   /** From the first word on it is a design, before anything is drawn or even saved: so nothing jumps when the answer comes. */
   const making = design !== null || talk.length > 0 || now.drawing;
@@ -124,7 +178,6 @@ export function App() {
   const brought = useBrought(health?.takes, design?.id ?? null);
   const files = useRef<HTMLInputElement>(null);
   const colour = useColours(design, designs, version?.mesh.parts);
-  const ai = health?.ais.find((one) => one.chosen) ?? null;
   const built = useMemo<BuiltRevision | null>(() => (version ? { kind: version.design, revision: `${version.design}/${version.number}`, mesh: version.mesh, of: version } : null), [version]);
   const changes = useChanges(version);
   const seen = useSeen(built);
@@ -146,7 +199,7 @@ export function App() {
   }, [older, now.working, now.drawing, now.settling]);
   const columns = width >= COLUMNS;
   const adjust = !(phone && sliced) && version !== null && !(folded.adjust ?? width < ROOMY);
-  const chat = !(phone && sliced) && !(folded.chat ?? (small !== null || width < HARDLY || (printing && !columns))) && !(small && adjust);
+  const chat = !(folded.chat ?? (small !== null || width < HARDLY || (printing && !columns))) && !(small && adjust);
   const printWidth = Math.min(468, Math.max(356, Math.round(width * 0.31)));
   const minAdjust = printing ? Math.min(340, printWidth) : size("--adjust-least");
   const maxAdjust = printing ? Math.min(620, Math.floor(width * 0.48)) : size("--side-most");
@@ -181,7 +234,10 @@ export function App() {
     setPart((is) => section ?? is ?? "ai");
   };
   const sheet = (which: "adjust" | "chat" | null, read = false) => {
-    if (phone && sliced && which) setPreview(null);
+    if (phone && sliced && which) {
+      if (agent.show) agent.show(false);
+      else setPreview(null);
+    }
     setReads(read ? Math.max(share, MOST) : null);
     setFolded({ adjust: which !== "adjust", chat: which !== "chat" });
   };
@@ -250,7 +306,19 @@ export function App() {
   const waits = useWaits({ now, ready: usable(ai), brought, designs, onOpen: open, onSend: (text, cards) => maker.send(text, null, cards), onBehind: maker.catchUp });
   const busy = now.working || now.drawing || waits.going || Boolean(designs?.some((one) => one.busy));
   const relaunches = useRelaunch(health, busy, () => void maker.refresh());
+  const [activity, setActivity] = useState<SliceActivity | null>(null);
   const outside = useOutside({
+    printBusy: printing || !!adjustingPrint || reviewing || place === "print",
+    reviewBlocked: !!activity?.busy || now.working || gone,
+    onReview: (review, inspected) => {
+      setCheckSlice(false);
+      setChecking(0);
+      setAdjustingPrint(null);
+      setReviewRequest("");
+      setPreview(null);
+      agent.open(review, inspected);
+      setFolded({ adjust: false, chat: small ? true : null });
+    },
     open: place === "make" && part === null ? (design?.id ?? null) : null, // else something else is on the screen
     middle: (now.working && !now.visitor) || now.drawing || now.settling || changes.unsaved || brought.waiting.length > 0 || part !== null || panel !== null,
     unsaved: changes.unsaved,
@@ -258,10 +326,11 @@ export function App() {
       void api.designs().then(onAll, () => undefined);
       if (design && those.includes(design.id)) void maker.follow(design.id).catch(() => undefined);
     },
-    onOpen: async (one) => {
+    onOpen: async (one, expected) => {
       setPart(null);
       setPlace("make");
-      return (await maker.open(one)) !== null;
+      const opened = await maker.open(one);
+      return !!opened && (expected === undefined || opened.shown === expected);
     },
   });
   useStepKeys(undo, redo, place === "make" && part === null && panel === null);
@@ -289,8 +358,10 @@ export function App() {
     brought.say("");
   };
   /** What opens there measures by itself, and what it measures is what one sees. */
-  const check = async (open: number) => {
+  const check = async (open: number, preview = false) => {
     if (open && !(await maker.save())) return;
+    if (agent.current) agent.close();
+    if (open && version && !printing) rememberView(version.design, version.number, preview ? "preview" : "prepare");
     setFolded((is) => ({ ...is, adjust: false }));
     setChecking(open);
   };
@@ -315,25 +386,44 @@ export function App() {
     help: () => setPanel("help"),
   });
 
-  const painting = { rests: now.working || now.drawing, filaments: health?.filaments ?? false };
+  const [printColour, setPrintColour] = useState<Filament | null>(null);
+  const [tint, setTint] = useState<{ hex: string; part?: string | undefined } | null>(null);
+  const previewTint = (hex: string | null, part?: string) => setTint(hex ? { hex, part } : null);
+  const custom = tint && { hexes: [tint.hex], finish: "" as const };
+  const shownColour = printing && printColour ? { ...printColour, parts: colour.parts }
+    : custom && tint.part ? { ...colour, parts: { ...colour.parts, [tint.part]: custom } }
+    : custom ?? colour;
+  const painting = { rests: now.working || now.drawing };
   const colouring = (part: string) => {
     const its = colour.parts?.[part] ?? colour;
-    return <Colour {...painting} part={part} filament={design?.dressed?.[part] ?? design?.filament} hex={its.hexes[0]!} onPaint={(one) => void maker.paint(one, part)} />;
+    return <Colour {...painting} part={part} onPreview={(hex) => previewTint(hex, part)} filament={design?.dressed?.[part] ?? design?.filament} hex={its.hexes[0]!} onPaint={(one) => void maker.paint(one, part)} />;
   };
   const onAsk = (message: string) => (usable(ai) ? void send(message) : settings());
   const printer = design && <DesignPrinter key={design.id} printer={health?.printer ?? null} design={design.id} own={ownPrinter} rests={!resting} onChoose={maker.printer} />;
   const foldDesigner = () => setFolded({ ...folded, adjust: true });
   const measure = () => maker.check();
+  const [codeHost, setCodeHost] = useState<HTMLDivElement | null>(null);
   const [printCard, setPrintCard] = useState<HTMLElement | null>(null);
   const [arrangement, setArrangement] = useState<PlateOverview | null>(null);
-  const [sliceFile, setSliceFile] = useState<SliceFile | null>(null);
+  const [manualFile, setSliceFile] = useState<SliceFile | null>(null);
+  const sliceFile = agent.current?.file ?? manualFile;
   const [printPath, setPrintPath] = useState<HTMLElement | null>(null);
+  const aiReady = usable(ai) && ai?.state !== "failed";
+  const activityNote = useMemo(() => activity && <SliceNote activity={activity} />, [activity]);
+  const prepare = () => { agent.close(); setChecking(1); };
   const print = design && version && printRevision ? (
     <PrintSidebar
+      key={now.printerChanges}
+      agent={agent.current && {
+        panel: <AgentPanel opened={agent.current} prepare={prepare} preview={() => agent.show?.(true)} />,
+        prepare, adjust: agent.close,
+      }}
+      onPlugins={() => setPlace("plugins")}
       reviewKey={printSetup()}
-      active={printing && place === "make" && adjust}
+      active={(printing || reviewing) && place === "make"}
+      reviewing={reviewing}
       previewing={sliced?.job}
-      placement={{ card: printCard, path: printPath, resume: adjustingPrint ? () => void check(1) : undefined, reveal: () => {
+      placement={{ card: printCard, path: printPath, resume: adjustingPrint || reviewing ? () => void check(1) : undefined, reveal: () => {
         if (adjustingPrint) setChecking(1);
         if (small) sheet("adjust");
         else setFolded((was) => ({ ...was, adjust: false }));
@@ -351,10 +441,14 @@ export function App() {
         setAdjustingPrint(printSetup());
         setChecking(0);
       }}
+      chatSetup={maker.chatSetup}
+      aiReady={aiReady}
+      cli={cli}
+      onActivity={setActivity}
       onArrangement={setArrangement}
       onDownload={setSliceFile}
       onPreview={onPreview}
-      onColour={(one) => maker.paint(one, undefined, true)}
+      onColour={setPrintColour}
       onFold={foldDesigner}
     />
   ) : null;
@@ -368,10 +462,13 @@ export function App() {
         locking={maker.locking}
         onLock={maker.lock}
         rests={now.working ? "Your AI is changing it" : now.drawing ? "Drawing a new version" : null}
-        colour={<Colour {...painting} revision={version} printer={hosted ? null : chosenPrinter} slicer={designSlicer} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} />}
+        colour={<Colour {...painting} onPreview={previewTint} filament={design.filament} hex={colour.hexes[0]!} paintsAll={colour.parts !== undefined} onPaint={(one) => void maker.paint(one)} />}
         checks={checks}
         old={now.checks?.old}
         printer={printer}
+        sliceReview={!hosted && aiReady && chosenPrinter?.kind === "filament" &&
+          <SliceCheck cli={cli} reviewing={reviewing} status={activity?.values || activity?.status}
+            toggle={() => setReviewRequest(reviewing ? "" : reviewId)} />}
         checking={checking}
         onChecking={(open) => void check(open ? 1 : 0)}
         saving={now.settling}
@@ -389,6 +486,7 @@ export function App() {
       does={maker.ai}
       design={design}
       talk={talk}
+      activity={(printing || reviewing) && !now.working && activityNote}
       ideas={version ? ideasIn(version.code) : []}
       working={now.working}
       shown={version?.number ?? null}
@@ -421,12 +519,14 @@ export function App() {
     ...(me ? [{ sign: <Sign name="account" />, says: "Account", press: () => window.location.assign(health?.account?.out ?? "/") }] : []),
   ] : undefined;
   const inUse = useInUse(design?.title ?? "", version, colour, room, maker.save, now.scenes);
-  const overview = printing && !sliced ? arrangement : null;
+  const opening = printing && !sliced ? activity?.opening : undefined;
+  const overview = printing && !sliced && !opening ? arrangement : null;
   const shownPlate = printing ? sliced?.plate ?? overview?.size ?? chosenPrinter?.size : undefined;
+  const viewerSlice = sliced ?? (opening && shownPlate ? { ...opening, plate: shownPlate } : undefined);
   const viewing = (
     <div className="view">
       <Without3D>
-        <Stage built={built} version={version?.number ?? null} colour={colour} room={room} plate={shownPlate} overview={overview} sliced={sliced} onCloseSlice={() => setPreview(null)} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
+        <Stage built={built} version={version?.number ?? null} colour={shownColour} room={room} plate={shownPlate} overview={overview} sliced={viewerSlice} codeHost={codeHost} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
         {inUse.scene}
         {shownPlate && place === "make" ? <div className="print-plate-caption" style={{ left: room.left, right: room.right }}>
           <p className="card">{overview && overview.count > 1 ? `${overview.count} plates` : "Build plate"} · {chosenPrinter?.name || "Selected printer"} · {shownPlate.slice(0, 2).join(" × ")} mm</p>
@@ -459,6 +559,13 @@ export function App() {
                   {FILES.map(([kind, says]) => file(close)(`.${kind}`, <><b>{kind.toUpperCase()}</b> <span>{says}</span></>))}
                   {step}
                 </>}
+              {hosted && <>
+                <hr />
+                <a href={OUR_APP} target="_blank" rel="noopener noreferrer" onClick={close}>
+                  <b>Download Open Maker</b>
+                  <span>Slice on your computer with OrcaSlicer or Bambu Studio.</span>
+                </a>
+              </>}
             </>;
           }}
         </Pop>
@@ -508,7 +615,8 @@ export function App() {
           {listed ? <DesignMenu one={listed} folders={folders} does={does} here onRename={() => { named.current?.focus(); named.current?.select(); }} more={small ? others : undefined} /> : null}
           {version && design && !hosted ? (
             <nav className="print-path" ref={setPrintPath} aria-label="Print steps">
-              {print ? null : <PrintPath current="Adjust" prepare={resting ? () => void check(1) : undefined} />}
+              {print ? null : <PrintPath current="Adjust" prepare={resting ? () => void check(1) : undefined}
+                layers={resting && savedPreview === JSON.stringify([version.design, version.number, printSetup()]) ? () => void check(1, true) : undefined} />}
             </nav>
           ) : <i className="space" />}
           {version && design ? (
@@ -545,20 +653,20 @@ export function App() {
             {viewing}
             {print}
             {small ? (
-              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} print={printing} working={now.working} high={high} onOpen={sheet} onHigh={(to) => { const share = asks ? (to < high / 2 ? null : HALF) : shareOf(to, keyboard); if (share) (reads === null ? setShare : setReads)(share); else sheet(null); }} stays={stays}>{designSidebar}{chatting}</Sheet></div>
+              <div className="over"><Sheet open={adjust ? "adjust" : chat ? "chat" : null} adjust={version !== null} print={printing} working={now.working || !!activity?.busy} high={high} onOpen={sheet} onHigh={(to) => { const share = asks ? (to < high / 2 ? null : HALF) : shareOf(to, keyboard); if (share) (reads === null ? setShare : setReads)(share); else sheet(null); }} stays={stays}>{designSidebar}{chatting}</Sheet></div>
             ) : columns ? (
               <Group orientation="horizontal" className="columns" onLayoutChanged={onLayoutChanged}>
                 {designSidebar ? <Panel key="adjust" id="adjust" panelRef={adjustPanel} defaultSize={adjustWidth} minSize={minAdjust} maxSize={maxAdjust} groupResizeBehavior="preserve-pixel-size"><div className="side left">{designSidebar}</div></Panel> : null}
                 {designSidebar ? <Separator key="adjust-edge" className="edge" aria-label={printing ? "Width of Print" : "Width of Adjust"} /> : null}
                 <Panel key="view" id="view" minSize="34%" />
                 {chatting ? <Separator key="chat-edge" className="edge" aria-label="Width of the chat" /> : null}
-                {chatting ? <Panel key="chat" id="chat" panelRef={chatPanel} defaultSize={widths.chat} minSize={size("--chat-least")} maxSize={size("--chat-most")} groupResizeBehavior="preserve-pixel-size"><div className="side right">{chatting}</div></Panel> : null}
+                {chatting ? <Panel key="chat" id="chat" panelRef={chatPanel} defaultSize={widths.chat} minSize={size("--chat-least")} maxSize={size("--chat-most")} groupResizeBehavior="preserve-pixel-size"><div className="side right">{chatting}{sliced && <div className="code-slot" ref={setCodeHost} />}</div></Panel> : null}
               </Group>
             ) : (
               <div className="over">{designSidebar}{chatting}</div>
             )}
             {version && !adjust && !small ? <button type="button" className="card pill left" onClick={() => setFolded({ ...folded, adjust: false })}><Icon name="adjust" /> {printing ? "Print" : "Adjust"}</button> : null}
-            {chat || small ? null : <button type="button" className="card pill right" onClick={() => setFolded({ ...folded, chat: false })}>{now.working ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <Icon name="talk" />} Chat</button>}
+            {chat || small ? null : <button type="button" className="card pill right" onClick={() => setFolded({ ...folded, chat: false })}>{now.working || activity?.busy ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <Icon name="talk" />} Chat</button>}
           </>
         ) : (
           <>

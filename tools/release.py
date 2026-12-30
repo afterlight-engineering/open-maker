@@ -52,7 +52,7 @@ VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
 USED_UP = ("1.0.0", "1.0.1")  # npm had them in December 2026, when its package still had numbers of its own. It never gives one twice
 MAC, WINDOWS, LINUX = "Open-Maker.dmg", "Open-Maker.exe", "Open-Maker.deb"  # the apps under names that never change. The buttons in the README lead there
 PACKAGE = "desktop/package.json"
-WINDOW, WINDOW_WITH = ("desktop/src", "desktop/resources", "desktop/electron-builder.yml"), ("electron", "electron-builder", "esbuild")  # what the window is made of, and with
+WINDOW, WINDOW_WITH = ("desktop/src", "desktop/resources", "desktop/electron-builder.yml", "desktop/signed.yml"), ("electron", "electron-builder", "esbuild")  # what the window is made of, and with
 CALLED = {MAC: "Open-Maker-{}-mac-arm64.dmg", WINDOWS: "Open-Maker-{}-windows-x64.exe", LINUX: "Open-Maker-{}-linux-amd64.deb"}  # and what each is called in a release
 BY_GITHUB = {WINDOWS: ("windows", "installer for Windows"), LINUX: ("linux", "package for Linux")}  # under which name it lies in the run, and what it is
 SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)

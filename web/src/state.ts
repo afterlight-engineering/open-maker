@@ -30,6 +30,11 @@ export interface Now {
   trouble: string | null;
   /** How many scenes the AI has made since the page was opened. */
   scenes?: number;
+  /** A printer selected in chat should open Prepare, even from Adjust. */
+  printerChanges?: number;
+  setupChanges?: number;
+  ignoreSetup?: boolean;
+  pendingSetup?: Extract<Heard, { kind: "prepare" }>[];
   /** Something is there that somebody typed before they signed in (`typed` gives it). */
   typed?: boolean;
   /** The first words stand there already, and are only on their way to be sent. */
@@ -59,6 +64,14 @@ export function heard(now: Now, event: Heard): Now {
     case "begun":
     case "filament":
       return { ...now, design: event.design };
+    case "prepare":
+      if (now.ignoreSetup || event.design !== now.design?.id || event.number !== now.version?.number) return now;
+      return { ...now, setupChanges: (now.setupChanges ?? 0) + 1, pendingSetup: [...(now.pendingSetup ?? []), event] };
+    case "printer": {
+      if (event.design !== now.design?.id || !now.health) return now;
+      const own_printers = { ...now.health.own_printers, [event.design]: event.printer };
+      return { ...now, health: { ...now.health, own_printers }, checks: null, pendingSetup: [], printerChanges: (now.printerChanges ?? 0) + 1 };
+    }
     case "scene":
       return { ...now, design: event.design, scenes: (now.scenes ?? 0) + 1 };
     case "over":
@@ -79,14 +92,14 @@ export function heard(now: Now, event: Heard): Now {
       return saying({ lines: [...lines, { says: event.says, status: event.status, ...(event.links ? { links: event.links } : {}), ...(event.asks ? { asks: event.asks } : {}) }] });
     }
     case "version":
-      return { ...saying({ versions: [...(answer.versions ?? []), event.version.number] }), design: event.design, version: event.version, checks: null };
+      return { ...saying({ versions: [...(answer.versions ?? []), event.version.number] }), design: event.design, version: event.version, pendingSetup: [], checks: null };
     case "checked":
       return now.design && now.version?.number === event.number
         ? { ...now, checks: { design: now.design.id, number: event.number, rows: event.rows } } : now;
     case "questions":
       return saying({ questions: event.questions });
     case "trouble":
-      return saying({ trouble: event.message });
+      return { ...saying({ trouble: event.message }), pendingSetup: [], ignoreSetup: true };
     case "permission":
       return { ...now, permission: { id: event.id, wants: event.wants, why: event.why, options: event.options } };
     case "permission_over":
@@ -147,7 +160,7 @@ export function useMaker() {
     if (whole.version) bring(whole.version, whole.design.unsaved?.[whole.version.number]);
     open.current = whole.design.id;
     remember(whole.design);
-    const has = { design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, drawing: false, checks: null, permission: whole.permission, trouble: null };
+    const has = { pendingSetup: [], design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, drawing: false, checks: null, permission: whole.permission, trouble: null };
     latest.current = { ...latest.current, ...has }; // for whoever goes on in this very moment
     change(has);
   }, [change]);
@@ -210,7 +223,7 @@ export function useMaker() {
       await written();
       const { design, version } = await work();
       bring(version, design.unsaved?.[version.number]);
-      if (open.current === design.id) change({ design, version, checks: null });
+      if (open.current === design.id) change({ design, version, pendingSetup: [], checks: null });
       return version;
     } catch (error) {
       change({ trouble: said(error) });
@@ -403,7 +416,7 @@ export function useMaker() {
     if (spot) body.spot = { min: spot.min, max: spot.max, facing: spot.facing, ...(spot.what ? { what: spot.what.detail } : {}) };
     const along = files.filter(({ id }) => id);
     if (along.length) body.files = along.map(({ id }) => id);
-    setNow((before) => ({ ...before, talk: [...(before.expects ? [] : before.talk), { who: "you", text: message, files: along }, { who: "ai", text: "" }], working: true, expects: false, visitor: false, trouble: null }));
+    setNow((before) => ({ ...before, pendingSetup: [], ignoreSetup: false, talk: [...(before.expects ? [] : before.talk), { who: "you", text: message, files: along }, { who: "ai", text: "" }], working: true, expects: false, visitor: false, trouble: null }));
     if (isHosted() && !design) keepUnsent(message);
     leaves.current = new AbortController();
     let mine = design?.id ?? null;
@@ -431,7 +444,13 @@ export function useMaker() {
           hearing.current.add(mine);
         }
         made ||= event.kind === "version";
-        if (mine === open.current && (mine === null || hearing.current.has(mine))) setNow((before) => heard(before, event));
+        if (mine === open.current && (mine === null || hearing.current.has(mine))) {
+          if (event.kind === "printer" && event.design === mine) {
+            newBed();
+            printersChosen.current += 1;
+          }
+          setNow((before) => heard(before, event));
+        }
       }, leaves.current.signal);
     } catch (error) {
       // Only the connection broke off: the AI goes on, and so does the page.
@@ -452,10 +471,17 @@ export function useMaker() {
     return begun;
   };
 
+  const request = now.pendingSetup?.[0];
   return {
     now,
     lock,
     locking: pendingLock,
+    chatSetup: request && {
+      request,
+      working: now.working,
+      done: (failed: boolean) => setNow((current) => current.pendingSetup?.[0] === request
+        ? { ...current, ignoreSetup: failed, pendingSetup: failed ? [] : current.pendingSetup.slice(1) } : current),
+    },
     refresh,
     send,
     ai: {
@@ -513,7 +539,12 @@ export function useMaker() {
         change({ trouble: said(error) });
       }
     },
-    stop: () => (now.design ? void api.stop(now.design.id).catch(() => undefined) : leaves.current?.abort()),
+    stop: () => {
+      // The response can still contain tool events while Stop is on its way.
+      change({ pendingSetup: [], ignoreSetup: true });
+      if (now.design) void api.stop(now.design.id).catch(() => undefined);
+      else leaves.current?.abort();
+    },
     answer: (option: string | null) => {
       if (now.design && now.permission) void api.permission(now.design.id, now.permission.id, option).catch(() => undefined);
       change({ permission: null });

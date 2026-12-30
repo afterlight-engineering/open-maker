@@ -61,6 +61,8 @@
 .blue { color: var(--blue); }
 .at-foot { display: flex; flex-wrap: wrap; gap: var(--x8); }
 .at-foot > button { flex: 1 1 auto; }
+.hosted-slicing b { display: block; margin-bottom: var(--x4); font-weight: 500; color: var(--ink); }
+.hosted-slicing a { display: inline-block; }
 .quiet-press { display: inline-flex; align-items: center; justify-content: center; gap: var(--x6); height: var(--press); padding: 0 var(--x12); border-radius: var(--r); background: var(--tile); font-weight: 500; white-space: nowrap; }
 .quiet-press:hover:enabled { background: var(--tile-over); }
 .quiet-press[aria-expanded="true"] { background: var(--on); }

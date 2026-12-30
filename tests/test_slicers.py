@@ -136,6 +136,24 @@ class Native:
         self.closed = True
 
 
+def test_listing_rediscovers_native_slicers_without_interrupting_an_open_session(maker: Maker, ask: Ask, installed: Path) -> None:
+    native = Native()
+    present = False
+    maker.slicers = Registry(maker.plugins, discover=lambda: {"OrcaSlicer": lambda: native} if present else {})
+    plugin = {"id": NAME, "allowed": False}
+    assert ask("/api/printing")[1]["data"]["slicers"] == [plugin]
+    present = True
+    assert ask("/api/printing")[1]["data"]["slicers"] == [{"id": "OrcaSlicer", "native": True, "allowed": True}, plugin]
+    with maker.slicers.open("OrcaSlicer") as session:
+        present = False
+        assert ask("/api/printing")[1]["data"]["slicers"] == [plugin]
+        assert not maker.slicers.native("OrcaSlicer") and not native.closed
+        session.check()
+        assert ask("/api/printing/open", {"slicer": "OrcaSlicer"})[0] == 409
+    assert native.closed and not (installed / "log").exists()
+    assert ask("/api/printing/open", {"slicer": "OrcaSlicer"})[0] == 404
+
+
 def test_native_uses_the_design_choice_and_only_offered_controls(maker: Maker, tmp_path: Path) -> None:
     native = Native()
     registry = Registry(maker.plugins, {"example": lambda: native})

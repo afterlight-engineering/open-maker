@@ -1,4 +1,4 @@
-import { ContactShadows, Grid, Html, Line, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Grid, Html, Line, OrbitControls, Outlines } from "@react-three/drei";
 import { applyProps, Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, SrcAlphaFactor, Vector3 } from "three";
@@ -240,7 +240,7 @@ function Camera({ of, geometry, plate, sliceHeight, adjusting, fitOnResize, room
   return null;
 }
 
-function Shape({ geometry, surface, colour, cut, dimmed, dark, edges = true }: ShapeProps & { edges?: boolean }) {
+export function Shape({ geometry, surface, colour, cut, dimmed, dark, selected, edges = true }: ShapeProps & { edges?: boolean }) {
   const scene = useScene(dark);
   const { key, ...material } = useMaterial(colour, geometry, dimmed);
   const planes = useMemo(() => (cut ? [planeOf(cut, geometry)] : []), [cut, geometry]);
@@ -251,6 +251,7 @@ function Shape({ geometry, surface, colour, cut, dimmed, dark, edges = true }: S
     <group scale={geometry.stretch as [number, number, number]}>
       <mesh ref={surface} geometry={geometry.surface} castShadow>
         <meshStandardMaterial key={key} {...material} side={planes.length ? FrontSide : DoubleSide} clippingPlanes={planes} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        {selected && <Outlines angle={0} thickness={2} color={dark ? "#91abff" : "#315af4"} toneMapped={false} clippingPlanes={planes} />}
       </mesh>
       {planes[0] ? <CutAway geometry={geometry} plane={planes[0]} colour={lit(colour.hexes[0]!)} several={colour.parts !== undefined} /> : null}
       {edges ? <lineSegments geometry={geometry.edges}>

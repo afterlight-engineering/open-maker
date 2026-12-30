@@ -14,5 +14,5 @@ OPENCODE_PERMISSION = '''
 {"*": "ask",
  "bash": "deny", "edit": "deny", "read": "deny", "glob": "deny", "grep": "deny", "list": "deny", "lsp": "deny", "task": "deny", "skill": "deny", "external_directory": "deny",
  "webfetch": "ask", "websearch": "ask", "codesearch": "ask",
- "maker_ask": "allow", "maker_draw": "allow", "maker_resize": "allow", "maker_look": "allow", "maker_check": "allow", "maker_read_plugin": "allow", "maker_list_files": "allow", "maker_read_file": "allow", "maker_filaments": "allow", "maker_in_use": "allow", "maker_steps": "allow"}
+ "maker_ask": "allow", "maker_draw": "allow", "maker_resize": "allow", "maker_look": "allow", "maker_check": "allow", "maker_read_plugin": "allow", "maker_list_files": "allow", "maker_read_file": "allow", "maker_filaments": "allow", "maker_printer": "allow", "maker_prepare": "allow", "maker_in_use": "allow", "maker_steps": "allow"}
 '''

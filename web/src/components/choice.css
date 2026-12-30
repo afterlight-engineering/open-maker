@@ -5,5 +5,7 @@
 .choice-field .labelled b { display: block; font-size: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .choice-field .drop[aria-expanded="true"] > .icon:last-child { transform: rotate(180deg); }
 .choice-field .pop .two-lines { white-space: normal; overflow-wrap: anywhere; }
-.choice-field .pop input { position: sticky; top: 0; }
+.choice-field .pop[data-anchor] { display: flex; flex-direction: column; overflow: hidden; }
+.choice-field .pop input { flex: none; }
+.choice-field .rows-that-scroll { max-height: none; overscroll-behavior: contain; grid-template-columns: minmax(0, 1fr); }
 .choice-field .pop button .icon { color: var(--blue); }

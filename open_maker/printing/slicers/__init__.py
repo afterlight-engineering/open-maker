@@ -5,6 +5,7 @@ import json
 import re
 import secrets
 from dataclasses import asdict, replace
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from ...engine.errors import MakerError
 from .. import process as controls
 from ..sockets import Use
 from . import bambu, catalog, colours
-from .settings import PLATE_FIELDS, PLATES, USES, Presets, _name, compatible
+from .settings import PLATE_FIELDS, PLATES, USES, Presets, _name, compatible, layer_limits
 
 
 def installed() -> dict[str, bambu.InstalledSlicer]:
@@ -73,6 +74,7 @@ class Native:
         self.engine = engine
         self.running = bambu.Running()
         self._version = ""
+        self.reviewed = b""
         self.configure()
 
     def here(self) -> dict[str, Any]:
@@ -93,6 +95,11 @@ class Native:
 
     def nozzle(self, model: str) -> float:
         return self.engine.model(model).row["nozzles"][0]
+
+    def layer_height(self, model: str) -> dict[str, float]:
+        low, high = layer_limits(self.engine.model(model).presets(""))
+        field = controls.FIELDS["layer_height"]
+        return {"min": max(low, field["min"]), "max": min(high, field["max"])}
 
     def volume(self, model: str) -> list[float]:
         return list(self.engine.model(model).row["size"])
@@ -141,9 +148,16 @@ class Native:
             presets.process["curr_bed_type"] = self._plate or plates[0]
         return replace(presets, colour=self._colour, arranged=self._arranged)
 
+    def check_infill(self, model: str, material: str, edits: dict[str, Any]) -> None:
+        if self.engine.name == "Bambu Studio" and edits.get("sparse_infill_density") == 100:
+            pattern = edits.get("sparse_infill_pattern") or self.base(model, material).process.get("sparse_infill_pattern")
+            if pattern not in ("rectilinear", "monotonic", "monotonicline", "concentric"):
+                raise MakerError(422, "slicing_infill", "This Bambu Studio infill pattern needs a density below 100%. Choose 99% or less.")
+
     def settings(self, printer: dict[str, Any], material: str, use: Use, *, process: dict[str, Any]) -> str:
         self._token = ""
         edits = controls.validate(process, [{"key": key} for key in controls.FIELDS])
+        self.check_infill(printer["name"], material, edits)
         presets = self.base(printer["name"], material)
         values = {**USES[use], **{key: value if isinstance(value, str) else f"{value:g}" for key, value in edits.items()}}
         if "sparse_infill_density" in edits:
@@ -172,12 +186,13 @@ class Native:
             process["brim_width"] = values.get("brim_width", "5")
         presets = replace(presets, process=process)
         source = mesh.read_bytes()
-        output, result = self.engine.prepare(source, mesh.parent, presets, self.running)
+        self.reviewed = b""
+        output, data, result = self.engine.prepare(source, mesh.parent, presets, self.running)
         if not result["version"] or self._version and result["version"] != self._version:
             raise MakerError(409, "slicing_changed", "The exported slicer version doesn’t match. Check the slicer and try again.")
-        if presets.arranged:
-            bambu.verify_objects(source, output)
-        project = bambu.verify_profile(output, presets, model, material)
+        with BytesIO(data) as export:
+            bambu.verify_objects(source, export, result["layers"], self.running.cancelled)
+            project = bambu.verify_profile(export, presets, model, material)
         required = [*values, "enable_support", "support_type", "brim_type", "print_sequence", "post_process"]
         if brim:
             required.append("brim_width")
@@ -193,4 +208,5 @@ class Native:
             warnings[warnings.index(high_bed)] = _bed_warning(self.engine.name, project, presets.filaments[0]["name"])
         profile = {"printer": project["printer_model"], "filament": presets.filaments[0]["name"],
                    "nozzle": project["nozzle_diameter"][0], "plate": _single(project.get("curr_bed_type"))}
+        self.reviewed = data
         return {"file": output.name, "profile": profile, **result, "warnings": warnings, "supports_seconds": 0}

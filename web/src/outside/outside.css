@@ -1,2 +1,10 @@
 /* it stays until somebody presses, so it stands over the tools of the view and not on them */
 .room > .note.outside { margin-bottom: calc(var(--tool) + 3 * var(--x16)); }
+
+/* Keep a waiting review clear of the plate selector and layer controls. */
+.room:has(.maker:not([inert]) .slice-tools) > .note.outside {
+  align-self: start;
+  margin-top: calc(var(--bar) + var(--tool) + 2 * var(--gap));
+}
+.note.outside > span:first-child { overflow-wrap: anywhere; }
+.note.outside > :not(:first-child) { flex-shrink: 0; }

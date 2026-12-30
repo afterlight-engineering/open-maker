@@ -15,7 +15,7 @@ export function preferredSlicer(slicers: SlicerDevice[], selected?: string) {
   return slicers[0];
 }
 
-export interface PrintDevice extends Pick<ListedPrinter, "maker" | "cover" | "slicer" | "bed" | "unavailable"> {
+export interface PrintDevice extends Pick<ListedPrinter, "maker" | "cover" | "slicer" | "bed" | "nozzles" | "unavailable" | "reason"> {
   id: string;
   name?: string;
   model?: string;

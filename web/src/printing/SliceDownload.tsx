@@ -11,15 +11,17 @@ export interface SliceFile {
 export function SliceDownload({ file: { job, filename, plate, bundle }, close }: { file: SliceFile; close?: () => void }) {
   const url = below("/api/printing/download?job=" + encodeURIComponent(job));
   if (bundle) {
-    const zip = below("/api/printing/download?batch=" + encodeURIComponent(bundle.id));
+    const all = below("/api/printing/download?batch=" + encodeURIComponent(bundle.id));
     return <div className="batch-download">
-      <div><b>Plate {plate}</b>
-        <a download={filename} aria-label={`Download plate ${plate} sliced 3MF`} href={url} onClick={close}>Sliced 3MF</a>
-        <a download aria-label={`Download plate ${plate} G-code`} href={url + "&format=gcode"} onClick={close}>G-code</a>
-      </div>
-      <div><b>All plates</b>
-        <a download={bundle.filename} aria-label="Download all sliced 3MFs" href={zip} onClick={close}>3MF ZIP</a>
-        <a download aria-label="Download all G-code files" href={zip + "&format=gcode"} onClick={close}>G-code ZIP</a>
+      <a className="strong" download={bundle.filename} aria-label="Download all plates .gcode.3mf" href={all} onClick={close}>
+        <Icon name="save" /> All plates · .gcode.3mf
+      </a>
+      <a className="done" download={filename} aria-label={`Download plate ${plate} .gcode.3mf`} href={url} onClick={close}>
+        Plate {plate} only · .gcode.3mf
+      </a>
+      <div>
+        <a className="link" download aria-label={`Download plate ${plate} .gcode`} href={url + "&format=gcode"} onClick={close}>Plate {plate} .gcode</a>
+        <a className="link" download aria-label="Download all G-code files" href={all + "&format=gcode"} onClick={close}>All .gcode files (.zip)</a>
       </div>
     </div>;
   }

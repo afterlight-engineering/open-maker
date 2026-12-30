@@ -41,6 +41,8 @@ function fixture(mode = "") {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -187,7 +189,7 @@ test.each(["Width", "Size"])("Returning to Adjust saves the changed %s and only 
     fireEvent.pointerDown(slider);
     fireEvent.change(slider, { target: { value: label === "Width" ? "70" : "175" } });
     fireEvent.pointerUp(slider);
-    expect(await take("Layers")).toBeDisabled();
+    expect(await take("Preview")).toBeDisabled();
     await click("Print");
     await waitFor(() => expect(screen.getByRole("button", { name: "Slice settings" })).toBeEnabled());
     expect(screen.queryByText("4 g")).toBeNull();
@@ -277,8 +279,8 @@ test("the main action reuses an unchanged slice after reviewing setup, until a s
   await click("Slice");
   await click("Edit slice settings");
   await click("Change setup");
-  await click("Slice settings");
-  await click("Return to layers");
+  await click("Download sliced file");
+  expect(await screen.findByRole("link", { name: "Download Tray.gcode" })).toBeVisible();
   expect(calls.filter((call) => call === "/slice")).toHaveLength(1);
   await click("Edit slice settings");
   fireEvent.click(screen.getByRole("checkbox", { name: "Brim" }));
@@ -286,6 +288,52 @@ test("the main action reuses an unchanged slice after reviewing setup, until a s
   await take("Edit slice settings");
   expect(calls.filter((call) => call === "/slice")).toHaveLength(2);
   expect(calls).not.toContain("/send");
+});
+
+test("returning from Plugins replaces a disabled slicer without a manual refresh", async () => {
+  const { fetch } = fixture();
+  const page = render(<PrintPanel {...props} />);
+  expect(await take("Slicer")).toHaveTextContent("stand-in");
+  page.rerender(<PrintPanel {...props} active={false} />);
+  const base = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (path, options) => path === "/api/printing"
+    ? Response.json({ ok: true, data: { slicers: [{ id: "stand-in", allowed: false }, { id: "replacement" }] } })
+    : base(path, options));
+  page.rerender(<PrintPanel {...props} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Slicer" })).toHaveTextContent("replacement"));
+});
+
+test("changing AI cancels the review and waits for another click", async () => {
+  const { fetch } = fixture();
+  const base = fetch.getMockImplementation()!;
+  const reviews: string[] = [];
+  let aborted = false;
+  fetch.mockImplementation(async (path, options) => {
+    if (path === "/api/printing/slice") return Response.json({ ok: true, data: {
+      job: "first", filename: "Tray.gcode", seconds: 90, layers: 15, grams: 3.5, warnings: [],
+      readback: { status: "match", issues: [], settings: {}, layers: 15 },
+    } });
+    if (path === "/api/printing/advice") {
+      reviews.push(JSON.parse(String(options?.body)).advice_provider);
+      if (reviews.length === 1) return new Promise<Response>((_, reject) => options?.signal?.addEventListener("abort", () => {
+        aborted = true;
+        reject(new DOMException("Cancelled", "AbortError"));
+      }));
+      return Response.json({ ok: true, data: { note: "Review finished." } });
+    }
+    return base(path, options);
+  });
+  const page = render(<PrintPanel {...props} aiReady cli="codex" />);
+  await click("Slice");
+  await click("Review G-code summary with Codex");
+  await screen.findByText(/Checking the G-code summary with Codex/);
+  page.rerender(<PrintPanel {...props} aiReady cli="claude-code" />);
+  expect(aborted).toBe(true);
+  expect(screen.queryByText(/Checking the G-code summary/)).toBeNull();
+  expect(reviews).toEqual(["codex"]);
+  await click("Review G-code summary with Claude Code");
+  expect(await screen.findByText(/Review finished/)).toBeVisible();
+  expect(reviews).toEqual(["codex", "claude-code"]);
 });
 
 test("offers only the finished file, after waiting for the local slicer", async () => {
@@ -341,6 +389,7 @@ test("stops waiting when the design closes", async () => {
   view.unmount();
   await new Promise((done) => setTimeout(done, 600));
   expect(fetch.mock.calls.some(([path]) => path.endsWith("/status"))).toBe(false);
+  expect(sessionStorage.getItem("open-maker.slicing.v1/tray/4")).toContain('"ticket":"local"');
 });
 
 test("changing the workshop printer discards layers and estimates made for the previous bed", async () => {
@@ -354,7 +403,7 @@ test("changing the workshop printer discards layers and estimates made for the p
   await waitFor(() => expect(screen.getByRole("button", { name: "Printer" })).toHaveTextContent(mini.name));
 });
 
-test("a slicer result without a file cannot open Layers", async () => {
+test("a slicer result without a file cannot open Preview", async () => {
   const { fetch } = fixture();
   const base = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (path, options) => path.endsWith("/slice")
@@ -381,4 +430,61 @@ test("offers the arranged model when a plugin can only slice one STL", async () 
   expect(await screen.findByText(/separate parts/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Slice" })).toBeDisabled();
   expect(screen.getByRole("link", { name: "Download 3MF" })).toHaveAttribute("href", "/api/designs/tray/4.3mf");
+});
+
+test("keeps the slicer’s bed note expandable next to the plate and other warnings visible", async () => {
+  const { fetch } = fixture();
+  const original = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (path, options) => {
+    const response = await original(path, options);
+    if (!path.endsWith("/slice")) return response;
+    const body = await response.json();
+    body.data.warnings = ["High bed temperature. OrcaSlicer set the Textured PEI Plate to 65 °C for PLA.", "Check the supports"];
+    return Response.json(body);
+  });
+  render(<PrintPanel {...props} />);
+  await click("Slice");
+  const note = await screen.findByText(/Bed temperature · 65 °C/);
+  expect(note.closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByRole("alert")).toHaveTextContent("Check the supports");
+  fireEvent.click(note);
+  expect(screen.getByText(/OrcaSlicer set the Textured/)).toBeVisible();
+  await click("Review plate and filament");
+  expect(await take("Download sliced file")).toBeEnabled();
+});
+
+test.each(["empty", "plugin"])("explains missing desktop slicers before asking AI (%s)", async mode => {
+  const { calls } = fixture(mode);
+  const activity = vi.fn();
+  render(<PrintPanel {...props} reviewing aiReady onActivity={activity} />);
+  await waitFor(() => expect(activity).toHaveBeenCalledWith(expect.objectContaining({
+    status: expect.stringContaining("AI settings need OrcaSlicer or Bambu Studio"),
+  })));
+  expect(calls).not.toContain("/advice");
+});
+
+test("uses the estimated volume only as guidance until a printer is selected", async () => {
+  fixture("empty");
+  render(<PrintSidebar printerSetup={{ workshop: null, onChoose: vi.fn() }}
+    version={{ design: "tray", number: 1, size_mm: [30, 20, 10], sizes: {}, schema: {},
+      notes: [], code: "", ours: true, why: "", made_at: "", mesh: { vertices: [], indices: [] } }}
+    unsaved={null} onBack={vi.fn()} onFold={vi.fn()}
+    checks={{ rows: [{ id: "fits", label: "Fits", status: "good", says: "" },
+      { id: "solid", label: "Closed", status: "good", says: "" }], busy: false, onCheck: vi.fn(), onFix: vi.fn() }} />);
+  expect(await screen.findByText(/Fit is estimated using a 256 × 256 × 256 mm/)).toBeVisible();
+  expect(screen.getByText("1 passed")).toBeVisible();
+  expect(screen.queryByText("Fits")).toBeNull();
+});
+
+test("returning from Plugins picks up only approved slicers without opening one", async () => {
+  const { fetch, calls } = fixture("empty");
+  const view = render(<PrintPanel {...props} onPlugins={vi.fn()} />);
+  await click("Open Plugins");
+  view.rerender(<PrintPanel {...props} active={false} />);
+  fetch.mockResolvedValueOnce(Response.json({ ok: true, data: { slicers: [
+    { id: "off", allowed: false }, { id: "enabled", allowed: true },
+  ] } }));
+  view.rerender(<PrintPanel {...props} />);
+  expect(await take("Slicer")).toHaveTextContent("enabled");
+  expect(calls).not.toContain("/open");
 });

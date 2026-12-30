@@ -95,6 +95,18 @@ def test_desktop_release_script_ignores_npm_scripts() -> None:
     assert "node node_modules/electron/install.js" in script
 
 
+def test_the_app_of_a_release_is_signed_and_notarized_or_it_isnt_released() -> None:
+    script = (ROOT / "desktop" / "release.sh").read_text(encoding="utf-8")
+    signed = json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["scripts"]["mac-signed"]
+    config = (ROOT / "desktop" / "signed.yml").read_text(encoding="utf-8").splitlines()
+    assert "npm run --silent mac-signed" in script and "APPLE_KEYCHAIN_PROFILE=open-maker" in script
+    assert "--config signed.yml" in signed and "sign-here" not in signed
+    assert "OPEN_MAKER_SIGN=1 npm run bring" in signed  # Apple looks into the package of Python and the libraries, too
+    for line in ["extends: electron-builder.yml", "forceCodeSigning: true", "  identity: Wular Ltd (4C47K5GYAK)", "  hardenedRuntime: true", "  notarize: true"]:
+        assert line in config
+    assert 'grep -q "source=Notarized Developer ID"' in script  # electron-builder only warns when it can't notarize
+
+
 def test_every_package_of_python_has_its_checksum_and_comes_from_pypi() -> None:
     for one in tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]:
         if one["name"] == "open-maker":

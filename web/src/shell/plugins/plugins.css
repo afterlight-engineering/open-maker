@@ -18,6 +18,7 @@
 .plugin-list h3 { font-size: var(--text); line-height: 1.4; }
 .plugin-list p { display: -webkit-box; overflow: hidden; color: var(--soft); font-size: var(--text-small); line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .plugin-list small { display: block; margin-top: var(--x2); overflow: hidden; color: var(--soft); font-size: var(--text-tiny); text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 699px) { .plugin-list small > span { display: none; } } /* no room for it there, and it stands in the sheet */
 .plugins p.red { color: var(--red); }
 
 /* Its picture, on one of four soft tones. Each is mixed into the paper of the page, so it fits by night and in every theme. One from elsewhere has a sign there. */
@@ -74,8 +75,7 @@
 .list .fetches { flex: none; width: var(--x8); height: var(--x8); border-radius: 50%; background: var(--cobalt); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .plugin-list article, :is(.toggle, .flip, .switch input), .search { transition: background-color 0.14s; }
-  :is(.toggle, .flip, .switch input)::after { transition: translate 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
+  .plugin-list article { transition: background-color 0.14s; }
   .list .fetches { animation: dot 1.4s infinite; }
 }
 

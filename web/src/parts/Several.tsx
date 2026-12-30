@@ -1,6 +1,6 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentType, type ReactNode, type Ref, type RefObject } from "react";
-import { AdditiveBlending, Box3, GreaterDepth, LessEqualDepth, Matrix4, Vector3, type Group, type Intersection, type Material, type Mesh, type Raycaster } from "three";
+import { Box3, Matrix4, Vector3, type Group, type Intersection, type Material, type Mesh, type Raycaster } from "three";
 import type { AreaSelection } from "../api/types";
 import type { Paint } from "../filaments/look";
 import type { PartGeometry } from "../viewer/geometry";
@@ -12,6 +12,7 @@ import type { Parts } from "./useParts";
 
 /** What draws a design in one piece draws each part, too. */
 export interface ShapeProps {
+  selected?: boolean;
   geometry: PartGeometry;
   surface: Ref<Mesh>;
   colour: Paint;
@@ -100,7 +101,7 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
       <mesh ref={surface} geometry={geometry.surface} raycast={ask} userData={{ partAt, parts: shownParts }}>
         <meshBasicMaterial visible={false} />
         {each.map((one, at) => (hidden.has(at) ? null : (
-          <OnePart key={at} at={at} placesRef={placesRef} posesRef={posesRef} shape={shape} geometry={one} colour={its(at)} cut={cut} dimmed={dimmed || (lit !== null && lit !== at)} dark={dark} lit={lit === at} onLight={light}>
+          <OnePart key={at} at={at} placesRef={placesRef} posesRef={posesRef} shape={shape} geometry={one} colour={its(at)} cut={cut} dimmed={dimmed} dark={dark} lit={lit === at} onLight={light}>
             {withSpot === at ? spot : null}
           </OnePart>
         )))}
@@ -152,23 +153,10 @@ function OnePart({ at, placesRef, posesRef, shape: Shape, lit, onLight, children
   };
   return (
     <group ref={group} matrixAutoUpdate={false} onClick={press} onPointerMissed={() => lit && onLight(null)}>
-      <Shape {...looks} surface={mesh} />
-      {lit ? <Light on={looks.geometry} much={looks.dark ? 0.1 : 0.2} /> : null}
-      {lit ? <Light on={looks.geometry} much={looks.dark ? 0.05 : 0.09} behind /> : null}
+      <Shape {...looks} selected={lit} surface={mesh} />
       {children}
     </group>
   );
 }
-
-/** Warm light on a part. `behind` is what shines through where others cover it. */
-function Light({ on, much, behind = false }: { on: PartGeometry; much: number; behind?: boolean }) {
-  return (
-    <mesh geometry={on.surface} raycast={nothing} renderOrder={behind ? 3 : 2}>
-      <meshBasicMaterial color="#ffd27a" transparent opacity={much} blending={AdditiveBlending} depthWrite={false} depthFunc={behind ? GreaterDepth : LessEqualDepth} polygonOffset={!behind} polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
-    </mesh>
-  );
-}
-
-const nothing = () => {};
 
 const isCut = (mesh: Mesh, point: Vector3) => ((mesh.material as Material).clippingPlanes ?? []).some((plane) => plane.distanceToPoint(point) < 0);

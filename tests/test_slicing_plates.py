@@ -12,6 +12,7 @@ from test_designs import box_of
 from test_parts import SPACES, Part, kept_in
 from test_printers import a_block
 
+from open_maker import checks
 from open_maker.engine import Drawing
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
@@ -111,6 +112,9 @@ def bridge(gap: int) -> list:
 
 
 def test_only_the_long_bridge_needs_support() -> None:
+    short, long = (checks.look(bridge(span))[-1] for span in (2, 3))
+    assert short["status"] == "good"
+    assert long["label"] == "Supports recommended" and "overhang" in long["says"]
     assert placement.options(bridge(2))[0] is False
     assert placement.options(bridge(3))[0] is True
 

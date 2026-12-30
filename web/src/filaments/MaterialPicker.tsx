@@ -96,9 +96,9 @@ export function MaterialPicker({ profiles, chosen, hex, material, designMaterial
           disabled={!catalogue} onChange={(name) => choose(name, effective)} /> : null}
         <FilamentBrand labelled label="Material" value={effective} brands={materials} onChange={(kind) => choose(brand, kind)} />
       </div>}
-      <Swatches key={profiles?.selected?.name ?? key} profile={profiles?.selected} chosen={chosen} hex={hex}
+      {(!profiles || !!profiles.selected?.colours?.length) && <Swatches key={profiles?.selected?.name ?? key} profile={profiles?.selected} chosen={chosen} hex={hex}
         material={effective} available={available} onChoose={(one) => onChoose(one, brand)}
-        more={matched?.more ? <button type="button" className="link" disabled={loading === key} onClick={next}>{loading === key ? "Loading colours…" : "Load more colours"}</button> : null} />
+        more={matched?.more ? <button type="button" className="link" disabled={loading === key} onClick={next}>{loading === key ? "Loading colours…" : "Load more colours"}</button> : null} />}
       {error ? <p className="hint red" role="alert">{error}</p> : null}
     </fieldset>
   );
