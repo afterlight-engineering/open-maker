@@ -30,7 +30,7 @@ beforeEach(() => {
   now = { signed_in: false, waits: true, trouble: "", lasts: true };
   vi.stubGlobal("fetch", vi.fn(async (path: string, how?: RequestInit) => {
     asked.push(`${how?.body ? "POST" : "GET"} ${path} ${typeof how?.body === "string" ? how.body : ""}`.trim());
-    const data = path === "/api/me" ? me : path === "/api/sign-in" && (how?.body === "{}" || how?.body === '{"do":"google"}') ? { ...now, address: "https://open-maker.app/-/app/sign-in?x", opened: true } : now;
+    const data = path === "/api/me" ? me : path === "/api/sign-in" && how?.body === '{"do":"google"}' ? { ...now, address: "https://open-maker.app/-/app/sign-in?x", opened: true } : now;
     return new Response(JSON.stringify({ ok: true, data }));
   }));
 });
@@ -93,7 +93,7 @@ describe("signing in to Open Maker", () => {
     render(<SignIn onDone={onDone} onClose={onClose} />);
     const email = screen.getByLabelText("Email address");
     expect(email).toHaveFocus();
-    expect(screen.getByRole("dialog")).toHaveTextContent("New accounts get free credits for the first 30 days.");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Your first month includes free credits.");
     const art = screen.getByRole("dialog").querySelector("aside");
     expect(art?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(art?.querySelector("img")).toBeNull();
@@ -102,6 +102,7 @@ describe("signing in to Open Maker", () => {
     await userEvent.type(email, "anaya@example.com{Enter}");
     const code = await screen.findByLabelText("Verification code");
     expect(code).toHaveFocus();
+    expect(screen.getByText(/Enter the eight-digit code/)).toBeVisible();
     expect(asked).toEqual(['POST /api/sign-in {"do":"email","email":"anaya@example.com"}']);
     now = { ...now, trouble: "That code is incorrect." };
     await userEvent.type(code, "0000 0001{Enter}");
@@ -135,14 +136,15 @@ describe("signing in to Open Maker", () => {
     expect(await screen.findByRole("dialog", { name: "Go on in your browser" })).toBeVisible();
   });
 
-  it("says what goes where before anything goes, opens the browser, and hears when somebody is back", async () => {
+  it("links to privacy and waits for Google to finish in the browser", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const onDone = vi.fn(() => { act(() => asksAt("/api/me")); return Promise.resolve(); });
     render(<SignIn onDone={onDone} onClose={vi.fn()} />);
-    await userEvent.click(screen.getByText("What does Open Maker receive?"));
-    expect(screen.getByText(/What you write, the files and pictures you add, the design you’re working on with its chat/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "https://open-maker.app/privacy");
+    expect(screen.queryByText("What does Open Maker receive?")).toBeNull();
+    expect(screen.queryByText(/Continue in browser|email you a code|eight-digit code/)).toBeNull();
     expect(asked).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: /Continue in browser/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
     expect(await screen.findByRole("dialog", { name: "Go on in your browser" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Open the page again" })).toHaveAttribute("href", "https://open-maker.app/-/app/sign-in?x");
     await act(() => vi.advanceTimersByTimeAsync(1100));
@@ -157,17 +159,17 @@ describe("signing in to Open Maker", () => {
   it("says why it didn't work, and can be tried again", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<SignIn onDone={vi.fn()} onClose={vi.fn()} />);
-    await userEvent.click(screen.getByRole("button", { name: /Continue in browser/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
     now = { ...now, waits: false, trouble: "Open Maker could not be reached. Are you online? Then please try again." };
     await act(() => vi.advanceTimersByTimeAsync(1100));
     expect(await screen.findByRole("alert")).toHaveTextContent("Are you online?");
-    expect(screen.getByRole("button", { name: /Continue in browser/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
   });
 
   it("ends it when somebody goes away in the middle", async () => {
     const onClose = vi.fn();
     render(<SignIn onDone={vi.fn()} onClose={onClose} />);
-    await userEvent.click(screen.getByRole("button", { name: /Continue in browser/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
     await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(asked.at(-1)).toBe('POST /api/sign-in {"do":"stop"}');

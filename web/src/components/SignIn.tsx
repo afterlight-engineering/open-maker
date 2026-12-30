@@ -25,9 +25,6 @@ const Google = () => (
 const EACH = 1000;
 const external = { target: "_blank", rel: "noopener noreferrer" };
 
-/** What goes where, said before anything goes. Settings says the same under "What leaves this computer". */
-export const GOES = "It works on our server. What you write, the files and pictures you add, the design you’re working on with its chat, and what your AI should always know go there, and on to the maker of the model that answers. All your other designs stay on this computer.";
-
 const SKIPPED = "open-maker.skipped-welcome";
 
 /** Decide once, on the first local health response. A refresh or signing out mustn't interrupt a design. */
@@ -82,7 +79,7 @@ function Screen({ title, children, close }: { title: string; children: ReactNode
   );
 }
 
-/** Email stays in this window. The browser can also approve this app using an existing session or Google. */
+/** Email stays in this window. Google opens in the system browser. */
 export function SignIn({ onDone, onClose, welcome = false }: SignInProps) {
   const [step, setStep] = useState<"welcome" | "email" | "code" | "browser" | "done">(welcome ? "welcome" : "email");
   const [email, setEmail] = useState("");
@@ -98,18 +95,17 @@ export function SignIn({ onDone, onClose, welcome = false }: SignInProps) {
     if (busy || step === "browser" || step === "code") void api.stopSigningIn().catch(() => undefined);
     onClose();
   };
-  const request = async (kind: "email" | "code" | "browser" | "google") => {
+  const request = async (kind: "email" | "code" | "google") => {
     if (busy) return;
     setBusy(true);
     setTrouble("");
     setResent(false);
     try {
-      const browser = kind === "browser" || kind === "google";
-      const now = browser ? await api.signIn(kind === "google") : await api.signInByEmail(email.trim(), kind === "code" ? code : undefined);
+      const now = kind === "google" ? await api.signInWithGoogle() : await api.signInByEmail(email.trim(), kind === "code" ? code : undefined);
       if (closed.current) return;
       if (now.trouble) {
         setTrouble(now.trouble);
-      } else if (browser && now.address) {
+      } else if (kind === "google" && now.address) {
         setAddress(now.address);
         setStep("browser");
       } else if (kind === "email" && now.waits) {
@@ -148,7 +144,7 @@ export function SignIn({ onDone, onClose, welcome = false }: SignInProps) {
 
   if (step === "welcome") return (
     <Screen title="Welcome to Open Maker" close={close}>
-      <p>Describe what you want to make and turn it into a 3D design. Sign in for free credits in your first month, or skip to use your own AI.</p>
+      <p>Start with free credits in your first month.</p>
       <button className="primary" type="button" onClick={() => setStep("email")}>Get started</button>
       <button className="plain" type="button" onClick={close}>Skip for now</button>
     </Screen>
@@ -167,7 +163,7 @@ export function SignIn({ onDone, onClose, welcome = false }: SignInProps) {
         <>
           {step === "email" ? (
             <>
-              <p>New accounts get <b>free credits</b> for the first 30 days.</p>
+              <p>Your first month includes <b>free credits</b>.</p>
               <button className="alternate" type="button" onClick={() => void request("google")} disabled={busy}><Google /> Continue with Google</button>
               <div className="either">or</div>
             </>
@@ -182,12 +178,7 @@ export function SignIn({ onDone, onClose, welcome = false }: SignInProps) {
             <button className="primary" type="submit" disabled={busy}>{busy ? "Please wait…" : step === "email" ? "Continue with email" : "Verify and sign in"}</button>
           </form>
           {step === "email" ? (
-            <>
-              <small>We’ll email you a code. No password needed.</small>
-              <button className="browser" type="button" onClick={() => void request("browser")} disabled={busy}>Continue in browser <span aria-hidden="true">↗</span></button>
-              {welcome ? <button className="plain" type="button" onClick={close}>Skip for now</button> : null}
-              <details><summary>What does Open Maker receive?</summary><p>{GOES}</p></details>
-            </>
+            welcome ? <button className="plain" type="button" onClick={close}>Skip for now</button> : null
           ) : (
             <div className="again">
               <button type="button" disabled={busy} onClick={() => void request("email")}>Resend code</button>

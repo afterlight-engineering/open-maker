@@ -99,9 +99,8 @@ export const api = {
   /** Asks the agents on this computer whether somebody is signed in. It sends no message to any AI. */
   aiLook: () => ask<{ ais: AboutAI[] }>("/api/ai/look", {}),
   refreshCredits: () => ask<{ ais: AboutAI[] }>("/api/ai/look", { credits: true }),
-  /** Opens the browser at our website, where one signs in to Open Maker. */
   signInByEmail: (email: string, code?: string) => ask<SigningIn>("/api/sign-in", { do: "email", email, code }),
-  signIn: (google: boolean) => ask<SigningIn>("/api/sign-in", google ? { do: "google" } : {}),
+  signInWithGoogle: () => ask<SigningIn>("/api/sign-in", { do: "google" }),
   signingIn: () => ask<SigningIn>("/api/sign-in"),
   stopSigningIn: () => ask<SigningIn>("/api/sign-in", { do: "stop" }),
   signOut: () => ask<SigningIn>("/api/sign-out", {}),
