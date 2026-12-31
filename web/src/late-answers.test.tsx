@@ -103,7 +103,7 @@ describe("the page as a whole", () => {
     await page(() => { throw new TypeError("Failed to fetch"); });
     await screen.findByRole("region", { name: "A new design" });
     await screen.findByText(/does not answer/);
-    expect(field()).toHaveValue("A stand for my phone");
+    await waitFor(() => expect(field()).toHaveValue("A stand for my phone"));
   }, 30_000);
 
   it("goes on without the 3D view on a computer that can't show it", async () => {

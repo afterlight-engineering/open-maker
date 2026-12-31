@@ -23,6 +23,9 @@ export const NEWEST = `${CODE}/releases/latest`;
 export const OUR_APP = "https://open-maker.app/home";
 /** Where one buys credits, on the website, and where one writes to us. */
 export const PRICING = "/pricing";
+export const APP_PRICING = new URL(PRICING, OUR_APP).href;
+/** The same page from here: beside the window on a server, and from the app on our website. */
+export const onWebsite = (account: { out: string } | undefined, page: string) => (account?.out.startsWith("http") ? new URL(page, account.out).href : page);
 export const CONTACT = "mailto:hello@afterlight.engineering";
 export const ON_X = "https://x.com/openmakerapp";
 

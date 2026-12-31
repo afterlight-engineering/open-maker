@@ -8,6 +8,7 @@ import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permis
 import { goesTo, hasAddresses, inTheAddress } from "./lib/address";
 import { BEFORE, keepUnsent, wordsAtFirst } from "./lib/first";
 import { isAhead, isHosted } from "./lib/hosted";
+import { creditSession } from "./lib/signIn";
 import { giveBack } from "./lib/typed";
 
 /** Everything the page knows. The server has the truth: after each step it says what there is now. */
@@ -165,7 +166,12 @@ export function useMaker() {
     change(has);
   }, [change]);
 
-  const setAIs = useCallback((ais: AboutAI[]) => setNow((before) => (before.health ? { ...before, health: { ...before.health, ais } } : before)), []);
+  const setAIs = useCallback((ais: AboutAI[]) => setNow((before) => {
+    if (!before.health) return before;
+    const switchedAway = before.health.ais.some((ai) => ai.chosen && ai.included)
+      && !ais.some((ai) => ai.chosen && ai.included && ai.state !== "signed_out");
+    return { ...before, health: { ...before.health, ais, left: switchedAway ? undefined : before.health.left } };
+  }), []);
 
   const refresh = useCallback(async () => {
     try {
@@ -322,7 +328,7 @@ export function useMaker() {
       };
       if (last && isAhead()) opening.current ??= opens(last).finally(() => void (opening.current = null));
       const health = await refresh();
-      void api.aiLook().then(({ ais }) => { if (here) { setAIs(ais); if (isHosted()) void refreshQuietly(); } }, () => undefined); // who is signed in, before anybody writes, and on a server what is left
+      void api.aiLook().then(({ ais }) => { if (here) { setAIs(ais); if (ais.some((one) => one.chosen && one.included)) void refreshQuietly(); } }, () => undefined); // who is signed in, before anybody writes, and on a server what is left
       if (health?.typed && !isAhead()) { // or it stands in the first line already
         const words = await (asked.current ??= api.typed(health.typed));
         if (!here) return;
@@ -404,12 +410,13 @@ export function useMaker() {
     }
     const now = latest.current;
     if (now.health?.left?.share === 0) { // used up, as far as the page knows. It may have begun anew meanwhile
-      await api.aiLook().catch(() => null);
-      if ((await refreshQuietly())?.left?.share === 0) return false;
+      await api.refreshCredits().catch(() => null);
+      const checked = await refreshQuietly();
+      if (!checked || checked.left?.share === 0) return false;
     }
     const { design, version } = now;
     const talk = now.expects ? [] : now.talk;
-    const body: Message = { message };
+    const body: Message = { message, session: creditSession(now.health) };
     if (design) body.design = design.id;
     else Object.assign(body, into);
     if (version) body.shown = version.number;
@@ -466,8 +473,8 @@ export function useMaker() {
       const all = mine === null || hearing.current.delete(mine);
       if (mine === open.current && all && !goesOn) change({ working: false, permission: null });
     }
-    // The free use ended with this message, and nothing came of it: then its words are there to be sent again.
-    void refreshQuietly().then((health) => void (health?.left?.share === 0 && begun && !made && mine && giveBack(`box:${mine}`, message)));
+    // The credits ended with this message, or somebody is signed out, and nothing came of it: then its words are there to be sent again.
+    void refreshQuietly().then((health) => void ((health?.left?.share === 0 || health?.ais.some((one) => one.chosen && one.included && one.state === "signed_out")) && begun && !made && mine && giveBack(`box:${mine}`, message)));
     return begun;
   };
 
@@ -485,8 +492,20 @@ export function useMaker() {
     refresh,
     send,
     ai: {
-      look: () => api.aiLook().then(({ ais }) => setAIs(ais)),
-      change: (what: Parameters<typeof api.ai>[0]) => api.ai(what).then(({ ais }) => setAIs(ais)),
+      look: async () => {
+        const { ais } = await api.aiLook();
+        setAIs(ais);
+        if (ais.some((ai) => ai.chosen && ai.included)) await refreshQuietly();
+      },
+      change: async (what: Parameters<typeof api.ai>[0]) => {
+        const previous = latest.current.health?.ais.find((ai) => ai.chosen);
+        const { ais } = await api.ai(what);
+        setAIs(ais);
+        if (!previous?.included && ais.some((ai) => ai.chosen && ai.included)) {
+          await api.refreshCredits().catch(() => null);
+          await refreshQuietly();
+        }
+      },
       test: (id: string) => api.aiTest(id).then(({ ais }) => setAIs(ais)),
     },
     clear: () => change({ trouble: null }),

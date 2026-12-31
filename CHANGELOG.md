@@ -23,7 +23,17 @@
 - **More than twelve parts.** Give each piece a name. Large assemblies still need to fit within the time and memory available for a drawing.
 
 - **Sliders can say what they measure.** New designs can show millimetres, degrees or percentages in any language. Counts such as the number of holes stay whole. Older designs still work. *Adjust* also tells you when a corner had to be smaller to fit.
-- **The app for the Mac opens at once.** Apple has checked it, so there's no *Open Anyway* in the System Settings anymore. It's signed by Wular Ltd.
+
+## 0.3.1, December 2026
+
+- **Slice with Open Maker** now checks your print settings before slicing and reviews the G-code summary afterwards. If you prefer to keep both checks local, choose **Slice without AI**.
+
+## 0.3.0, December 2026
+
+- **The Mac app is signed by Wular Ltd and notarized by Apple.** You can open the downloaded app without choosing *Open Anyway* in System Settings.
+- **Use the same credits on your computer and on the web.** Choose *Sign in for credits* in the sidebar, or keep using your own AI without signing in.
+- **See your design in your room at its real size.** Choose *View in AR* and scan the code with an iPhone or iPad on the same Wi-Fi.
+- **Prepare a print on your computer.** Use OrcaSlicer or Bambu Studio to slice one or more plates, inspect the layers and save the printer files. [How to slice a design](docs/local-slicing.md)
 - **Your AI looks things up on the web.** Say "a stand for my iPhone 17 Pro" or "a lamp for a light I can buy", and it finds the real size and uses it. It works with Claude Code, Codex and your own Anthropic API key, from the start. The chat shows each search, and the pages it came from. When it may know files or notes of yours, you’re asked before it searches. You can switch it off under *Settings*, *Your AI*. [Who learns what](docs/your-data.md#when-it-looks-something-up-on-the-web)
 - **Every design has a slider for its size.** *Size* is the first one under *Adjust*, also in the designs that you have already. It makes all of it larger or smaller, from 50 to 200 %, and you can type any number from 5 to 2000. The design follows your hand, and *Undo*, *Reset* and *Save* work as with the other sliders. Your files come out in that size, and *Will it print?* looks at the design as large as you'll print it. Holes for a screw or a phone grow along too, and a line says so.
 - **Your AI chooses better sliders.** First comes what you'd change first, such as how tall or how many. Then what it has to fit, such as your phone. Walls and gaps are only there when strength or a fit depends on them.

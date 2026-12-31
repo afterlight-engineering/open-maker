@@ -87,6 +87,8 @@
 :root[data-look="dark"] .mark.good { color: var(--ink); }
 :root[data-look="dark"] .model :is(select, input) { background: var(--tile); }
 :root[data-look="dark"] .strong { background: var(--forest); color: var(--on-forest); }
+:root[data-look="dark"] .credit-actions .strong { background: color-mix(in srgb, var(--cobalt) 40%, var(--tile)); color: var(--ink); }
+:root[data-look="dark"] .credit-actions .strong:hover:not(:disabled) { background: color-mix(in srgb, var(--cobalt) 50%, var(--tile)); }
 :root[data-look="dark"] .light { mix-blend-mode: screen; opacity: 0.5; } /* the lamp is the light of the night */
 :root[data-look="dark"] .lamp[data-typing] .light { opacity: 0.75; }
 :root[data-look="dark"] .lamp[data-looks="up"] .light { opacity: 0.24; }

@@ -42,7 +42,7 @@ function openDesign(phone = false, chat = false, preflight = false, native = fal
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const tray = { id: "tray", title: "Tray", made_at: "", shown: 4, versions: [{ number: 4, why: "", made_at: "" }] };
   const version = { design: "tray", number: 4, size_mm: [200, 80, 15], sizes: {}, schema: {}, notes: [], code: "", ours: true, why: "", made_at: "", mesh: { vertices: [], indices: [] } };
-  const ai = { id: provider, name: provider === "codex" ? "Codex" : "Claude Code", state: "ready", says: "", chosen: true, models: [], tried: true, version: "", model: "", worked_at: null };
+  const ai = { id: provider, name: provider === "open-maker" ? "Open Maker" : provider === "codex" ? "Codex" : "Claude Code", state: "ready", says: "", chosen: true, models: [], tried: true, version: "", model: "", worked_at: null };
   const x2d = { ...printer, name: "Bambu Lab X2D", slicer: "Bambu Studio" };
   let switched = false;
   let finishStoppedReply: (() => void) | undefined;
@@ -650,16 +650,23 @@ it.each(["accept", "decline", "expired", "switched"])("uses one deliberate click
   expect(calls.find(({ path }) => path.endsWith("/slice"))?.body).toMatchObject({ use: choice === "accept" ? "looks" : "every_day" });
 });
 
-it.each([true, false])("shows local G-code differences and only reviews with Codex when chosen (%s)", async (withAI) => {
-  openDesign(false, true, false, true, "codex");
+it.each([
+  ["codex", "Slice with Codex"], ["codex", "Slice without AI"],
+  ["open-maker", "Slice with Open Maker"], ["open-maker", "Slice without AI"],
+])("shows local G-code differences and only reviews when chosen (%s, %s)", async (provider, action) => {
+  openDesign(false, true, false, true, provider);
   const fallback = vi.mocked(fetch).getMockImplementation()!;
+  const initial: object[] = [];
   const final: object[] = [];
   vi.mocked(fetch).mockImplementation(async (url, options) => {
     const data = (data: unknown) => Response.json({ ok: true, data });
     if (url === "/api/printing/open") return data({ input: "3mf", options: [{ key: "wall_loops" }] });
     if (url === "/api/printing/advice") {
       const request = JSON.parse(String(options?.body));
-      if (!request.job) return data({ use: "looks", reason: "Fine detail.", settings: { layer_height: "0.12", wall_loops: "2" } });
+      if (!request.job) {
+        initial.push(request);
+        return data({ use: "looks", reason: "Fine detail.", settings: { layer_height: "0.12", wall_loops: "2" } });
+      }
       final.push(request);
       return data({ note: "Review the extra wall." });
     }
@@ -672,12 +679,15 @@ it.each([true, false])("shows local G-code differences and only reviews with Cod
   });
   await screen.findByRole("navigation", { name: "Print steps" });
   fireEvent.click(step("Prepare"));
-  const start = await button(withAI ? "Slice with Codex" : "Slice without AI");
+  const start = await button(action);
   await waitFor(() => expect(start).toBeEnabled());
+  expect(initial).toHaveLength(0);
   fireEvent.click(start);
   expect(await screen.findByText("Walls · requested 2, file 3")).toBeVisible();
+  const withAI = action !== "Slice without AI";
   if (withAI) expect(await screen.findByText(/Review the extra wall\./)).toBeVisible();
-  expect(final).toEqual(withAI ? [{ job: "retained", advice_provider: "codex" }] : []);
+  expect(initial).toMatchObject(withAI ? [{ advice_provider: provider }] : []);
+  expect(final).toEqual(withAI ? [{ job: "retained", advice_provider: provider }] : []);
 });
 
 it("keeps the AI button out of Adjust when only a plugin is available", async () => {

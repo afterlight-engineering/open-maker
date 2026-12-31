@@ -1,18 +1,22 @@
 import { useState, type ReactNode } from "react";
-import type { AboutAI } from "../api/types";
+import type { AboutAI, Health } from "../api/types";
+import { api } from "../api/client";
 import { ago } from "../lib/words";
-import { Sign, Soon } from "../shell/signs";
+import { opensSignIn } from "../lib/signIn";
+import { Sign } from "../shell/signs";
+import { Usage } from "../shell/Usage";
 import { besideTheSwitch, SWITCH } from "../shell/words";
 import { said, type Maker } from "../state";
-import { Kind, WORDS, usable } from "./PickAI";
+import { AT_ONCE, Kind, WORDS, usable } from "./PickAI";
 import { PickModel, modelOf } from "./PickModel";
 import { Thinking } from "./Thinking";
 
-const OWN = ["api-key", "local", "agent"];
+const OWN = ["api-key", "local", "agent", "open-maker"];
 const OWN_NAMES: Record<string, string> = { "api-key": "Your API key" };
 
 /** Everything about the AIs, in the settings: the one in use, the others that are here, and how to get more. */
-export function YourAI({ ais, does, looksUp, onLooksUp }: { ais: AboutAI[]; does: Maker["ai"] } & Looks) {
+export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health; does: Maker["ai"]; onChanged: () => void; onLooksUp: (on: boolean) => Promise<unknown> }) {
+  const { ais } = health;
   const [wrong, setWrong] = useState("");
   const [adding, setAdding] = useState<string | null>(null);
   const attempt = (work: Promise<unknown>) => void work.then(() => setWrong(""), (error: unknown) => setWrong(said(error)));
@@ -20,15 +24,19 @@ export function YourAI({ ais, does, looksUp, onLooksUp }: { ais: AboutAI[]; does
   const look = () => attempt(does.look());
 
   const chosen = ais.find((ai) => ai.chosen);
-  const known = ais.filter((ai) => !OWN.includes(ai.id) && ai.state !== "soon");
+  const ours = ais.find((ai) => ai.included);
+  const signedIn = ours !== undefined && ours.state !== "signed_out";
+  const known = ais.filter((ai) => !OWN.includes(ai.id));
   const here = known.filter((ai) => ai.state !== "missing" && ai !== chosen);
   const away = known.filter((ai) => ai.state === "missing" && ai !== chosen);
-  const [key, agent, local, soon] = [...["api-key", "agent", "local"].map((id) => ais.find((ai) => ai.id === id)), ais.find((ai) => ai.state === "soon")];
+  const [key, agent, local] = ["api-key", "agent", "local"].map((id) => ais.find((ai) => ai.id === id));
+  const own = chosen?.included ? undefined : chosen;
+  const signOut = <button type="button" className="link" onClick={() => attempt(api.signOut().then(does.look).then(onChanged))}>Sign out</button>;
 
   const link = (words: string, press: () => void) => <button type="button" className="link" onClick={press}>{words}</button>;
   const out = (words: string, to: string | undefined) => <a className="link" href={to} target="_blank" rel="noopener noreferrer">{words} <Sign name="out" size="small" /></a>;
   const name = (ai: AboutAI) => (
-    <b>{OWN_NAMES[ai.id] ?? ai.name}{ai.version ? <em> {ai.version}</em> : null}{ai.tried || OWN.includes(ai.id) || ai.state === "soon" ? null : <span className="mark" data-hint="None of us has made designs with it yet.">New here</span>}</b>
+    <b>{OWN_NAMES[ai.id] ?? ai.name}{ai.version ? <em> {ai.version}</em> : null}{ai.tried || OWN.includes(ai.id) ? null : <span className="mark" data-hint="None of us has made designs with it yet.">New here</span>}</b>
   );
   const row = (ai: AboutAI, says: ReactNode, action: ReactNode, more: ReactNode = null) => (
     <div key={ai.id}>
@@ -44,16 +52,22 @@ export function YourAI({ ais, does, looksUp, onLooksUp }: { ais: AboutAI[]; does
   const way = (ai: AboutAI, empty: string, words: string, field: ReactNode) =>
     row(ai, usable(ai) ? "" : empty, <>{usable(ai) && !ai.chosen ? <button type="button" className="done" onClick={() => use(ai)}>Use</button> : null}{link(usable(ai) ? "Change" : words, () => setAdding(adding === ai.id ? null : ai.id))}</>, adding === ai.id ? field : null);
 
+  const oursRow = ours ? row(ours, signedIn ? "The same models and credits as at open-maker.app." : AT_ONCE, signedIn
+    ? <>{signOut}{ours.chosen ? null : <button type="button" className="done" onClick={() => use(ours)}>Use</button>}</>
+    : <button type="button" className={own ? "done" : "strong"} onClick={opensSignIn}>Sign in</button>) : null;
+
   return (
     <div className="your-ai">
-      <p className="lead">Open Maker draws with an AI that you bring. What you say goes from this computer straight to it.</p>
+      <p className="lead">{own ? "Open Maker draws with an AI that you bring. What you say goes from this computer straight to it." : "Use Open Maker or choose your own provider."}</p>
       {wrong ? <p className="red" role="alert">{wrong}</p> : null}
-      {chosen ? <InUse ai={chosen} name={name(chosen)} onTest={() => attempt(does.test(chosen.id))} onChange={(what) => attempt(does.change({ id: chosen.id, ...what }))} /> : null}
-      <OnTheWeb ais={ais} looksUp={looksUp} onLooksUp={(on) => attempt(onLooksUp(on))} />
-      {here.length ? <><h3>{chosen ? "Also on this computer" : "On this computer"}</h3><div className="rows">{here.map(usual)}</div></> : null}
-      <p>{here.length || chosen ? null : "There is no AI on this computer yet that it can use. "}{link("Look again who is here", look)}</p>
+      {ours ? <div className="rows">{oursRow}</div> : null}
+      {signedIn && !own ? <Usage health={health} /> : null}
+      {own ? <InUse ai={own} name={name(own)} onTest={() => attempt(does.test(own.id))} onChange={(what) => attempt(does.change({ id: own.id, ...what }))} /> : null}
+      <OnTheWeb ais={ais} looksUp={health.looks_up} onLooksUp={(on) => attempt(onLooksUp(on))} />
+      {here.length ? <><h3>{own ? "Also on this computer" : "Your own, on this computer"}</h3><div className="rows">{here.map(usual)}</div></> : null}
+      <p>{here.length || own ? null : "There is no AI of yours on this computer yet. "}{link("Look again who is here", look)}</p>
       {away.length ? (
-        <details open={!here.length && !chosen}>
+        <details>
           <summary>You can add {away.length} more</summary>
           <div className="rows">{away.map((ai) => row(ai, "", out("Get it", ai.get)))}</div>
         </details>
@@ -67,17 +81,10 @@ export function YourAI({ ais, does, looksUp, onLooksUp }: { ais: AboutAI[]; does
           <OneLine label="The command that starts it" value={agent.command ?? ""} placeholder="my-agent --acp" says={<>What you type in the Terminal to start it. {out("What it has to speak", agent.get)}</>} onSave={(command) => { setAdding(null); attempt(does.change({ id: agent.id, command }).then(() => (command ? does.test(agent.id) : undefined))); }} />
         )) : null}
         {local ? row(local, local.says, out("Read how", local.get)) : null}
-        {soon ? row(soon, soon.says, <Soon />) : null}
       </div>
       <p className="hint">Open Maker isn’t made or endorsed by the companies behind these agents. Their names belong to them.</p>
     </div>
   );
-}
-
-interface Looks {
-  /** Missing where no AI can look anything up. Then there is no switch. */
-  looksUp: boolean | undefined;
-  onLooksUp: (on: boolean) => Promise<unknown>;
 }
 
 /** Whether the AI may look things up on the web. It stands on until somebody switches it off. */

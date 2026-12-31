@@ -15,6 +15,7 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 
 <p align="center">
   <a href="https://open-maker.app/"><b>See it on our website</b></a> ·
+  <a href="#from-a-sentence-to-four-print-beds">Watch the films</a> ·
   <a href="https://github.com/afterlight-engineering/open-maker/discussions">Discussions</a> ·
   <a href="https://discord.gg/VsUXsETWeS">Discord</a> ·
   <a href="https://x.com/openmakerapp">X</a> ·
@@ -25,6 +26,8 @@ It's open source, and it runs on your own computer with Claude Code, Codex, Curs
 ## Get Open Maker
 
 **In your browser,** go to [open-maker.app](https://open-maker.app/). There's nothing to install, and an AI is already there. It works on your phone too.
+
+**Use the same credits anywhere.** In the app or after starting Open Maker with `npx`, choose *Get started*. If you skip this step, choose *Sign in for credits* at the bottom of the sidebar when you’re ready. Choose *Continue with Google* or enter the eight-digit code from your email. Open Maker comes first in the list and is selected when you sign in. You can switch providers beside the chat box. Choose *Buy credits* in the sidebar to [see subscriptions and credit packs](https://open-maker.app/pricing). On Linux, install `libsecret-tools` if you use `npx` and want your desktop keyring to remember your sign-in. Free credits work with GPT and Kimi. Paid credits also work with Claude. You can still use your own AI without signing in to Open Maker.
 
 **On your own computer,** paste this into the Terminal, or on Windows into the Command Prompt:
 
@@ -62,7 +65,18 @@ The one for Linux is made for Ubuntu 22.04 and newer. Open the file, or type `su
 
 It's a beta, so some things can still go wrong. [Tell us](https://github.com/afterlight-engineering/open-maker/issues/new/choose) when they do. New versions come by themselves.
 
-<a href="https://open-maker.app/"><img src="docs/made/film.webp" width="100%" alt="The film: somebody types 'An old aeroplane engine', and with every key its parts fly together. In Open Maker the engine is drawn, turns, changes its colours and comes apart, and can be downloaded or printed"></a>
+## From a sentence to four print beds
+
+We designed a hand-cranked aeroplane engine in Open Maker. We fit 51 parts on three print beds. The propeller needed a bed of its own.
+
+<table>
+<tr>
+<td width="50%"><a href="https://youtu.be/e0XFKZECCYk"><img src="docs/made/film.webp" width="100%" alt="Watch Part I on YouTube. The engine comes together as we type."><br><b>Part I · Design the engine</b></a></td>
+<td width="50%"><a href="https://youtu.be/bsLAVhb0KQQ"><img src="docs/made/ai-slicer.jpg" width="100%" alt="Watch Part II on YouTube. The engine comes apart for printing on four beds."><br><b>Part II · Slice all 52 parts</b> (37 seconds)</a></td>
+</tr>
+</table>
+
+**AI Slicer** runs OrcaSlicer or Bambu Studio on your computer. Choose **Slice all** to prepare every bed in one click, then inspect the layers in Open Maker. Sign in to let Open Maker check your settings before slicing and review the G-code summary afterwards, or choose **Slice without AI**. [Set up your printer and slicer](docs/local-slicing.md).
 
 ## Why we made it
 
@@ -109,10 +123,10 @@ Some things that came out of it:
 | Things to cut from wood or cardboard | ✅ | Working on it |
 | Use it on your phone | ✅ | ✅, at [open-maker.app](https://open-maker.app/) |
 | Share it with a link | ✅ | Later |
-| Which AI | Claude | Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |
+| Which AI | Claude | Open Maker AI, Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |
 | Runs on your own computer | No | ✅, on Mac, Windows and Linux |
 | Open source: read it, change it, pass it on | No | ✅ |
-| Price | Paid Claude plan | Free with your own AI, or start free in the browser |
+| Price | Paid Claude plan | Free with your own AI, or start with free credits |
 
 ## Where we're going
 

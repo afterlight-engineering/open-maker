@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Health } from "../api/types";
 import type { Folders } from "../explorer/useFolders";
 import { useEscape } from "../lib/keyboard";
+import { canSignIn, opensSignIn } from "../lib/signIn";
 import { useMe, useWaitsForMe } from "../lib/me";
 import { LookSwitch } from "../start/LookSwitch";
 import { AccountRow } from "./Account";
@@ -29,14 +30,17 @@ interface SidebarProps {
   onOpen: (design: string) => void;
   onGo: (place: Place) => void;
   onSettings: (section?: Section) => void;
+  /** In the app: out of Open Maker. */
+  onSignedOut?: () => void;
   /** A new version that waits for a new start. */
   relaunches?: Relaunches;
 }
 
 /** The list at the left: everything one can go to. All of it opens in this window, only the shop is our website. */
-export function Sidebar({ shell: { folded, over, onFold }, place, health, designs, folders, open, does, onNew, onOpen, onGo, onSettings, relaunches }: SidebarProps) {
+export function Sidebar({ shell: { folded, over, onFold }, place, health, designs, folders, open, does, onNew, onOpen, onGo, onSettings, onSignedOut, relaunches }: SidebarProps) {
   const list = useRef<HTMLElement>(null);
-  const known = [useMe() !== null, useWaitsForMe()].some(Boolean);
+  const me = useMe();
+  const known = [me !== null, useWaitsForMe()].some(Boolean);
   const [renaming, setRenaming] = useState<string | null>(null);
   const recent = designs?.filter((one) => !one.archived).slice(0, LAST) ?? [];
   const called = over && !folded;
@@ -86,12 +90,15 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
       ) : null}
       <div className="end">
         {relaunches ? <Relaunch of={relaunches} /> : null}
-        {health?.account && known ? <AccountRow health={health} onSettings={onSettings} onGone={() => over && onFold()} /> : (
+        {health?.account && known ? <AccountRow onSignedOut={onSignedOut} health={health} onSettings={onSettings} onGone={() => over && onFold()} /> : (
           <>
             <div className="last-row">
               {row("settings", "Settings", false, () => onSettings())}
               <LookSwitch />
             </div>
+            {canSignIn(health) ? (
+              <button type="button" className="sign-in-button" onClick={then(opensSignIn)}><Sign name="account" /> Sign in for credits</button>
+            ) : null}
             {health?.account ? <a href={health.account.out}><Sign name="account" /> <span>Account</span></a> : null}
           </>
         )}

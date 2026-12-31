@@ -2,7 +2,7 @@ import type { SetupEdit } from "../printing/useChatSetup";
 import { meshType, readMesh } from "./mesh";
 import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, OnPhone, Outside, Permission, Plugin, PrinterWanted, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, OnPhone, Outside, Permission, Plugin, PrinterWanted, Question, SigningIn, Update, Version, WholeDesign } from "./types";
 import { through } from "../lib/awake";
 import { below } from "../lib/below";
 import { isHosted, setHosted } from "../lib/hosted";
@@ -107,6 +107,12 @@ export const api = {
   ai: (change: { id?: string; model?: string; thinking?: string; api_key?: string; command?: string }) => ask<{ ais: AboutAI[] }>("/api/ai", change),
   /** Asks the agents on this computer whether somebody is signed in. It sends no message to any AI. */
   aiLook: () => ask<{ ais: AboutAI[] }>("/api/ai/look", {}),
+  refreshCredits: () => ask<{ ais: AboutAI[] }>("/api/ai/look", { credits: true }),
+  signInByEmail: (email: string, code?: string) => ask<SigningIn>("/api/sign-in", { do: "email", email, code }),
+  signInWithGoogle: () => ask<SigningIn>("/api/sign-in", { do: "google" }),
+  signingIn: () => ask<SigningIn>("/api/sign-in"),
+  stopSigningIn: () => ask<SigningIn>("/api/sign-in", { do: "stop" }),
+  signOut: () => ask<SigningIn>("/api/sign-out", {}),
   aiTest: (id: string) => ask<{ ais: AboutAI[] }>("/api/ai/test", { id }),
   plugins: () => ask<{ plugins: Plugin[] }>("/api/plugins"),
   install: (what: { name: string } | { repo: string }) => ask<{ plugins: Plugin[] }>("/api/plugins/install", what),
@@ -141,6 +147,7 @@ export const api = {
 };
 
 export interface Message {
+  session?: string;
   message: string;
   design?: string;
   shown?: number;

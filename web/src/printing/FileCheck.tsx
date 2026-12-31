@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
-import { cliNames } from "./SliceAdvice";
+import { providerNames } from "./SliceAdvice";
 import type { SliceFile } from "./SliceDownload";
 import type { Slice } from "./usePrinting";
-import { requestAdvice, type AdviceCli } from "./useSlicePlan";
+import { requestAdvice, type AdviceProvider } from "./useSlicePlan";
 
 type File = Slice & SliceFile;
 type Note = { id: string; pending?: boolean; text?: string; failed?: boolean };
 
-export function useFileCheck(file: File | undefined, cli?: AdviceCli) {
+export function useFileCheck(file: File | undefined, provider?: AdviceProvider) {
   const [note, setNote] = useState<Note>();
-  const [provider, setProvider] = useState(cli);
-  if (provider !== cli) {
-    setProvider(cli);
+  const [previous, setPrevious] = useState(provider);
+  if (previous !== provider) {
+    setPrevious(provider);
     setNote(undefined);
   }
   const current = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => current.current?.abort(), [cli]);
+  useEffect(() => () => current.current?.abort(), [provider]);
   // Start only from an explicit slice or review action. Opening Preview never sends data.
   async function review(slice: File) {
     if (!slice.readback) return;
@@ -27,7 +27,7 @@ export function useFileCheck(file: File | undefined, cli?: AdviceCli) {
     const request = slice.bundle ? { batch: id } : { job: id };
     setNote({ id, pending: true });
     try {
-      const { note } = await requestAdvice<{ note: string }>({ ...request, advice_provider: cli ?? "api-key" }, controller.signal, cli);
+      const { note } = await requestAdvice<{ note: string }>(request, controller.signal, provider);
       if (!controller.signal.aborted) setNote({ id, text: note });
     } catch {
       if (!controller.signal.aborted) setNote({ id, failed: true });
@@ -41,8 +41,8 @@ const fields = [
   ["layer_height", "Layer height", " mm"], ["wall_loops", "Walls", ""], ["sparse_infill_density", "Infill", "%"],
 ] as const;
 
-export function FileCheck({ slice, note, retry, cli }: {
-  slice: File; note: Note | undefined; retry: (() => void) | undefined; cli: AdviceCli | undefined;
+export function FileCheck({ slice, note, retry, provider }: {
+  slice: File; note: Note | undefined; retry: (() => void) | undefined; provider: AdviceProvider | undefined;
 }) {
   const report = slice.readback;
   if (!report) return null;
@@ -81,12 +81,12 @@ export function FileCheck({ slice, note, retry, cli }: {
       {issues.map(key => problems[key] && <p key={key}>{problems[key]}</p>)}
       <p>Walls and infill come from the file’s settings. These checks can’t predict print success.</p>
     </details>
-    {note?.pending ? <p role="status">Checking the G-code summary with {cli ? cliNames[cli] : "AI"}…</p>
+    {note?.pending ? <p role="status">Checking the G-code summary with {provider ? providerNames[provider] : "AI"}…</p>
       : note?.text ? <p><b>{slice.bundle ? "AI review of all plates" : "AI review"}</b> · {note.text}</p>
       : <>
         {note?.failed && <p role="status">AI review unavailable. The local checks are shown above.</p>}
         {retry && <button type="button" className="link" onClick={retry}>
-          Review {slice.bundle ? "all plate summaries" : "G-code summary"} with {cli ? cliNames[cli] : "AI"}
+          Review {slice.bundle ? "all plate summaries" : "G-code summary"} with {provider ? providerNames[provider] : "AI"}
         </button>}
       </>}
   </div>;

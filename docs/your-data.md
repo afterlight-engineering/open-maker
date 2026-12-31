@@ -14,9 +14,9 @@
 
 **Your printer** is kept in Open Maker's settings. On an explicit request to import a printer, Open Maker reads which printer Bambu Studio or OrcaSlicer is set to, and how large it prints. Your AI gets the chosen dimensions and, for listed printers, the model. Nothing else from these files leaves your computer. [More about that](printers.md)
 
-**What you attach** goes to your AI and to nobody else. Files are copied into the design's folder. From a photo we only keep the picture, without the place, the time or the camera. A folder isn't copied. Your AI can read it for this one design, until you remove its card or close Open Maker. [Here's what it never reads.](../SECURITY.md)
+**What you attach** goes to the AI you choose, through our server if you choose Open Maker. Files are copied into the design's folder. From a photo we only keep the picture, without the place, the time or the camera. A folder isn't copied. Your AI can read it for this one design, until you remove its card or close Open Maker. [Here's what it never reads.](../SECURITY.md)
 
-**You don't need an account.** Open Maker doesn't collect any statistics, and we never see what you type or design, unless you ask us to print it.
+**You don't need an account.** Open Maker doesn't collect any statistics. We only see what you type or design if you choose Open Maker as your AI provider or ask us to print something.
 
 ## When Open Maker goes online by itself
 
@@ -32,7 +32,9 @@
 
 ## Your AI
 
-**Your AI has its own connection.** If you use your own Anthropic API key, Open Maker sends your messages to Anthropic with it. To show you which models you can choose from, Open Maker starts the AI on your computer and asks it. The AI may then check with the company behind it, but nothing you wrote is sent along.
+**Choose Open Maker as your provider** to use your credits. You can enter your email and a one-time code here, or sign in with Google in your browser. It works on our server: what you write, the files and pictures you add, the design you're working on with its chat, and what your AI should always know go there, and on to the maker of the model that answers. All your other designs stay on your computer. Your sign-in stays in the Mac keychain, Windows Credential Manager or the Linux desktop keyring. On Linux, the app uses secret-tool. If the store is unavailable, you sign in again when you reopen Open Maker. It's only good for this AI, and you can take it back on your account page. [Our privacy page](https://open-maker.app/privacy) says how we treat what you send.
+
+**Any other AI has its own connection.** If you use your own Anthropic API key, Open Maker sends your messages to Anthropic with it. To show you which models you can choose from, Open Maker starts the AI on your computer and asks it. The AI may then check with the company behind it, but nothing you wrote is sent along.
 
 ### When it looks something up on the web
 
@@ -60,7 +62,7 @@
 - that another agent has worked on, or any AI while you allowed a plugin's programs, because those may have read files by themselves
 - whose program you've pasted or changed by hand
 - that comes from somebody else, or whose program or chat was changed outside Open Maker
-- that is from before Open Maker 0.2.1, because we can't know any more what came into it
+- that is from before Open Maker 0.3.0, because we can't know any more what came into it
 
 Web pages that your AI has read and the pages of plugins don't count here. In a design with nothing but your own words it searches and opens a page without asking. Codex and your own API key open none.
 

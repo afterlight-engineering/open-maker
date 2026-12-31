@@ -142,7 +142,7 @@ def test_the_ai_is_there_from_the_start_and_nobody_sees_its_key(front: Front, ma
     first = health(ask)
     assert first["hosted"] is True and first["own_key"] is False and first["account"] == {"out": "/design/-/you"} and "left" not in first
     ((it),) = first["ais"]
-    assert (it["name"], it["state"], it["chosen"]) == ("Open Maker's AI", "ready", True) and "get" not in it
+    assert (it["name"], it["state"], it["chosen"]) == ("Open Maker", "ready", True) and "get" not in it
     ask("/api/ai/look", {})
     assert dict(say(ask))["text"]["piece"] == "Gladly."
     after = health(ask)
@@ -170,10 +170,10 @@ def test_the_first_model_works_where_our_usual_one_is_not_offered(front: Front, 
 
 NO = [
     ((400, "invalid_request_error", "We don't make weapons. Everything else, gladly."), "We don't make weapons. Everything else, gladly."),
-    ((400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API."), "Open Maker's AI can't answer right now. Send it again in a minute."),
-    ((401, "authentication_error", "invalid x-api-key"), "Open Maker's AI can't answer right now. Send it again in a minute."),
+    ((400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API."), "Open Maker can't answer right now. Send it again in a minute."),
+    ((401, "authentication_error", "invalid x-api-key"), "Open Maker can't answer right now. Send it again in a minute."),
     ((429, "rate_limit_error", "Too many"), "That was a lot at once. Wait a moment and send it again."),
-    ((404, "not_found_error", "model: x"), "Open Maker's AI can't answer right now. Send it again in a minute."),
+    ((404, "not_found_error", "model: x"), "Open Maker can't answer right now. Send it again in a minute."),
 ]
 
 
@@ -354,7 +354,7 @@ def test_a_key_of_ones_own_is_refused_unless_the_server_allows_it(front: Front, 
     ((it), now) = health(ask)["ais"][0], health(ask)
     assert (it["name"], it["can_forget"], now["own_key"]) == ("Your own API key", True, True) and "left" not in now
     assert {key for _, key in front.asked} == {THEIRS}
-    assert ask("/api/ai", {"api_key": ""})[1]["data"]["ais"][0]["name"] == "Open Maker's AI"
+    assert ask("/api/ai", {"api_key": ""})[1]["data"]["ais"][0]["name"] == "Open Maker"
 
 
 def test_with_their_own_key_it_is_about_their_account(front: Front, ask: Ask, monkeypatch: pytest.MonkeyPatch) -> None:

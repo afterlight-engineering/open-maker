@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { Usage } from "./shell/Usage";
 import { CreditsLeft } from "./components/Credits";
 import { creditsOf, percent } from "./lib/credits";
 import { forgetMe, type Me } from "./lib/me";
@@ -15,10 +16,9 @@ const says = (me: Me, large = false) => {
   forgetMe();
   const { container, unmount } = render(<CreditsLeft left={undefined} large={large} />);
   const all = [...container.querySelectorAll("section")].map((one) => [one.getAttribute("aria-label"), [...one.querySelectorAll("h4, dt, dd")].map((word) => word.textContent).join(" | "), one.querySelectorAll("i").length]);
-  const more = screen.queryByRole("link", { name: "Get more credits" });
-  const href = more?.getAttribute("href");
+  const links = screen.queryAllByRole("link").map((link) => link.textContent);
   unmount();
-  return { all, href };
+  return { all, links };
 };
 afterEach(() => {
   delete document.documentElement.dataset.who;
@@ -34,9 +34,9 @@ it("has the plan first and the free ones below their own heading", () => {
   expect(says(who([claude, others, month]))).toEqual({
     all: [
       ["Plus plan", "Plus plan | 7% used | 93 credits leftRenews 26 January", 1],
-      ["Free credits", "Free creditsUntil 25 January | Claude | 60% used | Other models | 0% used", 2],
+      ["Free credits", "Free credits | 90 credits left | Until 25 January", 0],
     ],
-    href: undefined,
+    links: [],
   });
 });
 
@@ -50,21 +50,29 @@ it("keeps apart what was bought, which never expires, and a plan that ends", () 
 it("says that something is used up, without an empty bar, and puts it at the end", () => {
   const { all } = says(who([{ ...month, left: 0 }, { ...claude, left: 0 }, others]));
   expect(all).toEqual([
-    ["Free credits", "Free creditsUntil 25 January | Claude | Used up | Other models | 0% used", 1],
+    ["Free credits", "Free credits | 70 credits left | Until 25 January", 0],
     ["Plus plan", "Plus plan | Used up | Renews 26 January", 0],
   ]);
 });
 
-it("offers more to whoever has nothing of their own, and only where one can buy", () => {
-  expect(says(who([claude, others], { plan: "", again: "" })).href).toBe("/pricing");
-  expect(says(who([claude, others], { plan: "", again: "", sells: false })).href).toBeUndefined();
-  expect(says(who([claude], { plan: "", again: "" })).all).toEqual([["Free credits", "Free credits | 60% used | 20 credits leftUntil 25 January", 1]]);
+it("shows the model picker balance without purchase prompts, even where one can buy", () => {
+  expect(says(who([claude, others], { plan: "", again: "" })).links).toEqual([]);
+  expect(says(who([claude, others], { plan: "", again: "", sells: false })).links).toEqual([]);
+  expect(says(who([claude], { plan: "", again: "" })).all).toEqual([["Free credits", "Free credits | 20 credits left | Until 25 January", 0]]);
 });
 
 it("has the exact numbers in the settings", () => {
   const { all } = says(who([claude, others, month]), true);
-  expect(all[0]![1]).toBe("Plus planUpgrade | 7% used | 93 of 100 left, for all modelsRenews 26 January");
-  expect(all[1]![1]).toBe("Free creditsUntil 25 January | Claude | 60% used | 20 of 50 left | Other models | 0% used | 70 of 70 left");
+  expect(all[0]![1]).toBe("Plus plan | 7% used | 93 of 100 leftRenews 26 January");
+  expect(all[1]![1]).toBe("Free credits | 90 credits left | Until 25 January");
+});
+
+it("offers just one upgrade in Usage and keeps the design open", () => {
+  document.documentElement.dataset.who = JSON.stringify(who([month]));
+  forgetMe();
+  render(<Usage health={{ ais: [] }} />);
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Upgrade plan", "Buy credits"]);
+  expect(screen.getByRole("link", { name: "Upgrade plan" })).toHaveAttribute("target", "_blank");
 });
 
 it("offers no larger plan to whoever has the largest", () => {
@@ -75,5 +83,5 @@ it("knows from the models alone what is free, where nobody says who it is", () =
   const all = creditsOf(null, { share: 1, pots: [{ name: "Claude", left: 1, of: 2 }, { name: "Any model", left: 3, of: 4 }] });
   expect(all.map(({ name, free, ends }) => [name, free, ends])).toEqual([["Your credits", false, ""], ["Free credits", true, ""]]);
   render(<CreditsLeft left={{ share: 1, pots: [{ name: "Claude", left: 1, of: 2 }] }} />);
-  expect(within(screen.getByRole("region", { name: "Free credits" })).getByText("50% used")).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Free credits" })).getByText("1 credit left")).toBeInTheDocument();
 });
