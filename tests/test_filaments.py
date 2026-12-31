@@ -207,7 +207,7 @@ def test_it_has_a_card_with_the_plugins_and_can_be_switched_off_there(ask: Ask, 
     def card() -> dict:
         return next(one for one in ask("/api/plugins")[1]["data"]["plugins"] if one["name"] == "filament-colours")
 
-    assert ask("/api/health")[1]["data"]["filaments"] is True and card()["on"] and card()["built_in"]
+    assert ask("/api/health")[1]["data"]["filaments"] is True and card()["on"] and card()["built_in"] and card()["kind"] == "check"
     assert ask("/api/plugins/switch", {"name": "filament-colours", "yes": False})[0] == 200 and not card()["on"]
     assert ask("/api/filaments")[1]["data"] == {"on": False, "makers": [], "mine": [], "sources": []}
     assert ask("/api/health")[1]["data"]["filaments"] is False

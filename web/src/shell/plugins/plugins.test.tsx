@@ -91,6 +91,17 @@ describe("the plugins", () => {
     expect([names("Added"), names("More to add")]).toEqual([["sizes", "strange"], ["boards", "threads"]]); // strange has no category, and is still here
   });
 
+  it("puts Filament colours under 3D printing & slicing", async () => {
+    const colours: Plugin = { ...begun, name: "colours", title: "Filament colours", kind: "check", built_in: true, license: "", commit: null, pages: [], link: "https://github.com/afterlight-engineering/open-maker/tree/main/open_maker/filaments" };
+    server([colours, plugin, boards]);
+    show();
+    await card("Filament colours");
+    const categories = screen.getByRole("group", { name: "Plugin categories" });
+    await userEvent.click(within(categories).getByRole("button", { name: "3D printing & slicing" }));
+    expect(names("Added")).toEqual(["Filament colours"]);
+    expect(screen.queryByRole("region", { name: "More to add" })).toBeNull();
+  });
+
   it("searches within the chosen category, and All plugins brings back the rest", async () => {
     server([...many, strange]);
     show();
@@ -340,7 +351,7 @@ describe("a plugin", () => {
   });
 
   it("that is built in has a switch, and nothing to remove", async () => {
-    server([{ ...begun, name: "colours", title: "Filament colours", kind: "look", built_in: true, license: "", commit: null, pages: [], link: "https://github.com/afterlight-engineering/open-maker/tree/main/open_maker/filaments" }, ...all]);
+    server([{ ...begun, name: "colours", title: "Filament colours", kind: "check", built_in: true, license: "", commit: null, pages: [], link: "https://github.com/afterlight-engineering/open-maker/tree/main/open_maker/filaments" }, ...all]);
     show();
     const colours = within(await card("Filament colours"));
     expect(colours.getByRole("switch")).toBeChecked();
