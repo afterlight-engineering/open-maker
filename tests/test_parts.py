@@ -249,8 +249,8 @@ def test_sparse_layout_only_keeps_possible_obstructions(monkeypatch: pytest.Monk
     assert set(found.how) == {(0, 101)}
     assert found.how[0, 101] == expected
     assert not calls and not found.fits
-    assert apart.best_way(found.how, found.corners, 0, [1, 101], "up")[0] != "up"
-    assert apart.best_way(found.how, found.corners, 0, [1], "up") == ("up", 0)
+    assert apart.best_way(found.how, found.boxes, 0, [1, 101], "up")[0] != "up"
+    assert apart.best_way(found.how, found.boxes, 0, [1], "up") == ("up", 0)
 
 
 def test_fit_at_the_exact_reach_boundary_is_still_checked() -> None:

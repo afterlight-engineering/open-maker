@@ -12,6 +12,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from . import trace
+
 AT_ONCE = 3_000_000  # pairs of a triangle and a line that are looked at together
 ACROSS = ((1, 2), (2, 0), (0, 1))  # what is left and up when one looks along x, y or z
 
@@ -60,6 +62,21 @@ def grid(axis: int, low: np.ndarray, high: np.ndarray, fine: int = 120) -> Lines
 def through(corners: np.ndarray, lines: Lines) -> Inside:
     """``corners`` are the triangles of one closed part, as an array of n x 3 x 3."""
 
+    line, begin, end, into, out = stretches(corners, lines)
+    faces = normals(corners)
+    return Inside(line, begin, end, faces[into], faces[out])
+
+
+def normals(corners: np.ndarray) -> np.ndarray:
+    cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    return cross / np.maximum(np.linalg.norm(cross, axis=1, keepdims=True), 1e-12)
+
+
+def stretches(corners: np.ndarray, lines: Lines) -> tuple[np.ndarray, ...]:
+    """As in through, with face numbers in place of normals. Obstructions need only the distances."""
+
+    if (hits := trace.stretches(corners, *lines)) is not None:
+        return hits
     a, b = ACROSS[lines.axis]
     u, v, along = corners[:, :, a], corners[:, :, b], corners[:, :, lines.axis]
     first_u, last_u = np.searchsorted(lines.u, u.min(axis=1)), np.searchsorted(lines.u, u.max(axis=1), side="right")
@@ -83,7 +100,7 @@ def through(corners: np.ndarray, lines: Lines) -> Inside:
         at.append(along[face, 0] + second * (along[face, 1] - along[face, 0]) + third * (along[face, 2] - along[face, 0]))
         faces.append(face)
     if not lines_hit:
-        return Inside(np.zeros(0, dtype=np.int64), np.zeros(0), np.zeros(0), np.zeros((0, 3)), np.zeros((0, 3)))
+        return np.zeros(0, dtype=np.int64), np.zeros(0), np.zeros(0), np.zeros(0, dtype=int), np.zeros(0, dtype=int)
     line, where, face = np.concatenate(lines_hit), np.concatenate(at), np.concatenate(faces)
     goes_in = area[face] < 0  # the surface looks towards where the line comes from
     order = np.lexsort((goes_in, where, line))  # where two bodies touch, out of the one comes before into the other
@@ -100,9 +117,7 @@ def through(corners: np.ndarray, lines: Lines) -> Inside:
     wrong = (np.bincount(line, weights=step, minlength=len(many)) != 0) | (np.bincount(line, weights=after < 0, minlength=len(many)) > 0)
     left = ~wrong[line] & ((goes_in & (before == 0)) | (~goes_in & (after == 0)))
     line, where, face = line[left], where[left], face[left]
-    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    normals = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-    return Inside(line[::2], where[::2], where[1::2], normals[face[::2]], normals[face[1::2]])
+    return line[::2], where[::2], where[1::2], face[::2], face[1::2]
 
 
 def _portions(numbers: np.ndarray) -> Iterator[slice]:
@@ -114,7 +129,8 @@ def _portions(numbers: np.ndarray) -> Iterator[slice]:
 
 
 def box_of(corners: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    return corners.reshape(-1, 3).min(axis=0), corners.reshape(-1, 3).max(axis=0)
+    axes = np.ascontiguousarray(corners.reshape(-1, 3).T)
+    return axes.min(axis=1), axes.max(axis=1)
 
 
 def shared(one: np.ndarray, other: np.ndarray, axis: int, reach: float = 0.0, fine: int = 120) -> Lines | None:

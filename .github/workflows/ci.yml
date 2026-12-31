@@ -255,6 +255,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - run: uv sync --locked --group dev
+      - run: uv run --locked --script tools/build_rays.py open_maker/parts
       - name: The locked box is shut, and something is drawn in it
         if: matrix.part == 1
         run: uv run --no-sync open-maker --try
@@ -288,6 +289,7 @@ jobs:
         shell: bash
         run: printf 'UV_PYTHON_INSTALL_DIR=%s\nUV_LINK_MODE=copy\n' "$GITHUB_WORKSPACE\\.open-maker\\python" >> "$GITHUB_ENV"
       - run: uv sync --locked --group dev
+      - run: uv run --locked --script tools/build_rays.py open_maker/parts
       - name: The locked box is shut, and something is drawn in it
         if: matrix.part == 1
         shell: cmd
@@ -319,6 +321,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - run: uv sync --locked --group dev
+      - run: uv run --locked --script tools/build_rays.py open_maker/parts
       - name: The locked box is shut, and something is drawn in it
         if: matrix.part == 1
         run: uv run --no-sync open-maker --try

@@ -41,6 +41,7 @@ Do you have something bigger in mind? Please open an issue first, so you don't p
 
 ```sh
 uv sync --group dev                 # once
+uv run --locked --script tools/build_rays.py open_maker/parts  # optional, for the faster assembly checks
 uv run pytest                       # the tests; they don't contact any AI or the internet
 uv run ruff check .
 uv run basedpyright                 # whether the kinds of values fit together
