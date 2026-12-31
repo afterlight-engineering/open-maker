@@ -42,8 +42,9 @@ def together(parts: Sequence[Part], measured: Measured) -> list[Row]:
         if its_fit.nearest_mm is not None and its_fit.nearest_mm > 0.5 and its_fit.air_mm is None:
             continue  # near each other, and no more
         found.append(_row(f"fit-{one + 1}-{other + 1}", in_words([parts[one].name, parts[other].name]), good, sentence))
+    hanging = in_the_air(measured)
     for at, part in enumerate(parts):
-        if in_the_air(measured, at):
+        if at in hanging:
             found.append(_row(f"air-{at + 1}", part.name, False, "It touches no other part and hangs in the air. Each part has to be drawn where it sits when everything is put together."))
         opens = measured.opens[at]
         if opens and opens[1]:

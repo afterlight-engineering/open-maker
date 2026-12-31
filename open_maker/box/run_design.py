@@ -152,7 +152,6 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
     return shape
 
 
-MOST_PARTS = 12
 SAID = ("lies_on", "opens", "on", "bends")  # about a part, beside its shape
 
 
@@ -162,8 +161,8 @@ def _export_parts(given: dict, output: str, rough: bool = False) -> list:
     ``{"Box": box, "Lid": {"shape": lid, "lies_on": "top", "opens": {"up": 40}}}``. Open Maker itself looks whether that makes sense.
     """
 
-    if not 1 <= len(given) <= MOST_PARTS:
-        raise ValueError(f"A design has 1 to {MOST_PARTS} parts, not {len(given)}")
+    if not given:
+        raise ValueError("A design needs at least one part.")
     told, triangles = [], []
     for at, (name, one) in enumerate(given.items()):
         more = one if isinstance(one, dict) else {"shape": one}
