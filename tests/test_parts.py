@@ -163,6 +163,15 @@ def test_what_makes_no_sense_is_said_in_words_an_ai_can_act_on(more: dict[str, A
         named.read([{"name": "Box", "triangles": 2}, {"name": "Lid", "triangles": 1, **more}], 3)
 
 
+def test_long_chain_of_parts_checks_the_last_name_and_parent() -> None:
+    said = [{"name": f"Pad {i}", "triangles": 12, "on": f"Pad {i + 1}" if i < 63 else None} for i in range(64)]
+    assert len(named.read(said, 64 * 12)) == 64
+    with pytest.raises(MakerError, match="carries itself"):
+        named.read([*said[:-1], {**said[-1], "on": "Pad 0"}], 64 * 12)
+    with pytest.raises(MakerError, match="Give each its own name"):
+        named.read([*said[:-1], {**said[-1], "name": "pad 0"}], 64 * 12)
+
+
 def test_each_part_has_to_be_closed_and_the_message_names_it(tmp_path: Path) -> None:
     box, lid = box_of((0, 0, 0), (10, 10, 5)), box_of((0, 0, 5), (10, 10, 7))
     file, said = tmp_path / "part.stl", [{"name": "Box", "triangles": 12}, {"name": "Lid", "triangles": 12}]
@@ -215,12 +224,39 @@ def test_the_runner_takes_a_dict_of_parts_and_says_what_is_wrong_with_one(runner
     assert [one["triangles"] for one in told] == [12, 12] and len(read_stl_bytes(out.read_bytes())[1]) == 24
     assert told[1]["opens"] == {"turn": 90, "round": [[0, 5, 5], [1, 5, 5]]} and [file.name for file in tmp_path.glob("part*")] == ["part.stl"]
     assert together(out, json.loads(json.dumps(told)))[1][1].opens == {"turn": 90.0, "round": [[0, 5, 5], [1, 5, 5]]}
-    for wrong, says in (({}, "1 to 12 parts"), ({"Lid": 7}, 'The part "Lid" must be a solid'), ({"Lid": {"part": b.Box(1, 1, 1)}}, '"shape"'), ({"Lid": {"shape": b.Box(1, 1, 1), "opens": b.Box(1, 1, 1).wrapped}}, "words and numbers")):
+    for wrong, says in (({}, "at least one part"), ({"Lid": 7}, 'The part "Lid" must be a solid'), ({"Lid": {"part": b.Box(1, 1, 1)}}, '"shape"'), ({"Lid": {"shape": b.Box(1, 1, 1), "opens": b.Box(1, 1, 1).wrapped}}, "words and numbers")):
         with pytest.raises(ValueError, match=says):
             runner._export_parts(wrong, str(out))
 
 
 # How they come apart
+
+
+def test_sparse_layout_only_keeps_possible_obstructions(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A pair sharing just one axis cannot obstruct or touch along any axial ray.
+    parts = [Part(str(i), box_of((12*i, 12*i, 0), (12*i+6, 12*i+6, 4))) for i in range(101)]
+    parts.append(Part("above", box_of((0, 0, 40), (6, 6, 45))))
+    expected = apart.standing(np.asarray(parts[0].triangles), np.asarray(parts[-1].triangles))
+    calls = []
+    between = fit.between
+
+    def counted(a: np.ndarray, b: np.ndarray, way: np.ndarray) -> fit.Fit:
+        calls.append(way)
+        return between(a, b, way)
+
+    monkeypatch.setattr(fit, "between", counted)
+    found = measure(parts)
+    assert set(found.how) == {(0, 101)}
+    assert found.how[0, 101] == expected
+    assert not calls and not found.fits
+    assert apart.best_way(found.how, found.corners, 0, [1, 101], "up")[0] != "up"
+    assert apart.best_way(found.how, found.corners, 0, [1], "up") == ("up", 0)
+
+
+def test_fit_at_the_exact_reach_boundary_is_still_checked() -> None:
+    base = Part("Base", box_of((0, 0, 0), (5, 5, 5)))
+    cap = Part("Cap", box_of((0, 0, 5 + fit.REACH_MM), (5, 5, 12)))
+    assert measure([base, cap]).fits[0, 1].nearest_mm == pytest.approx(fit.REACH_MM)
 
 
 def test_a_lid_comes_off_upwards_and_the_box_stays() -> None:
@@ -535,6 +571,7 @@ def test_the_ai_is_told_how_to_write_several_parts_and_what_came_of_it(maker: Ma
     from open_maker.turn import Turn
 
     page = INSTRUCTIONS.read_text(encoding="utf-8")
+    assert "At most twelve parts" not in page
     assert all(word in page for word in ("# Several parts", '"lies_on": "top"', '"opens": {"up": 40}', '"turn": 110', '"bends": {"round": [(0, 0, 60), (0, 1, 60)]', "# What moves right off the bed"))
     design = kept_in(maker, box_and_lid(0.1))
     turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Look at it", Spot((10, 10, 26), (20, 20, 26), "bottom"))
@@ -586,3 +623,37 @@ def test_a_program_with_two_parts_from_the_locked_box_to_its_files(ask: Ask, mak
     assert status == 200 and [(part["name"], part["size_mm"][0]) for part in said["data"]["mesh"]["parts"]] == [("Box", 70), ("Lid", 70)]
     step = ask(f"/api/designs/{design.id}/1.step")[1].decode()
     assert all(f"PRODUCT('Box-v1 {name}" in step for name in ("Box", "Lid")) and step.count("MANIFOLD_SOLID_BREP") == 2
+
+
+@draws
+def test_more_than_twelve_parts_keep_their_names_from_preview_to_download(ask: Ask, maker: Maker) -> None:
+    code = """from build123d import *
+PARAMS = {"count": {"value": 101, "min": 1, "max": 101, "step": 1, "label": "Tiles"}}
+
+def build(p):
+    tile = Box(4, 3, 2)
+    return {f"Tile {i}": Pos(6 * (i % 11), 6 * (i // 11), 1) * tile for i in range(int(p["count"]))}
+"""
+    names = [f"Tile {i}" for i in range(101)]
+    for count in (12, 13, 52, 101, 12):
+        preview = maker.engine.rough(code, {"count": count})
+        assert preview and [part["name"] for part in preview.parts] == names[:count]
+    design = maker.designs.new("Tiles")
+    maker.designs.add(design, maker.engine.draw(code), "First")
+    version = maker.designs.version(maker.designs.open(design.id), 1)
+    assert [part["name"] for part in version.parts] == names
+    url = f"/api/designs/{design.id}/1"
+    status, packed = ask(url + ".3mf")
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        model = ElementTree.fromstring(archive.read("3D/3dmodel.model"))
+    objects = model.findall(".//m:object", SPACES)
+    assert [one.get("name") for one in objects] == names
+    assert [item.get("objectid") for item in model.findall(".//m:item", SPACES)] == [one.get("id") for one in objects]
+    status, packed = ask(url + "/parts.zip")
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        assert len(set(archive.namelist())) == len(names)
+        assert ask(url + "/parts/101.stl") == (200, archive.read("Tiles-v1-Tile-100.stl"))
+    status, step = ask(url + ".step")
+    assert status == 200 and step.count(b"MANIFOLD_SOLID_BREP") == len(names)

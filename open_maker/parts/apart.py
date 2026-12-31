@@ -58,14 +58,32 @@ def _along(one: np.ndarray, other: np.ndarray, axis: int) -> Standing:
 
 
 def pairs(corners: Sequence[np.ndarray]) -> Pairs:
-    return {(one, other): standing(corners[one], corners[other]) for one in range(len(corners)) for other in range(one + 1, len(corners))}
+    """An axial ray can hit both parts only if their boxes overlap on the other two axes.
+
+    Keep one row of candidate tests in memory. A distant part in line still obstructs removal.
+    """
+    if not corners:
+        return {}
+    boxes = np.asarray([rays.box_of(c) for c in corners])
+    low, high = boxes[:, 0], boxes[:, 1]
+    found: Pairs = {}
+    for one in range(len(corners) - 1):
+        after = one + 1
+        common = (low[after:] <= high[one]) & (high[after:] >= low[one])
+        for offset in np.flatnonzero(common.sum(axis=1) >= 2):
+            other = after + int(offset)
+            found[one, other] = standing(corners[one], corners[other])
+    return found
 
 
 def _ahead(how: Pairs, one: int, other: int, way: str) -> tuple[float, float]:
     """How much of ``other`` is ahead when ``one`` goes there, and how much of it is left behind."""
 
+    pair = how.get((min(one, other), max(one, other)))
+    if pair is None:
+        return 0.0, 0.0
     axis = int(np.flatnonzero(WAYS[way])[0])
-    stand = how[min(one, other), max(one, other)][axis]
+    stand = pair[axis]
     # What is in the way of the first going up is what is in the way of the second going down.
     ahead = stand.up if (WAYS[way][axis] > 0) == (one < other) else stand.down
     return (ahead if ahead > max(A_LITTLE * stand.common, 0.5) else 0.0), stand.common - ahead

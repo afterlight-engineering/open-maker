@@ -1,5 +1,9 @@
 # What changed
 
+## 0.3.2, December 2026
+
+- **Designs can have more than twelve named parts.** You can preview, save and export each piece by name. Large designs still need to fit within the available drawing time and memory.
+
 ## 0.3.1, December 2026
 
 - **Slice with Open Maker** now checks your print settings before slicing and reviews the G-code summary afterwards. If you prefer to keep both checks local, choose **Slice without AI**.

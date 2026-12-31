@@ -220,3 +220,16 @@ def test_nothing_unknown_is_answered(ask: Ask, maker: Maker) -> None:
     assert ask("/api/filaments/other", {})[0] == 404
     with pytest.raises(MakerError):
         maker.filaments.one(["a list"])
+
+
+def test_draw_can_name_a_colour_for_every_part_in_a_large_design(maker: Maker) -> None:
+    from open_maker.turn import TOOLS
+
+    draw = next(tool for tool in TOOLS if tool["name"] == "draw")
+    assert "maxItems" not in draw["input_schema"]["properties"]["part_colours"]
+    design = maker.designs.new("Tiles")
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Make the tiles green")
+    parts = [f"Tile {i}" for i in range(52)]
+    turn._paint(None, [{"part": name, "name": "Green", "hex": "#00FF00"} for name in parts], parts)
+    maker.designs._open.clear()
+    assert set(maker.designs.open(design.id).dressed) == set(parts)

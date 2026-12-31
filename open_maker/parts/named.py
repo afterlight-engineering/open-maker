@@ -10,7 +10,6 @@ from ..engine.errors import MakerError
 from ..engine.geometry import is_number, size_mm, viewer_mesh
 from ..engine.stl import Triangle
 
-MOST = 12
 LONGEST_NAME = 40
 FARTHEST_MM = 1000.0
 # A side of a part, and the way out of there. An AI may write either word.
@@ -30,46 +29,53 @@ class Part(NamedTuple):
 def read(said: Any, triangles: int, edits: Sequence[Edit] = ()) -> list[dict[str, Any]]:
     """The names of the parts, how many of the triangles belong to each, on which side it lies and how it opens."""
 
-    if not isinstance(said, list) or not 1 <= len(said) <= MOST or not all(isinstance(one, dict) for one in said):
-        raise _odd(f"A design has 1 to {MOST} parts.")
+    if not isinstance(said, list) or not said or not all(isinstance(one, dict) for one in said):
+        raise _odd("A design needs at least one part.")
+    if len(said) > triangles:
+        raise _odd("The parts don't add up to the whole design.")
     # The box and a saved version both give us the scaled distance. Check it
     # against the same original travel limit, using the validated Size edit.
     travel = FARTHEST_MM * (percent(edits) / 100)
     found: list[dict[str, Any]] = []
+    names: dict[str, str] = {}
     for one in said:
         name, count = one.get("name"), one.get("triangles")
         name = _word(name)
         if not 1 <= len(name) <= LONGEST_NAME:
             raise _odd(f"Each part needs a name of 1 to {LONGEST_NAME} letters.")
-        if any(name.casefold() == other["name"].casefold() for other in found):
+        if name.casefold() in names:
             raise _odd(f"Two parts are called “{name}”. Give each its own name.")
+        names[name.casefold()] = name
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
         found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens"), travel), "on": one.get("on"), "bends": _bends(name, one.get("bends"))})
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
-    _carried(found)
+    _carried(found, names)
     if sum(one["triangles"] for one in found) != triangles:
         raise _odd("The parts don't add up to the whole design.")
     return found
 
 
-def _carried(found: list[dict[str, Any]]) -> None:
+def _carried(found: list[dict[str, Any]], names: dict[str, str]) -> None:
     """Each ``on`` is the name of another part, and nothing carries itself in the end."""
 
-    names = {one["name"].casefold(): one["name"] for one in found}
     for one in found:
         if one["on"] is not None:
             one["on"], own = names.get(_word(one["on"]).casefold()), one["name"]
             if one["on"] in (None, own):
                 raise _odd(f"“{own}”: on has to be the name of another part, the one that carries it.")
     under = {one["name"]: one["on"] for one in found}
+    checked: set[str] = set()
     for name in under:
+        path: set[str] = set()
         at: str | None = name
-        for _ in under:
-            at = under[at] if at else None
-        if at:
-            raise _odd(f"“{name}” is carried by a part that it carries itself.")
+        while at is not None and at not in checked:
+            if at in path:
+                raise _odd(f"“{at}” is carried by a part that it carries itself.")
+            path.add(at)
+            at = under[at]
+        checked.update(path)
 
 
 def _side(name: str, said: Any) -> str:
