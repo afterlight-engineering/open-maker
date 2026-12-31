@@ -19,8 +19,10 @@ def movers(schema: dict[str, dict[str, Any]]) -> list[str]:
 
     def likely(name: str) -> int:
         size = schema[name]
-        says, far = f"{name} {size['label']}".replace("_", " "), float(size["max"]) - float(size["min"])
-        if far == _FULL_TURN:
+        if size.get("kind") == "count":
+            return 9
+        says = f"{name} {size['label']}".replace("_", " ")
+        if goes_round(size):
             return 0 if _ROUND.search(says) else 1
         return 2 if _ROUND.search(says) or _SWINGS.search(says) else 9
 
@@ -52,4 +54,4 @@ def stands(size: dict[str, Any], value: float) -> float:
 
 
 def goes_round(size: dict[str, Any]) -> bool:
-    return float(size["max"]) - float(size["min"]) == _FULL_TURN
+    return size.get("kind", "angle") == "angle" and float(size["max"]) - float(size["min"]) == _FULL_TURN

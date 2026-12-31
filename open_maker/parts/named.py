@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 
 from ..edits import Edit, percent
 from ..engine.errors import MakerError
-from ..engine.geometry import is_number, size_mm, viewer_mesh
+from ..engine.geometry import indexed_size, is_number, size_mm, viewer_mesh
 from ..engine.stl import Triangle
 
 LONGEST_NAME = 40
@@ -141,18 +141,46 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 def kept(parts: Iterable[Part]) -> list[dict[str, Any]]:
     """The way ``version.json`` holds them and the page gets them. The triangles themselves are in ``part.stl``."""
 
-    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends} for part in parts]
+    return [_metadata(part, size_mm(part.triangles)) for part in parts]
+
+
+def _metadata(part: Part, size: list[float]) -> dict[str, Any]:
+    return {"name": part.name, "triangles": len(part.triangles), "size_mm": size, "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends}
+
+
+def drawn_mesh(triangles: list[Triangle], parts: Sequence[Part]) -> dict[str, list[Any]]:
+    """A fresh drawing already has each piece. Measure its indexed points once."""
+
+    if not parts:
+        return mesh(triangles, [])
+    if sum(len(p.triangles) for p in parts) != len(triangles):
+        return mesh(triangles, kept(parts))
+    at = 0
+    found: dict[str, list[Any]] = {"vertices": [], "indices": [], "parts": []}
+    for part in parts:
+        end = at + len(part.triangles)
+        if triangles[at:end] != part.triangles:
+            return mesh(triangles, kept(parts))
+        at = end
+        one = viewer_mesh(part.triangles, offset=len(found["vertices"]) // 3)
+        vertices = one["vertices"]
+        found["parts"].append(_metadata(part, indexed_size(vertices)))
+        found["vertices"].extend(vertices)
+        found["indices"].extend(one["indices"])
+    return found
 
 
 def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict[str, list[Any]]:
     """For the page: the whole design, and whose its triangles are. Two parts that touch have no corner in common there."""
 
     parts = of(about, triangles)
-    found: dict[str, list[Any]] = {"vertices": [], "indices": [], "parts": list(about) if parts else []}
-    for some in [part.triangles for part in parts] or [list(triangles)]:
-        one, before = viewer_mesh(some), len(found["vertices"]) // 3
+    if not parts:
+        return {**viewer_mesh(triangles), "parts": []}
+    found: dict[str, list[Any]] = {"vertices": [], "indices": [], "parts": list(about)}
+    for part in parts:
+        one = viewer_mesh(part.triangles, offset=len(found["vertices"]) // 3)
         found["vertices"].extend(one["vertices"])
-        found["indices"].extend(corner + before for corner in one["indices"])
+        found["indices"].extend(one["indices"])
     return found
 
 

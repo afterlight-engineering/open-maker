@@ -237,7 +237,13 @@ back() {
 
 case "${1:-}" in
   update) exec /bin/sh "$home/current/install.sh" ;;
-  back) back; exit 0 ;;
+  back)
+    # Check before changing either link or the update preference. Failed
+    # first starts still use the automatic recovery below.
+    if [ -f "$home/current/open_maker/back.py" ] && [ -L "$home/previous" ] && [ ! -f "$home/previous/open_maker/back.py" ]; then
+      OPEN_MAKER_HOME="$home" OPEN_MAKER_SHARED="$home/shared" "$home/current/start" --check-back || exit 1
+    fi
+    back; exit 0 ;;
   remove)
     name="Open Maker (the program) $(date +%Y-%m-%d-%H%M%S)"
     if [ "$computer" = Mac ]; then

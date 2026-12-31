@@ -277,8 +277,9 @@ def test_a_program_that_never_ends_is_stopped(monkeypatch: pytest.MonkeyPatch) -
 def test_a_program_that_takes_too_much_memory_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(box, "MEMORY_BYTES", 500 * 1024**2)  # so that the test itself takes 700 MB at most
     monkeypatch.setattr(box, "WALL_SECONDS", 120.0)  # on a busy computer it takes a while until all of it is there
-    with Box() as opened, pytest.raises(TooMuch):
+    with Box() as opened, pytest.raises(TooMuch, match="rebuild") as stopped:
         opened.draw('PARAMS = {}\ndef build(p):\n    held = [b"x" * 10_000_000 + b"y" for _ in range(45)]\n    while held:  # read again and again, or macOS packs it away\n        held[0].count(b"y"), held.append(held.pop(0))\n', {})
+    assert stopped.value.code == "drawing_memory"
 
 
 @draws
@@ -352,9 +353,10 @@ def test_a_shape_gets_the_finest_mesh_that_is_not_too_dense(monkeypatch: pytest.
     made = []
     many = dict(zip(reversed(runner.EXPORT_STEPS), counts, strict=True))
     monkeypatch.setattr(runner, "_mesh", lambda _part, *step: made.append(step) or many[step])
-    writes = types.ModuleType("OCP.StlAPI")
-    writes.StlAPI_Writer = lambda: types.SimpleNamespace(Write=lambda *_: True)
-    monkeypatch.setitem(sys.modules, "OCP.StlAPI", writes)
+    for module in ("nanocct.StlAPI", "OCP.StlAPI"):
+        writes = types.ModuleType(module)
+        writes.StlAPI_Writer = lambda: types.SimpleNamespace(Write=lambda *_: True)
+        monkeypatch.setitem(sys.modules, module, writes)
     assert runner._export(types.SimpleNamespace(wrapped=None), "x.stl")
     assert len(made) == tried and made[-1] == runner.EXPORT_STEPS[kept]
 
@@ -373,6 +375,7 @@ def test_no_file_that_comes_out_of_the_box_may_be_a_link(tmp_path: Path) -> None
             solid.proven(theirs)
         half = Box.__new__(Box)
         half._process, half._result, half.stl = types.SimpleNamespace(returncode=0), theirs, tmp_path / "part.stl"
+        half.step = tmp_path / "part.step"
         with pytest.raises(MakerError, match="without a result"):
             half._said()
         theirs.rmdir() if theirs.is_dir() and not theirs.is_symlink() else theirs.unlink()
@@ -406,3 +409,39 @@ def test_what_a_program_leaves_can_not_lead_out_of_its_folder(tmp_path: Path) ->
     assert left_in_the_box(left, begins) is None
     left.write_bytes(begins)
     assert left_in_the_box(left, begins) == begins
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_only_mac_drawing_workers_skip_the_large_allocation_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
+    monkeypatch.setenv("MallocLargeCache", "1")
+    monkeypatch.setattr(box.sys, "platform", platform)
+    env = box._environment(tmp_path, drawing=True)
+    assert env.get("MallocLargeCache") == ("0" if platform == "darwin" else None)
+    assert "MallocLargeCache" not in box._environment(tmp_path)
+
+
+@pytest.mark.parametrize("filename", ["part.step", "part.stl"])
+def test_writer_stopped_at_file_limit_is_reported_even_on_a_normal_exit(tmp_path: Path, filename: str) -> None:
+    # OCCT may catch the write failure and report a normal exit with a partial file.
+    worker = Box.__new__(Box)
+    worker._process = types.SimpleNamespace(returncode=0, too_much=lambda: "")
+    worker.stl, worker.step = tmp_path / "part.stl", tmp_path / "part.step"
+    worker._result = tmp_path / "result.json"
+    worker._result.write_text('{"ok": false}', encoding="utf-8")
+    with (tmp_path / filename).open("wb") as file:
+        file.truncate(box.MAX_STL_BYTES - 1)
+        assert worker._said() == {"ok": False}
+        file.truncate(box.MAX_STL_BYTES)
+        with pytest.raises(TooMuch, match="file size limit"):
+            worker._said()
+
+
+def test_windows_reports_the_total_write_budget_separately(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(box, "WINDOWS", True)
+    monkeypatch.setattr(box, "walls", types.SimpleNamespace(MAX_WRITTEN=512 * 1024**2), raising=False)
+    worker = Box.__new__(Box)
+    worker._process = types.SimpleNamespace(returncode=1, too_much=lambda: "disk")
+    with pytest.raises(TooMuch, match="512 MiB write limit") as stopped:
+        worker._said()
+    assert stopped.value.code == "too_much"

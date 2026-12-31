@@ -545,6 +545,7 @@ class Locked:
             raise NoWalls("This Windows is too old for the locked box. It takes Windows 10, version 1809, or a newer one.")
         open_library()
         self.returncode: int | None = None
+        self.peak_bytes = 0
         self.pid, self._memory, self._job, self._process, self._screen, self.stdin = 0, memory, None, None, None, None
         self._written, self._over, self._held = 0, "", threading.RLock()  # whoever asks Windows, or gives its handles back
         self._name = f"{NAME}.{secrets.token_hex(12)}"  # nobody else has it, and it is never used again
@@ -637,6 +638,7 @@ class Locked:
         with self._held:
             if not self._over and self._job:
                 limits, counted = self._counted()
+                self.peak_bytes = limits.most_by_process
                 if limits.most_by_process > self._memory - NEARLY:
                     self._over = "memory"
                 elif counted.written - self._written > MAX_WRITTEN:
@@ -688,6 +690,8 @@ def _environment(root: Path) -> dict[str, str]:
     system = os.environ.get("SYSTEMROOT", r"C:\Windows")
     # The library for sums would set a gigabyte aside for its threads, which counts here, and no drawing needs them.
     given = {"OPENBLAS_NUM_THREADS": "1", "SystemRoot": system, "windir": system, "SystemDrive": system[:2], "PATH": f"{system}\\System32"}
+    # At import, threejs-materials asks platformdirs for a cache. Without its override it asks the Windows shell for a user profile the box cannot access.
+    given["WIN_PD_OVERRIDE_LOCAL_APPDATA"] = str(root)
     return {**given, **{name: str(root) for name in ("HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR", "APPDATA", "LOCALAPPDATA", "XDG_CACHE_HOME")}, "__PYVENV_LAUNCHER__": sys.executable}
 
 

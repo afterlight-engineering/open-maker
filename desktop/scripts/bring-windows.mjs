@@ -71,9 +71,9 @@ if (!existsSync(ready)) {
   const libraries = join(making, "Lib", "site-packages");
   for (const one of readdirSync(libraries, { withFileTypes: true, recursive: true })) {
     const path = join(one.parentPath, one.name);
-    if (one.isDirectory() ? one.name === "tests" && /[\\/](numpy|scipy|sympy|mpmath|fontTools)[\\/]/.test(path) : /\.(pyi|a|lib|f90)$/.test(one.name)) rmSync(path, { recursive: true, force: true });
+    if (one.isDirectory() ? one.name === "tests" && /[\\/](numpy|scipy|fontTools)[\\/]/.test(path) : /\.(pyi|a|lib|f90)$/.test(one.name)) rmSync(path, { recursive: true, force: true });
   }
-  run(join(making, "python.exe"), ["-I", join(import.meta.dirname, "one-file.py"), libraries, "IPython", "anthropic", "jedi", "mpmath", "parso", "prompt_toolkit", "pygments", "sympy"], { stdio: "inherit" });
+  run(join(making, "python.exe"), ["-I", join(import.meta.dirname, "one-file.py"), libraries, "IPython", "anthropic", "jedi", "parso", "prompt_toolkit", "pygments"], { stdio: "inherit" });
   // Where that file and Open Maker lie, seen from there. Python reads this at each start, wherever somebody has installed it.
   writeFileSync(join(libraries, "open-maker.pth"), "libraries.zip\nimport open_maker_where; open_maker_where.choose()\n");
   rmSync(fetched, { recursive: true, force: true });

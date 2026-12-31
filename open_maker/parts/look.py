@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import numpy as np
+
 from .. import checks
 from ..engine import picture
 from ..printers.printer import USUAL, Room
@@ -14,12 +16,30 @@ from .measure import Measured, in_the_air
 from .named import Part
 
 Row = dict[str, str]
+REUSE_TRIANGLES = 8192  # up to 576 KiB of triangle coordinates in one report
 
 
 def rows(parts: Sequence[Part], measured: Measured, room: Room = USUAL) -> list[Row]:
     found = []
+    copies: dict[bytes, list[Row]] = {}
+    left = REUSE_TRIANGLES
     for at, part in enumerate(parts, 1):
-        for row in checks.look(lying(part), room):
+        triangles = lying(part)
+        # Compare all the printed faces, including their winding. Copies may
+        # stand elsewhere on the same bed. Warnings can give absolute positions.
+        key = None
+        if len(triangles) <= REUSE_TRIANGLES:
+            points = np.asarray(triangles, dtype=np.float64).reshape(-1, 3)
+            local = points - points[0]
+            if np.array_equal(local + points[0], points):  # no precision lost to a large offset
+                key = local.tobytes()
+        report = copies.get(key) if key is not None else None
+        if report is None:
+            report = checks.look(triangles, room)
+            if key is not None and len(triangles) <= left and all(row["status"] == "good" for row in report):
+                copies[key] = report
+                left -= len(triangles)
+        for row in report:
             found.append({**row, "id": f"{row['id']}-{at}", "label": f"{part.name}: {row['label'].lower()}", "says": _of_a_part(row["says"])})
     on_it = laid(parts, room.size)
     if not on_it.too_large:  # that was said of the part already. And to print in two goes is nothing to mend

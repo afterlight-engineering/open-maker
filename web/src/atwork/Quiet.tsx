@@ -13,10 +13,10 @@ const SPAN = 460; // mm
  * What one sees while the AI is at work: a light wanders under the bed, and where it is, the crossings of the grid swell up like
  * beads. Nothing else moves. When the design is there, the light goes out and the design rises (Arrival).
  */
-export function Quiet({ geometry, surface, dark, colour, onLeft }: { geometry: PartGeometry | null; surface: RefObject<Surface | null>; dark: boolean; colour: string; onLeft: () => void }) {
+export function Quiet({ geometry, surface, dark, colour, onLeft, adjusting = false }: { geometry: PartGeometry | null; surface: RefObject<Surface | null>; dark: boolean; colour: string; onLeft: () => void; adjusting?: boolean }) {
   const { doing } = useDoing();
   const { invalidate } = useThree();
-  const still = useReducedMotion();
+  const still = useReducedMotion() || adjusting;
   const all = useMemo(() => new Group(), []);
   const beads = useMemo(() => bed(dark, colour), [dark, colour]);
   const arrival = useRef<Arrival | null>(null);

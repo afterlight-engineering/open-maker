@@ -7,6 +7,7 @@ screwed on, the way with the least in it is taken.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Container, Mapping, Sequence
 from typing import Any, NamedTuple
 
@@ -172,7 +173,7 @@ def _meet(boxes: Sequence[tuple[np.ndarray, np.ndarray]], one: int, other: int, 
 # Opening
 
 
-def turned(corners: np.ndarray, edge: Sequence[Sequence[float]], degrees: float) -> np.ndarray:
+def turned(corners: np.ndarray, edge: Sequence[Sequence[float]] | np.ndarray, degrees: float) -> np.ndarray:
     """Turned around the line through two points."""
 
     point, along = np.array(edge[0], dtype=np.float64), np.array(edge[1], dtype=np.float64) - np.array(edge[0], dtype=np.float64)
@@ -192,6 +193,7 @@ def opened(part: Part, corners: np.ndarray, how_far: float, sense: int = 1) -> n
 
 
 ON_THE_WAY = (0.12, 0.35, 0.65, 1.0)
+EXTRA_TURNS = 32  # extra mesh checks shared by a joint and all the parts it carries
 
 
 def opening(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int) -> tuple[dict[str, Any], str | None]:
@@ -225,7 +227,53 @@ def opening(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int) -> tu
     else:
         moves = {"move": (np.array(WAYS[part.opens["to"]], dtype=np.float64) * part.opens["by"]).tolist()}  # type: ignore[index]
     worst = int(np.argmax(found)) if found else 0
-    return moves, parts[others[worst]].name if found and found[worst] > a_little else None
+    if found and found[worst] > a_little:
+        return moves, parts[others[worst]].name
+    return moves, _obstruction(parts, corners, at, others, sense)
+
+
+def _obstruction(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int, others: Sequence[int], sense: int) -> str | None:
+    """Test the chosen motion, including the handle and anything else it carries."""
+
+    if not others:
+        return None
+    along = sorted(carried(parts, at))
+    angles = at_first(parts)
+    start = posed(parts, corners, angles) if angles else list(corners)
+    opening = parts[at].opens
+    if opening and "to" in opening:
+        # A short stop can fit entirely between two samples. Also try the point
+        # along the slide where the centres are closest, in the displayed pose.
+        end = posed(parts, corners, angles, opening_at=(at, 1.0, sense))
+        for one in along:
+            delta = end[one][0, 0] - start[one][0, 0]
+            square = float(delta @ delta)
+            if square < TOUCH_MM**2:
+                continue
+            middle = np.mean(rays.box_of(start[one]), axis=0)
+            for other in others:
+                towards = np.mean(rays.box_of(start[other]), axis=0) - middle
+                fraction = float(towards @ delta) / square
+                if 0 < fraction < 1:
+                    there = start.copy()
+                    there[one] = start[one] + fraction * delta
+                    if in_the_same_place(there, start, one, other):
+                        return parts[other].name
+    # The parent on its own was checked above. A joint can put it in a different pose.
+    for far in (*ON_THE_WAY, 0.5):
+        if len(along) == 1 and not angles and far in ON_THE_WAY:
+            continue
+        there = posed(parts, corners, angles, opening_at=(at, far, sense))
+        for one in along:
+            for other in others:
+                if in_the_same_place(there, start, one, other):
+                    return parts[other].name
+    if opening and "turn" in opening:
+        degrees = sense * opening["turn"]
+        hit = _between(parts, at, start, start, along, others, opening["round"], min(0, degrees), max(0, degrees))
+        if hit:
+            return hit[1]
+    return None
 
 
 # Bending
@@ -240,19 +288,26 @@ def carried(parts: Sequence[Part], at: int) -> set[int]:
     return found
 
 
-def posed(parts: Sequence[Part], corners: Sequence[np.ndarray], angles: Mapping[int, float]) -> list[np.ndarray]:
+def posed(parts: Sequence[Part], corners: Sequence[np.ndarray], angles: Mapping[int, float], *,
+          opening_at: tuple[int, float, int] | None = None) -> list[np.ndarray]:
     """All of them, with some joints bent by so many degrees. The page does the same (`web/src/parts/pose.ts`)."""
 
-    names, there = {part.name: one for one, part in enumerate(parts)}, []
-    for at, mine in enumerate(corners):
-        joint: int | None = at
-        while joint is not None:
-            part = parts[joint]
-            if part.bends and angles.get(joint):
-                mine = turned(mine, part.bends["round"], angles[joint])
-            joint = names[part.on] if part.on else None
-        there.append(mine)
-    return there
+    names = {part.name: one for one, part in enumerate(parts)}
+    return [_placed(mine, at, parts, names, angles, opening_at) for at, mine in enumerate(corners)]
+
+
+def _placed(mine: np.ndarray, joint: int | None, parts: Sequence[Part], names: Mapping[str, int], angles: Mapping[int, float],
+            opening_at: tuple[int, float, int] | None = None) -> np.ndarray:
+    """Points on a part, including a hinge, follow the parts carrying it."""
+
+    while joint is not None:
+        part = parts[joint]
+        if opening_at and joint == opening_at[0]:
+            mine = opened(part, mine, opening_at[1], opening_at[2])
+        if part.bends and angles.get(joint):
+            mine = turned(mine, part.bends["round"], angles[joint])
+        joint = names[part.on] if part.on else None
+    return mine
 
 
 def at_first(parts: Sequence[Part]) -> dict[int, float]:
@@ -264,12 +319,62 @@ def bending(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int) -> tu
 
     bends, along = parts[at].bends, carried(parts, at)
     others = [other for other in range(len(parts)) if other not in along]
-    for angle in (bends["from"] / 2, bends["from"], bends["to"] / 2, bends["to"]):  # type: ignore[index]
-        there = posed(parts, corners, {**at_first(parts), at: angle})
+    if not bends or not others:
+        return None
+    low, high = bends["from"], bends["to"]
+    # Keep existing reported angles first. Then check the saved pose and intermediate travel.
+    samples = (low / 2, low, high / 2, high, bends["at"], low / 4, low * 0.75, high / 4, high * 0.75)
+    angles = at_first(parts)
+    for angle in dict.fromkeys(samples):
+        there = posed(parts, corners, {**angles, at: angle})
         for one in sorted(along):
             for other in others:
                 if in_the_same_place(there, corners, one, other):
                     return parts[one].name, parts[other].name, angle
+    start = posed(parts, corners, {**angles, at: 0})
+    return _between(parts, at, start, corners, sorted(along), others, bends["round"], low, high)
+
+
+def _between(parts: Sequence[Part], at: int, start: list[np.ndarray], before: Sequence[np.ndarray],
+             along: Sequence[int], others: Sequence[int], edge: Sequence[Sequence[float]], low: float, high: float) -> tuple[str, str, float] | None:
+    """Try the angle at which the centres of two boxes come closest. Only the meshes can confirm a collision."""
+
+    names = {part.name: one for one, part in enumerate(parts)}
+    line = _placed(np.asarray(edge, dtype=np.float64), at, parts, names, at_first(parts))
+    axis = line[1] - line[0]
+    axis /= np.linalg.norm(axis)
+    boxes = np.asarray([rays.box_of(part) for part in start])
+    reach = np.linalg.norm(boxes[:, 1] - boxes[:, 0], axis=1) / 2
+    centres = boxes.mean(axis=1) - line[0]
+    height = centres @ axis
+    radial = centres - height[:, None] * axis
+    radii = np.linalg.norm(radial, axis=1)
+    left = EXTRA_TURNS
+    for one in along:
+        # Each centre travels in a circle. Skip pairs whose enclosing spheres cannot meet anywhere on that circle.
+        gap = np.hypot(height - height[one], radii - radii[one]) - reach - reach[one]
+        directions = [radial[one]]
+        if radii[one] < TOUCH_MM:
+            # A bar pivoting at its centre can hit a stop with either end.
+            spans = (boxes[one, 1] - boxes[one, 0])[:, None] * (np.eye(3) - np.outer(axis, axis))
+            end = spans[np.argmax(np.linalg.norm(spans, axis=1))]
+            directions = [end, -end]
+        for direction in directions:
+            tangent = np.cross(axis, direction)
+            for other in others:
+                if gap[other] > 0 or radii[other] < TOUCH_MM:
+                    continue
+                angle = math.degrees(math.atan2(tangent @ radial[other], direction @ radial[other]))
+                angle = low + (angle - low) % 360  # a lid may turn more than half a circle
+                if angle == 0 or angle > high:
+                    continue
+                there = start.copy()
+                there[one] = turned(start[one], line, angle)
+                if in_the_same_place(there, before, one, other):
+                    return parts[one].name, parts[other].name, angle
+                left -= 1
+                if not left:
+                    return None
     return None
 
 
@@ -277,7 +382,7 @@ def in_the_same_place(there: Sequence[np.ndarray], before: Sequence[np.ndarray],
     """Whether two parts are in the same place there, more than they were as they are drawn."""
 
     (low, high), (its_low, its_high) = rays.box_of(there[one]), rays.box_of(there[other])
-    if (np.minimum(high, its_high) - np.maximum(low, its_low) < 0.05).any():
+    if (np.minimum(high, its_high) - np.maximum(low, its_low) < TOUCH_MM).any():
         return False
     now = rays.overlap_mm3(there[one], there[other])
     a_little = max(20.0, 0.01 * min(_volume(before[one]), _volume(before[other])))

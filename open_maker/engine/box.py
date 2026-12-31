@@ -27,11 +27,11 @@ import time
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .. import hosted
 from ..words import understood
-from . import box_linux
+from . import MEMORY_BYTES, box_linux
 from .errors import MakerError
 
 WINDOWS, LINUX = sys.platform == "win32", sys.platform.startswith("linux")
@@ -45,7 +45,6 @@ WALL_SECONDS = 60.0 if hosted.on() else 30.0  # how long a person waits before a
 # files, which can take a minute.
 LOADING_SECONDS = 240.0
 CPU_SECONDS = 120  # added up over every core, and the drawing library uses them all
-MEMORY_BYTES = 2 * 1024**3
 MAX_STL_BYTES = 25 * 1024**2  # about 500,000 triangles, more than any print shows
 SANDBOX = Path("/usr/bin/sandbox-exec")
 # A folder of its own, because a design's program can read the folder of the file that runs it.
@@ -75,8 +74,17 @@ class OutOfTime(MakerError):
 
 
 class TooMuch(MakerError):
-    def __init__(self, what: str) -> None:
-        super().__init__(422, "too_much", f"The drawing {what}. Make the shape simpler and try again.")
+    def __init__(self, resource: Literal["memory", "computing", "disk", "writes"]) -> None:
+        if resource == "memory":
+            super().__init__(422, "drawing_memory", "The drawing reached the 2 GB memory limit. Ask your AI to rebuild it with less memory and keep the same dimensions.")
+        else:
+            if resource == "computing":
+                what = "needed too much computing"
+            elif resource == "writes" and sys.platform == "win32":
+                what = f"reached the {walls.MAX_WRITTEN // 1024**2} MiB write limit across all files"
+            else:
+                what = f"reached the {MAX_STL_BYTES // 1024**2} MiB file size limit"
+            super().__init__(422, "too_much", f"The drawing {what}. Simplify fine detail while keeping the required parts and dimensions.")
 
 
 class NoBox(MakerError):
@@ -179,10 +187,15 @@ def _python() -> list[str]:
     return [sys.executable, "-I", "-B"]
 
 
-def _environment(root: Path) -> dict[str, str]:
+def _environment(root: Path, *, drawing: bool = False) -> dict[str, str]:
     """Nothing of yours is passed on: no key, no name, no path."""
 
-    return {"PATH": "/usr/bin:/bin", "HOME": str(root), "XDG_CACHE_HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8"}
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "XDG_CACHE_HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8"}
+    if drawing and sys.platform == "darwin":
+        # Loading the CAD library frees hundreds of MiB of temporary buffers.
+        # Don't keep those allocations cached in each waiting worker.
+        env["MallocLargeCache"] = "0"
+    return env
 
 
 def _quoted(path: str) -> str:
@@ -294,7 +307,10 @@ class Box:
     Or for one program, while somebody moves a slider: then :meth:`rough` draws it again and again with other sizes.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, direct: bool = False, preload: Literal["parts", "mesh"] | None = None) -> None:
+        self.direct = direct or preload is not None
+        self._preload = preload
+        self.direct_parts = False
         reason = why_not()
         if reason:
             raise NoBox(reason)
@@ -302,6 +318,7 @@ class Box:
         self.root = Path(self._folder.name).resolve()
         self._request, self._result = self.root / "request.json", self.root / "result.json"
         self.stl, self.step = self.root / "part.stl", self.root / "part.step"
+        self.peak_bytes = 0
         self._draws = ""  # the program that it draws again and again
         try:
             self._process = self._start()
@@ -311,6 +328,10 @@ class Box:
 
     def _start(self) -> Any:
         job = [str(RUNNER), str(self._request), str(self._result)]
+        if self.direct:
+            job.append("--direct-mesh")
+        if self._preload:
+            job.append("--prepare-" + self._preload)
         if WINDOWS:
             try:
                 return walls.Locked([*walls.python(), *job], self.root, MEMORY_BYTES, CPU_SECONDS)
@@ -319,7 +340,7 @@ class Box:
         return subprocess.Popen(
             locked(self.root, job),
             cwd=self.root,
-            env=_environment(self.root),
+            env=_environment(self.root, drawing=True),
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -336,6 +357,8 @@ class Box:
         ``by_hand``: what somebody changed, and how that is done (``open_maker/edits``)."""
 
         self._loaded(stopped)
+        if self.direct_parts and not step_name:
+            by_hand["direct_parts"] = True
         self._hand_over(code, params, **({"step": str(self.step), "name": step_name} if step_name else {}), **by_hand)
         with contextlib.suppress(BrokenPipeError):
             self._process.stdin.close()  # type: ignore[union-attr]  # the end of its input is what the runner waits for
@@ -345,8 +368,9 @@ class Box:
                 raise MakerError(409, "stopped", "You stopped this before it was drawn.")
             if time.monotonic() > until:
                 raise OutOfTime
-            if self._memory() > MEMORY_BYTES:
-                raise TooMuch("needed more than 2 GB of memory")
+            self.peak_bytes = max(self.peak_bytes, self._memory())
+            if self.peak_bytes > MEMORY_BYTES:
+                raise TooMuch("memory")
             with contextlib.suppress(subprocess.TimeoutExpired):
                 self._process.wait(0.1)
         return self._said()
@@ -387,8 +411,9 @@ class Box:
                 raise OutOfTime
             if now - looked > 0.25:
                 looked = now
-                if self._memory() > MEMORY_BYTES:
-                    raise TooMuch("needed more than 2 GB of memory")
+                self.peak_bytes = max(self.peak_bytes, self._memory())
+                if self.peak_bytes > MEMORY_BYTES:
+                    raise TooMuch("memory")
             time.sleep(0.004)
         return self._said()
 
@@ -399,11 +424,18 @@ class Box:
         ended = self._process.returncode
         over = self._process.too_much() if WINDOWS else {-signal.SIGXCPU: "computing", -signal.SIGXFSZ: "disk"}.get(ended, "")
         if over == "memory":
-            raise TooMuch("needed more than 2 GB of memory")
+            raise TooMuch("memory")
         if over == "computing":
-            raise TooMuch("needed too much computing")
-        if over == "disk" or (self.stl.is_file() and self.stl.stat().st_size >= MAX_STL_BYTES):
-            raise TooMuch("is more detailed than any print can show")
+            raise TooMuch("computing")
+        if over == "disk":
+            raise TooMuch("writes" if WINDOWS else "disk")
+        # A writer can catch a short write and leave a partial file at the limit.
+        # Check both outputs without following links from inside the worker.
+        for path in (self.stl, self.step):
+            with contextlib.suppress(FileNotFoundError):
+                info = path.lstat()
+                if stat.S_ISREG(info.st_mode) and info.st_size >= MAX_STL_BYTES:
+                    raise TooMuch("disk")
         try:
             if WINDOWS and self.stl.exists():
                 left(self.stl)
@@ -429,7 +461,7 @@ class Box:
     def _memory(self) -> int:
         """macOS takes no limit for this, and Linux only one that counts what is never used. So it is measured. Windows ends the box by itself."""
 
-        return 0 if WINDOWS else memory_of(self._process.pid)
+        return self._process.peak_bytes if WINDOWS else memory_of(self._process.pid)
 
     def close(self) -> None:
         if WINDOWS:
@@ -468,24 +500,39 @@ class Boxes:
         self._timer: threading.Timer | None = None
         self._closed = False
 
-    def soon(self) -> None:
+    def soon(self, *, mesh: bool = False) -> None:
         """Somebody is about to draw. Never fails: without a box ahead a drawing only takes a little longer."""
 
-        threading.Thread(target=self._open_ahead, name="maker-box", daemon=True).start()
+        threading.Thread(target=self._open_ahead, kwargs={"mesh": mesh}, name="maker-box", daemon=True).start()
 
-    def _open_ahead(self) -> None:
+    def prepare_direct(self, *, parts: bool) -> None:
+        """Start imports during a drag. Use only the existing spare slot, without sending a program."""
         with self._lock:
-            if self._closed:
+            if self._closed or self.at_work or (self._ahead and self._ahead.waits):
                 return
-            if self._ahead is None or not self._ahead.waits:
+            self._drop()
+            with contextlib.suppress(MakerError, OSError):
+                self._ahead = Box(preload="parts" if parts else "mesh")
+                self._rest_later()
+
+    def _open_ahead(self, *, mesh: bool = False) -> None:
+        with self._lock:
+            if self._closed or (mesh and self.at_work):
+                return
+            # A finished slider edit may change which imports are useful for
+            # the next one. Only the single unused spare can be replaced.
+            if self._ahead is None or not self._ahead.waits or self._ahead.direct != mesh:
                 self._drop()
                 with contextlib.suppress(MakerError, OSError):
-                    self._ahead = Box()
-            if self._timer:
-                self._timer.cancel()
-            self._timer = threading.Timer(self.QUIET_SECONDS, self.rest)
-            self._timer.daemon = True
-            self._timer.start()
+                    self._ahead = Box(preload="mesh") if mesh else Box()
+            self._rest_later()
+
+    def _rest_later(self) -> None:
+        if self._timer:
+            self._timer.cancel()
+        self._timer = threading.Timer(self.QUIET_SECONDS, self.rest)
+        self._timer.daemon = True
+        self._timer.start()
 
     def _drop(self) -> None:
         if self._ahead:
@@ -510,20 +557,35 @@ class Boxes:
 
         with self._lock:
             box, self._ahead = self._ahead, None
-        if box and not box.waits:
+        if box and (box.direct or not box.waits):
             box.close()
             box = None
         return box or Box()
 
     @contextlib.contextmanager
-    def one(self):  # noqa: ANN201
+    def one(self, *, direct: bool = False, prefer_loaded: bool = False):  # noqa: ANN201
         with self._drawing:
             self.at_work = True
             try:
-                with self.take() as opened:
+                # A translated assembly has the same mesh on both paths. Use a
+                # fresh full worker if already loaded, never wait for its imports.
+                ready = None
+                if direct:
+                    with self._lock:
+                        spare = self._ahead
+                        if spare and spare.waits:
+                            if spare.direct:
+                                ready, self._ahead = spare, None
+                            elif prefer_loaded and (spare.root / "ready").exists():
+                                # A full worker can also evaluate the checked assembly
+                                # grammar. STEP and ordinary designs still use build123d.
+                                ready, self._ahead = spare, None
+                                ready.direct_parts = True
+                with (ready or (Box(direct=True) if direct else self.take())) as opened:
                     self._in_use = opened
                     yield opened
             finally:
                 self._in_use = None
                 self.at_work = False
-            self.soon()
+            if not direct or (ready is not None and not ready.direct):
+                self.soon()

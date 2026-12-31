@@ -21,15 +21,16 @@ ROOT = Path(__file__).resolve().parents[1]
 TEXTS = ROOT / "web" / "public" / "licences.txt"
 KNOWN = {  # looked up by hand, where a package does not say it in a way that can be read
     "agent-client-protocol": "Apache-2.0",
+    # Wheels list different bundled libraries. Their shared notice covers all three systems.
+    "nanocct": "Apache-2.0 and LGPL-2.1-only WITH OCCT-exception-1.0. See [NOTICE](third_party/nanocct-notice.txt) for the other libraries and their licences on each system.",
     "ocpsvg": "Apache-2.0",
-    "cadquery-ocp-novtk": "Apache-2.0; holds Open CASCADE Technology (LGPL-2.1 with exception), FreeImage (FreeImage Public License, or GPL-2.0 or GPL-3.0), LibRaw (LGPL-2.1 or CDDL-1.0) and others, and on Windows two runtime files by Microsoft",
+    "pillow": "MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own",
     "webgl-constants": "MIT",
     "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; holds OpenBLAS (BSD-3-Clause) and libgfortran (GPL-3.0 with the runtime exception), and on Windows a runtime file by Microsoft",
     "scipy": "BSD-3-Clause; holds libgfortran and libgcc (GPL-3.0 with the runtime exception) and libquadmath (LGPL-2.1)",
 }
 ONLY_ELSEWHERE = {  # by hand, too: this list is written and compared on Macs, which don't fetch them
     "colorama": "BSD-3-Clause. Only on Windows",
-    "pillow": "MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own. Only on Windows and Linux",
     "pypdfium2": "BSD-3-Clause or Apache-2.0; holds PDFium (BSD-3-Clause and Apache-2.0) and what that is made of. Only on Windows and Linux",
 }
 
@@ -105,12 +106,12 @@ def main() -> None:
     (ROOT / "THIRD_PARTY.md").write_text(
         "# What Open Maker builds on\n\nThank you to everybody who made these. This list is written by `tools/third_party.py`.\n\n"
         "## Fetched when it is installed\n\nThey are not part of this repository. Whoever installs Open Maker in the Terminal fetches them with `uv` from their makers, in exactly these versions. The apps for Mac, Windows and Linux bring them along, with the texts of their licences.\n\n"
-        "The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (LGPL-2.1 with the Open CASCADE exception). It comes inside the package cadquery-ocp-novtk: in the Terminal from PyPI, and in the apps already packed. "
+        "The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (LGPL-2.1 with the Open CASCADE exception). It comes inside the package nanocct, in the Terminal from PyPI, and in the apps already packed. "
         "Open Maker doesn't change it. It is a file of its own, so you may replace it with a version of yours.\n\n"
         f"{table(python_packages())}\n\nBesides these: [Python](https://www.python.org) (PSF License) and [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0).\n\n"
         "## How they go together with our licence\n\nOpen Maker is under the [AGPL-3.0](LICENSE). Nearly all of these libraries may be used with it as they are. For two things there is a permission in [PERMISSIONS.md](PERMISSIONS.md):\n\n"
-        "- **Microsoft's own files** on Windows, such as `msvcp140.dll` and `vcomp140.dll`, which cadquery-ocp-novtk, numpy, Python and Electron bring. They aren't open source.\n"
-        "- **FreeImage,** which we take under its own licence. Its makers also offer it under the GPL-3.0, which goes together with the AGPL-3.0. LibRaw does so under the LGPL-2.1.\n\n"
+        "- **Microsoft's own files** on Windows, such as `msvcp140.dll` and `vcomp140.dll`, which nanocct, numpy, Python and Electron bring. They aren't open source.\n"
+        "- **FreeImage,** which we take under its own licence. Its makers also offer it under the GPL-3.0, which goes together with the AGPL-3.0.\n\n"
         "## Inside the packages and the apps\n\nThese lie inside the packages above, or come with the apps. Their own packages often leave out the texts of the licences, so we keep them in [`third_party`](third_party), and both apps bring them along. "
         "The names lead to the source code, where we know it of exactly this version. If one of these addresses stops working, write to hello@afterlight.engineering, and we send you the source code of the parts under the LGPL.\n\n"
         f"{in_the_apps.table()}\n\n"

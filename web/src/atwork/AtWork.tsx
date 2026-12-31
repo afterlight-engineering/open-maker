@@ -9,6 +9,7 @@ import { Quiet } from "./Quiet";
 import { LAYER, Workshop } from "./workshop";
 
 interface AtWorkProps {
+  adjusting?: boolean;
   geometry: PartGeometry | null;
   surface: RefObject<Mesh | null>;
   dark: boolean;
@@ -37,7 +38,7 @@ export function AtWork(props: AtWorkProps) {
   return LAMP ? <Scene {...props} onLeft={left} /> : <Quiet {...props} onLeft={left} />;
 }
 
-function Scene({ geometry, surface, dark, room, onLeft }: Omit<AtWorkProps, "colour"> & { onLeft: () => void }) {
+function Scene({ geometry, surface, dark, room, onLeft, adjusting = false }: Omit<AtWorkProps, "colour"> & { onLeft: () => void }) {
   const { doing, step, first } = useDoing();
   const { camera, gl, invalidate, size } = useThree();
   const workshop = useMemo(() => new Workshop(dark), [dark]);
@@ -46,7 +47,7 @@ function Scene({ geometry, surface, dark, room, onLeft }: Omit<AtWorkProps, "col
   const [wide, high] = [size.width - room.left - room.right, size.height - room.top - room.bottom];
   useEffect(() => workshop.fits((EMPTY * wide) / Math.max(1, Math.min(wide, high))), [high, wide, workshop]);
   const shown = useRef<PartGeometry | null | undefined>(undefined);
-  const still = useReducedMotion();
+  const still = useReducedMotion() || adjusting;
   useEffect(() => {
     workshop.calm(still);
     invalidate();

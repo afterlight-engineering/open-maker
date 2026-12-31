@@ -88,6 +88,13 @@ def test_the_first_try_finds_no_hole() -> None:
     assert box._refused_on_windows.__wrapped__() is None
 
 
+def test_the_material_cache_stays_in_the_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from platformdirs import user_cache_dir
+
+    monkeypatch.setattr(os, "environ", walls._environment(tmp_path))
+    assert Path(user_cache_dir("threejs-materials")).is_relative_to(tmp_path)
+
+
 # Its limits
 
 
@@ -103,8 +110,9 @@ def test_too_much_computing_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_full_disk_is_not_what_comes_of_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(walls, "MAX_WRITTEN", 20 * 1024**2)
     reach = 'def build(p):\n    for one in ().__class__.__base__.__subclasses__():\n        if one.__name__ == "catch_warnings":\n            io = one.__init__.__globals__["sys"].modules["io"]\n    with io.open("large", "wb") as file:\n        while True:\n            file.write(b"x" * 1_000_000)\n'
-    with Box() as opened, pytest.raises(TooMuch, match="more detailed"):
+    with Box() as opened, pytest.raises(TooMuch, match="20 MiB write limit") as stopped:
         opened.draw(f"PARAMS = {{}}\n{reach}", {})
+    assert stopped.value.code == "too_much"
 
 
 @draws

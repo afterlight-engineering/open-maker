@@ -469,12 +469,15 @@ def _pdf(item: Item, file: Path) -> Item:
 
 def _model(item: Item, file: Path) -> Item:
     kind = {"stp": "step"}.get(_ending(file.name), _ending(file.name))
-    shape = reading.model(file, kind)
+    shape = reading.model(file, kind, include_surfaces=True)
     if shape.triangles is not None:
         write(item.place / ".picture", picture.sheet_png(shape.triangles, tile=360))  # type: ignore[arg-type]
     low, high = (", ".join(f"{one:.5g}" for one in corner) for corner in (shape.low, shape.high))
     more = f"{_measures(shape.size_mm)} in all (x, y, z), from ({low}) to ({high}). {shape.says}".strip()
-    return replace(item, says=_measures(shape.size_mm), more=more, seen="image/png" if shape.triangles is not None else "")
+    label = _measures(shape.size_mm)
+    if kind == "step" and shape.says:
+        label = f"Mesh reference · {label}"
+    return replace(item, says=label, more=more, seen="image/png" if shape.triangles is not None else "")
 
 
 def _other(item: Item, file: Path) -> Item:

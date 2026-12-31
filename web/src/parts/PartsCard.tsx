@@ -34,7 +34,7 @@ export function PartsCard({ parts, of = null, left, below, unsaved, rests, colou
   const { list, about, fresh, hidden, lit, apart, open, bent, joints } = parts;
   const style = { left } as CSSProperties;
   const larger = usePercent(of) / percentOf(of?.edits);
-  const its = (sides: readonly number[]) => measures(sides.map((side) => side * larger));
+  const its = (at: number) => measures(parts.displaySizes?.[at] ?? list[at]!.size_mm.map((side) => side * larger));
   if (parts.folded) {
     return (
       <button type="button" className="card pill parts-pill" data-below={below || undefined} style={style} onClick={() => parts.fold(false)}>
@@ -58,9 +58,9 @@ export function PartsCard({ parts, of = null, left, below, unsaved, rests, colou
                 <i className="sample" style={{ background: sample(colour.parts?.[part.name] ?? colour) }} />
               </button>
             ) : null}
-            <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${its(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
+            <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${its(at)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
               <b>{part.name}</b>
-              <span>{its(part.size_mm)}</span>
+              <span>{its(at)}</span>
             </button>
             {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
             <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} data-hint={hidden.has(at) ? "Show it" : "Hide it"} data-more={hidden.has(at) ? undefined : "To see what’s behind it. Your download still has it"} onClick={() => parts.hide(at)}>

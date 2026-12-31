@@ -7,8 +7,15 @@ This file runs inside the locked box. Nothing of Open Maker can be read in there
 from __future__ import annotations
 
 from build123d import Part
-from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform  # pyright: ignore[reportAttributeAccessIssue]
-from OCP.gp import gp_Pnt, gp_Trsf  # pyright: ignore[reportAttributeAccessIssue]
+
+try:
+    from nanocct import TopoDS
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from nanocct.gp import gp_Pnt, gp_Trsf
+except ModuleNotFoundError:
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform  # pyright: ignore[reportAttributeAccessIssue]
+    from OCP.gp import gp_Pnt, gp_Trsf  # pyright: ignore[reportAttributeAccessIssue]
+    from OCP.TopoDS import TopoDS
 
 
 def on_a_design(given, edits, solid):
@@ -33,7 +40,7 @@ def carry_out(part, edits):
     shape = part.wrapped
     for edit in edits:
         shape = DOES[edit["kind"]](shape, edit)
-    return Part(shape)
+    return Part(TopoDS.Compound(shape))
 
 
 def _larger(said, by, what):

@@ -55,12 +55,12 @@ export function fill(indices: ArrayLike<number>, vertices: ArrayLike<number>, po
     positions[to] = ax;
     positions[to + 1] = ay;
     positions[to + 2] = az;
-    positions[to + 3] = ax + ux;
-    positions[to + 4] = ay + uy;
-    positions[to + 5] = az + uz;
-    positions[to + 6] = ax + vx;
-    positions[to + 7] = ay + vy;
-    positions[to + 8] = az + vz;
+    positions[to + 3] = vertices[b]!;
+    positions[to + 4] = vertices[b + 1]!;
+    positions[to + 5] = vertices[b + 2]!;
+    positions[to + 6] = vertices[c]!;
+    positions[to + 7] = vertices[c + 1]!;
+    positions[to + 8] = vertices[c + 2]!;
     for (let corner = 0; corner < 9; corner += 3) {
       normals[to + corner] = nx / long;
       normals[to + corner + 1] = ny / long;
@@ -83,16 +83,4 @@ export function sharpSides({ across }: Solid, normals: Float32Array, degrees = E
     found.push(side);
   }
   return Int32Array.from(found);
-}
-
-/** Both ends of each of these sides. */
-export function ends(sides: Int32Array, indices: ArrayLike<number>, vertices: ArrayLike<number>, into: Float32Array<ArrayBuffer> = new Float32Array(sides.length * 6)): Float32Array<ArrayBuffer> {
-  sides.forEach((side, at) => {
-    const [from, to] = [indices[side]! * 3, indices[side % 3 === 2 ? side - 2 : side + 1]! * 3];
-    for (let axis = 0; axis < 3; axis += 1) {
-      into[at * 6 + axis] = vertices[from + axis]!;
-      into[at * 6 + axis + 3] = vertices[to + axis]!;
-    }
-  });
-  return into;
 }

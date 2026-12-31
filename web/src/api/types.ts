@@ -14,6 +14,10 @@ export interface Mesh {
 }
 
 export interface Size {
+  kind?: "length" | "angle" | "count" | "ratio" | "percent";
+  max_from?: string;
+  max_factor?: number;
+  max_offset?: number;
   value: number;
   min: number;
   max: number;
@@ -41,6 +45,8 @@ export interface Version {
 export interface Design {
   id: string;
   title: string;
+  /** Sizes the AI must keep. A person can still set them by hand. */
+  locked?: string[] | undefined;
   made_at: string;
   shown: number;
   versions: { number: number; why: string; made_at: string }[];
