@@ -690,6 +690,8 @@ def _environment(root: Path) -> dict[str, str]:
     system = os.environ.get("SYSTEMROOT", r"C:\Windows")
     # The library for sums would set a gigabyte aside for its threads, which counts here, and no drawing needs them.
     given = {"OPENBLAS_NUM_THREADS": "1", "SystemRoot": system, "windir": system, "SystemDrive": system[:2], "PATH": f"{system}\\System32"}
+    # At import, threejs-materials asks platformdirs for a cache. Without its override it asks the Windows shell for a user profile the box cannot access.
+    given["WIN_PD_OVERRIDE_LOCAL_APPDATA"] = str(root)
     return {**given, **{name: str(root) for name in ("HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR", "APPDATA", "LOCALAPPDATA", "XDG_CACHE_HOME")}, "__PYVENV_LAUNCHER__": sys.executable}
 
 

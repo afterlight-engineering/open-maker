@@ -88,6 +88,13 @@ def test_the_first_try_finds_no_hole() -> None:
     assert box._refused_on_windows.__wrapped__() is None
 
 
+def test_the_material_cache_stays_in_the_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from platformdirs import user_cache_dir
+
+    monkeypatch.setattr(os, "environ", walls._environment(tmp_path))
+    assert Path(user_cache_dir("threejs-materials")).is_relative_to(tmp_path)
+
+
 # Its limits
 
 
