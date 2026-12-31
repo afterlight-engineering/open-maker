@@ -169,3 +169,16 @@ def test_advice_checks_the_footprint_and_overhangs_of_every_plate_without_exposi
     assert checks["plates"][1]["contact_mm2"] == 600
     assert checks["plates"][1]["steep_overhang_mm2"] == 0
     assert not engine.runs
+
+
+def test_a_large_design_can_move_every_original_part_but_cannot_add_extra_copies(maker: Maker, engine: Local) -> None:
+    parts = tuple(Part(f"Tile {i}", box_of((i * 6, 0, 0), (i * 6 + 4, 3, 2))) for i in range(101))
+    design = kept_in(maker, parts)
+    request = {"design": design.id, "number": 1, "brim": False}
+    layout = [spot(part.name, 1, 20 + 15 * (i % 11), 20 + 15 * (i // 11)) for i, part in enumerate(parts)]
+    plan = maker.post("/api/printing/plates", dict(request, layout=layout))
+    assert plan["plates"][0]["parts"] == [p.name for p in parts]
+    maker.post("/api/printing/slice", dict(request, layout=layout))
+    assert len(placed(engine.runs[0][0])) == len(parts)
+    with pytest.raises(MakerError, match="objects"):
+        maker.post("/api/printing/plates", dict(request, layout=[*layout, spot("Tile 0", 1, 230, 230)]))
