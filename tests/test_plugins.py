@@ -611,7 +611,7 @@ def test_what_ships_with_open_maker_is_unchanged_and_free_to_give_away() -> None
 def test_a_built_in_one_has_a_switch_and_nothing_to_remove(tmp_path: Path) -> None:
     mine, _ = plugins(tmp_path)
     now = {"on": True}
-    mine.build_in({"name": "filament-colours", "title": "Filament colours", "kind": "look", "description": "The colours of real filaments.", "path": "open_maker/filaments"}, lambda: now["on"], lambda on: now.update(on=on))
+    mine.build_in({"name": "filament-colours", "title": "Filament colours", "kind": "check", "description": "The colours of real filaments.", "path": "open_maker/filaments"}, lambda: now["on"], lambda on: now.update(on=on))
     card = mine.all()[0]
     assert card["built_in"] and card["on"] and card["link"] == "https://github.com/afterlight-engineering/open-maker/tree/main/open_maker/filaments"
     assert not one(mine.switch("filament-colours", False), "filament-colours")["on"] and now == {"on": False}
