@@ -1,10 +1,21 @@
 /* The parts of a design: a card that floats beside it, like Adjust and the chat. */
-.stage > .parts { position: absolute; z-index: 3; top: var(--bar); display: flex; flex-direction: column; width: var(--side-least); max-height: calc(100% - 3 * var(--bar)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+.stage > .parts { position: absolute; z-index: 3; top: var(--bar); display: flex; flex-direction: column; width: var(--side-least); min-height: min(calc(5 * var(--row)), 100% - 3 * var(--bar)); resize: vertical; overflow: auto; max-height: calc(100% - 3 * var(--bar)); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--float); }
+.stage > .parts[data-many] { height: calc(14 * var(--row)); }
 .stage > .parts-pill { z-index: 3; top: var(--bar); }
 .stage > :is(.parts, .parts-pill)[data-below] { top: calc(var(--bar) + var(--row) + var(--gap)); } /* there "Adjust" is folded, and stands above */
 .stage > .parts[data-below] { max-height: calc(100% - 3 * var(--bar) - var(--row) - var(--gap)); }
 .parts > .head { padding: 0 var(--x8) 0 calc(var(--column) - var(--gap)); }
-.parts ul { display: grid; flex: 0 1 auto; gap: var(--x2); min-height: calc(2 * var(--row)); padding: 0 var(--x8); overflow-y: auto; scrollbar-width: thin; }
+.parts ul { display: grid; flex: 1 1 auto; grid-auto-rows: max-content; align-content: start; gap: var(--x2); min-height: var(--row); padding: var(--x4) var(--x8); overflow-y: auto; scrollbar-width: thin;
+  /* The covers move with the rows, hiding each shadow at its end of the list. */
+  background:
+    linear-gradient(var(--tile) 50%, transparent) top / 100% calc(2 * var(--x16)) local,
+    linear-gradient(transparent, var(--tile) 50%) bottom / 100% calc(2 * var(--x16)) local,
+    linear-gradient(color-mix(in srgb, var(--ink) 18%, transparent), transparent) top / 100% var(--x12) scroll,
+    linear-gradient(transparent, color-mix(in srgb, var(--ink) 18%, transparent)) bottom / 100% var(--x12) scroll;
+  background-repeat: no-repeat;
+  background-color: var(--tile);
+}
+.parts[data-many] ul { flex-basis: 0; }
 .parts li { display: flex; flex-wrap: wrap; align-items: center; }
 .parts li .sample { width: var(--icon-small); height: var(--icon-small); }
 .parts li > .colours { flex: 1 0 100%; margin: 0; padding: 0 var(--x8) var(--x6); }
@@ -28,7 +39,8 @@
 .joint b { font-weight: 500; }
 .parts[data-many] .its-name span { display: none; }
 .fit { display: grid; flex: 0 1 auto; align-content: start; gap: var(--x6); min-height: 0; padding: var(--x8) var(--x16) var(--x16); overflow-y: auto; scrollbar-width: thin; color: var(--soft); font-size: var(--text-small); line-height: 1.45; }
-.fit:empty { padding: 0 0 var(--x8); }
+.fit:empty { padding: 0 0 var(--x16); }
+.fit:not(:empty) { margin-top: var(--x8); background: var(--tile); }
 .fit p { display: grid; grid-template-columns: var(--icon-small) minmax(0, 1fr); gap: var(--x8); }
 .fit .icon { margin-top: var(--x2); color: var(--olive); }
 .fit b { font-weight: 500; }
