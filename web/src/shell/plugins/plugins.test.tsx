@@ -335,6 +335,28 @@ describe("a plugin", () => {
     expect(state.asked.at(-1)).toEqual(["/api/plugins/stop", { name: "some/body" }]);
   });
 
+  it("switches back to All plugins when a GitHub installation starts", async () => {
+    const state = server(many);
+    HTMLElement.prototype.scrollIntoView = vi.fn(); // jsdom has none
+    show();
+    await card("threads");
+    const categories = screen.getByRole("group", { name: "Plugin categories" });
+    const all = within(categories).getByRole("button", { name: "All plugins" });
+    await userEvent.click(within(categories).getByRole("button", { name: "CAD & modeling" }));
+    expect(all).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.click(screen.getByRole("button", { name: "Add one from GitHub" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Add one from GitHub" }));
+    await userEvent.keyboard("some/body{Enter}");
+    state.next = [...many, { ...strange, name: "some/body", title: "some/body", kind: "", description: "", installed: false, from: "https://github.com/some/body", ...job("failed", 0, 0, "There is no plugin here.") }];
+    await userEvent.click(sheet.getByRole("button", { name: "Add it" }));
+
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(await within(await card("some/body")).findByRole("alert")).toHaveTextContent("There is no plugin here");
+    await userEvent.click(screen.getByRole("button", { name: "Try again: some/body" }));
+    expect(state.asked.at(-1)).toEqual(["/api/plugins/install", { repo: "some/body" }]);
+  });
+
   it("with a program says first what to install, and is allowed only once it is there", async () => {
     const connects = { needs: ["Install Blender.", "In the Terminal: `uvx add-on`"], programs: [{ name: "blender", starts: "uvx mcp-for-blender==2.7.0" }] };
     const state = server(change("threads", connects));

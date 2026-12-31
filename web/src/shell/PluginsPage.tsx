@@ -98,7 +98,7 @@ export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onC
         {plugins && !hosted ? <div ref={end}><button type="button" className="text-button another" onClick={() => setAsking(true)}><Icon name="plus" /> Add one from GitHub</button></div> : null}
       </Page>
       {open ? <Details plugin={open} does={does} onClose={() => setOpened(null)} /> : null}
-      {asking ? <FromGitHub onAdd={async (repo) => { const says = await does.install({ repo }); if (!says) setBrought((so) => so + 1); return says; }} onClose={() => setAsking(false)} /> : null}
+      {asking ? <FromGitHub onAdd={async (repo) => { setCategory(""); const says = await does.install({ repo }); if (!says) setBrought((so) => so + 1); return says; }} onClose={() => setAsking(false)} /> : null}
     </>
   );
 }
