@@ -11,7 +11,7 @@ import { AT_ONCE, Kind, WORDS, usable } from "./PickAI";
 import { PickModel, modelOf } from "./PickModel";
 import { Thinking } from "./Thinking";
 
-const OWN = ["api-key", "local", "agent", "open-maker"];
+const OWN = ["api-key", "openai", "local", "agent", "open-maker"];
 const OWN_NAMES: Record<string, string> = { "api-key": "Your API key" };
 
 /** Everything about the AIs, in the settings: the one in use, the others that are here, and how to get more. */
@@ -29,9 +29,9 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
   const known = ais.filter((ai) => !OWN.includes(ai.id));
   const here = known.filter((ai) => ai.state !== "missing" && ai !== chosen);
   const away = known.filter((ai) => ai.state === "missing" && ai !== chosen);
-  const [key, agent, local] = ["api-key", "agent", "local"].map((id) => ais.find((ai) => ai.id === id));
+  const [key, openai, agent, local] = ["api-key", "openai", "agent", "local"].map((id) => ais.find((ai) => ai.id === id));
   const own = chosen?.included ? undefined : chosen;
-  const signOut = <button type="button" className="link" onClick={() => attempt(api.signOut().then(does.look).then(onChanged))}>Sign out</button>;
+  const signOut = <button type="button" className="link" onClick={() => attempt(api.signOut().then(() => does.look()).then(onChanged))}>Sign out</button>;
 
   const link = (words: string, press: () => void) => <button type="button" className="link" onClick={press}>{words}</button>;
   const out = (words: string, to: string | undefined) => <a className="link" href={to} target="_blank" rel="noopener noreferrer">{words} <Sign name="out" size="small" /></a>;
@@ -62,7 +62,7 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
       {wrong ? <p className="red" role="alert">{wrong}</p> : null}
       {ours ? <div className="rows">{oursRow}</div> : null}
       {signedIn && !own ? <Usage health={health} /> : null}
-      {own ? <InUse ai={own} name={name(own)} onTest={() => attempt(does.test(own.id))} onChange={(what) => attempt(does.change({ id: own.id, ...what }))} /> : null}
+      {own ? <InUse ai={own} name={name(own)} onTest={() => attempt(does.test(own.id))} onChange={(what) => attempt(does.change({ id: own.id, ...what }))} onLook={own.id === "openai" ? () => void does.look("openai").catch(() => undefined) : undefined} /> : null}
       <OnTheWeb ais={ais} looksUp={health.looks_up} onLooksUp={(on) => attempt(onLooksUp(on))} />
       {here.length ? <><h3>{own ? "Also on this computer" : "Your own, on this computer"}</h3><div className="rows">{here.map(usual)}</div></> : null}
       <p>{here.length || own ? null : "There is no AI of yours on this computer yet. "}{link("Look again who is here", look)}</p>
@@ -76,6 +76,12 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
       <div className="rows">
         {key ? way(key, "For people who pay Anthropic directly.", "Add a key", (
           <OneLine label="Key from Anthropic" secret value="" placeholder={key.can_forget ? "One is saved" : "sk-ant-…"} says={<>It is kept in a file on this computer that only you can read. {out("Make a key", key.get)}{key.can_forget ? <> {link("Forget the saved one", () => attempt(does.change({ api_key: "" })))}</> : null}</>} onSave={(api_key) => { setAdding(null); attempt(does.change({ id: key.id, api_key }).then(() => does.test(key.id))); }} />
+        )) : null}
+        {openai ? way(openai, "For people who want to use an OpenAI-compatible AI.", "Set its address", (
+          <>
+            <OneLine label="Address" value={openai.base ?? ""} placeholder="https://api.openai.com/v1" says={<>Where the AI answers. Programs on this computer often use something like http://127.0.0.1:11434/v1. {out("Read how", openai.get)}</>} onSave={(base) => attempt(does.change({ id: openai.id, base }).then(() => does.look()).then(onChanged))} />
+            <OneLine label="Key" secret value="" placeholder={openai.can_forget ? "One is saved" : "sk-…"} says={<>Only where your AI wants one. {openai.can_forget ? link("Forget the saved one", () => attempt(does.change({ id: openai.id, api_key: "" }))) : null}</>} onSave={(api_key) => { setAdding(null); attempt(does.change({ id: openai.id, api_key }).then(() => does.look()).then(() => does.test(openai.id))); }} />
+          </>
         )) : null}
         {agent ? way(agent, "Any that speaks the Agent Client Protocol.", "Set it up", (
           <OneLine label="The command that starts it" value={agent.command ?? ""} placeholder="my-agent --acp" says={<>What you type in the Terminal to start it. {out("What it has to speak", agent.get)}</>} onSave={(command) => { setAdding(null); attempt(does.change({ id: agent.id, command }).then(() => (command ? does.test(agent.id) : undefined))); }} />
@@ -102,7 +108,7 @@ export function OnTheWeb({ ais, looksUp, onLooksUp }: { ais: AboutAI[]; looksUp:
 }
 
 /** The one that answers, with the two things one can choose about it. */
-function InUse({ ai, name, onTest, onChange }: { ai: AboutAI; name: ReactNode; onTest: () => void; onChange: (what: { model?: string; thinking?: string }) => void }) {
+function InUse({ ai, name, onTest, onChange, onLook }: { ai: AboutAI; name: ReactNode; onTest: () => void; onChange: (what: { model?: string; thinking?: string }) => void; onLook?: () => void }) {
   const levels = modelOf(ai)?.thinking ?? [];
   const says = ai.state === "ready" ? `It works. It last drew here ${ai.worked_at ? ago(ai.worked_at) : "a while ago"}.` : ai.state === "untested" ? "Not tested here yet." : ai.state === "testing" ? "Testing it: it draws a small cube." : ai.says;
   return (
@@ -113,7 +119,7 @@ function InUse({ ai, name, onTest, onChange }: { ai: AboutAI; name: ReactNode; o
       {usable(ai) ? (
         <div className="choices">
           <span>Model</span>
-          <div className="its-model"><PickModel ai={{ ...ai, thinking: "" }} onModel={(model) => onChange({ model })} /></div>
+          <div className="its-model"><PickModel ai={{ ...ai, thinking: "" }} onModel={(model) => onChange({ model })} onLook={onLook} /></div>
           {levels.length ? (
             <>
               <Thinking levels={levels} chosen={ai.thinking ?? ""} onChoose={(thinking) => onChange({ thinking })} />

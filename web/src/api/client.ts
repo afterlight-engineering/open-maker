@@ -98,9 +98,9 @@ export const api = {
   folder: (design?: string) => ask<object>("/api/folder", design ? { design } : {}),
   stop: (design: string) => ask<object>("/api/stop", { design }),
   permission: (design: string, id: string, option: string | null) => ask<object>("/api/permission", { design, id, option }),
-  ai: (change: { id?: string; model?: string; thinking?: string; api_key?: string; command?: string }) => ask<{ ais: AboutAI[] }>("/api/ai", change),
-  /** Asks the agents on this computer whether somebody is signed in. It sends no message to any AI. */
-  aiLook: () => ask<{ ais: AboutAI[] }>("/api/ai/look", {}),
+  ai: (change: { id?: string; model?: string; thinking?: string; api_key?: string; command?: string; base?: string }) => ask<{ ais: AboutAI[] }>("/api/ai", change),
+  /** Asks the agents on this computer whether somebody is signed in. It sends no message to any AI. One id asks only that one, now, without waiting for its ten minutes. */
+  aiLook: (now?: string) => ask<{ ais: AboutAI[] }>("/api/ai/look", now ? { ask: now } : {}),
   refreshCredits: () => ask<{ ais: AboutAI[] }>("/api/ai/look", { credits: true }),
   signInByEmail: (email: string, code?: string) => ask<SigningIn>("/api/sign-in", { do: "email", email, code }),
   signInWithGoogle: () => ask<SigningIn>("/api/sign-in", { do: "google" }),

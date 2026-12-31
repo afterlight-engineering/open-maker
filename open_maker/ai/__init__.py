@@ -6,6 +6,7 @@ Which ones it knows stands in ``agents``, one small file each. How it talks to t
 * ``codex``        the same for Codex
 * ``agent``        starts any other agent that speaks the Agent Client Protocol
 * ``api_key``      asks Anthropic with a key of your own
+* ``openai_api``   asks any AI that answers like OpenAI does, at an address and with a key of your own
 
 All of them get the same short instructions (``instructions.md``) and the same tools (``..turn``).
 """
@@ -113,15 +114,17 @@ class AIs:
         from .api_key import ApiKey
         from .claude_code import ClaudeCode
         from .codex import Codex
+        from .openai_api import OpenAI
         from .ours_ai import OursAI
 
         self.settings, self.plugins, self.engine = settings, plugins, engine
         self.known: dict[str, Known] = agents()
         own_way = {"claude-code": ClaudeCode, "codex": Codex}
         self.key, self.own = ApiKey(settings, plugins), OwnAgent(settings, plugins, door)
+        self.openai = OpenAI(settings, plugins)
         self.all: dict[str, AI] = {id_: own_way.get(id_, AcpAgent)(known, settings, plugins, door) for id_, known in self.known.items()}
         self.ours = OursAI(settings, plugins)
-        self.all |= {"api-key": self.key, "agent": self.own, OURS: self.ours}
+        self.all |= {"api-key": self.key, "openai": self.openai, "agent": self.own, OURS: self.ours}
         if settings.damaged:  # nobody knows any more whether it was switched off
             settings.set(looks_up=False)
         if hosted.on():  # nobody has an agent there. What answers is ours, or a key of their own
@@ -172,6 +175,8 @@ class AIs:
             return {**about, "name": "Open Maker", "included": True}
         if id_ == "api-key":
             return {**about, "name": "Your own API key", "get": "https://platform.claude.com/settings/keys", "can_forget": bool(self.settings.get("api_key"))}
+        if id_ == "openai":
+            return {**about, "name": "An AI with its own address", "get": "https://platform.openai.com/docs/api-reference", "can_forget": bool(self.settings.get("openai_key")), "base": self.openai.base()}
         return {**about, "name": "Another agent", "get": self.own.known.get, "command": self.settings.get("agent_command", "")}
 
     def _state(self, id_: str) -> tuple[str, str]:
@@ -184,6 +189,8 @@ class AIs:
             return ("no_key", "Open Maker isn't here right now. Try it again later.") if hosted.on() else ("signed_out", "Sign in to use it.")
         if id_ == "api-key" and not self.key.key():
             return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you. A search on the web costs one US cent more."
+        if id_ == "openai" and not self.openai.ready():
+            return "no_key", "Needs a key, or the address of an AI on this computer, like Ollama. Write one in the settings, under Your AI."
         if id_ == "agent" and not self.own.command():
             command = self.settings.get("agent_command")
             return "missing", f"“{command}” was not found on this computer." if command else "Any other one that speaks the Agent Client Protocol. Write the command that starts it."
@@ -207,6 +214,8 @@ class AIs:
 
         if self.is_ours(id_):
             return "included"  # and nothing of its key is written down
+        if id_ == "openai":
+            return self.openai.base() + (self.openai.key() or "")[-4:]  # another address or key has to show anew that it works
         return self.settings.get("agent_command", "") if id_ == "agent" else (self.key.key() or "")[-4:] if id_ == "api-key" else ""
 
     def _how(self, id_: str) -> How:
@@ -254,7 +263,7 @@ class AIs:
         id_ = given.get("id") or self.chosen()
         if id_ not in self.all:
             raise MakerError(422, "unknown_ai", "Open Maker does not know this AI.")
-        for name in ("model", "thinking", "api_key", "command"):
+        for name in ("model", "thinking", "api_key", "command", "base"):
             value = given.get(name)
             if value is not None and (not isinstance(value, str) or len(value) > 400 or any(not letter.isprintable() for letter in value)):
                 raise MakerError(422, "bad_setting", "This can't be saved. It has to be one line.")
@@ -264,8 +273,18 @@ class AIs:
         if "api_key" in given:
             if hosted.on() and not hosted.own_key():
                 raise MakerError(403, "no_own_key", "Here Open Maker's own AI works. In the free app you can use yours.")
-            self.settings.set(api_key=given["api_key"].strip() or None)
-            self._asked.pop("api-key", None)
+            if id_ == "openai":  # its key lies beside its own address, and is not the one for Anthropic
+                self.settings.set(openai_key=given["api_key"].strip() or None)
+                self._asked.pop("openai", None)
+            else:
+                self.settings.set(api_key=given["api_key"].strip() or None)
+                self._asked.pop("api-key", None)
+        if "base" in given and id_ == "openai":
+            where = given["base"].strip()
+            if where and not where.startswith(("http://", "https://")):
+                raise MakerError(422, "bad_setting", "This is not an address that can be saved. It has to begin with http:// or https://.")
+            self.settings.set(openai_base=where or None)
+            self._asked.pop("openai", None)
         if "command" in given:
             self.settings.set(agent_command=given["command"].strip() or None)
         if given.get("id"):
@@ -303,7 +322,8 @@ class AIs:
         if OURS in self.all:
             self.ours.safe.again()
         here, now = [known for known in self.known.values() if known.command()], time.monotonic()
-        due = [id_ for id_ in [*(known.id for known in here), *(["api-key"] if self.key.key() else []), *([OURS] if OURS in self.all and self.ours.key() else [])] if now - self._asked.get(id_, -ASK_AGAIN) >= ASK_AGAIN]
+        ready = [*(known.id for known in here), *(["api-key"] if self.key.key() else []), *(["openai"] if self.openai.ready() else []), *([OURS] if OURS in self.all and self.ours.key() else [])]
+        due = [id_ for id_ in ready if now - self._asked.get(id_, -ASK_AGAIN) >= ASK_AGAIN]
         self._asking.update(id_ for id_ in due if id_ not in (self.settings.get("models") or {}))
         with ThreadPoolExecutor(max_workers=8) as asking:
             versions = {id_: asking.submit(self.known[id_].version) for id_ in due if id_ in self.known}
@@ -415,10 +435,11 @@ class AIs:
     def _advice(self) -> tuple[AI, AdviceIdentity]:
         from .api_key import ApiKey
         from .codex import Codex
+        from .openai_api import OpenAI
 
         self.settings.again()
         ai, how = self.for_a_turn()
-        if isinstance(ai, ApiKey):  # Includes the signed-in Open Maker session.
+        if isinstance(ai, (ApiKey, OpenAI)):  # includes the signed-in Open Maker session. Neither has tools of its own to switch off.
             account = advice_account(ai.key() or "")
         elif ai.id in ("claude-code", "codex"):
             account = advice_account(getattr(ai, "with_settings", False))

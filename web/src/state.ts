@@ -464,8 +464,8 @@ export function useMaker() {
     refresh,
     send,
     ai: {
-      look: async () => {
-        const { ais } = await api.aiLook();
+      look: async (now?: string) => {
+        const { ais } = await api.aiLook(now);
         setAIs(ais);
         if (ais.some((ai) => ai.chosen && ai.included)) await refreshQuietly();
       },

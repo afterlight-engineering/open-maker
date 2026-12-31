@@ -18,7 +18,7 @@ export function IncludedAI({ health, does, onChanged }: { health: Health; does: 
   const ai = ais[0];
   const theirs = ai?.can_forget === true;
   /** Another key may use other models, so it is asked for them at once. */
-  const use = (api_key: string) => void does.change({ api_key }).then(does.look).then(() => (api_key && ai ? does.test(ai.id) : undefined)).then(() => { setWrong(""); onChanged(); }, (error: unknown) => setWrong(said(error)));
+  const use = (api_key: string) => void does.change({ api_key }).then(() => does.look()).then(() => (api_key && ai ? does.test(ai.id) : undefined)).then(() => { setWrong(""); onChanged(); }, (error: unknown) => setWrong(said(error)));
   return (
     <div className="your-ai">
       {theirs ? null : <Usage health={health} />}

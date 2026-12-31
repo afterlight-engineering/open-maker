@@ -180,6 +180,17 @@ describe("the box", () => {
     expect(does.test).not.toHaveBeenCalled();
   });
 
+  it("asks an AI at its own address for its models the moment its list is opened, and nobody else", async () => {
+    const ones = [model("", "Llama Swap/Model One"), model("llama-swap/one", "Llama Swap/Model One"), model("llama-swap/two", "Llama Swap/Model Two")];
+    const own = { ...ai, id: "openai", name: "An AI with its own address", models: ones };
+    const { rerender } = render(<Box {...nothing} health={{ ...health, ais: [own, codex] }} />);
+    await userEvent.click(pickModel());
+    expect(does.look).toHaveBeenCalledExactlyOnceWith("openai"); // it asks its address once, on this press, and the answer fills the open list
+    rerender(<Box {...nothing} health={{ ...health, ais: [{ ...ai, models: ones }, codex] }} />);
+    await userEvent.click(pickModel());
+    expect(does.look).toHaveBeenCalledExactlyOnceWith("openai"); // another AI writes its own list, so its ten minutes stay
+  });
+
   it("shows the models as their maker names them, the older ones on request, and how hard this one can think", async () => {
     const thinking = ["low", "high", "xhigh"];
     const models = [model("", "Opus 5.6", { thinking }), model("opus", "Opus 5.6", { thinking }), model("haiku", "Haiku 5.5", { about: "Fastest for quick answers" }), model("opus-5", "Opus 5", { older: true })];

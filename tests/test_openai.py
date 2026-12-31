@@ -1,0 +1,237 @@
+"""An address of its own: what somebody reads when an OpenAI-compatible AI doesn't answer as it should.
+The requests are real ones, only the AI is a small server in its place."""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from open_maker.ai import openai_api
+from open_maker.ai.models import How
+from open_maker.ai.openai_api import OpenAI
+from open_maker.designs import Designs
+from open_maker.engine.errors import MakerError
+from open_maker.plugins import Plugins
+from open_maker.settings import Settings
+from open_maker.turn import Answer as Answer_
+from open_maker.turn import Turn
+
+KEY = "sk-this-one-is-made-up"
+
+
+def chunks(*says: str) -> list[dict[str, Any]]:
+    """An answer that only says things, as pieces of a stream."""
+
+    return [{"choices": [{"delta": {"content": one}}]} for one in says] + [{"choices": [{"delta": {}, "finish_reason": "stop"}]}]
+
+
+class Stand(ThreadingHTTPServer):
+    """In the AI's place. ``answers`` is a status with what goes with it. With 200 the body is the stream, line by line.
+    ``first`` are answers that come before that one, and "silence" is one that never begins."""
+
+    answers: tuple[int, Any] = (200, [])
+    gets: tuple[int, Any] = (200, {"object": "list", "data": []})  # what a question that needs no AI answers
+    first: list[tuple[int, Any]]
+    asked: list[str | None]
+    given: list[dict[str, Any]]
+    paths: list[str]
+    wait: str | None = None
+
+
+class Answer(BaseHTTPRequestHandler):
+    server: Stand
+
+    def log_message(self, *_: Any) -> None: ...
+
+    def do_GET(self) -> None:  # noqa: N802
+        self.server.paths.append(self.path)
+        self.server.asked.append(self.headers.get("authorization"))
+        status, body = self.server.first.pop(0) if self.server.first else self.server.gets
+        self._send(status, body)
+
+    def do_POST(self) -> None:  # noqa: N802
+        self.server.paths.append(self.path)
+        self.server.given.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.server.asked.append(self.headers.get("authorization"))
+        status, body = self.server.first.pop(0) if self.server.first else self.server.answers
+        if status != 200:
+            return self._send(status, body)
+        if body == "silence":
+            time.sleep(6)
+            return
+        self._send(200, body, stream=True)
+
+    def _send(self, status: int, body: Any, stream: bool = False) -> None:
+        says = json.dumps(body) if not stream else (f"data: {json.dumps(body)}\n\n" if isinstance(body, dict) else "".join(f"data: {json.dumps(one)}\n\n" for one in body) + "data: [DONE]\n\n")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
+        if self.server.wait:
+            self.send_header("retry-after", self.server.wait)
+        self.send_header("Content-Length", str(len(says.encode())))
+        self.end_headers()
+        self.wfile.write(says.encode())
+        self.wfile.flush()
+
+
+@pytest.fixture
+def stand(monkeypatch: pytest.MonkeyPatch) -> Iterator[Stand]:
+    server = Stand(("127.0.0.1", 0), Answer)
+    server.asked, server.given, server.paths, server.first, server.daemon_threads = [], [], [], [], True
+    server.gets = (200, {"object": "list", "data": []})
+    monkeypatch.setattr(openai_api, "AGAIN_AFTER", (0.01, 0.02))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def begun(tmp_path: Path, stand: Stand) -> tuple[OpenAI, Turn]:
+    settings = Settings(tmp_path / "settings")
+    settings.set(openai_key=KEY, openai_base=f"http://127.0.0.1:{stand.server_port}")
+    plugins, designs = Plugins(settings), Designs(tmp_path / "designs", b"only for this test")
+    return OpenAI(settings, plugins), Turn(None, designs, designs.new("Tray"), plugins, "A tray")  # type: ignore[arg-type]
+
+
+def call(name: str, given: str = '{"size": 10}') -> list[dict[str, Any]]:
+    """One answer that asks for a tool, as it comes piece by piece."""
+
+    return [
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": name, "arguments": given[:5]}}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": given[5:]}}]}}]},
+        {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("answers", "code", "says"),
+    [
+        ((401, {"error": {"message": "Invalid API key provided"}}), "key_refused", "didn't accept this key"),
+        ((403, {"error": {"message": "Forbidden"}}), "key_refused", "didn't accept this key"),
+        ((401, {"error": {"message": f"Key {KEY} has no credit"}}), "key_empty", "no credit left"),
+        ((404, {"error": {"message": "model not found"}}), "key_not_for_this", "Choose another one"),
+        ((429, {"error": {"message": "You exceeded your current quota"}}), "key_limit", "reached a limit"),
+        ((400, {"error": {"message": f"Something new about {KEY}"}}), "api_failed", "It says: Something new about …"),
+        ((418, {}), "api_failed", "gave no reason (418)"),
+        ((500, {"error": {"message": "boom"}}), "api_busy", "too much to do"),
+    ],
+)
+def test_what_went_wrong_is_said_in_words_and_never_with_the_key(stand: Stand, begun: tuple[OpenAI, Turn], answers: Any, code: str, says: str) -> None:
+    stand.answers = answers
+    with pytest.raises(MakerError) as seen:
+        begun[0].work(begun[1], How(model="a-model"))
+    assert seen.value.code == code and says in str(seen.value) and KEY not in str(seen.value)
+
+
+def test_a_busy_answer_is_asked_again_and_then_comes(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.first = [(500, {"error": {"message": "boom"}})]
+    stand.answers = (200, chunks("Here it is."))
+    begun[0].work(begun[1], How(model="a-model"))
+    assert "".join(begun[1].said) == "Here it is." and len(stand.given) == 2
+
+
+def test_it_asks_once_with_everything_and_no_key_means_no_header(stand: Stand, tmp_path: Path) -> None:
+    settings = Settings(tmp_path / "no-key")
+    settings.set(openai_base=f"http://127.0.0.1:{stand.server_port}")  # a program on this computer, which wants no key
+    plugins, designs = Plugins(settings), Designs(tmp_path / "designs", b"only for this test")
+    ai, turn = OpenAI(settings, plugins), Turn(None, designs, designs.new("Box"), plugins, "A box")  # type: ignore[arg-type]
+    stand.answers = (200, chunks("done"))
+    ai.work(turn, How(model="local-model"))
+    assert stand.asked == [None] and stand.given[0]["model"] == "local-model" and stand.given[0]["stream"] is True
+    assert not stand.given[0]["messages"][0]["content"].startswith("The person says")  # the instructions go in their own message
+
+
+def test_tools_are_offered_and_one_is_run_and_answered(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    turn = begun[1]
+    stand.answers = (200, [])  # replaced below: the stand answers the second question with the end
+
+    def use(name: Any, given: Any) -> Answer_:
+        calls.append((name, given))
+        return Answer_("Drawn.")
+
+    calls: list[tuple[Any, Any]] = []
+    monkeypatch.setattr(turn, "use", use)
+    stand.first, stand.answers = [(200, call("draw"))], (200, chunks("Ready."))
+    begun[0].work(turn, How(model="a-model"))
+    assert stand.given[0]["tools"][0]["function"]["name"] == "ask"  # the same tools as everyone else gets
+    assert stand.given[0]["tools"][0]["function"]["parameters"] == turn.tools[0]["input_schema"]
+    assert calls == [("draw", {"size": 10})]
+    back = [one for one in stand.given[1]["messages"] if one["role"] == "tool"]
+    assert back == [{"role": "tool", "tool_call_id": "c1", "content": "Drawn."}] and "".join(turn.said) == "Ready."
+
+
+def test_what_it_says_comes_to_the_page_piece_by_piece(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.answers = (200, chunks("Half", " and whole."))
+    begun[0].work(begun[1], How(model="a-model"))
+    assert begun[1].said == ["Half", " and whole."]
+
+
+def test_an_answer_cut_off_says_so(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.answers = (200, [{"choices": [{"delta": {"content": "so much"}}]}, {"choices": [{"delta": {}, "finish_reason": "length"}]}])
+    with pytest.raises(MakerError) as seen:
+        begun[0].work(begun[1], How(model="a-model"))
+    assert seen.value.code == "cut_off"
+
+
+def test_the_models_come_from_the_address_itself(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.first = [(200, {"data": [{"id": "gpt-one"}, {"id": "gpt-two"}, {"id": "gpt-one"}, {"nothing": "here"}]})]
+    found = begun[0].models()
+    assert [one["id"] for one in found] == ["", "gpt-one", "gpt-two"]
+    assert stand.paths == ["/models"] and stand.asked == [f"Bearer {KEY}"]
+
+
+def test_an_empty_address_list_is_not_a_crash(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.gets = (200, {"object": "list", "data": "not a list at all"})
+    assert begun[0].models() == []
+
+
+def test_nothing_chosen_takes_the_first_of_the_list(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    begun[0].settings.set(models={"openai": [{"id": "", "name": "GPT One"}, {"id": "gpt-one", "name": "GPT One"}, {"id": "gpt-two", "name": "GPT Two"}]})
+    stand.answers = (200, chunks("done"))
+    begun[0].work(begun[1], How())
+    assert stand.given[0]["model"] == "gpt-one"
+
+
+def test_nothing_kept_yet_asks_the_address_and_keeps_what_it_hears(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.first = [(200, {"data": [{"id": "gpt-one"}, {"id": "gpt-two"}]})]
+    stand.answers = (200, chunks("done"))
+    begun[0].work(begun[1], How())
+    assert stand.given[0]["model"] == "gpt-one"  # the first of its own list answers
+    kept = (begun[0].settings.get("models") or {})["openai"]
+    assert [one["id"] for one in kept] == ["", "gpt-one", "gpt-two"]  # and the page can show the choice right after
+
+
+def test_a_key_from_the_environment_only_opens_the_door_with_an_address(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    settings = Settings(tmp_path / "settings")
+    ai = OpenAI(settings, Plugins(settings))
+    assert not ai.ready()  # a key left over in the Terminal must not start asking api.openai.com by itself
+    settings.set(openai_base="http://127.0.0.1:11434/v1")
+    assert ai.ready() and ai.key() == KEY  # with an address named beside it, it answers like any other key
+
+
+def test_an_answer_that_grows_without_end_is_stopped(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(openai_api, "MAX_ANSWER", 40)
+    stand.answers = (200, chunks(*(["a mouth that never stops telling "] * 10)))
+    with pytest.raises(MakerError) as seen:
+        begun[0].work(begun[1], How("gpt-one"))
+    assert seen.value.code == "too_much"
+
+
+def test_an_address_naming_absurdly_long_ones_is_not_believed(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.gets = (200, {"object": "list", "data": [{"id": "x" * 401}, {"id": "gpt-one"}]})
+    assert [one["id"] for one in begun[0].models()] == ["", "gpt-one"]  # one line is the longest an id may be
+
+
+def test_without_an_address_it_would_need_a_key_to_be_ready(begun: tuple[OpenAI, Turn]) -> None:
+    begun[0].settings.set(openai_key=None, openai_base=None)
+    assert not begun[0].ready()  # at OpenAI itself, nothing answers without a key

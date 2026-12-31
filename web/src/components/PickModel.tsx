@@ -24,12 +24,14 @@ interface PickModelProps {
   only?: "thinking" | undefined;
   /** Then how hard it thinks stands in the same list, under the models. */
   onThinking?: (level: string) => void;
+  /** Ask its own address for its models right away, rather than waiting out its ten minutes. */
+  onLook?: () => void;
   backTo?: RefObject<HTMLElement | null>;
   opener?: RefObject<HTMLButtonElement | null>;
 }
 
 /** Which of its models. The names come from the AI itself, with their version. */
-export function PickModel({ ai, onModel, only, onThinking, backTo, opener }: PickModelProps) {
+export function PickModel({ ai, onModel, only, onThinking, onLook, backTo, opener }: PickModelProps) {
   const [typed, setTyped] = useState("");
   const [older, setOlder] = useState(false);
   const usual = ai.models?.find((one) => !one.id);
@@ -62,7 +64,7 @@ export function PickModel({ ai, onModel, only, onThinking, backTo, opener }: Pic
       listClass="models"
       label={choice ? "The model" : "Thinking"}
       more={choice ? "Some answer faster, some think longer" : "How long it thinks before it draws"}
-      onOpen={() => { setTyped(""); setOlder(false); }}
+      onOpen={() => { setTyped(""); setOlder(false); onLook?.(); }}
       button={<><span>{choice ? short(now?.name ?? "") || "Default" : "Thinking"}{ai.thinking ? <em>, {levelOf(ai.thinking).toLowerCase()}</em> : null}</span> <Icon name="down" size="small" /></>}
     >
       {(close) => (
