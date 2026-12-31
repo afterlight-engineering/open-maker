@@ -39,7 +39,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [marshmallow](https://pypi.org/project/marshmallow/) | 3.26.2 | MIT License |
 | [matplotlib-inline](https://pypi.org/project/matplotlib-inline/) | 0.2.2 | BSD-3-Clause |
 | [mypy-extensions](https://pypi.org/project/mypy-extensions/) | 1.2.0 | MIT |
-| [nanocct](https://pypi.org/project/nanocct/) | 8.0.2.2 | Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0 AND Unicode-3.0 AND dtoa AND LicenseRef-FlexLexer AND MIT AND LicenseRef-Khronos-khrplatform AND Bitstream-Vera AND FTL AND FreeImage AND Zlib AND libpng-2.0 AND libpng-1.6.35 AND LicenseRef-IJG-libjpeg-10 AND libtiff AND BSD-2-Clause AND BSD-3-Clause |
+| [nanocct](https://pypi.org/project/nanocct/) | 8.0.2.2 | Apache-2.0 and LGPL-2.1-only WITH OCCT-exception-1.0. See [NOTICE](third_party/nanocct-notice.txt) for the other libraries and their licences on each system. |
 | [numpy](https://pypi.org/project/numpy/) | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; holds OpenBLAS (BSD-3-Clause) and libgfortran (GPL-3.0 with the runtime exception), and on Windows a runtime file by Microsoft |
 | [ocp-gordon](https://pypi.org/project/ocp-gordon/) | 0.4.0 | Apache-2.0 |
 | [ocpsvg](https://pypi.org/project/ocpsvg/) | 0.8.0 | Apache-2.0 |
@@ -120,13 +120,14 @@ These lie inside the packages above, or come with the apps. Their own packages o
 | [OpenEXR and IlmBase, the older ones](https://github.com/AcademySoftwareFoundation/openexr/tree/v2.3.0) | 2.3.0 | earlier releases only, only on Linux | BSD-3-Clause | [1](third_party/openexr-2.3.txt) |
 | [JBIG-KIT](https://launchpad.net/ubuntu/+source/jbigkit/2.1-3.1ubuntu0.20.04.1) | 2.1 | earlier releases only, only on Linux | GPL-2.0 or any later version | [1](third_party/jbig-kit-gpl-2.0.txt) |
 | [Fontconfig](https://gitlab.freedesktop.org/fontconfig/fontconfig/-/tree/2.13.1) | 2.13.1 | the drawing library, only on Linux | HPND, much like MIT | [1](third_party/fontconfig.txt) |
+| [bzip2](https://sourceware.org/pub/bzip2/bzip2-1.0.6.tar.gz) | 1.0.6 | Python, and the drawing library on Linux | bzip2-1.0.6 | [1](third_party/python-bzip2.txt) |
 | [libuuid, of util-linux](https://github.com/util-linux/util-linux) |  | the drawing library, only on Linux | BSD-3-Clause | [1](third_party/libuuid.txt) |
 | [Older versions of FreeType (2.10.1), libjpeg-turbo (2.0.3), Little CMS (2.9), libpng (1.6.37), LibTIFF (4.1.0), libwebp (0.6.1) and OpenJPEG (2.3.1)](https://launchpad.net/ubuntu/focal/+source) |  | earlier releases only, only on Linux | The same as above |  |
 | [libavif with AOM, dav1d and libyuv, Brotli, HarfBuzz, libXau and libxcb](https://github.com/python-pillow/Pillow/tree/13.0.0/wheels) |  | Pillow, only on Mac and Linux | BSD-2-Clause, BSD-3-Clause, MIT and X11. The package Pillow holds their texts |  |
 | [libquadmath, libgfortran, libgcc and, on Linux, libgomp, of GCC](https://ftp.gnu.org/gnu/gcc/) |  | SciPy, NumPy, the drawing library | LGPL-2.1 (libquadmath) and GPL-3.0 with the GCC runtime exception. The packages SciPy and NumPy hold the text of the second | [1](third_party/libquadmath-lgpl-2.1.txt) |
 | [OpenBLAS](https://github.com/OpenMathLib/OpenBLAS) |  | SciPy, NumPy | BSD-3-Clause. The packages SciPy and NumPy hold its text |  |
 | [Microsoft's runtime](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files) |  | the drawing library, NumPy, Python, Electron, only on Windows | Microsoft's own terms. It isn't open source. The makers of these packages put it there, because their tools are Microsoft's |  |
-| [Python](https://github.com/astral-sh/python-build-standalone) | 3.14 | Python | PSF-2.0. Its text lies in its folder | [1](third_party/python-openssl.txt) [2](third_party/python-sqlite.txt) [3](third_party/python-libffi.txt) [4](third_party/python-bzip2.txt) [5](third_party/python-expat.txt) [6](third_party/python-mpdecimal.txt) [7](third_party/python-zlib-ng.txt) |
+| [Python](https://github.com/astral-sh/python-build-standalone) | 3.14 | Python | PSF-2.0. Its text lies in its folder | [1](third_party/python-openssl.txt) [2](third_party/python-sqlite.txt) [3](third_party/python-libffi.txt) [4](third_party/python-expat.txt) [5](third_party/python-mpdecimal.txt) [6](third_party/python-zlib-ng.txt) |
 | [libedit and ncurses](https://github.com/astral-sh/python-build-standalone) |  | Python, only on Mac and Linux | BSD-3-Clause and X11 | [1](third_party/python-libedit.txt) [2](third_party/python-ncurses.txt) |
 | [Tcl and Tk](https://github.com/tcltk) | 9.0 | Python | TCL | [1](third_party/python-tcl.txt) |
 | [LibTomMath, of Tcl](https://github.com/libtom/libtommath) |  | Python, only on Windows | Unlicense | [1](third_party/libtommath.txt) |

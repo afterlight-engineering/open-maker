@@ -15,6 +15,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import in_the_apps  # noqa: E402
 
+import third_party  # noqa: E402
+
 ONLY_FOR_WORKING_ON_IT = {"basedpyright", "iniconfig", "nodejs-wheel-binaries", "pytest", "ruff", "zizmor"}  # no app has them
 
 
@@ -26,6 +28,15 @@ def test_each_text_is_there_and_belongs_to_somebody() -> None:
 
 def test_the_list_that_people_read_is_the_newest() -> None:
     assert in_the_apps.table() in (ROOT / "THIRD_PARTY.md").read_text(encoding="utf-8")  # uv run python tools/third_party.py
+
+
+def test_nanocct_lists_the_same_notice_on_every_system(tmp_path: Path) -> None:
+    licences: set[str] = set()
+    for extra in ("", " AND bzip2-1.0.6", " AND LicenseRef-Microsoft-VC-Runtime"):
+        (tmp_path / "METADATA").write_text(f"License-Expression: Apache-2.0{extra}\n", encoding="utf-8")
+        licences.add(third_party.licence_of("nanocct", metadata.Distribution.at(tmp_path).metadata))
+    assert len(licences) == 1
+    assert "third_party/nanocct-notice.txt" in licences.pop()
 
 
 def test_nothing_on_this_computer_is_unknown() -> None:
@@ -46,6 +57,9 @@ def test_nothing_on_this_computer_is_unknown() -> None:
         ("site-packages/nanocct/.dylibs/libFreeImage.dylib", True),
         ("site-packages/nanocct/.dylibs/libunknown.dylib", False),
         ("site-packages/nanocct/.dylibs/libraw.dylib", False),
+        ("site-packages/nanocct.libs/libbz2-a1e77c99.so.1.0.6", True),
+        ("shared.tgz/cache/archive-v0/x/nanocct.libs/libbz2-a1e77c99.so.1.0.6", True),
+        ("site-packages/nanocct.libs/libbz2other-a1e77c99.so.1.0.6", False),
         ("site-packages/PIL/.dylibs/libz.1.3.1.zlib-ng.dylib", True),
         ("Lib/site-packages/cadquery_ocp_novtk.libs/FreeImage-cdc93a325d5d072e5fb5e9d45cff8d2e.dll", True),
         ("cache/archive-v0/x/cadquery_ocp_novtk.libs/libfreeimage-3-bcaddc28.18.0.so", True),

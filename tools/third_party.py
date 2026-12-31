@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TEXTS = ROOT / "web" / "public" / "licences.txt"
 KNOWN = {  # looked up by hand, where a package does not say it in a way that can be read
     "agent-client-protocol": "Apache-2.0",
+    # Wheels list different bundled libraries. Their shared notice covers all three systems.
+    "nanocct": "Apache-2.0 and LGPL-2.1-only WITH OCCT-exception-1.0. See [NOTICE](third_party/nanocct-notice.txt) for the other libraries and their licences on each system.",
     "ocpsvg": "Apache-2.0",
     "pillow": "MIT-CMU; holds libjpeg-turbo, libwebp, zlib and others, each with a licence of its own",
     "webgl-constants": "MIT",

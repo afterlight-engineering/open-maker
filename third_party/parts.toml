@@ -244,6 +244,15 @@ texts = { "fontconfig.txt" = "https://gitlab.freedesktop.org/fontconfig/fontconf
 source = "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/tree/2.13.1"
 
 [[part]]
+name = "bzip2"
+version = "1.0.6"
+licence = "bzip2-1.0.6"
+of = "Python, and the drawing library on Linux"
+files = ["bz2"]
+texts = { "python-bzip2.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.bzip2.txt" }
+source = "https://sourceware.org/pub/bzip2/bzip2-1.0.6.tar.gz"
+
+[[part]]
 name = "libuuid, of util-linux"
 licence = "BSD-3-Clause"
 of = "the drawing library"
@@ -296,7 +305,7 @@ version = "3.14"
 licence = "PSF-2.0. Its text lies in its folder"
 of = "Python"
 files = ["python", "pythonw", "python3*", "venv*launcher*", "ffi*", "crypto*", "ssl*", "sqlite3"]
-texts = { "python-openssl.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.openssl-3.txt", "python-sqlite.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.sqlite.txt", "python-libffi.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.libffi.txt", "python-bzip2.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.bzip2.txt", "python-expat.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.expat.txt", "python-mpdecimal.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.mpdecimal.txt", "python-zlib-ng.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.zlib-ng.txt" }
+texts = { "python-openssl.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.openssl-3.txt", "python-sqlite.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.sqlite.txt", "python-libffi.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.libffi.txt", "python-expat.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.expat.txt", "python-mpdecimal.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.mpdecimal.txt", "python-zlib-ng.txt" = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261215/LICENSE.zlib-ng.txt" }
 source = "https://github.com/astral-sh/python-build-standalone"
 
 [[part]]
