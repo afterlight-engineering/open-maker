@@ -163,6 +163,15 @@ def test_what_makes_no_sense_is_said_in_words_an_ai_can_act_on(more: dict[str, A
         named.read([{"name": "Box", "triangles": 2}, {"name": "Lid", "triangles": 1, **more}], 3)
 
 
+def test_long_chain_of_parts_checks_the_last_name_and_parent() -> None:
+    said = [{"name": f"Pad {i}", "triangles": 12, "on": f"Pad {i + 1}" if i < 63 else None} for i in range(64)]
+    assert len(named.read(said, 64 * 12)) == 64
+    with pytest.raises(MakerError, match="carries itself"):
+        named.read([*said[:-1], {**said[-1], "on": "Pad 0"}], 64 * 12)
+    with pytest.raises(MakerError, match="Give each its own name"):
+        named.read([*said[:-1], {**said[-1], "name": "pad 0"}], 64 * 12)
+
+
 def test_each_part_has_to_be_closed_and_the_message_names_it(tmp_path: Path) -> None:
     box, lid = box_of((0, 0, 0), (10, 10, 5)), box_of((0, 0, 5), (10, 10, 7))
     file, said = tmp_path / "part.stl", [{"name": "Box", "triangles": 12}, {"name": "Lid", "triangles": 12}]
@@ -580,6 +589,7 @@ def test_the_ai_is_told_how_to_write_several_parts_and_what_came_of_it(maker: Ma
     from open_maker.turn import Turn
 
     page = INSTRUCTIONS.read_text(encoding="utf-8")
+    assert "At most twelve parts" not in page
     assert all(word in page for word in ("# Several parts", '"lies_on": "top"', '"opens": {"up": 40}', '"turn": 110', '"bends": {"round": [(0, 0, 60), (0, 1, 60)]', "# What moves right off the bed"))
     design = kept_in(maker, box_and_lid(0.1))
     turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Look at it", Spot((10, 10, 26), (20, 20, 26), "bottom"))
@@ -633,15 +643,6 @@ def test_a_program_with_two_parts_from_the_locked_box_to_its_files(ask: Ask, mak
     assert all(f"PRODUCT('Box-v1 {name}" in step for name in ("Box", "Lid")) and step.count("MANIFOLD_SOLID_BREP") == 2
 
 
-def test_long_chain_of_parts_checks_the_last_name_and_parent() -> None:
-    said = [{"name": f"Pad {i}", "triangles": 12, "on": f"Pad {i + 1}" if i < 63 else None} for i in range(64)]
-    assert len(named.read(said, 64 * 12)) == 64
-    with pytest.raises(MakerError, match="carries itself"):
-        named.read([*said[:-1], {**said[-1], "on": "Pad 0"}], 64 * 12)
-    with pytest.raises(MakerError, match="Give each its own name"):
-        named.read([*said[:-1], {**said[-1], "name": "pad 0"}], 64 * 12)
-
-
 def test_larger_set_keeps_every_piece_in_the_print_files(ask: Ask, maker: Maker) -> None:
     parts = tuple(Part(f"Tile {i}", box_of((i * 6, 0, 0), (i * 6 + 4, 3, 2))) for i in range(24))
     design = kept_in(maker, parts, "Tiles")
@@ -657,3 +658,37 @@ def test_larger_set_keeps_every_piece_in_the_print_files(ask: Ask, maker: Maker)
         assert len(set(archive.namelist())) == 24
         for index, name in enumerate(archive.namelist(), 1):
             assert ask(f"/api/designs/{design.id}/1/parts/{index}.stl") == (200, archive.read(name))
+
+
+@draws
+def test_more_than_twelve_parts_keep_their_names_from_preview_to_download(ask: Ask, maker: Maker) -> None:
+    code = """from build123d import *
+PARAMS = {"count": {"value": 101, "min": 1, "max": 101, "step": 1, "label": "Tiles"}}
+
+def build(p):
+    tile = Box(4, 3, 2)
+    return {f"Tile {i}": Pos(6 * (i % 11), 6 * (i // 11), 1) * tile for i in range(int(p["count"]))}
+"""
+    names = [f"Tile {i}" for i in range(101)]
+    for count in (12, 13, 52, 101, 12):
+        preview = maker.engine.rough(code, {"count": count})
+        assert preview and [part["name"] for part in preview.parts] == names[:count]
+    design = maker.designs.new("Tiles")
+    maker.designs.add(design, maker.engine.draw(code), "First")
+    version = maker.designs.version(maker.designs.open(design.id), 1)
+    assert [part["name"] for part in version.parts] == names
+    url = f"/api/designs/{design.id}/1"
+    status, packed = ask(url + ".3mf")
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        model = ElementTree.fromstring(archive.read("3D/3dmodel.model"))
+    objects = model.findall(".//m:object", SPACES)
+    assert [one.get("name") for one in objects] == names
+    assert [item.get("objectid") for item in model.findall(".//m:item", SPACES)] == [one.get("id") for one in objects]
+    status, packed = ask(url + "/parts.zip")
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        assert len(set(archive.namelist())) == len(names)
+        assert ask(url + "/parts/101.stl") == (200, archive.read("Tiles-v1-Tile-100.stl"))
+    status, step = ask(url + ".step")
+    assert status == 200 and step.count(b"MANIFOLD_SOLID_BREP") == len(names)

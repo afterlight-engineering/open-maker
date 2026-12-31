@@ -20,9 +20,11 @@
 - **Small STEP models.** Curved references can show a more detailed mesh when there is room to draw it. The extra pass can take longer to open. Separate sheets stay visible in reference pictures and no longer count as open edges in the solid check.
 - **Motion.** Additional checks look for obstructions between joint positions. Small obstacles can still fall between samples.
 
-- **More than twelve parts.** Give each piece a name. Large assemblies still need to fit within the time and memory available for a drawing.
-
 - **Sliders can say what they measure.** New designs can show millimetres, degrees or percentages in any language. Counts such as the number of holes stay whole. Older designs still work. *Adjust* also tells you when a corner had to be smaller to fit.
+
+## 0.3.2, December 2026
+
+- **Designs can have more than twelve named parts.** You can preview, save and export each piece by name. Large designs still need to fit within the available drawing time and memory.
 
 ## 0.3.1, December 2026
 

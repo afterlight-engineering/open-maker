@@ -29,7 +29,6 @@ COLOUR: dict[str, Any] = {
 PART = {"type": "string", "description": "The name of the part, as the program gives it."}
 PARTS: dict[str, Any] = {
     "type": "array",
-    "maxItems": 12,
     "description": "If the thing has several named parts and they aren't all of one colour in the world: the colour of each part that differs from `colour`, which is then the one of the main part. The leaves green and the star yellow. Parts that belong together get the same one. Take as few colours as the thing needs. A part that has a colour of its own already keeps it when `colour` changes, until you give it another one here.",
     "items": {
         "type": "object",

@@ -540,9 +540,12 @@ class Turn:
         new = len(self.design.versions) == len(self.made)
         mine = [str(one.get("text", "")) for one in self.designs.talk(self.design) if one.get("who") == "you"] if new else []
         message = None if not self.watched and not self.design.painted else "\n".join([*mine, self.message])
-        design, given = self.design, {None: colour}
+        design = self.design
+        given: dict[str | None, Any] = {None: colour}
+        names = {name.casefold(): name for name in parts}
         for one in part_colours if isinstance(part_colours, list) else []:
-            given |= {name: one for name in parts if isinstance(one, dict) and name.casefold() == str(one.get("part")).strip().casefold()}
+            if isinstance(one, dict) and (name := names.get(str(one.get("part")).strip().casefold())):
+                given[name] = one
 
         def by_hand() -> dict[str | None, Any]:
             return {None: design.filament if design.painted else None, **{part: one if one.get("by_hand") else None for part, one in design.dressed.items()}}

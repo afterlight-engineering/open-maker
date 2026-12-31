@@ -19,7 +19,7 @@ from .process import FIELDS
 from .slicers import placement
 
 Rectangle = tuple[float, float, float, float]
-MAX_INSTANCES = 64
+MAX_WITH_COPIES = 64
 MAX_COPY_TRIANGLES = 600_000  # Limit the extra mesh data a small request can add to the 3MF files.
 
 
@@ -108,8 +108,9 @@ def _filament(design: Design, plate: bed.Laid, named_parts: bool) -> Filament | 
 def _moved(layout: bed.Laid, moves: object) -> bed.Laid:
     """Every instance refers to a whole, already oriented object from this version."""
     sources = {name: (mesh, place) for name, mesh, place in layout.parts}
-    if not isinstance(moves, list) or not 1 <= len(moves) <= MAX_INSTANCES:
-        raise MakerError(422, "slice_layout", f"Arrange between 1 and {MAX_INSTANCES} objects.")
+    limit = max(len(sources), MAX_WITH_COPIES)
+    if not isinstance(moves, list) or not 1 <= len(moves) <= limit:
+        raise MakerError(422, "slice_layout", f"Arrange between 1 and {limit} objects.")
     parts = []
     plates: set[int] = set()
     for move in moves:
