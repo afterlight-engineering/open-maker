@@ -68,3 +68,22 @@ def test_other_clients_cannot_skip_a_pinned_draft_or_a_new_pin(maker: Maker) -> 
     maker.post("/api/settle", {"design": design.id})
     assert not turn.use("resize", {"sizes": {"high": 12}}).failed
     assert maker.designs.version(design, 3).sizes == {"high": 12, "width": 51}
+
+
+@draws
+@pytest.mark.parametrize("explicit_first,locked", [(False, True), (True, True), (True, False)])
+def test_implicit_and_explicit_lengths_keep_the_same_width(maker: Maker, explicit_first: bool, locked: bool) -> None:
+    typed = TRAY.replace('"value": 40', '"kind": "length", "value": 40')
+    first, revised = (typed, TRAY) if explicit_first else (TRAY, typed)
+    design = maker.designs.new("Tray")
+    maker.post("/api/program", {"design": design.id, "code": first})
+    maker.post("/api/resize", {"design": design.id, "number": 1, "sizes": {"width": 52}})
+    if locked:
+        maker.post("/api/size-lock", {"design": design.id, "number": 2, "name": "width", "locked": True})
+    turn = Turn(maker.engine, maker.designs, design, maker.plugins, "Make it taller")
+    assert not turn.use("draw", {"program": revised.replace('"value": 10', '"value": 12')}).failed
+    assert maker.designs.version(design, 3).sizes == {"width": 52, "high": 12}
+    if locked:
+        angle = typed.replace('"kind": "length"', '"kind": "angle"')
+        assert turn.use("draw", {"program": angle}).failed
+        assert design.shown == 3

@@ -26,7 +26,7 @@ interface SizeSliderProps {
 /** How long an arrow key may rest before that counts as letting go: not each press is a version. */
 const PRESSES = 600;
 
-const read = (text: string) => (text.trim() ? Number(text.trim().replace(",", ".")) : NaN);
+export const readSize = (text: string) => (text.trim() ? Number(text.trim().replace(",", ".")) : NaN);
 
 /** As many letters as the longest of these numbers has. */
 export function digits(sizes: { min: number; max: number; step: number; value: number }[]): number {
@@ -99,7 +99,7 @@ export function SizeSlider({ label, lock, unit, size, max = size.max, hint, chec
     setTyped(text);
     setRefused(null);
     setLimit("");
-    const asked = read(text);
+    const asked = readSize(text);
     if (asked >= size.min && asked <= size.max) go(snap(asked));
   };
   const back = () => {
@@ -109,7 +109,7 @@ export function SizeSlider({ label, lock, unit, size, max = size.max, hint, chec
   };
   const take = () => {
     if (typed === null) return;
-    const asked = read(typed);
+    const asked = readSize(typed);
     if (Number.isFinite(asked)) done(within(asked));
     else back();
   };
@@ -117,7 +117,7 @@ export function SizeSlider({ label, lock, unit, size, max = size.max, hint, chec
     const way = { ArrowUp: 1, ArrowDown: -1 }[event.key];
     if (way) {
       event.preventDefault();
-      const from = typed !== null && Number.isFinite(read(typed)) ? read(typed) : value;
+      const from = typed !== null && Number.isFinite(readSize(typed)) ? readSize(typed) : value;
       const next = within(from + way * size.step * (event.shiftKey ? 10 : 1));
       setTyped(null);
       go(next);

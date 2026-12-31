@@ -17,7 +17,7 @@ def build(p):
     return Box(p["width"], 40, 2) - Cylinder(p["radius"], 6)
 ```
 
-At a width of 20 mm, the largest radius is 8 mm. At 10 mm, it is 3 mm. To narrow the plate to 10 mm, reduce the radius first or submit both changes together in one `resize`.
+At a width of 20 mm, the largest radius is 8 mm. At 10 mm, it is 3 mm. To narrow the plate to 10 mm, reduce the radius first or choose **Edit linked sizes** in Adjust, enter both values and press **Apply**. Undo and Redo treat them as one edit. The AI can submit both changes in one `resize`.
 
 ## What a limit means
 

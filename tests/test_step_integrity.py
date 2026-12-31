@@ -117,3 +117,25 @@ def test_loft_step_refresh_keeps_the_original_file(maker: Maker, monkeypatch: py
     assert maker.step(design, maker.designs.version(design, version.number)) == b"new surface"
     write_step.assert_called_once()
     assert old.read_bytes() == b"old approximation"
+
+
+@draws
+def test_mesh_only_step_faces_stay_visible_and_are_identified_on_the_card(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from nanocct import BRep
+    from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    from open_maker import brought
+
+    path = tmp_path / "reference.step"
+    assert run_design._step([("Tray", SimpleNamespace(wrapped=BRepPrimAPI_MakeBox(4.0, 5.0, 6.0).Shape()))], str(path))
+    original, note = model.step(path, include_surfaces=True)
+    assert not note
+    monkeypatch.setattr(BRep, "BRep_Tool", SimpleNamespace(Triangulation_s=BRep.BRep_Tool.Triangulation_s, Surface_s=lambda _: None))
+    points, warning = model.step(path, include_surfaces=True)
+    assert points.tolist() == original.tolist()
+    assert "only triangles" in warning
+    shape = SimpleNamespace(size_mm=[4, 5, 6], low=[0, 0, 0], high=[4, 5, 6], says=warning, triangles=points)
+    monkeypatch.setattr(reading, "model", lambda *args, **kwargs: shape)
+    item = brought._model(brought.Item("a", path.name, "model", place=tmp_path), path)
+    assert item.card()["picture"] and not item.trouble
+    assert "Mesh" in item.says and warning in item.more
