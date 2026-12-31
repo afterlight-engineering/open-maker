@@ -434,3 +434,14 @@ def test_writer_stopped_at_file_limit_is_reported_even_on_a_normal_exit(tmp_path
         file.truncate(box.MAX_STL_BYTES)
         with pytest.raises(TooMuch, match="file size limit"):
             worker._said()
+
+
+def test_windows_reports_the_total_write_budget_separately(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(box, "WINDOWS", True)
+    monkeypatch.setattr(box, "walls", types.SimpleNamespace(MAX_WRITTEN=512 * 1024**2), raising=False)
+    worker = Box.__new__(Box)
+    worker._process = types.SimpleNamespace(returncode=1, too_much=lambda: "disk")
+    with pytest.raises(TooMuch, match="512 MiB write limit") as stopped:
+        worker._said()
+    assert stopped.value.code == "too_much"

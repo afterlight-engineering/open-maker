@@ -74,11 +74,16 @@ class OutOfTime(MakerError):
 
 
 class TooMuch(MakerError):
-    def __init__(self, resource: Literal["memory", "computing", "disk"]) -> None:
+    def __init__(self, resource: Literal["memory", "computing", "disk", "writes"]) -> None:
         if resource == "memory":
             super().__init__(422, "drawing_memory", "The drawing reached the 2 GB memory limit. Ask your AI to rebuild it with less memory and keep the same dimensions.")
         else:
-            what = "needed too much computing" if resource == "computing" else f"reached the {MAX_STL_BYTES // 1024**2} MiB file size limit"
+            if resource == "computing":
+                what = "needed too much computing"
+            elif resource == "writes" and sys.platform == "win32":
+                what = f"reached the {walls.MAX_WRITTEN // 1024**2} MiB write limit across all files"
+            else:
+                what = f"reached the {MAX_STL_BYTES // 1024**2} MiB file size limit"
             super().__init__(422, "too_much", f"The drawing {what}. Simplify fine detail while keeping the required parts and dimensions.")
 
 
@@ -423,7 +428,7 @@ class Box:
         if over == "computing":
             raise TooMuch("computing")
         if over == "disk":
-            raise TooMuch("disk")
+            raise TooMuch("writes" if WINDOWS else "disk")
         # A writer can catch a short write and leave a partial file at the limit.
         # Check both outputs without following links from inside the worker.
         for path in (self.stl, self.step):
