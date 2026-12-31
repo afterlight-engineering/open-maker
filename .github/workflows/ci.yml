@@ -263,6 +263,7 @@ jobs:
         run: uv run --no-sync pytest -q
         env:
           HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
+          HAS_TO_SCAN: "yes" # require the native library built above
           PART: ${{ matrix.part }}/4
 
   windows:
@@ -298,6 +299,7 @@ jobs:
         run: uv run --no-sync pytest -q
         env:
           HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
+          HAS_TO_SCAN: "yes" # require the native library built above
           PART: ${{ matrix.part }}/4
 
   linux:
@@ -329,6 +331,7 @@ jobs:
         run: uv run --no-sync pytest -q
         env:
           HAS_TO_DRAW: "yes" # without a box they fail, instead of being left out
+          HAS_TO_SCAN: "yes" # require the native library built above
           PART: ${{ matrix.part }}/4
 
   # The app with the real Open Maker behind it, and the real installer. It shows no window.

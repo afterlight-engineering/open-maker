@@ -47,6 +47,16 @@ def test_same_surfaces_gaps_and_obstructions(axis: int, monkeypatch: pytest.Monk
             assert measured == (fit.between(mesh, other, direction), apart.standing(mesh, other))
 
 
+@pytest.mark.skipif(trace._merge is None, reason="Run tools/build_rays.py to test the native merge")
+def test_native_neighbours_keep_the_first_part_first_on_ties() -> None:
+    # On line 0 the second part lies between two stretches of the first. On line 1 both start together.
+    adjacent = trace.neighbours(np.array([0, 0, 1]), np.array([0.0, 2.0, 0.0]), np.array([0, 1]), np.array([1.0, 0.0]))
+    assert adjacent is not None
+    left, right = adjacent
+    np.testing.assert_array_equal(left, [0, 3, 2])
+    np.testing.assert_array_equal(right, [3, 1, 4])
+
+
 def test_a_deep_stack_is_still_measured_in_full() -> None:
     mesh = np.asarray([face for z in range(90) for face in box_of((0, 0, z * 2), (1, 1, z * 2 + 1))], dtype=float)
     lines = rays.Lines(2, np.array([0.3]), np.array([0.8]))
