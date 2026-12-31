@@ -334,6 +334,79 @@ describe("the panel", () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
+    describe("editing linked sizes together", () => {
+      const button = (name: string) => screen.getByRole("button", { name });
+      const open = () => fireEvent.click(button("Edit linked sizes"));
+      const enter = (name: string, value: string) => fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox", { name }), { target: { value } });
+      beforeEach(() => {
+        if (!HTMLDialogElement.prototype.showModal) {
+          HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+          HTMLDialogElement.prototype.close = function () { this.open = false; };
+        }
+      });
+
+      it("applies both sides of a square as a single undoable edit without intermediate drawings", async () => {
+        const square = at(1, { wide: 20, wall: 20 });
+        square.schema = { wide: size({ max_from: "wall" }), wall: size({ label: "Depth", max_from: "wide" }) };
+        const Panel = () => {
+          const { undo, redo } = useChanges(square);
+          return <Whole {...nothing} version={square} unsaved={<><button onClick={undo}>Undo</button><button onClick={redo}>Redo</button></>} />;
+        };
+        render(<Panel />);
+        open();
+        enter("Width", "24");
+        fireEvent.click(button("Apply"));
+        expect(screen.getByRole("alert")).toHaveTextContent("20 mm");
+        expect(toSave(square)).toBeNull();
+        expect(api.moving).not.toHaveBeenCalled();
+        enter("Depth", "24");
+        await act(async () => { fireEvent.click(button("Apply")); });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(toSave(square)?.sizes).toEqual({ wide: 24, wall: 24 });
+        expect(api.moving).toHaveBeenCalledOnce();
+        expect(api.unsaved).toHaveBeenCalledOnce();
+        fireEvent.click(button("Undo"));
+        expect(toSave(square)).toBeNull();
+        fireEvent.click(button("Redo"));
+        expect(toSave(square)?.sizes).toEqual({ wide: 24, wall: 24 });
+      });
+
+      it("leaves the prior edit intact after invalid values, cancel or Escape", () => {
+        render(<Whole {...nothing} version={version} />);
+        slide(width(), "44");
+        open();
+        for (const value of ["", "100", "abc"]) {
+          enter("Width", value);
+          fireEvent.click(button("Apply"));
+          expect(screen.getByRole("alert")).toBeVisible();
+        }
+        enter("Width", "44.2");
+        fireEvent.click(button("Apply"));
+        expect(screen.getByRole("alert")).toHaveTextContent("44 mm");
+        fireEvent.click(button("Cancel"));
+        expect(field("Width")).toHaveValue("44");
+        open();
+        enter("Wall", "9");
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(toSave(version)?.sizes).toEqual({ wide: 44 });
+      });
+
+      it("rejects fractional counts and hides the editor on read-only designs", () => {
+        const counts = at(1, { wide: 4, wall: 3 });
+        counts.schema = { wide: size({ label: "Slots", kind: "count", min: 1, step: 1 }), wall: size({ label: "Pegs", kind: "count", min: 1, step: 1, max_from: "wide" }) };
+        const { rerender } = render(<Whole {...nothing} version={counts} />);
+        open();
+        enter("Pegs", "2.5");
+        fireEvent.click(button("Apply"));
+        expect(screen.getByRole("alert")).toHaveTextContent("whole number");
+        expect(toSave(counts)).toBeNull();
+        rerender(<Whole {...nothing} version={{ ...counts, ours: false }} />);
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Edit linked sizes" })).toBeNull();
+      });
+    });
+
     it("updates the upper limit during a drag, on reset and on undo, within the declared maximum", () => {
       const Panel = () => {
         const changes = useChanges(version);

@@ -87,3 +87,18 @@
 /* At night a field needs a little more light, so that one sees where to type. */
 :root[data-look="dark"] :is(.entry, .quiet-press) { background: var(--tile-over); }
 :root[data-look="dark"] :is(.entry:hover:has(input:enabled), .entry:focus-within, .quiet-press:hover:enabled) { background: var(--pale); }
+
+/* One edit for dimensions that must change together. */
+.adjust .edit-linked { width: 100%; }
+dialog.linked-sizes {
+  width: min(360px, calc(100% - 32px)); max-height: calc(100% - 32px); margin: auto;
+  padding: var(--x16); border: 0; border-radius: var(--r); color: var(--ink); background: var(--paper);
+}
+.linked-sizes::backdrop { background: rgb(0 0 0 / 32%); }
+.linked-sizes form { display: grid; gap: var(--x12); }
+.linked-sizes label, .linked-sizes .actions { display: flex; align-items: center; gap: var(--x8); }
+.linked-sizes label { justify-content: space-between; }
+.linked-sizes label > span:first-child, .linked-sizes .red { overflow-wrap: anywhere; }
+.linked-sizes .entry em { width: auto; white-space: nowrap; }
+.linked-sizes .entry input { width: 9ch; }
+.linked-sizes .actions { justify-content: flex-end; margin-top: var(--x4); }

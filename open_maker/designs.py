@@ -139,9 +139,9 @@ def _read(folder: Path, *way: str) -> dict[str, Any]:
     return value
 
 
-def _new_features(code: str, schema: dict[str, Any], pieces: int) -> bool:
-    # The first reader drops every part name when a design exceeds its old limit.
-    if pieces > 12 or code.startswith(ROUNDED_LOFT):
+def _new_features(code: str, schema: dict[str, Any]) -> bool:
+    # Plain assemblies of any size are readable in format 1 since 0.3.2.
+    if code.startswith(ROUNDED_LOFT):
         return True
     if any(not isinstance(spec, dict) or "kind" in spec or not BOUND_KEYS.isdisjoint(spec) for spec in schema.values()):
         return True
@@ -643,11 +643,11 @@ class Designs:
         return self._mark(f"alone {design.id} {hashlib.sha256(said).hexdigest()}")
 
     @staticmethod
-    def needs_new_reader(design: Design) -> bool:
+    def needs_new_reader(design: Design, *, limited_parts: bool = False) -> bool:
         """A previous build could save the new features under the first format. Check each version without running it."""
         if design.locked or design.reader == DESIGN_FORMAT:
             return True
-        if design.reader == FORMAT:
+        if design.reader == FORMAT and not limited_parts:
             return False
         try:
             for version in design.versions:
@@ -660,7 +660,7 @@ class Designs:
                     return True
                 with inside(design.folder, number, "part.py").open(encoding="utf-8") as source:
                     code = source.read(MAX_SOURCE_CHARS + 1)
-                if not code.strip() or len(code) > MAX_SOURCE_CHARS or _new_features(code, schema, len(parts)):
+                if not code.strip() or len(code) > MAX_SOURCE_CHARS or (limited_parts and len(parts) > 12) or _new_features(code, schema):
                     return True
         except (OSError, ValueError):
             return True
@@ -1032,7 +1032,7 @@ class Designs:
                 if design.shown != ai_before.number:
                     raise MakerError(409, "changed_version", "The shown version changed. Read the design again.")
                 for key, value in design.pinned(ai_before).items():
-                    if drawn.sizes.get(key) != value or drawn.schema.get(key, {}).get("kind") != ai_before.schema[key].get("kind"):
+                    if drawn.sizes.get(key) != value or key not in drawn.schema or drawn.schema[key].get("kind", "length") != ai_before.schema[key].get("kind", "length"):
                         raise MakerError(422, "locked_size", f"Keep the locked slider {key} at {value:g} with the same kind.")
             last = max((one["number"] for one in design.versions), default=0)
             number = next(one for one in itertools.count(last + 1) if not os.path.lexists(design.folder / str(one)))  # never into one that is there
@@ -1043,7 +1043,7 @@ class Designs:
             write(folder / "part.py", drawn.program)
             write(folder / "part.stl", drawn.stl)
             write(folder / "version.json", as_json(about))
-            if _new_features(drawn.program, drawn.schema, len(parts)):
+            if _new_features(drawn.program, drawn.schema):
                 design.reader = DESIGN_FORMAT
             design.versions.append({"number": number, "why": why, "made_at": made_at})
             design.shown = number

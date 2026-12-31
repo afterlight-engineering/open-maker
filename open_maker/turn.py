@@ -469,7 +469,7 @@ class Turn:
                 schema = validate_source(source(code))
                 sizes = dict(sizes or {})
                 for key, value in self.design.pinned(before).items():
-                    if key not in schema or schema[key].get("kind") != before.schema[key].get("kind") or sizes.get(key, value) != value:
+                    if key not in schema or schema[key].get("kind", "length") != before.schema[key].get("kind", "length") or sizes.get(key, value) != value:
                         raise MakerError(422, "locked_size", f"Keep the locked slider {key} at {value:g} with the same kind.")
                     sizes[key] = value
             drawn = self.engine.draw(code, sizes, lambda: self.stopped, before.edits if before else ())
@@ -767,7 +767,7 @@ def set_by_hand(before: Version, program: Any) -> dict[str, float]:
         previous = before.schema.get(name)
         if not previous or name not in before.sizes:
             continue
-        if previous.get("value") == size["value"] and ("kind" not in previous or previous["kind"] == size.get("kind")):
+        if previous.get("value") == size["value"] and ("kind" not in previous or previous["kind"] == size.get("kind", "length")):
             kept[name] = before.sizes[name]
     return kept
 

@@ -135,6 +135,8 @@ Close all windows and Terminal sessions of Open Maker before switching versions.
 
 On Mac and Linux the updated `back` command checks your configured folders, including recoverable designs, before switching to a version without the new reader. Reconnect any missing drives. If a project needs newer features, the command stops with the current version still selected. To use an older version, restore a separate backup made by that version in a separate account or environment.
 
-Once saved with locks, typed or linked sizes, new shape helpers, the faster rounded loft or more parts than the old reader understands, a project requires the newer reader for its whole history. Older releases may omit such projects from the list. Reopen them with the newer version. They are still on disk.
+Open Maker 0.3.2 can read plain assemblies with more than twelve parts. Renaming one keeps its original format. The managed launcher stops a downgrade if a design has more than twelve parts and the previous release predates 0.3.2 or its version cannot be confirmed.
+
+Once saved with locks, typed or linked sizes, new shape helpers or the faster rounded loft, a project requires the newer reader for its whole history. Older releases may omit such projects from the list. Reopen them with the newer version. They are still on disk.
 
 A custom launcher, a running older window, a separate checkout or a library selected only with command-line flags can bypass the check. Never point an older version at your only copy. Automatic recovery after a failed first start remains available.

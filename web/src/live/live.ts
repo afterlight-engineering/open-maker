@@ -434,6 +434,13 @@ export function useSizes(version: Version) {
       onPointerLeave: () => window.clearTimeout(coming.current),
       onFocus: () => comeNear(version, name),
     }),
+    together: (sizes: Version["sizes"]) => {
+      if (!version.ours || exceeds(version.schema, sizes)) return;
+      begin(version);
+      const next = since(version, { ...moving!.now, sizes });
+      moving!.refused = [];
+      take(step(stepsOf(version), next));
+    },
     move: (name: string, value: number) => version.ours && set(version, { sizes: { [name]: value } }),
     done: (name: string, value: number) => {
       if (version.ours) set(version, { sizes: { [name]: value } });

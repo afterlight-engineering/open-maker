@@ -56,10 +56,10 @@ def test_previously_saved_versions_are_checked_without_rewriting_them(tmp_path: 
     original = file.read_bytes()
     again = Designs(tmp_path, b"key")
     opened = again.open(design.id)
-    assert again.needs_new_reader(opened) == (pieces > 12)
+    assert not again.needs_new_reader(opened)
     assert file.read_bytes() == original
     again.rename(opened, "Renamed")
-    assert layout(opened) == (2 if pieces > 12 else 1)
+    assert layout(opened) == 1
     assert len(again.version(opened, 1).parts) == pieces
 
 
@@ -111,3 +111,29 @@ def test_an_incomplete_history_cannot_be_cleared_for_downgrade(tmp_path: Path, b
     store.add(design, drawing(), "Tray")
     (design.folder / "1" / bad).unlink()
     assert Designs.needs_new_reader(Designs(tmp_path, b"key").open(design.id))
+
+
+def test_assembly_format_depends_on_features_and_rollback_checks_the_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_maker import back
+
+    root, settings = tmp_path / "designs", tmp_path / "settings"
+    monkeypatch.setattr(back, "usual", lambda: root)
+    monkeypatch.setenv("OPEN_MAKER_HOME", str(tmp_path))
+    previous = tmp_path / "previous"
+    previous.mkdir()
+    release = previous / ".release"
+    store = Designs(root, b"key")
+    design = store.new("Blocks")
+    store.add(design, drawing(pieces=13), "First")
+    store.add(design, drawing(), "Plain again")
+    assert layout(design) == 1
+    for text in ("", "version 0.3.1\nnumber 4", "version unknown\nnumber 5"):
+        release.write_text(text)
+        with pytest.raises(SystemExit, match="cannot safely edit"):
+            back.check(settings)
+    release.write_text("version 0.3.2\nnumber 5")
+    back.check(settings)
+    store.size_lock(design, 2, "width", True)
+    assert layout(design) == 2
+    with pytest.raises(SystemExit, match="cannot safely edit"):
+        back.check(settings)

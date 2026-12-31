@@ -195,6 +195,7 @@ def step(file: Path, *, include_surfaces: bool = False) -> tuple[np.ndarray, str
             note = "Only solids are shown. Separate sheets are available in the reference view."
 
     def triangles(deviation: float) -> np.ndarray:
+        nonlocal note
         BRepMesh_IncrementalMesh(shape, deviation, False, 0.35, True)
         parts = []
         for body in bodies or [shape]:
@@ -205,6 +206,8 @@ def step(file: Path, *, include_surfaces: bool = False) -> tuple[np.ndarray, str
                 # A successful transfer can still leave one face without a triangulation.
                 if mesh is None or not mesh.NbTriangles():
                     raise Unreadable("A STEP face could not be drawn.")
+                if include_surfaces and not note and BRep_Tool.Surface_s(face) is None:
+                    note = "Some STEP faces contain only triangles. Use them as a visual reference. Ask for the original CAD surfaces for exact edits."
                 move = place.Transformation()
                 if arrays:
                     # nanocct exposes the kernel buffers. Never edit them or
