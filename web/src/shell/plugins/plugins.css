@@ -3,6 +3,8 @@
 /* one width for all of it, so that the search ends where the lines end; on a very wide screen it stands in the middle */
 .plugins > .top, .plugins .scroll > * { width: 100%; max-width: var(--list-wide); margin-inline: auto; }
 .plugins .top .search { flex: 0 1 calc(0.8 * var(--menu)); height: var(--press); border-radius: var(--r); }
+.plugin-categories { width: 100%; max-width: var(--list-wide); margin: 0 auto var(--x24); }
+.plugin-categories .choice { flex-wrap: wrap; max-width: 100%; }
 .plugins .scroll { gap: var(--x24); scrollbar-gutter: stable; }
 .plugins section > .hint { margin-top: var(--x2); text-wrap: balance; }
 .plugins .another { width: fit-content; margin-left: calc(-1 * var(--x8)); color: var(--soft); }

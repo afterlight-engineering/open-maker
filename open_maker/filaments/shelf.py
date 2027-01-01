@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 LIST = Path(__file__).with_name("filaments.json")
 COMPARED = {"name": "Open Filament Database", "by": "SimplyPrint and everybody who added to it", "link": "https://openfilamentdatabase.org"}
 CARD = {  # on the page with the plugins, where it can be switched off
-    "name": "filament-colours", "title": "Filament colours", "kind": "look", "path": "open_maker/filaments",
+    "name": "filament-colours", "title": "Filament colours", "kind": "check", "path": "open_maker/filaments",
     "description": "Your colours as real filaments, from 92 makers.", "sign": "drop",
 }  # fmt: skip
 AT_ONCE = 240  # colours in one answer

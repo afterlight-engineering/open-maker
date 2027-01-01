@@ -13,12 +13,20 @@ import { useHosted } from "../lib/hosted";
 /** With fewer than these one sees them all at once, and there is nothing to search. */
 const MANY = 10;
 
+/** The kinds in our list, in the words that people look for. Anything without one stays in All plugins. */
+const CATEGORIES = [
+  { kind: "make", label: "CAD & modeling" },
+  { kind: "check", label: "3D printing & slicing" },
+  { kind: "electronics", label: "Electronics" },
+] as const;
+
 /** One calm list: what one has, and under it what one can add. Everything else about a plugin stands in its sheet. */
 export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onClose: () => void }) {
   const { plugins: all, wrong, read, ...does } = usePlugins(onChanged);
   const hosted = useHosted();
   const plugins = hosted ? (all?.filter((one) => one.installed || one.needs_a_computer) ?? null) : all; // there nothing is fetched. What isn't there is shown only when the app has it
   const [words, setWords] = useState("");
+  const [category, setCategory] = useState("");
   const [opened, setOpened] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   /** What one had when one came. What is added now stays in its place until one looks away, so that nothing moves under the pointer. */
@@ -45,8 +53,11 @@ export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onC
     return () => document.removeEventListener("keydown", press);
   }, [sheet]);
 
+  const categories = [{ kind: "", label: "All plugins" }, ...CATEGORIES.filter(({ kind }) => plugins?.some((one) => one.kind === kind))];
+  const showing = categories.some(({ kind }) => kind === category) ? category : "";
+  const inCategory = plugins?.filter((one) => !showing || one.kind === showing);
   const looked = words.trim().toLowerCase();
-  const found = plugins?.filter((one) => looked.split(/\s+/).every((word) => [one.title, one.name, one.description, one.teaches, one.by].join(" ").toLowerCase().includes(word))) ?? [];
+  const found = inCategory?.filter((one) => looked.split(/\s+/).every((word) => [one.title, one.name, one.description, one.teaches, one.by].join(" ").toLowerCase().includes(word))) ?? [];
   const added = found.filter((one) => hosted ? one.installed : had?.has(keyOf(one)));
   const others = found.filter((one) => !added.includes(one));
   const more = others.filter((one) => one.listed); // as in our list: what most people know comes first
@@ -59,6 +70,15 @@ export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onC
         title="Plugins"
         name="plugins"
         onClose={onClose}
+        below={
+          plugins ? (
+            <div className="plugin-categories">
+              <div className="choice" role="group" aria-label="Plugin categories">
+                {categories.map((one) => <button key={one.kind || "all"} type="button" aria-pressed={showing === one.kind} onClick={() => setCategory(one.kind)}>{one.label}</button>)}
+              </div>
+            </div>
+          ) : null
+        }
         action={
           plugins && plugins.length >= MANY ? (
             <label className="search">
@@ -78,7 +98,7 @@ export function PluginsPage({ onChanged, onClose }: { onChanged: () => void; onC
         {plugins && !hosted ? <div ref={end}><button type="button" className="text-button another" onClick={() => setAsking(true)}><Icon name="plus" /> Add one from GitHub</button></div> : null}
       </Page>
       {open ? <Details plugin={open} does={does} onClose={() => setOpened(null)} /> : null}
-      {asking ? <FromGitHub onAdd={async (repo) => { const says = await does.install({ repo }); if (!says) setBrought((so) => so + 1); return says; }} onClose={() => setAsking(false)} /> : null}
+      {asking ? <FromGitHub onAdd={async (repo) => { setCategory(""); const says = await does.install({ repo }); if (!says) setBrought((so) => so + 1); return says; }} onClose={() => setAsking(false)} /> : null}
     </>
   );
 }
