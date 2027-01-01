@@ -38,7 +38,7 @@ class Pieces(NamedTuple):
     stuck: bool  # one piece, with something in it that has narrow air all around
 
 
-def look(triangles: Sequence[Triangle]) -> Pieces:
+def look(triangles: Sequence[Triangle] | np.ndarray) -> Pieces:
     corners = np.asarray(triangles, dtype=np.float64)
     of_face, volumes = bodies(corners)
     whole = [body for body in np.argsort(-volumes) if volumes[body] > SMALLEST_PIECE_MM3]
@@ -65,7 +65,7 @@ def look(triangles: Sequence[Triangle]) -> Pieces:
     return Pieces(len(each), hanging, left_over, bool(joined), air, at, stuck)  # type: ignore[arg-type]
 
 
-def carried_mm2(triangles: Sequence[Triangle], steepest: float) -> float:
+def carried_mm2(triangles: Sequence[Triangle] | np.ndarray, steepest: float) -> float:
     """How much of what looks down stands on another solid, so that it only seems to hang in the air."""
 
     corners = np.asarray(triangles, dtype=np.float64)
@@ -74,9 +74,12 @@ def carried_mm2(triangles: Sequence[Triangle], steepest: float) -> float:
     if lines is None or len(volumes) > CROWD or not (volumes > 0).any():
         return 0.0
     each = [rays.through(corners[of_face == body], lines) for body in range(len(volumes)) if volumes[body] > 0]
-    line, begin, end, into = (np.concatenate(some) for some in zip(*[(one.line, one.begin, one.end, one.into) for one in each], strict=True))
-    order = np.lexsort((begin, line))
-    line, begin, end, into = line[order], begin[order], end[order], into[order]
+    if len(each) == 1:
+        line, begin, end, into, _ = each[0]
+    else:
+        line, begin, end, into = (np.concatenate(some) for some in zip(*[(one.line, one.begin, one.end, one.into) for one in each], strict=True))
+        order = np.lexsort((begin, line))
+        line, begin, end, into = line[order], begin[order], end[order], into[order]
     top = np.maximum.accumulate(end + line * 1e6) - line * 1e6  # the highest that is reached on this line so far
     down = -into[1:, 2]
     stands = (line[1:] == line[:-1]) & (begin[1:] <= top[:-1] + TOUCH_MM) & (down > steepest)
@@ -106,9 +109,12 @@ def _between(each: Sequence[np.ndarray]) -> tuple[list[Near], set[tuple[int, int
             continue
         some = [rays.through(one, lines) for one in each]
         whose = np.repeat(range(len(each)), [len(one.line) for one in some])
-        line, begin, end, into, out = (np.concatenate(parts) for parts in zip(*some, strict=True))
-        order = np.lexsort((begin, line))
-        line, begin, end, into, out, whose = (one[order] for one in (line, begin, end, into, out, whose))
+        if len(some) == 1:
+            line, begin, end, into, out = some[0]
+        else:
+            line, begin, end, into, out = (np.concatenate(parts) for parts in zip(*some, strict=True))
+            order = np.lexsort((begin, line))
+            line, begin, end, into, out, whose = (one[order] for one in (line, begin, end, into, out, whose))
         gap = begin[1:] - end[:-1]
         after, others = line[1:] == line[:-1], whose[1:] != whose[:-1]
         slant = (np.abs(out[:-1, axis]) + np.abs(into[1:, axis])) / 2

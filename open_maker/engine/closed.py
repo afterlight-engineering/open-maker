@@ -38,7 +38,7 @@ def is_closed(triangles: Sequence[Triangle], side_by_side: bool = False) -> bool
     return bool((side_by_side or (walked[1:] != walked[:-1]).all()) and np.array_equal(walked, back))
 
 
-def open_edges(triangles: Sequence[Triangle]) -> int:
+def open_edges(triangles: Sequence[Triangle] | np.ndarray) -> int:
     """How many edges don't have a face on both sides."""
 
     faces = _welded(np.asarray(triangles, dtype=np.float64).reshape(-1, 3)).reshape(-1, 3)

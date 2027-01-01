@@ -18,6 +18,7 @@ HANGS_MM = 1.0
 
 class Measured(NamedTuple):
     corners: list[np.ndarray]
+    boxes: np.ndarray
     steps: list[apart.Step]
     fits: dict[tuple[int, int], fit.Fit]  # only of parts that have something to do with each other
     opens: list[tuple[dict[str, Any], str | None] | None]  # how each one is moved, and what it runs into
@@ -27,20 +28,20 @@ class Measured(NamedTuple):
 
 def measure(parts: Sequence[Part]) -> Measured:
     corners = [np.asarray(part.triangles, dtype=np.float64) for part in parts]
-    how, fits = apart.pairs(corners), {}
-    boxes = [rays.box_of(c) for c in corners]
+    boxes = np.asarray([rays.box_of(c) for c in corners])
+    how, fits = apart.pairs(corners, boxes), {}
     for one, other in how:
         low, high = boxes[one]
         start, end = boxes[other]
         if np.maximum(start - high, low - end).max() > fit.REACH_MM + 1e-9:
             continue
-        way = apart.best_way(how, corners, other, [one])[0]
+        way = apart.best_way(how, boxes, other, [one])[0]
         found = fit.between(corners[one], corners[other], np.array(WAYS[way], dtype=np.float64))
         if found.nearest_mm is not None:
             fits[one, other] = found
     opens = [apart.opening(parts, corners, at) if part.opens else None for at, part in enumerate(parts)]
     bends = [apart.bending(parts, corners, at) if part.bends else None for at, part in enumerate(parts)]
-    return Measured(corners, apart.steps(parts, corners, how, fits), fits, opens, bends, how)
+    return Measured(corners, boxes, apart.steps(parts, boxes, how, fits), fits, opens, bends, how)
 
 
 def in_the_air(measured: Measured) -> set[int]:
