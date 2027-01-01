@@ -124,6 +124,9 @@ class Maker:
         self.roots = Roots(self.settings, self.designs, shown)
         self.phone = Phone()
         self.folder.sweep()
+        # A folder chosen for just this run can hide the person's usual designs.
+        if not self.settings.damaged and (not self.given or not kept or kept["folder"] == str(where)):
+            SavedSlice.sweep(self.settings.folder, self.designs)
         self.port = 0  # the server that shows it says which one
         self.left = hosted.Left(self.ais.key.client)
 

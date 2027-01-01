@@ -1,5 +1,12 @@
 # What changed
 
+## Not released yet
+
+- **Designs with many parts are checked much faster.** On an Apple M4, the checks of an engine with 52 parts took 27 seconds. Now they take about 2, with the same results.
+- **Find plugins by category.** Choose CAD & modeling, 3D printing & slicing or Electronics on the Plugins page. Search then looks only in that category.
+- **Saved slices take far less space.** Open Maker keeps its own copies of the plates only for the newest slice of each design. The printable files in your project folders stay.
+- **The package for Ubuntu brings every library that its window needs.** On an Ubuntu without a desktop, 0.3.2 could be installed but didn't start.
+
 ## 0.3.2, December 2026
 
 - **Designs can have more than twelve named parts.** You can preview, save and export each piece by name. Large designs still need to fit within the available drawing time and memory.
