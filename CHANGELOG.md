@@ -1,6 +1,6 @@
 # What changed
 
-## Not released yet
+## 0.3.4
 
 - **Designs with many parts are checked much faster.** On an Apple M4, the checks of an engine with 52 parts took 27 seconds. Now they take about 2, with the same results.
 - **Find plugins by category.** Choose CAD & modeling, 3D printing & slicing or Electronics on the Plugins page. Search then looks only in that category.
