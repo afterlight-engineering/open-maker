@@ -124,7 +124,7 @@ def main() -> None:
             raise SystemExit("The apps for Windows and Linux have two different numbers, so they are not of one run. Nothing was done.")
         (at,) = numbers
         signed_by = fits(ROOT, given.key, first)
-        build = ""
+        build = head = ""
         approved = {}
         if given.approval_helper:
             if set(apps) != {WINDOWS, LINUX}:
@@ -136,8 +136,11 @@ def main() -> None:
             if run("git", "rev-parse", "HEAD") != head:
                 raise SystemExit("The release commit changed during testing.")
             print(f"Approve Open Maker {given.version} at {head}, CI {given.run}.", *[f"{name} SHA-256 {digest}" for name, digest in approved.items()], sep="\n")
+            print("The app for the Mac is made of this commit after the approval, so it has no checksum yet.")
         with unlocked(given.key, given.approval_helper, build) as opened:
-            make(given.version, given.what, out, first, signed_by, given.key, opened, at, apps, approved)
+            if head:
+                still(head, ROOT)
+            make(given.version, given.what, out, first, signed_by, given.key, opened, at, apps, approved, head)
 
     print(f"\nVersion {given.version} is in {out.relative_to(ROOT)}. Nothing is published yet.\n")
     if not given.approval_helper:
@@ -152,7 +155,7 @@ def say_how(version: str) -> None:
             print(f"    cd {ROOT} && {' && '.join(commands)}\n")
 
 
-def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, key: Path, opened: dict[str, str], at: time.struct_time, apps: dict[str, Path], approved: dict[str, str]) -> None:
+def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, key: Path, opened: dict[str, str], at: time.struct_time, apps: dict[str, Path], approved: dict[str, str], commit: str = "") -> None:
     """Nothing in the repository changes before everything is tested. So one can always begin again."""
 
     if not approved:
@@ -172,13 +175,15 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
         made = Path(held) / version
         made.mkdir()
         public = key.with_name(f"{key.name}.pub")
-        pack(ROOT, version, what, public, made, at, opened)
+        pack(ROOT, version, what, public, made, at, opened, commit or "HEAD")
         if (ROOT / "desktop" / "release.sh").is_file():
             print("Making the app")
             show("sh", "desktop/release.sh", str(made))
             show("uv", "run", "python", "tools/in_the_apps.py", str(ROOT / "desktop" / "release.noindex" / "mac-arm64" / "Open Maker.app"))  # nothing in it that nobody knows of
             for app in apps.values():
                 shutil.copy(app, made)
+            if commit:
+                still(commit, ROOT)  # the app for the Mac was made of this folder in the meantime
             sign_list(version, what, public, made, at, opened, approved=approved, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
             under_one_name(version, made, MAC, *apps)
         print("Installing it once, in a folder of its own")
@@ -187,6 +192,13 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
         shutil.move(made, out)
     (out.parent / f"notes-{version}.md").write_text(notes(ROOT, version), encoding="utf-8")
     show("git", "tag", f"v{version}")
+
+
+def still(commit: str, root: Path) -> None:
+    """An approval is for one commit, and the answer may take minutes. So this looks again whether the folder is that commit, and no file in it another one."""
+
+    if run("git", "rev-parse", "HEAD", folder=root) != commit or run("git", "status", "--porcelain", folder=root):
+        raise SystemExit(f"This folder isn't what was approved any more, which was {commit}. Nothing is published. Look at what has changed, and start again.")
 
 
 def what_is_left_to_test(done: set[str]) -> None:
@@ -321,6 +333,7 @@ def unlocked(key: Path, helper: Path | None = None, build: str = "") -> Iterator
 
     With a ``helper``, nobody types it here. ssh-add starts that program, which is told in OM_BUILD what is about to be signed: the version, the
     commit, the run and both checksums. It gives the passphrase only once somebody has approved that, and then leaves a file at OM_APPROVED.
+    When that file is there already it has to end without an answer: the passphrase was wrong, and ssh-add would ask for it forever.
     """
 
     with tempfile.TemporaryDirectory(prefix="om-") as held:
@@ -393,7 +406,7 @@ def set_number(root: Path, version: str) -> None:
             lock.write_text(json.dumps(held, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None) -> None:
+def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None, commit: str = "HEAD") -> None:
     """What `install.sh` fetches: the code as it is committed, and the list that names it."""
 
     out.mkdir(parents=True, exist_ok=True)
@@ -404,7 +417,7 @@ def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path,
         if (root / "tools/build_rays.py").is_file():
             show("uv", "run", "--locked", "--script", "tools/build_rays.py", work, folder=root)
             extra = [f"--prefix=open-maker-{version}/open_maker/parts/", *(f"--add-file={path}" for path in sorted(Path(work).glob("trace-*.so")))]
-        run("git", "archive", "--format=tar.gz", *extra, f"--prefix=open-maker-{version}/", f"--output={archive}", "HEAD", "--", ".", ":(exclude)desktop", *(f":(exclude)docs/{name}" for name in ("brand", "gallery", "made")), folder=root)
+        run("git", "archive", "--format=tar.gz", *extra, f"--prefix=open-maker-{version}/", f"--output={archive}", commit, "--", ".", ":(exclude)desktop", *(f":(exclude)docs/{name}" for name in ("brand", "gallery", "made")), folder=root)
     shutil.copy(root / "install.sh", out / "install.sh")
     sign_list(version, what, key, out, at or time.gmtime(), opened)
 

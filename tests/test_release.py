@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import subprocess
 import sys
+import tarfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -67,6 +70,99 @@ def test_nothing_is_signed_without_an_approval(tmp_path: Path) -> None:
         assert "OM_APPROVED" not in opened
         assert Path(opened["SSH_AUTH_SOCK"]).exists()
     assert not Path(opened["SSH_AUTH_SOCK"]).exists()
+
+
+class Folder:
+    """A folder that a release is made in. Somebody may change it while the approval or the app for the Mac takes its time."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.git("init", "-q")
+        for name in ("code.py", release.NUMBER, "desktop/package.json", "desktop/release.sh"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text('{"window": 1, "version": "0.3.3"}' if str(name).endswith(".json") else '__version__ = "0.3.3"')
+        (root / "install.sh").write_text("signed_by=''")
+        self.git("add", ".")
+        self.git("commit", "-qm", "approved")
+        self.git("tag", "v0.3.2")
+        self.commit = self.git("rev-parse", "HEAD")
+
+    def git(self, *words: str) -> str:
+        return subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false", *words], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def changes(self, how: str) -> None:
+        if how:
+            (self.root / ("new.py" if how == "a new file" else "code.py")).write_text("nobody has approved this")
+        if how == "another commit":
+            self.git("commit", "-qam", how)
+
+
+@pytest.fixture
+def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Folder:
+    (tmp_path / "code").mkdir()
+    made = Folder(tmp_path / "code")
+    monkeypatch.setattr(release, "ROOT", made.root)
+    monkeypatch.setattr(release, "run", lambda *command, folder=made.root: subprocess.run(command, cwd=folder, check=True, capture_output=True, text=True).stdout.strip())
+    return made
+
+
+CHANGES = pytest.mark.parametrize("meanwhile", ["", "another commit", "an edited file", "a new file"])
+
+
+@CHANGES
+def test_what_changes_during_the_approval_is_not_signed(folder: Folder, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, meanwhile: str) -> None:
+    signed: list[str] = []
+    app = tmp_path / "tested"
+    app.write_bytes(b"tested")
+
+    @contextlib.contextmanager
+    def unlocked(_key: Path, _helper: Path, build: str) -> Iterator[dict[str, str]]:
+        assert build.split()[:3] == ["0.3.3", folder.commit, "7"]
+        folder.changes(meanwhile)
+        yield {}
+
+    for name, instead in {"unlocked": unlocked, "made_by_github": lambda *_: app, "of_the_same_code": lambda *_: time.gmtime(0), "make": lambda *given: signed.append(given[-1])}.items():
+        monkeypatch.setattr(release, name, instead)
+    for name in ("window_has_its_number", "notes", "fits", "checked", "what_is_left_to_test"):
+        monkeypatch.setattr(release, name, lambda *_: "")
+    monkeypatch.setattr(sys, "argv", ["release.py", "0.3.3", "--what", "New", "--run", "7", "--tried", "ci", "--tried-linux", "ci", "--approval-helper", "ask"])
+    if meanwhile:
+        with pytest.raises(SystemExit, match="isn't what was approved"):
+            release.main()
+    else:
+        release.main()
+    assert signed == ([] if meanwhile else [folder.commit])
+
+
+@CHANGES
+def test_nor_what_changes_while_the_app_for_the_mac_is_made(folder: Folder, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, meanwhile: str) -> None:
+    did: list[str] = []
+    monkeypatch.setattr(release, "set_number", lambda *_: None)
+    monkeypatch.setattr(release, "pack", lambda *given: did.append(f"packed {given[-1]}"))
+    monkeypatch.setattr(release, "show", lambda *command: folder.changes(meanwhile) if command[0] == "sh" else None)
+    monkeypatch.setattr(release, "sign_list", lambda *_, **__: did.append("signed"))
+    for name in ("under_one_name", "try_it", "notes"):
+        monkeypatch.setattr(release, name, lambda *_: "")
+
+    def make() -> None:
+        release.make("0.3.3", ["New"], folder.root / "dist" / "0.3.3", False, "", tmp_path / "key", {}, time.gmtime(0), {}, {"app": "approved"}, folder.commit)
+
+    if meanwhile:
+        with pytest.raises(SystemExit, match="isn't what was approved"):
+            make()
+    else:
+        make()
+    assert did == [f"packed {folder.commit}", *([] if meanwhile else ["signed"])]
+
+
+@MAC_OR_LINUX
+def test_the_code_that_is_packed_is_of_the_commit_that_was_approved(folder: Folder, tmp_path: Path) -> None:
+    folder.changes("another commit")
+    out = tmp_path / "out"
+    release.pack(folder.root, "0.3.3", [], None, out, time.gmtime(0), commit=folder.commit)
+    with tarfile.open(out / "open-maker-0.3.3.tar.gz") as archive:
+        assert archive.pax_headers["comment"] == folder.commit
+        assert b"nobody" not in archive.extractfile("open-maker-0.3.3/code.py").read()  # type: ignore[union-attr]
 
 
 def test_only_the_approved_installers_are_signed(tmp_path: Path) -> None:
