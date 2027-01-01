@@ -19,6 +19,7 @@ import pytest
 
 from open_maker.engine.box import why_not
 from open_maker.engine.native import Native
+from open_maker.parts import trace
 from open_maker.server import Maker, Server
 
 TRAY = '''\
@@ -37,6 +38,8 @@ def build(p):
 cannot = "this run leaves that to another one" if os.environ.get("DRAWS_NOTHING") else why_not()
 if cannot and os.environ.get("HAS_TO_DRAW"):  # on GitHub: there a test that is left out would look like one that passed
     raise pytest.UsageError(f"Nothing can be drawn here: {cannot}")
+if os.environ.get("HAS_TO_SCAN") and (trace._scan is None or trace._merge is None):
+    raise pytest.UsageError("The native ray library did not load both trace and neighbours. Check the build for this platform.")
 _git = shutil.which("git")
 PLAIN_PATH = os.pathsep.join([str(Path(os.environ["SYSTEMROOT"], "System32")), *([str(Path(_git).parent)] if _git else [])]) if sys.platform == "win32" else "/usr/bin:/bin"
 needs_a_shell = pytest.mark.skipif(sys.platform == "win32", reason="its stand-in for another program is a script for /bin/sh")

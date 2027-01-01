@@ -35,36 +35,41 @@ class Standing(NamedTuple):
     down: float  # and when it goes the other way
 
 
+AXIS = {way: next(i for i, n in enumerate(step) if n) for way, step in WAYS.items()}
 Pairs = dict[tuple[int, int], tuple[Standing, ...]]
 
 
 def standing(one: np.ndarray, other: np.ndarray) -> tuple[Standing, ...]:
-    return tuple(_along(one, other, axis) for axis in range(3))
+    return _standing(one, other, np.asarray(rays.box_of(one)), np.asarray(rays.box_of(other)))
 
 
-def _along(one: np.ndarray, other: np.ndarray, axis: int) -> Standing:
-    lines = rays.shared(one, other, axis)
+def _standing(one: np.ndarray, other: np.ndarray, box: np.ndarray, its: np.ndarray) -> tuple[Standing, ...]:
+    low, high = np.maximum(box[0], its[0]), np.minimum(box[1], its[1])
+    return tuple(_along(one, other, rays.grid(axis, low, high)) for axis in range(3))
+
+
+def _along(one: np.ndarray, other: np.ndarray, lines: rays.Lines | None) -> Standing:
     if lines is None:
         return Standing(0, 0, 0)
     ends = []
     for corners in (one, other):
-        inside, first, last = rays.through(corners, lines), np.full(len(lines.u) * len(lines.v), np.inf), np.full(len(lines.u) * len(lines.v), -np.inf)
-        np.minimum.at(first, inside.line, inside.begin)
-        np.maximum.at(last, inside.line, inside.end)
+        first, last = np.full(len(lines.u) * len(lines.v), np.inf), np.full(len(lines.u) * len(lines.v), -np.inf)
+        line, begin, end, _, _ = rays.stretches(corners, lines)
+        np.minimum.at(first, line, begin)
+        np.maximum.at(last, line, end)
         ends.append((first, last))
     (first, last), (its_first, its_last) = ends
     both = np.isfinite(first) & np.isfinite(its_first)
     return Standing(*(float(np.count_nonzero(some)) * lines.cell for some in (both, both & (its_last > first + TOUCH_MM), both & (its_first < last - TOUCH_MM))))
 
 
-def pairs(corners: Sequence[np.ndarray]) -> Pairs:
+def pairs(corners: Sequence[np.ndarray], boxes: np.ndarray) -> Pairs:
     """An axial ray can hit both parts only if their boxes overlap on the other two axes.
 
     Keep one row of candidate tests in memory. A distant part in line still obstructs removal.
     """
     if not corners:
         return {}
-    boxes = np.asarray([rays.box_of(c) for c in corners])
     low, high = boxes[:, 0], boxes[:, 1]
     found: Pairs = {}
     for one in range(len(corners) - 1):
@@ -72,7 +77,7 @@ def pairs(corners: Sequence[np.ndarray]) -> Pairs:
         common = (low[after:] <= high[one]) & (high[after:] >= low[one])
         for offset in np.flatnonzero(common.sum(axis=1) >= 2):
             other = after + int(offset)
-            found[one, other] = standing(corners[one], corners[other])
+            found[one, other] = _standing(corners[one], corners[other], boxes[one], boxes[other])
     return found
 
 
@@ -82,24 +87,25 @@ def _ahead(how: Pairs, one: int, other: int, way: str) -> tuple[float, float]:
     pair = how.get((min(one, other), max(one, other)))
     if pair is None:
         return 0.0, 0.0
-    axis = int(np.flatnonzero(WAYS[way])[0])
+    axis = AXIS[way]
     stand = pair[axis]
     # What is in the way of the first going up is what is in the way of the second going down.
     ahead = stand.up if (WAYS[way][axis] > 0) == (one < other) else stand.down
     return (ahead if ahead > max(A_LITTLE * stand.common, 0.5) else 0.0), stand.common - ahead
 
 
-def best_way(how: Pairs, corners: Sequence[np.ndarray], one: int, others: Sequence[int], wanted: str | None = None) -> tuple[str, float]:
+def best_way(how: Pairs, boxes: np.ndarray, one: int, others: Sequence[int], wanted: str | None = None) -> tuple[str, float]:
     """The direction in which ``one`` comes off the ``others``, and how much is in its way there. ``wanted``: what its program says."""
 
-    low, high = rays.box_of(corners[one])
-    from_them = (low + high) / 2 - np.mean([np.mean(rays.box_of(corners[other]), axis=0) for other in others], axis=0)
+    low, high = boxes[one]
+    from_them = (low + high) / 2 - boxes[list(others)].mean(axis=1).mean(axis=0)
     from_them = from_them / max(float(np.linalg.norm(from_them)), 1e-9)
     found = []
     for way, step in WAYS.items():
         ahead, behind = np.sum([_ahead(how, one, other, way) for other in others], axis=0)
-        axis = int(np.flatnonzero(step)[0])
-        shadow = float(np.prod(np.delete(high - low, axis))) or 1.0
+        axis = AXIS[way]
+        a, b = rays.ACROSS[axis]
+        shadow = float((high[a] - low[a]) * (high[b] - low[b])) or 1.0
         good = min(behind / shadow, 1.0) + 0.3 * float(from_them @ np.array(step)) + (0.1 if way == "up" else 0.0) + (2.0 if way == wanted else 0.0)
         found.append((float(ahead) / shadow, -good, way, float(ahead)))
     # Free is free. Among the free ones, the one that leads straight away from the others.
@@ -107,10 +113,9 @@ def best_way(how: Pairs, corners: Sequence[np.ndarray], one: int, others: Sequen
     return way, ahead
 
 
-def steps(parts: Sequence[Part], corners: Sequence[np.ndarray], how: Pairs, near: Container[tuple[int, int]]) -> list[Step]:
+def steps(parts: Sequence[Part], boxes: np.ndarray, how: Pairs, near: Container[tuple[int, int]]) -> list[Step]:
     """``near``: which parts have something to do with each other. The legs of a table stay when its top is off."""
 
-    boxes = [rays.box_of(one) for one in corners]
     lowest = min(float(low[2]) for low, _ in boxes)
     # What everything stands on stays where it is.
     stays = min(range(len(parts)), key=lambda one: (parts[one].opens is not None, boxes[one][0][2] > lowest + 1, -float(np.prod(boxes[one][1] - boxes[one][0]))))
@@ -118,7 +123,7 @@ def steps(parts: Sequence[Part], corners: Sequence[np.ndarray], how: Pairs, near
     while held := [one for one in sorted(left - {stays}) if any((min(one, other), max(one, other)) in near for other in left - {one})]:
         # What still carries another one waits until that is off.
         held = [one for one in held if not carried(parts, one) & left - {one}] or held
-        ways |= {one: best_way(how, corners, one, sorted(left - {one}), _wanted(parts[one])) for one in held}
+        ways |= {one: best_way(how, boxes, one, sorted(left - {one}), _wanted(parts[one])) for one in held}
         # Of those that are free the highest goes first. If none is, the one with the least in its way.
         one = min(held, key=lambda one: (ways[one][1], -boxes[one][1][2], one))
         way = ways[one][0]
@@ -149,7 +154,7 @@ def _wanted(part: Part) -> str | None:
     return part.opens.get("to") if part.opens else None
 
 
-def until_clear(box: tuple[np.ndarray, np.ndarray], other: tuple[np.ndarray, np.ndarray], moved: np.ndarray, step: np.ndarray) -> float:
+def until_clear(box: tuple[np.ndarray, np.ndarray], other: tuple[np.ndarray, np.ndarray] | np.ndarray, moved: np.ndarray, step: np.ndarray) -> float:
     """How far a box has to go until the other one lies behind it. 0 when it passes beside it."""
 
     axis = int(np.flatnonzero(step)[0])
@@ -160,7 +165,7 @@ def until_clear(box: tuple[np.ndarray, np.ndarray], other: tuple[np.ndarray, np.
     return float(high[axis] - box[0][axis] if step[axis] > 0 else box[1][axis] - low[axis])
 
 
-def _meet(boxes: Sequence[tuple[np.ndarray, np.ndarray]], one: int, other: int, move: np.ndarray, way: np.ndarray) -> bool:
+def _meet(boxes: np.ndarray, one: int, other: int, move: np.ndarray, way: np.ndarray) -> bool:
     """Whether two that go in different directions at the same time could run into each other outside."""
 
     far = max(float(np.linalg.norm(high - low)) for low, high in boxes)

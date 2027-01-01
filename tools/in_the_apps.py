@@ -20,6 +20,8 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from build_rays import TARGETS
+
 ROOT = Path(__file__).resolve().parents[1]
 TEXTS = ROOT / "third_party"
 LIBRARY = re.compile(r"\.(dylib|dll|exe|node)$|\.so(\.\d+)*$")
@@ -47,6 +49,8 @@ def unknown(names: Iterable[str]) -> list[str]:
 
     known = [pattern for part in parts() for pattern in part.get("files", [])] + ["3mf", "pdfium"]  # these two stand under their packages
     libraries = {name for name in names if LIBRARY.search(name) and not OF_A_PACKAGE.search(name) and "/._" not in f"/{name}"}
+    # Compiled from our own open_maker/parts/trace.c when the release is packed.
+    libraries = {name for name in libraries if not name.endswith(tuple(f"/open_maker/parts/trace-{target}.so" for target in TARGETS))}
     return sorted(name for name in libraries if not any(fnmatch.fnmatch(bare(name), pattern) for pattern in known))
 
 
