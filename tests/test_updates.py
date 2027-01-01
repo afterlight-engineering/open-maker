@@ -877,13 +877,15 @@ def test_a_window_that_changed_goes_out_with_a_higher_number(tmp_path: Path, cap
     """From 0.1.1 to 0.1.6 the icon and the menus changed and the number didn't, so whoever had the app kept the old ones."""
 
     git = lambda *words: subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *words], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
-    package, icon = tmp_path / "desktop/package.json", tmp_path / "desktop/resources/icon.png"
+    package, icon, packed = tmp_path / "desktop/package.json", tmp_path / "desktop/resources/icon.png", tmp_path / "desktop/electron-builder.yml"
+    parts = "mac:\n  icon: a.png\n\ndeb:\n  # of Ubuntu\n  depends: [{}]\n\n  recommends: [b]\n\n# One file\nnsis:\n  oneClick: {}\n"
 
     def says(window: int, electron: str = "45.0.0", version: str = "0.1.0") -> None:
         package.write_text(json.dumps({"version": version, "window": window, "devDependencies": {"electron": electron, "typescript": version}}))
 
     icon.parent.mkdir(parents=True)
     icon.write_bytes(b"old")
+    packed.write_text(parts.format("liba", "true"))
     says(2)
     git("init", "-q")
     with pytest.raises(SystemExit, match="No version is here"):
@@ -895,6 +897,13 @@ def test_a_window_that_changed_goes_out_with_a_higher_number(tmp_path: Path, cap
     says(2, version="0.2.0")  # another version of Open Maker in the same window
     release.window_has_its_number(tmp_path)
     assert "It is the one of v0.1.10." in capsys.readouterr().out
+    packed.write_text(parts.format("liba, libc", "true"))  # only for who installs it on Ubuntu, so nobody on a Mac is asked to fetch a new app
+    release.window_has_its_number(tmp_path)
+    assert "It is the one of v0.1.10." in capsys.readouterr().out
+    packed.write_text(parts.format("liba, libc", "false"))
+    with pytest.raises(SystemExit, match=r"desktop/electron-builder\.yml"):
+        release.window_has_its_number(tmp_path)
+    packed.write_text(parts.format("liba", "true"))
     says(2, electron="46.0.0")
     with pytest.raises(SystemExit, match=r"since v0\.1\.10 \(electron\)\. Raise `window` in desktop/package\.json to 3"):
         release.window_has_its_number(tmp_path)

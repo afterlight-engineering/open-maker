@@ -51,8 +51,8 @@ NUMBER = Path("open_maker/__init__.py")  # the one place where the number of the
 VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
 USED_UP = ("1.0.0", "1.0.1")  # npm had them in December 2026, when its package still had numbers of its own. It never gives one twice
 MAC, WINDOWS, LINUX = "Open-Maker.dmg", "Open-Maker.exe", "Open-Maker.deb"  # the apps under names that never change. The buttons in the README lead there
-PACKAGE = "desktop/package.json"
-WINDOW, WINDOW_WITH = ("desktop/src", "desktop/resources", "desktop/electron-builder.yml", "desktop/signed.yml"), ("electron", "electron-builder", "esbuild")  # what the window is made of, and with
+PACKAGE, PACKED = "desktop/package.json", "desktop/electron-builder.yml"
+WINDOW, WINDOW_WITH = ("desktop/src", "desktop/resources", PACKED, "desktop/signed.yml"), ("electron", "electron-builder", "esbuild")  # what the window is made of, and with
 CALLED = {MAC: "Open-Maker-{}-mac-arm64.dmg", WINDOWS: "Open-Maker-{}-windows-x64.exe", LINUX: "Open-Maker-{}-linux-amd64.deb"}  # and what each is called in a release
 BY_GITHUB = {WINDOWS: ("windows", "installer for Windows"), LINUX: ("linux", "package for Linux")}  # under which name it lies in the run, and what it is
 SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)
@@ -319,6 +319,13 @@ def unlocked(key: Path) -> Iterator[dict[str, str]]:
             held_by.communicate()
 
 
+def _packed(text: str) -> str:
+    """How the app is packed, without what stands under `deb`: that only says what comes along when somebody installs it on Ubuntu. Whoever
+    has the app has that already, and nobody on a Mac should fetch a new one for it."""
+
+    return re.sub(r"(?m)^deb:\n(?:[ \t].*\n|\n)*", "", text.replace("\r\n", "\n") + "\n").strip()
+
+
 def window_has_its_number(root: Path) -> None:
     """Open Maker brings its own new versions, but the window around it comes only with a new app. An app asks for one when `window` in
     desktop/package.json is higher than its own. So when nobody raises it, everybody keeps the old window: from 0.1.1 to 0.1.6 that was so."""
@@ -332,6 +339,8 @@ def window_has_its_number(root: Path) -> None:
         raise SystemExit("No version is here to compare the window with. Fetch the tags first: git fetch --tags")
     (number, made_with), (before, was_made_with) = about((root / PACKAGE).read_text(encoding="utf-8")), about(run("git", "show", f"{last}:{PACKAGE}", folder=root))
     changed = run("git", "diff", "--name-only", last, "--", *WINDOW, folder=root).split()
+    if PACKED in changed and _packed((root / PACKED).read_text(encoding="utf-8")) == _packed(run("git", "show", f"{last}:{PACKED}", folder=root)):
+        changed.remove(PACKED)
     changed += [name for name in WINDOW_WITH if made_with[name] != was_made_with[name]]
     if changed and number <= before:
         raise SystemExit(f"The window around Open Maker has changed since {last} ({', '.join(changed[:4])}{' and more' if len(changed) > 4 else ''}). Raise `window` in {PACKAGE} to {before + 1}, or nobody who has the app gets it.")
