@@ -363,7 +363,12 @@ def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path,
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"open-maker-{version}.tar.gz"
     # The apps have their own files. Whoever installs this doesn't need their code, nor the film and the pictures of the README.
-    run("git", "archive", "--format=tar.gz", f"--prefix=open-maker-{version}/", f"--output={archive}", "HEAD", "--", ".", ":(exclude)desktop", *(f":(exclude)docs/{name}" for name in ("brand", "gallery", "made")), folder=root)
+    with tempfile.TemporaryDirectory() as work:
+        extra = []
+        if (root / "tools/build_rays.py").is_file():
+            show("uv", "run", "--locked", "--script", "tools/build_rays.py", work, folder=root)
+            extra = [f"--prefix=open-maker-{version}/open_maker/parts/", *(f"--add-file={path}" for path in sorted(Path(work).glob("trace-*.so")))]
+        run("git", "archive", "--format=tar.gz", *extra, f"--prefix=open-maker-{version}/", f"--output={archive}", "HEAD", "--", ".", ":(exclude)desktop", *(f":(exclude)docs/{name}" for name in ("brand", "gallery", "made")), folder=root)
     shutil.copy(root / "install.sh", out / "install.sh")
     sign_list(version, what, key, out, at or time.gmtime(), opened)
 

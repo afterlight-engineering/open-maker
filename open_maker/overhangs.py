@@ -17,7 +17,7 @@ def surfaces(corners: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return twice / 2, -cross[:, 2] / np.maximum(twice, 1e-12), bed
 
 
-def measure(triangles: list[Triangle], corners: np.ndarray, area: np.ndarray, down: np.ndarray, bed: np.ndarray) -> tuple[float, bool]:
+def measure(triangles: list[Triangle] | np.ndarray, corners: np.ndarray, area: np.ndarray, down: np.ndarray, bed: np.ndarray) -> tuple[float, bool]:
     """Steep area in mm² and whether it warrants enabling the slicer’s supports."""
     hangs = (down > STEEPEST) & ~bed
     hanging = float(area[hangs].sum())

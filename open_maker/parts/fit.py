@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from . import rays
+from . import rays, trace
 
 REACH_MM = 3.0  # surfaces further from each other than this have nothing to do with each other
 SAME_PLACE_MM = 0.04  # less than this is how round things are drawn with straight lines
@@ -33,34 +33,50 @@ def between(one: np.ndarray, other: np.ndarray, way: np.ndarray) -> Fit:
     sides: list[float] = []  # the air to the left and right of each axis, shared out
     little: list[float] = []
     nearest, deep, overlap = [], [], 0.0
+    normals = None
     for axis in range(3):
         lines = rays.shared(one, other, axis, REACH_MM)
         if lines is None:
             continue
-        both = [rays.through(corners, lines) for corners in (one, other)]
-        whose = np.repeat([0, 1], [len(each.line) for each in both])
-        line, begin, end, into, out = (np.concatenate(some) for some in zip(*both, strict=True))
-        order = np.lexsort((begin, line))
-        here, there = order[:-1], order[1:]
-        after = (line[here] == line[there]) & (whose[here] != whose[there])
-        here, there = here[after], there[after]
+        a, start, stop, entry, exit_a = rays.stretches(one, lines)
+        b, its_start, its_stop, its_entry, exit_b = rays.stretches(other, lines)
+        if not len(a) or not len(b):
+            continue
+        adjacent = trace.neighbours(a, start, b, its_start)
+        if adjacent is None:
+            line = np.concatenate((a, b))
+            order = np.lexsort((np.concatenate((start, its_start)), line))
+            here, there = order[:-1], order[1:]
+            after = (line[here] == line[there]) & ((here < len(a)) != (there < len(a)))
+            here, there = here[after], there[after]
+        else:
+            here, there = adjacent
+        if not len(here):
+            continue
+        # Only the faces next to the other part need their normals looked up.
+        if normals is None:
+            normals = np.concatenate((rays.normals(one), rays.normals(other)))
+        begin, end = np.concatenate((start, its_start)), np.concatenate((stop, its_stop))
+        into = np.concatenate((entry, its_entry + len(one)))
+        out = np.concatenate((exit_a, exit_b + len(one)))
+        leaves, meets = normals[out[here]], normals[into[there]]
         gap = begin[there] - end[here]
 
         inside = gap < -SAME_PLACE_MM
         if inside.any():
             shared = np.minimum(end[here], end[there])[inside] - begin[there][inside]
-            slant = np.maximum(np.abs(into[there][inside, axis]), np.abs(np.where((end[here] < end[there])[:, None], out[here], out[there])[inside, axis]))
+            nearer = np.where(end[here] < end[there], here, there)[inside]
+            slant = np.maximum(np.abs(meets[inside, axis]), np.abs(normals[out[nearer], axis]))
             overlap = max(overlap, float(shared.sum()) * lines.cell)
             deep.append(float(np.quantile(shared * slant, 0.75)))
 
-        leaves, meets = out[here], into[there]
         facing = (gap >= -SAME_PLACE_MM) & (gap <= REACH_MM) & (np.einsum("ij,ij->i", leaves, meets) < -0.9)
         facing &= np.argmax(np.abs(leaves), axis=1) == axis  # each surface is measured along the axis that it looks to most
         slant = np.abs(leaves[facing, axis])
         far = np.maximum(gap[facing], 0) * (slant + np.abs(meets[facing, axis])) / 2
         nearest.extend(far.min(initial=np.inf, keepdims=True))
         # The first of the two is on the left once and on the right once, unless it is only held from one side.
-        first, slides = whose[here][facing] == 0, np.abs(leaves[facing] @ way) < 0.5
+        first, slides = here[facing] < len(a), np.abs(leaves[facing] @ way) < 0.5
         for least, found in ((ENOUGH_MM2, sides), (HARDLY_MM2, little)):
             left, right = (_tightest(far[some], lines.cell / slant[some], least) for some in (slides & first, slides & ~first))
             if left is not None and right is not None:
