@@ -53,6 +53,63 @@ def test_both_workflows_note_the_checksum_before_anything_tries_the_file() -> No
     assert -1 < windows.index("Set-Content tried.sha256") < windows.index("Start-Process $file") < windows.index("-ne (Get-Content tried.sha256)") < windows.index("out\\tested.sha256")
 
 
+@pytest.mark.parametrize("which", [release.LINUX, release.WINDOWS])
+def test_the_installers_may_stay_at_github_and_only_their_checksums_come(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, which: str) -> None:
+    name, digest = release.BY_GITHUB[which][0], hashlib.sha256(b"tested").hexdigest()
+    job = {"name": f"Installer for {name.title()} / made and tried", "conclusion": "success"}
+    run = {"head_sha": "abc", "head_repository": {"full_name": release.REPO}, "path": ".github/workflows/ci.yml", "event": "pull_request", "conclusion": "success"}
+    monkeypatch.setattr(release, "ask_github", {"actions/runs/7": run, "git/commits/abc": {"tree": {"sha": "same"}}, "actions/runs/7/jobs?per_page=100": {"jobs": [job]}}.__getitem__)
+    monkeypatch.setattr(release, "run", lambda *args, **kw: "same")
+    fetched: list[str] = []
+    monkeypatch.setattr(release, "show", lambda *args: fetched.append(args[args.index("--name") + 1]))
+    beside = tmp_path / name
+    beside.mkdir()
+
+    def take(tried: str = "ci") -> Path:
+        return release.made_by_github("7", tried, "0.3.3", tmp_path, tmp_path, which, leave=True)
+
+    for wrong in (None, "", "no checksum"):
+        if wrong is not None:
+            (beside / "tested.sha256").write_text(wrong)
+        with pytest.raises(SystemExit, match="no checksum"):
+            take()
+    (beside / "tested.sha256").write_text(digest.upper() + "\r\n")
+    app = take()
+    assert not app.exists() and release.checksum_of(app) == digest and take(digest) == app and set(fetched) == {f"{name}-checksum"}
+    with pytest.raises(SystemExit, match="not the file that somebody tried"):
+        take("a" * 64)
+    app.write_bytes(b"something else")  # it has no business there, so it has to be the right one
+    with pytest.raises(SystemExit, match="not the file that somebody tried"):
+        take()
+
+
+def test_the_list_names_them_all_the_same(tmp_path: Path) -> None:
+    (tmp_path / "open-maker-0.3.3.tar.gz").write_bytes(b"archive")
+    (tmp_path / "z-mac").write_bytes(b"app")
+    elsewhere = {"m-windows": "a" * 64}
+    release.sign_list("0.3.3", [], None, tmp_path, time.gmtime(), approved=elsewhere, elsewhere=elsewhere)
+    named = [line.split()[1:] for line in (tmp_path / "latest").read_text().splitlines() if line.startswith("file ")]
+    assert named == [["a" * 64, "m-windows"], [release.checksum(tmp_path / "open-maker-0.3.3.tar.gz"), "open-maker-0.3.3.tar.gz"], [release.checksum(tmp_path / "z-mac"), "z-mac"]]
+
+
+def test_by_hand_they_always_come_along(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["release.py", "99.0.0", "--what", "New", "--run", "7", "--tried", "ci", "--tried-linux", "ci", "--leave-installers"])
+    with pytest.raises(SystemExit, match="goes with --approval-helper"):
+        release.main()
+
+
+def test_github_puts_only_tested_files_into_a_draft() -> None:
+    flows = release.ROOT / ".github" / "workflows"
+    text = (flows / "installers.yml").read_text(encoding="utf-8")
+    assert "\nrun-name: Installers of ${{ inputs.run }} into ${{ inputs.tag }} #" in text  # Atrium's release tool looks for it
+    assert "github.ref == 'refs/heads/main'" in text and "secrets." not in text and "\npermissions: {}\n" in text
+    assert -1 < text.index("isDraft") < text.index("pull_request success") < text.index("gh run download") < text.index("sha256sum --check --strict") < text.index("gh release upload")
+    for name in ("windows", "linux"):
+        makes = (flows / f"{name}-installer.yml").read_text(encoding="utf-8")
+        beside = makes[makes.index(f"name: {name}-checksum") :]
+        assert all(f"out/{one}\n" in beside for one in ("tested.sha256", "latest", "*.tar.gz")) and "out/Open" not in beside
+
+
 @MAC_OR_LINUX
 def test_nothing_is_signed_without_an_approval(tmp_path: Path) -> None:
     key = tmp_path / "sign"
@@ -121,7 +178,7 @@ def test_what_changes_during_the_approval_is_not_signed(folder: Folder, tmp_path
         folder.changes(meanwhile)
         yield {}
 
-    for name, instead in {"unlocked": unlocked, "made_by_github": lambda *_: app, "of_the_same_code": lambda *_: time.gmtime(0), "make": lambda *given: signed.append(given[-1])}.items():
+    for name, instead in {"unlocked": unlocked, "made_by_github": lambda *_, **__: app, "of_the_same_code": lambda *_: time.gmtime(0), "make": lambda *given: signed.append(given[-1])}.items():
         monkeypatch.setattr(release, name, instead)
     for name in ("window_has_its_number", "notes", "fits", "checked", "what_is_left_to_test"):
         monkeypatch.setattr(release, name, lambda *_: "")
