@@ -11,6 +11,7 @@ from ..engine.stl import Triangle
 from ..printers.fit import goes
 from ..printers.printer import Room, Size
 from .named import Part
+from .rays import box_of
 
 APART_MM = 5.0  # between two parts on the bed: a brim fits in, and one can take them off one by one
 # What the design's x, y and z become when this side of the part comes to lie at the bottom. Each is a turn, none a mirror.
@@ -27,9 +28,14 @@ TURNED: dict[str, tuple[tuple[int, int, int], ...]] = {
 def lying(part: Part) -> list[Triangle]:
     """The part on its side, its foot at z = 0. One that is not turned stays where it was drawn, only that it comes down."""
 
-    turned = np.asarray(part.triangles, dtype=np.float64) @ np.array(TURNED[part.lies_on], dtype=np.float64).T
+    faces = on_bed(np.asarray(part.triangles, dtype=np.float64), part.lies_on)
+    return [(tuple(a), tuple(b), tuple(c)) for a, b, c in faces.tolist()]
+
+
+def on_bed(corners: np.ndarray, side: str) -> np.ndarray:
+    turned = corners @ np.array(TURNED[side], dtype=np.float64).T
     turned[:, :, 2] -= turned[:, :, 2].min()
-    return [tuple(map(tuple, face)) for face in (np.round(turned, 5) + 0.0).tolist()]
+    return np.round(turned, 5) + 0.0
 
 
 class Place(NamedTuple):
@@ -105,26 +111,37 @@ class Laid(NamedTuple):
     too_large: list[str]  # these don't fit on any bed, not even alone
 
 
-def laid(parts: Sequence[Part], bed: Size, *, margin: float = 0) -> Laid:
-    """All parts as they go into one file for the printer."""
+class Layout(NamedTuple):
+    places: list[Place]
+    beds: int
+    too_large: list[str]
 
-    turned = [np.asarray(lying(part), dtype=np.float64) for part in parts]
-    corners = [(each.reshape(-1, 3).min(axis=0), each.reshape(-1, 3).max(axis=0)) for each in turned]
+
+def layout(parts: Sequence[Part], corners: Sequence[tuple[np.ndarray, np.ndarray]], bed: Size, margin: float = 0) -> Layout:
     # A brim occupies room on every side of each part, including between neighbours.
     sizes = [tuple(float(side) for side in high - low + (2 * margin, 2 * margin, 0)) for low, high in corners]
     if len(parts) == 1 and goes(sizes[0], bed):
         places = [Place(0, bed[0] / 2, bed[1] / 2, False)]
     else:
         places = side_by_side([(size[0], size[1]) for size in sizes], bed[:2])
+    too_large = [part.name for part, size in zip(parts, sizes, strict=True) if not (goes(size, bed) or goes((size[1], size[0], size[2]), bed))]
+    return Layout(places, _beds(places), too_large)
+
+
+def laid(parts: Sequence[Part], bed: Size, *, margin: float = 0) -> Laid:
+    """All parts as they go into one file for the printer."""
+
+    turned = [on_bed(np.asarray(part.triangles, dtype=np.float64), part.lies_on) for part in parts]
+    corners = [box_of(each) for each in turned]
+    plan = layout(parts, corners, bed, margin)
     ready = []
-    for part, each, (low, high), place in zip(parts, turned, corners, places, strict=True):
+    for part, each, (low, high), place in zip(parts, turned, corners, plan.places, strict=True):
         middle = (low + high) / 2
         each = each - np.array([middle[0], middle[1], 0.0])
         if place.quarter:
             each = np.stack([-each[..., 1], each[..., 0], each[..., 2]], axis=-1)
         ready.append((part.name, [tuple(map(tuple, face)) for face in (np.round(each, 5) + 0.0).tolist()], place))
-    too_large = [part.name for part, size in zip(parts, sizes, strict=True) if not (goes(size, bed) or goes((size[1], size[0], size[2]), bed))]
-    return Laid(ready, _beds(places), too_large)
+    return Laid(ready, plan.beds, plan.too_large)
 
 
 def in_words(names: Sequence[str]) -> str:
@@ -133,7 +150,7 @@ def in_words(names: Sequence[str]) -> str:
     return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
 
 
-def says(on_it: Laid, room: Room) -> str:
+def says(on_it: Laid | Layout, room: Room) -> str:
     """Whether they go onto the bed, in a sentence."""
 
     if on_it.too_large:

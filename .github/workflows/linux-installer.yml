@@ -45,6 +45,19 @@ jobs:
           OPEN_MAKER_SIGNED: ${{ github.workspace }}/made
       - name: Everything in it stands in our lists, and the texts of the licences lie in it
         run: uv run --no-project --python "$(cat .python-version)" python tools/in_the_apps.py desktop/release.noindex/linux-unpacked
+      - name: On an Ubuntu with nothing else in it, the package brings every library that its window needs
+        run: |
+          # This computer has many more programs than somebody's may have, so a library that we forgot would be there anyway (#115).
+          # Ubuntu 22.04, 24.04 and 26.04
+          for ubuntu in sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd; do
+            docker run --rm --volume "$PWD/desktop/release.noindex:/made:ro" "ubuntu@$ubuntu" sh -euc '
+              . /etc/os-release
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$(ls /made/Open-Maker-*-linux-*.deb)" > /tmp/installed 2>&1 || { tail -n 20 /tmp/installed; exit 1; }
+              if ldd "/opt/Open Maker/open-maker-app" | grep "not found"; then echo "::error::$PRETTY_NAME misses what stands above. It belongs into deb.depends in desktop/electron-builder.yml."; exit 1; fi
+              echo "$PRETTY_NAME has every library"
+            '
+          done
       - name: Install it as somebody does
         run: |
           sudo apt-get update -qq

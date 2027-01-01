@@ -20,7 +20,7 @@ from .printers.printer import USUAL, Room, in_mm
 STEADY = 0.06  # of its shadow on the bed, less than this and a part easily comes loose
 
 
-def look(triangles: list[Triangle], room: Room = USUAL) -> list[dict[str, str]]:
+def look(triangles: list[Triangle] | np.ndarray, room: Room = USUAL) -> list[dict[str, str]]:
     corners = np.asarray(triangles, dtype=np.float64)
     area, down, on_the_bed = overhangs.surfaces(corners)
     return [_solid(triangles), _pieces(triangles), _fits(corners, room), _stands(area, on_the_bed, down), _hangs(*overhangs.measure(triangles, corners, area, down, on_the_bed))]
@@ -30,7 +30,7 @@ def _row(name: str, label: str, good: bool, says: str) -> dict[str, str]:
     return {"id": name, "label": label, "status": "good" if good else "look", "says": says}
 
 
-def _solid(triangles: list[Triangle]) -> dict[str, str]:
+def _solid(triangles: list[Triangle] | np.ndarray) -> dict[str, str]:
     """Nothing else becomes a version here. But a design may come from somebody else."""
 
     edges, missing = len(triangles) * 3 // 2, open_edges(triangles)
@@ -43,7 +43,7 @@ ENOUGH_AIR_MM = 0.35  # less, and two pieces that are printed in one go often st
 SO_IT_MOVES = "leave 0.4 to 0.5 mm of air everywhere"
 
 
-def _pieces(triangles: list[Triangle]) -> dict[str, str]:
+def _pieces(triangles: list[Triangle] | np.ndarray) -> dict[str, str]:
     """Several are fine. What nothing carries isn't, nor a hinge that can't turn."""
 
     found = pieces.look(triangles)

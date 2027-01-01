@@ -7,9 +7,9 @@ from collections.abc import Sequence
 from .. import checks
 from ..engine import picture
 from ..printers.printer import USUAL, Room
-from . import fit
+from . import fit, rays
 from .apart import at_first, posed, pulled
-from .bed import in_words, laid, lying, says
+from .bed import in_words, layout, on_bed, says
 from .measure import Measured, in_the_air
 from .named import Part
 
@@ -18,10 +18,13 @@ Row = dict[str, str]
 
 def rows(parts: Sequence[Part], measured: Measured, room: Room = USUAL) -> list[Row]:
     found = []
-    for at, part in enumerate(parts, 1):
-        for row in checks.look(lying(part), room):
+    boxes = []
+    for at, (part, corners) in enumerate(zip(parts, measured.corners, strict=True), 1):
+        lying = on_bed(corners, part.lies_on)
+        boxes.append(rays.box_of(lying))
+        for row in checks.look(lying, room):
             found.append({**row, "id": f"{row['id']}-{at}", "label": f"{part.name}: {row['label'].lower()}", "says": _of_a_part(row["says"])})
-    on_it = laid(parts, room.size)
+    on_it = layout(parts, boxes, room.size)
     if not on_it.too_large:  # that was said of the part already. And to print in two goes is nothing to mend
         found.append(_row("bed", "On the bed", True, says(on_it, room)))
     return found + together(parts, measured)

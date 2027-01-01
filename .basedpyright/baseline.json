@@ -966,16 +966,6 @@
                 }
             }
         ],
-        "./open_maker/parts/bed.py": [
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 11,
-                    "endColumn": 85,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./open_maker/parts/look.py": [
             {
                 "code": "reportArgumentType",

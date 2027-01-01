@@ -145,7 +145,7 @@ def test_many_parts_go_in_as_a_hand_could_do_it(engine: tuple[tuple[Part, ...], 
     for step in order.placed(order.worked_out(parts, measured), parts, measured)[1:]:
         for one in step["parts"]:
             way = next(way for way, to in WAYS.items() if np.dot(to, step["from"]) > 0)
-            assert apart.best_way(measured.how, measured.corners, one, there, way) == (way, 0)  # nothing is in its way
+            assert apart.best_way(measured.how, measured.boxes, one, there, way) == (way, 0)  # nothing is in its way
             assert any((min(one, other), max(one, other)) in measured.fits for other in there)  # and something holds it when it is there
             for other in there:  # it begins beside the design, and not in it
                 low, high = boxes[one][0] + step["from"], boxes[one][1] + step["from"]

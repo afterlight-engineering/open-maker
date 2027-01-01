@@ -7,3 +7,5 @@ web/node_modules
 .DS_Store
 .open-maker/
 dist/
+
+/open_maker/parts/trace-*.so
