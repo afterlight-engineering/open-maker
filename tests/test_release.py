@@ -1,0 +1,105 @@
+"""The installers that GitHub tested itself, and the approval before anything is signed. Disposable files and keys only, and nothing is published."""
+
+from __future__ import annotations
+
+import hashlib
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from tools import release
+
+MAC_OR_LINUX = pytest.mark.skipif(sys.platform == "win32", reason="Releases are made on a Mac")
+
+
+@pytest.mark.parametrize("which", [release.LINUX, release.WINDOWS])
+def test_ci_takes_only_the_file_that_was_installed_there(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, which: str) -> None:
+    name = release.BY_GITHUB[which][0]
+    job = {"name": f"Installer for {name.title()} / made and tried", "conclusion": "skipped"}
+    run = {"head_sha": "abc", "head_repository": {"full_name": release.REPO}, "path": ".github/workflows/ci.yml", "event": "pull_request", "conclusion": "success"}
+    answers = {"actions/runs/7": run, "git/commits/abc": {"tree": {"sha": "same"}}, "actions/runs/7/jobs?per_page=100": {"jobs": [job]}}
+    monkeypatch.setattr(release, "ask_github", answers.__getitem__)
+    monkeypatch.setattr(release, "run", lambda *args, **kw: "same")
+    monkeypatch.setattr(release, "show", lambda *args: None)
+    app = tmp_path / name / release.CALLED[which].format("0.3.3")
+    app.parent.mkdir()
+    app.write_bytes(b"tested")
+    noted = app.parent / "tested.sha256"
+
+    def take() -> Path:
+        return release.made_by_github("7", "ci", "0.3.3", tmp_path, tmp_path, which)
+
+    with pytest.raises(SystemExit, match="did not pass"):
+        take()
+    job["conclusion"] = "success"
+    with pytest.raises(SystemExit, match="no checksum"):
+        take()
+    noted.write_text(hashlib.sha256(b"tested").hexdigest().upper() + "\r\n")  # as PowerShell writes it
+    assert take() == app
+    app.write_bytes(b"changed")
+    with pytest.raises(SystemExit, match="not the file"):
+        take()
+
+
+def test_both_workflows_note_the_checksum_before_anything_tries_the_file() -> None:
+    linux, windows = ((release.ROOT / ".github" / "workflows" / f"{name}-installer.yml").read_text(encoding="utf-8") for name in ("linux", "windows"))
+    assert -1 < linux.index("> tried.sha256") < linux.index("docker run") < linux.index("apt-get install -y -qq xvfb") < linux.index("sha256sum --check tried.sha256") < linux.index("> out/tested.sha256")
+    assert -1 < windows.index("Set-Content tried.sha256") < windows.index("Start-Process $file") < windows.index("-ne (Get-Content tried.sha256)") < windows.index("out\\tested.sha256")
+
+
+@MAC_OR_LINUX
+def test_nothing_is_signed_without_an_approval(tmp_path: Path) -> None:
+    key = tmp_path / "sign"
+    subprocess.run(["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-f", str(key), "-N", "test"], check=True)
+    helper = tmp_path / "helper"
+    helper.write_text("#!/bin/sh\necho test\n")
+    helper.chmod(0o700)
+    with pytest.raises(SystemExit, match="No approval"), release.unlocked(key, helper, "0.3.3"):
+        pytest.fail("It had the passphrase and no approval")
+    helper.write_text("#!/bin/sh\nexit 1\n")
+    with pytest.raises(SystemExit, match="stayed locked"), release.unlocked(key, helper, "0.3.3"):
+        pytest.fail("Somebody said no")
+    helper.write_text('#!/bin/sh\n[ "$OM_BUILD" = "0.3.3" ] || exit 1\ntouch "$OM_APPROVED"\necho test\n')
+    with release.unlocked(key, helper, "0.3.3") as opened:
+        assert "OM_APPROVED" not in opened
+        assert Path(opened["SSH_AUTH_SOCK"]).exists()
+    assert not Path(opened["SSH_AUTH_SOCK"]).exists()
+
+
+def test_only_the_approved_installers_are_signed(tmp_path: Path) -> None:
+    (tmp_path / "open-maker-0.3.3.tar.gz").write_bytes(b"archive")
+    installer = tmp_path / "tested.exe"
+    installer.write_bytes(b"the file that was approved")
+    approved = {installer.name: release.checksum(installer)}
+    installer.write_bytes(b"a different file")
+    with pytest.raises(SystemExit, match="changed after approval"):
+        release.sign_list("0.3.3", [], None, tmp_path, time.gmtime(), approved=approved)
+    assert not (tmp_path / "latest").exists()
+
+
+@MAC_OR_LINUX
+@pytest.mark.parametrize(("error", "again"), [("The request timed out", 1), ("Rejected", 0), ("Invalid. The request timed out", 0)])
+def test_apple_is_asked_once_more_only_when_the_connection_was_lost(tmp_path: Path, error: str, again: int) -> None:
+    programs = {
+        "node": "exit 0",
+        "sleep": "exit 0",
+        "xcrun": "exit 0",
+        "spctl": "echo 'source=Notarized Developer ID'",
+        "npm": """if [ "$1" = run ]; then
+  echo run >> "$BIN/calls"
+  if [ "$(wc -l < "$BIN/calls")" -eq 1 ]; then
+    echo "Failed to notarize via notarytool. $ERROR" >&2
+    exit 1
+  fi
+fi""",
+    }
+    for name, does in programs.items():
+        program = tmp_path / name
+        program.write_text(f"#!/bin/sh\n{does}\n")
+        program.chmod(0o700)
+    done = subprocess.run(["/bin/sh", str(release.ROOT / "desktop" / "release.sh"), str(tmp_path)], env={"BIN": str(tmp_path), "PATH": f"{tmp_path}:/usr/bin:/bin", "ERROR": error}, check=False)
+    assert (done.returncode == 0) == bool(again)
+    assert len((tmp_path / "calls").read_text().splitlines()) == 1 + again

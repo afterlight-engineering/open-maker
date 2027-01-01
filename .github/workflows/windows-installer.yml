@@ -48,6 +48,7 @@ jobs:
       - name: Install it as somebody does, let it draw, start its window, and remove it
         run: |
           $file = Get-Item desktop\release.noindex\Open-Maker-*-windows-x64.exe
+          (Get-FileHash -Algorithm SHA256 $file.FullName).Hash | Set-Content tried.sha256 -Encoding ascii
           Start-Process $file -ArgumentList /S -Wait
           $app = Get-ChildItem $env:LOCALAPPDATA\Programs -Recurse -Filter 'Open Maker.exe' | Select-Object -First 1
           if (-not $app) { throw 'It installed nothing.' }
@@ -71,6 +72,9 @@ jobs:
       - name: The file, and the list that is inside it
         run: |
           New-Item -ItemType Directory out | Out-Null
+          $file = Get-Item desktop\release.noindex\Open-Maker-*-windows-x64.exe
+          if ((Get-FileHash -Algorithm SHA256 $file.FullName).Hash -ne (Get-Content tried.sha256)) { throw 'The installer changed after testing.' }
+          Copy-Item tried.sha256 out\tested.sha256
           Copy-Item desktop\release.noindex\Open-Maker-*-windows-x64.exe, made\latest, made\*.tar.gz out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
