@@ -175,7 +175,7 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
         made = Path(held) / version
         made.mkdir()
         public = key.with_name(f"{key.name}.pub")
-        pack(ROOT, version, what, public, made, at, opened, commit or "HEAD")
+        pack(ROOT, version, what, public, made, at, opened, commit or "HEAD", sign_as=developer_id(ROOT))
         if (ROOT / "desktop" / "release.sh").is_file():
             print("Making the app")
             show("sh", "desktop/release.sh", str(made))
@@ -406,8 +406,12 @@ def set_number(root: Path, version: str) -> None:
             lock.write_text(json.dumps(held, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None, commit: str = "HEAD") -> None:
-    """What `install.sh` fetches: the code as it is committed, and the list that names it."""
+def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None, commit: str = "HEAD", sign_as: str = "") -> None:
+    """What `install.sh` fetches: the code as it is committed, and the list that names it.
+
+    ``sign_as``: the Developer ID for our own libraries for the Mac. Apple looks into this archive, too, and refuses the whole app when one of them
+    isn't signed. Only the Mac that makes a release has it, so what GitHub packs is without, and so is what is compared with that.
+    """
 
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"open-maker-{version}.tar.gz"
@@ -416,10 +420,24 @@ def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path,
         extra = []
         if (root / "tools/build_rays.py").is_file():
             show("uv", "run", "--locked", "--script", "tools/build_rays.py", work, folder=root)
+            if sign_as:
+                show("/usr/bin/codesign", "--force", "--timestamp", "--options", "runtime", "--sign", sign_as, *map(str, sorted(Path(work).glob("trace-*-macos.so"))))
             extra = [f"--prefix=open-maker-{version}/open_maker/parts/", *(f"--add-file={path}" for path in sorted(Path(work).glob("trace-*.so")))]
         run("git", "archive", "--format=tar.gz", *extra, f"--prefix=open-maker-{version}/", f"--output={archive}", commit, "--", ".", ":(exclude)desktop", *(f":(exclude)docs/{name}" for name in ("brand", "gallery", "made")), folder=root)
     shutil.copy(root / "install.sh", out / "install.sh")
     sign_list(version, what, key, out, at or time.gmtime(), opened)
+
+
+def developer_id(root: Path) -> str:
+    """Whose signature the app gets: what desktop/signed.yml says. Nothing where there is no app to make."""
+
+    signed = root / "desktop" / "signed.yml"
+    if not signed.is_file():
+        return ""
+    found = re.search(r"^  identity: (.+)$", signed.read_text(encoding="utf-8"), re.MULTILINE)
+    if not found:
+        raise SystemExit("desktop/signed.yml names no identity, so Apple would refuse the app.")
+    return found[1]
 
 
 def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time, opened: dict[str, str] | None = None, window: int = 0, *, approved: dict[str, str] | None = None) -> None:
