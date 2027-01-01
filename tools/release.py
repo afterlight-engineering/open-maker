@@ -8,7 +8,8 @@ goes into CHANGELOG.md by hand. The second is for `main` as GitHub has it then, 
 
 The installer for Windows and the package for Linux can't be made on a Mac. GitHub makes both for each pull request
 (`.github/workflows/windows-installer.yml` and `linux-installer.yml`). `--run` names that run. `--tried` is the SHA-256 of the installer for
-Windows that somebody has installed on a real computer, and `--tried-linux` that of the package for Linux. They are fetched from there, and
+Windows that somebody has installed on a real computer, and `--tried-linux` that of the package for Linux. `ci` instead of a checksum takes the
+file that GitHub's own test installed, started and removed in that run: it notes the checksum before, and compares it after. They are fetched from there, and
 nothing else is taken: not another run, not one of somebody else's copy of Open Maker, and not another file than the one that was tried.
 A release without one of them has to be asked for with `--without-linux` or `--only-mac`, because its download leads nowhere then.
 
@@ -71,8 +72,9 @@ def main() -> None:
     parser.add_argument("--what", action="append", help="something new, in one plain sentence; may be given several times")
     parser.add_argument("--number", action="store_true", help="only write the number into the code, for the pull request")
     parser.add_argument("--run", "--windows", metavar="RUN", help="the number of the run on GitHub that made the apps for Windows and Linux, for the last commit of the pull request")
-    parser.add_argument("--tried", metavar="SHA256", help="the checksum of the installer for Windows that somebody tried on a real computer")
-    parser.add_argument("--tried-linux", metavar="SHA256", help="the checksum of the package for Linux that somebody tried on a real computer")
+    parser.add_argument("--tried", metavar="SHA256", help="the checksum of the installer for Windows that somebody tried on a real computer, or ci for the one that GitHub's test installed")
+    parser.add_argument("--tried-linux", metavar="SHA256", help="the checksum of the package for Linux that somebody tried on a real computer, or ci for the one that GitHub's test installed")
+    parser.add_argument("--approval-helper", type=Path, help="a program that asks somebody to approve exactly this build, and then gives the passphrase to ssh-add")
     parser.add_argument("--without-linux", action="store_true", help="with Windows and without Linux. Its download leads nowhere then")
     parser.add_argument("--only-mac", action="store_true", help="without Windows and Linux. The button in the README leads nowhere then")
     parser.add_argument("--code", type=Path, metavar="FOLDER", help="what GitHub makes the two of: the code and a list that nobody has signed, into this folder")
@@ -122,11 +124,27 @@ def main() -> None:
             raise SystemExit("The apps for Windows and Linux have two different numbers, so they are not of one run. Nothing was done.")
         (at,) = numbers
         signed_by = fits(ROOT, given.key, first)
-        with unlocked(given.key) as opened:
-            make(given.version, given.what, out, first, signed_by, given.key, opened, at, apps)
+        build = head = ""
+        approved = {}
+        if given.approval_helper:
+            if set(apps) != {WINDOWS, LINUX}:
+                raise SystemExit("Automatic approval needs both tested installers.")
+            approved = {app.name: checksum(app) for app in apps.values()}
+            head = run("git", "rev-parse", "HEAD")
+            build = " ".join([given.version, head, given.run, approved[apps[WINDOWS].name], approved[apps[LINUX].name]])
+            what_is_left_to_test(checked(ROOT))
+            if run("git", "rev-parse", "HEAD") != head:
+                raise SystemExit("The release commit changed during testing.")
+            print(f"Approve Open Maker {given.version} at {head}, CI {given.run}.", *[f"{name} SHA-256 {digest}" for name, digest in approved.items()], sep="\n")
+            print("The app for the Mac is made of this commit after the approval, so it has no checksum yet.")
+        with unlocked(given.key, given.approval_helper, build) as opened:
+            if head:
+                still(head, ROOT)
+            make(given.version, given.what, out, first, signed_by, given.key, opened, at, apps, approved, head)
 
     print(f"\nVersion {given.version} is in {out.relative_to(ROOT)}. Nothing is published yet.\n")
-    say_how(given.version)
+    if not given.approval_helper:
+        say_how(given.version)
 
 
 def say_how(version: str) -> None:
@@ -137,10 +155,11 @@ def say_how(version: str) -> None:
             print(f"    cd {ROOT} && {' && '.join(commands)}\n")
 
 
-def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, key: Path, opened: dict[str, str], at: time.struct_time, apps: dict[str, Path]) -> None:
+def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, key: Path, opened: dict[str, str], at: time.struct_time, apps: dict[str, Path], approved: dict[str, str], commit: str = "") -> None:
     """Nothing in the repository changes before everything is tested. So one can always begin again."""
 
-    what_is_left_to_test(checked(ROOT))
+    if not approved:
+        what_is_left_to_test(checked(ROOT))
 
     installer = ROOT / "install.sh"
     installer.write_text(SIGNED_BY.sub(f"  signed_by='{signed_by}'", installer.read_text(encoding="utf-8")), encoding="utf-8")
@@ -156,14 +175,16 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
         made = Path(held) / version
         made.mkdir()
         public = key.with_name(f"{key.name}.pub")
-        pack(ROOT, version, what, public, made, at, opened)
+        pack(ROOT, version, what, public, made, at, opened, commit or "HEAD")
         if (ROOT / "desktop" / "release.sh").is_file():
             print("Making the app")
             show("sh", "desktop/release.sh", str(made))
             show("uv", "run", "python", "tools/in_the_apps.py", str(ROOT / "desktop" / "release.noindex" / "mac-arm64" / "Open Maker.app"))  # nothing in it that nobody knows of
             for app in apps.values():
                 shutil.copy(app, made)
-            sign_list(version, what, public, made, at, opened, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
+            if commit:
+                still(commit, ROOT)  # the app for the Mac was made of this folder in the meantime
+            sign_list(version, what, public, made, at, opened, approved=approved, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
             under_one_name(version, made, MAC, *apps)
         print("Installing it once, in a folder of its own")
         try_it(made, Path(held) / "home")
@@ -171,6 +192,13 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
         shutil.move(made, out)
     (out.parent / f"notes-{version}.md").write_text(notes(ROOT, version), encoding="utf-8")
     show("git", "tag", f"v{version}")
+
+
+def still(commit: str, root: Path) -> None:
+    """An approval is for one commit, and the answer may take minutes. So this looks again whether the folder is that commit, and no file in it another one."""
+
+    if run("git", "rev-parse", "HEAD", folder=root) != commit or run("git", "status", "--porcelain", folder=root):
+        raise SystemExit(f"This folder isn't what was approved any more, which was {commit}. Nothing is published. Look at what has changed, and start again.")
 
 
 def what_is_left_to_test(done: set[str]) -> None:
@@ -297,11 +325,15 @@ def fits(root: Path, key: Path, first: bool = False) -> str:
 
 
 @contextlib.contextmanager
-def unlocked(key: Path) -> Iterator[dict[str, str]]:
+def unlocked(key: Path, helper: Path | None = None, build: str = "") -> Iterator[dict[str, str]]:
     """Ask for the passphrase now, not after minutes of tests. The open key lies in memory only, and only until the end.
 
     It is held by an agent of its own, which lives as long as the small program that it started. That one waits for this
     program, so both are gone when this one ends, also when it is killed.
+
+    With a ``helper``, nobody types it here. ssh-add starts that program, which is told in OM_BUILD what is about to be signed: the version, the
+    commit, the run and both checksums. It gives the passphrase only once somebody has approved that, and then leaves a file at OM_APPROVED.
+    When that file is there already it has to end without an answer: the passphrase was wrong, and ssh-add would ask for it forever.
     """
 
     with tempfile.TemporaryDirectory(prefix="om-") as held:
@@ -311,8 +343,16 @@ def unlocked(key: Path) -> Iterator[dict[str, str]]:
         try:
             while not door.exists() and held_by.poll() is None:
                 time.sleep(0.02)
-            if subprocess.run(["/usr/bin/ssh-add", "-q", str(key)], env=opened, check=False).returncode:
+            ask = opened.copy()
+            proof = Path(held) / "approved"
+            if helper:
+                ask.update(SSH_ASKPASS=str(helper), SSH_ASKPASS_REQUIRE="force", OM_BUILD=build, OM_APPROVED=str(proof))
+            if subprocess.run(["/usr/bin/ssh-add", "-q", str(key)], env=ask, check=False).returncode:
+                if helper:
+                    raise SystemExit("The release key stayed locked. Check release approval and the saved passphrase before resuming.")
                 raise SystemExit("The key did not open: that was not its passphrase. Nothing was done, and you can start again.")
+            if helper and not proof.is_file():
+                raise SystemExit("No approval was recorded. Check that the signing key needs a passphrase.")
             yield opened
         finally:
             subprocess.run(["/usr/bin/ssh-add", "-q", "-D"], env=opened, check=False)  # forgotten at once
@@ -366,7 +406,7 @@ def set_number(root: Path, version: str) -> None:
             lock.write_text(json.dumps(held, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None) -> None:
+def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time | None = None, opened: dict[str, str] | None = None, commit: str = "HEAD") -> None:
     """What `install.sh` fetches: the code as it is committed, and the list that names it."""
 
     out.mkdir(parents=True, exist_ok=True)
@@ -377,12 +417,12 @@ def pack(root: Path, version: str, what: list[str], key: Path | None, out: Path,
         if (root / "tools/build_rays.py").is_file():
             show("uv", "run", "--locked", "--script", "tools/build_rays.py", work, folder=root)
             extra = [f"--prefix=open-maker-{version}/open_maker/parts/", *(f"--add-file={path}" for path in sorted(Path(work).glob("trace-*.so")))]
-        run("git", "archive", "--format=tar.gz", *extra, f"--prefix=open-maker-{version}/", f"--output={archive}", "HEAD", "--", ".", ":(exclude)desktop", *(f":(exclude)docs/{name}" for name in ("brand", "gallery", "made")), folder=root)
+        run("git", "archive", "--format=tar.gz", *extra, f"--prefix=open-maker-{version}/", f"--output={archive}", commit, "--", ".", ":(exclude)desktop", *(f":(exclude)docs/{name}" for name in ("brand", "gallery", "made")), folder=root)
     shutil.copy(root / "install.sh", out / "install.sh")
     sign_list(version, what, key, out, at or time.gmtime(), opened)
 
 
-def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time, opened: dict[str, str] | None = None, window: int = 0) -> None:
+def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time, opened: dict[str, str] | None = None, window: int = 0, *, approved: dict[str, str] | None = None) -> None:
     """The list names every file that lies there by now, so the app can trust it as well.
 
     ``window``: the number of the app's window (desktop/package.json). Only when that is higher does somebody's app fetch the new one.
@@ -391,13 +431,16 @@ def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: ti
     for signed in (out / "latest", out / "latest.sig"):
         signed.unlink(missing_ok=True)
     archive = out / f"open-maker-{version}.tar.gz"
+    hashes = {file.name: checksum(file) for file in sorted(out.iterdir())}
+    if approved and not approved.items() <= hashes.items():
+        raise SystemExit("A tested installer changed after approval. Nothing will be signed for publication.")
     lines = [
         f"version {version}",
         f"number {time.strftime('%Y%m%d%H%M%S', at)}",  # which of two is newer
         f"date {time.strftime('%Y-%m-%d', at)}",
-        f"sha256 {checksum(archive)}",
+        f"sha256 {hashes[archive.name]}",
         *([f"window {window}"] if window else []),
-        *(f"file {checksum(file)} {file.name}" for file in sorted(out.iterdir())),
+        *(f"file {digest} {name}" for name, digest in hashes.items()),
         *(f"what {' '.join(one.split())}" for one in what),
     ]
     (out / "latest").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
@@ -418,7 +461,7 @@ def made_by_github(number: str, tried: str, version: str, root: Path, into: Path
     """The app of that run for Windows or Linux, in an empty folder. The run has to be ours, green, and of exactly the files that are here, the app's
     own included: those aren't in the archive that lies beside the installer. And it has to be the file that somebody tried."""
 
-    if not number.isdigit() or not re.fullmatch(r"[0-9a-f]{64}", tried):
+    if not number.isdigit() or (tried != "ci" and not re.fullmatch(r"[0-9a-f]{64}", tried)):
         raise SystemExit("--run takes the number of a run on GitHub, and --tried and --tried-linux the SHA-256 of the file that somebody tried, 64 letters long.")
     seen = ask_github(f"actions/runs/{number}")
     wrong = [
@@ -434,10 +477,20 @@ def made_by_github(number: str, tried: str, version: str, root: Path, into: Path
     if wrong:
         raise SystemExit(f"The run {number} can't be taken: {' and '.join(wrong)}. Nothing was done.")
     name, what = BY_GITHUB[which]
+    if tried == "ci":
+        jobs = ask_github(f"actions/runs/{number}/jobs?per_page=100")["jobs"]
+        tested = [job["conclusion"] for job in jobs if job["name"] == f"Installer for {name.title()} / made and tried"]
+        if tested != ["success"]:
+            raise SystemExit(f"The installation test for {name} did not pass.")
     print(f"Fetching the {what}, some hundred megabytes")
     show("gh", "run", "download", number, "--repo", REPO, "--name", name, "--dir", str(into / name))
     app = into / name / CALLED[which].format(version)
-    if not app.is_file() or checksum(app) != tried:
+    if tried == "ci":
+        receipt = app.parent / "tested.sha256"
+        if not receipt.is_file() or receipt.is_symlink():
+            raise SystemExit(f"The installation test for {name} left no checksum.")
+        tried = receipt.read_text(encoding="ascii").strip().lower()
+    if not app.is_file() or app.is_symlink() or checksum(app) != tried:
         raise SystemExit(f"The {what} of this run is not the file that somebody tried. Nothing was done.")
     return app
 
@@ -473,7 +526,8 @@ def under_one_name(version: str, made: Path, *names: str) -> None:
 
 
 def checksum(file: Path) -> str:
-    return hashlib.sha256(file.read_bytes()).hexdigest()
+    with file.open("rb") as data:
+        return hashlib.file_digest(data, "sha256").hexdigest()
 
 
 def try_it(made: Path, home: Path) -> None:

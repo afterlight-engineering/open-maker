@@ -45,6 +45,8 @@ jobs:
           OPEN_MAKER_SIGNED: ${{ github.workspace }}/made
       - name: Everything in it stands in our lists, and the texts of the licences lie in it
         run: uv run --no-project --python "$(cat .python-version)" python tools/in_the_apps.py desktop/release.noindex/linux-unpacked
+      - name: Note its checksum, before anything tries it
+        run: sha256sum desktop/release.noindex/Open-Maker-*-linux-*.deb > tried.sha256
       - name: On an Ubuntu with nothing else in it, the package brings every library that its window needs
         run: |
           # This computer has many more programs than somebody's may have, so a library that we forgot would be there anyway (#115).
@@ -85,7 +87,11 @@ jobs:
           sudo apt-get remove -y -qq "$(dpkg-deb -f desktop/release.noindex/Open-Maker-*-linux-*.deb Package)"
           if [ -e "/opt/Open Maker" ] || command -v open-maker-app; then echo "::error::It does not go when it is removed."; exit 1; fi
       - name: The file, and the list that is inside it
-        run: mkdir out && cp desktop/release.noindex/Open-Maker-*-linux-*.deb made/latest made/*.tar.gz out
+        run: |
+          sha256sum --check tried.sha256
+          mkdir out
+          cut -d ' ' -f 1 tried.sha256 > out/tested.sha256
+          cp desktop/release.noindex/Open-Maker-*-linux-*.deb made/latest made/*.tar.gz out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
