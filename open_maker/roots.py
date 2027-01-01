@@ -54,16 +54,21 @@ def is_design(folder: Path) -> bool:
     return (folder / "design.json").is_file()
 
 
-def walk(folder: Path, but: set[Path] = frozenset(), most: int = MOST) -> Iterator[Path]:  # type: ignore[assignment]
-    """The folder of each design in it, those that lie further up first. ``but``: folders that stand in the list by themselves."""
+def walk(folder: Path, but: set[Path] = frozenset(), most: int = MOST, strict: bool = False) -> Iterator[Path]:  # type: ignore[assignment]
+    """The folder of each design in it, those that lie further up first. ``but``: folders that stand in the list by themselves.
+    ``strict``: it is an ``OSError`` when not all of it can be read."""
 
     level = [folder]
     while level:
         deeper: list[Path] = []
         for one in level:
+            if strict:
+                next(one.iterdir(), None)  # one that can't be read says so here. Below it would only look empty
             for path in folders_in(one):
                 most -= 1
                 if most < 0:
+                    if strict:
+                        raise OSError("more folders than are read")
                     return
                 if is_design(path):
                     yield path

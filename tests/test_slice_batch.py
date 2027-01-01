@@ -446,7 +446,7 @@ def test_startup_removes_orphans_and_keeps_the_last_slice_even_in_trash(maker: M
     restarted = Maker(maker.designs.folder, maker.settings.folder)
     try:
         assert set(cache.rglob("*.3mf")) == wanted
-        assert len(list(cache.iterdir())) == 3
+        assert len(list(cache.iterdir())) == 4  # the receipt of the one that was moved away stays: it may come back
         assert (design.folder / "2/sliced.gcode.3mf").is_file()
         assert (older / "latest.json").is_file()
         SavedSlice.sweep(restarted.settings.folder, restarted.designs)
@@ -498,3 +498,58 @@ def test_sweep_leaves_unrelated_files_and_damaged_receipts_alone(maker: Maker, e
     assert receipt.read_text() == broken
     assert len(list(slot.glob("*.3mf"))) == 2
     assert list(orphan.iterdir()) == [orphan / "mine.3mf"]
+
+
+def test_a_single_plate_has_no_copies_so_its_review_stays(maker: Maker, engine: Plates) -> None:
+    first = dict(request_for(maker, 2), plate=1)
+    del first["all_plates"]
+    design = maker.designs.open(first["design"])
+    saved = maker.post(f"{PRINT}/slice", first)["saved"]
+    assert maker.post(f"{PRINT}/slice", second_version(maker, first))["saved"]
+    SavedSlice.sweep(maker.settings.folder, maker.designs)
+    maker.designs.show(design, 1)
+    assert maker.post(f"{PRINT}/status", {"design": design.id, "number": 1, "saved": saved})["state"] == "done"
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_a_folder_that_comes_back_can_be_sliced_again(maker: Maker, engine: Plates, tmp_path: Path, interrupted: bool) -> None:
+    drive = tmp_path / "Drive"
+    drive.mkdir()
+    root = maker.roots.add(str(drive))["root"]
+    request = request_for(maker, 2)
+    maker.post("/api/folders/put", {"designs": [request["design"]], "root": root, "path": ""})
+    saved = maker.post(f"{PRINT}/slice", request)["saved"]
+    (receipt,) = (maker.settings.folder / "slices").rglob("latest.json")
+    if interrupted:
+        receipt.write_text(json.dumps({"previous": {}, "pending": json.loads(receipt.read_bytes())}))
+    maker.roots.remove(root)
+    SavedSlice.sweep(maker.settings.folder, maker.designs)
+    assert not list(receipt.parent.glob("*.3mf"))
+    maker.roots.add(str(drive))
+    with pytest.raises(MakerError, match="latest slice"):
+        maker.post(f"{PRINT}/status", {"design": request["design"], "number": 1, "saved": saved})
+    assert maker.post(f"{PRINT}/slice", dict(request, brim=False))["saved"]
+
+
+@pytest.mark.parametrize("shut", ["Kitchen", "the design", ".deleted"])
+def test_sweep_waits_for_a_folder_that_cannot_be_read(maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch, shut: str) -> None:
+    request = request_for(maker, 2)
+    assert maker.post(f"{PRINT}/slice", request)["saved"]
+    design = maker.designs.open(request["design"])
+    if shut == "Kitchen":
+        (maker.designs.folder / shut).mkdir()
+        design.folder.rename(maker.designs.folder / shut / design.folder.name)
+    elif shut == ".deleted":
+        maker.designs.delete(design)
+    closed = design.folder if shut == "the design" else maker.designs.folder / shut
+    read = Path.iterdir
+
+    def iterdir(path: Path) -> object:
+        if path == closed:
+            raise PermissionError(path)
+        return read(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "iterdir", iterdir)
+        SavedSlice.sweep(maker.settings.folder, maker.designs)
+    assert len(list((maker.settings.folder / "slices").rglob("*.3mf"))) == 2

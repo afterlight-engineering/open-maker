@@ -701,13 +701,30 @@ class Designs:
 
     def projects_with_trash(self) -> dict[str, Path]:
         """A design can still use its saved slice when it comes back from Deleted."""
-        projects = self._named(whole=True)
+        projects = self._named()
         for box in self._all_boxes():
             design = _read(box, "deleted.json").get("design")
             (project,) = _designs_in(box)
             if isinstance(design, str) and _ID.fullmatch(design):
                 projects.setdefault(design, project)
         return projects
+
+    def all_there(self) -> bool:
+        """Whether every folder was read, also those of *Deleted*. Only then is a design that wasn't found really gone."""
+
+        roots = self.roots
+        if self.reading or any(not root.folder.is_dir() or self.gone(root) for root in roots):
+            return False
+        try:
+            for root in roots:
+                others = {one.folder for one in roots if one is not root}
+                for top in (root.folder, root.folder / self.DELETED):
+                    if top.exists():
+                        for _ in walk(top, others, strict=True):
+                            pass
+        except OSError:
+            return False
+        return True
 
     @writes
     def bring_back(self, key: Any) -> str:
