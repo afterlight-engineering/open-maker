@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree
@@ -19,9 +21,12 @@ from test_printers import A1, MINI
 from test_slice_review import CODE, PRINT, sliced
 from test_slicing_plates import bridge
 
+from open_maker.engine import Drawing
 from open_maker.engine.errors import MakerError
+from open_maker.engine.geometry import binary_stl
 from open_maker.printing.jobs import Artifacts
 from open_maker.printing.registry import Registry
+from open_maker.printing.saved import SavedSlice
 from open_maker.server import Maker
 
 
@@ -86,6 +91,13 @@ def request_for(maker: Maker, count: int = 5) -> dict:
     parts = tuple(Part(f"Panel {i}", box_of((0, 0, i * 4), (180, 180, i * 4 + 3))) for i in range(count))
     design = kept_in(maker, parts, "Tall box")
     return {"design": design.id, "number": 1, "all_plates": True, "process": {"wall_loops": 4}, "brim": True, "supports": False}
+
+
+def second_version(maker: Maker, request: dict) -> dict:
+    parts = tuple(Part(f"Panel {i}", box_of((0, 0, i * 4), (190, 190, i * 4 + 3))) for i in range(2))
+    triangles = [triangle for part in parts for triangle in part.triangles]
+    maker.designs.add(maker.designs.open(request["design"]), Drawing("PARAMS = {}", {}, {}, triangles, binary_stl(triangles), (), parts), "Second")
+    return dict(request, number=2)
 
 
 @pytest.mark.parametrize(("override", "expected"), [({}, [False, True]), ({"supports": False}, [False, False]), ({"supports": True}, [True, True])])
@@ -369,3 +381,120 @@ def test_copy_keeps_an_externally_edited_file(maker: Maker, engine: Plates) -> N
     (original.folder / "1/sliced.gcode.3mf").write_bytes(b"mine")
     copy = maker.designs.duplicate(original)
     assert (copy.folder / "1/sliced.gcode.3mf").read_bytes() == b"mine"
+
+
+@pytest.mark.parametrize("batch", [True, False])
+def test_only_the_last_successful_slice_keeps_private_plates(maker: Maker, engine: Plates, batch: bool) -> None:
+    first = request_for(maker, 2)
+    design = maker.designs.open(first["design"])
+    saved = maker.post(f"{PRINT}/slice", first)["saved"]
+    cache = maker.settings.folder / "slices"
+    original = set(cache.rglob("*.3mf"))
+    printable = design.folder / "1/sliced.gcode.3mf"
+    before = printable.read_bytes()
+    second = second_version(maker, first)
+    if not batch:
+        del second["all_plates"]
+        second["plate"] = 1
+    target = design.folder / "2/sliced.gcode.3mf"
+    target.write_bytes(b"mine")
+    assert maker.post(f"{PRINT}/slice", second)["saved"] is False
+    assert set(cache.rglob("*.3mf")) == original
+    target.unlink()
+    assert maker.post(f"{PRINT}/slice", second)["saved"]
+    assert len(list(cache.rglob("*.3mf"))) == (2 if batch else 0)
+    assert not any(path.exists() for path in original)
+    assert printable.read_bytes() == before
+    assert not (maker.designs.duplicate(design).folder / "1/sliced.gcode.3mf").exists()
+
+    maker.designs.show(design, 1)
+    with pytest.raises(MakerError, match="latest slice") as expired:
+        maker.post(f"{PRINT}/status", {"design": design.id, "number": 1, "saved": saved})
+    assert expired.value.code == "saved_slice_changed"
+    # The same jobs may still be in memory. Saving them again must put the plates back.
+    assert maker.post(f"{PRINT}/slice", first)["saved"]
+    assert set(cache.rglob("*.3mf")) == original
+    assert target.exists()
+    assert maker.post(f"{PRINT}/slice", dict(first, brim=False))["saved"]
+    assert printable.read_bytes() != before
+
+
+def test_startup_removes_orphans_and_keeps_the_last_slice_even_in_trash(maker: Maker, engine: Plates, tmp_path: Path) -> None:
+    cache = maker.settings.folder / "slices"
+    first = request_for(maker, 2)
+    design = maker.designs.open(first["design"])
+    second = second_version(maker, first)
+    assert maker.post(f"{PRINT}/slice", second)["saved"]
+    (older,) = cache.iterdir()
+    backup = tmp_path / "old-batch"
+    shutil.copytree(older, backup)
+    maker.designs.show(design, 1)
+    assert maker.post(f"{PRINT}/slice", first)["saved"]
+    # Recreate the two full receipts left by earlier releases.
+    shutil.copytree(backup, older, dirs_exist_ok=True)
+    os.utime(older / "latest.json", (1, 1))
+    trash = request_for(maker, 2)
+    assert maker.post(f"{PRINT}/slice", trash)["saved"]
+    maker.designs.delete(maker.designs.open(trash["design"]))
+    wanted = set(cache.rglob("*.3mf")) - set(older.glob("*.3mf"))
+    assert len(wanted) == 4
+    stray = next(iter(wanted)).with_name("a" * 64 + ".3mf")
+    stray.write_bytes(b"interrupted save")
+    gone = request_for(maker, 2)
+    assert maker.post(f"{PRINT}/slice", gone)["saved"]
+    maker.designs.open(gone["design"]).folder.rename(tmp_path / "moved-away")
+    restarted = Maker(maker.designs.folder, maker.settings.folder)
+    try:
+        assert set(cache.rglob("*.3mf")) == wanted
+        assert len(list(cache.iterdir())) == 3
+        assert (design.folder / "2/sliced.gcode.3mf").is_file()
+        assert (older / "latest.json").is_file()
+        SavedSlice.sweep(restarted.settings.folder, restarted.designs)
+        assert set(cache.rglob("*.3mf")) == wanted
+    finally:
+        restarted.folder.close()
+        restarted.slicing.close()
+        restarted.engine.close()
+
+
+def test_sweep_waits_for_a_missing_drive(maker: Maker, engine: Plates, tmp_path: Path) -> None:
+    drive = tmp_path / "Drive"
+    drive.mkdir()
+    root = maker.roots.add(str(drive))["root"]
+    request = request_for(maker, 2)
+    assert maker.post(f"{PRINT}/slice", request)["saved"]
+    maker.post("/api/folders/put", {"designs": [request["design"]], "root": root, "path": ""})
+    drive.rename(tmp_path / "offline")
+    SavedSlice.sweep(maker.settings.folder, maker.designs)
+    assert len(list((maker.settings.folder / "slices").rglob("*.3mf"))) == 2
+
+
+def test_temporary_design_folder_does_not_clear_the_usual_one(maker: Maker, engine: Plates, tmp_path: Path) -> None:
+    assert maker.post(f"{PRINT}/slice", request_for(maker, 2))["saved"]
+    maker.settings.set(designs={"folder": str(maker.designs.folder)})
+    other = tmp_path / "other"
+    other.mkdir()
+    temporary = Maker(other, maker.settings.folder)
+    try:
+        assert len(list((maker.settings.folder / "slices").rglob("*.3mf"))) == 2
+    finally:
+        temporary.folder.close()
+        temporary.slicing.close()
+        temporary.engine.close()
+
+
+def test_sweep_leaves_unrelated_files_and_damaged_receipts_alone(maker: Maker, engine: Plates) -> None:
+    assert maker.post(f"{PRINT}/slice", request_for(maker, 2))["saved"]
+    cache = maker.settings.folder / "slices"
+    (slot,) = cache.iterdir()
+    receipt = slot / "latest.json"
+    broken = json.dumps({**json.loads(receipt.read_bytes()), "setup": None})
+    receipt.write_text(broken)
+    orphan = cache / ("a" * 64)
+    orphan.mkdir()
+    (orphan / "mine.3mf").write_bytes(b"mine")
+    (orphan / ("b" * 64 + ".3mf")).write_bytes(b"interrupted")
+    SavedSlice.sweep(maker.settings.folder, maker.designs)
+    assert receipt.read_text() == broken
+    assert len(list(slot.glob("*.3mf"))) == 2
+    assert list(orphan.iterdir()) == [orphan / "mine.3mf"]

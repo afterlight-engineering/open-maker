@@ -699,6 +699,16 @@ class Designs:
     def _all_boxes(self) -> list[Path]:
         return [box for root in self.roots if not self.gone(root) for box in self.boxes(root)]
 
+    def projects_with_trash(self) -> dict[str, Path]:
+        """A design can still use its saved slice when it comes back from Deleted."""
+        projects = self._named(whole=True)
+        for box in self._all_boxes():
+            design = _read(box, "deleted.json").get("design")
+            (project,) = _designs_in(box)
+            if isinstance(design, str) and _ID.fullmatch(design):
+                projects.setdefault(design, project)
+        return projects
+
     @writes
     def bring_back(self, key: Any) -> str:
         """To where it was. If its folder is gone it comes to the others, and if its place is taken it gets one beside that."""

@@ -1,9 +1,10 @@
-"""One finished slice per version. Never trust a project file as evidence of a prior review."""
+"""One printable file per version and one cached review per design."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 from contextlib import suppress
 from io import BytesIO
@@ -12,14 +13,17 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from ..designs import inside
 from ..engine.errors import MakerError
+from ..roots import folders_in
 from ..system import put
 from ..words import understood
 from .jobs import MAX_RETAINED, Artifact, Review, snapshot
 from .slicers import multiplate
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
+
+    from ..designs import Designs
 
 
 def changed() -> MakerError:
@@ -37,10 +41,26 @@ def _matches(path: Path, digest: str) -> bool:
         return hashlib.file_digest(source, "sha256").hexdigest() == digest
 
 
+def _remove_copies(cache: Path, keep: set[str]) -> None:
+    for path in cache.iterdir():
+        if re.fullmatch(r"[0-9a-f]{64}\.3mf", path.name) and path.stem not in keep:
+            with suppress(OSError):
+                inside(cache, path.name).unlink()
+
+
+def _plates(record: dict[str, Any]) -> list[str]:
+    if "setup" not in record:  # Only the proof of ownership remains.
+        return []
+    if not isinstance(record["setup"], dict):
+        raise changed()
+    return [row["digest"] for row in record["rows"]] if record["setup"].get("all_plates") else []
+
+
 class SavedSlice:
     """Keep the printable file with the model and the trusted receipt in app settings."""
 
     def __init__(self, settings: Path, design: str, folder: Path) -> None:
+        self.settings, self.design = settings, design
         # macOS may spell the same project root /var or /private/var.
         # Resolve only the root. Keep refusing links within the project.
         self.folder = inside(folder.parent.parent.resolve(), folder.parent.name, folder.name)
@@ -51,7 +71,7 @@ class SavedSlice:
     def _read(self) -> dict[str, Any]:
         if not self.receipt.exists():
             return {}
-        if self.receipt.stat().st_size > 8 * 1024**2 + 64:
+        if not self.receipt.is_file() or self.receipt.stat().st_size > 8 * 1024**2 + 64:
             raise changed()
         value = understood(self.receipt.read_bytes())
         if not isinstance(value, dict):
@@ -67,6 +87,61 @@ class SavedSlice:
         return value
 
     @classmethod
+    def _versions(cls, settings: Path, design: str, project: Path) -> Iterator[SavedSlice]:
+        for folder in folders_in(project):
+            if re.fullmatch(r"[1-9][0-9]*", folder.name):
+                with suppress(OSError):
+                    store = cls(settings, design, folder)
+                    if store.cache.is_dir():
+                        yield store
+
+    def _retire(self, record: dict[str, Any]) -> None:
+        # Keep enough to recognise our printable file for duplication or replacement.
+        if "id" in record:
+            receipt = {"archive": record["archive"], "digest": record["digest"]}
+            put(self.receipt, json.dumps(receipt).encode(), 0o600)
+        _remove_copies(self.cache, set())
+
+    @staticmethod
+    def _keep_latest(stores: list[SavedSlice]) -> None:
+        # Older releases kept every batch. The last one saved may have a lower version number.
+        stores.sort(key=lambda store: store.receipt.stat().st_mtime_ns if store.receipt.exists() else 0, reverse=True)
+        kept = False
+        for store in stores:
+            with suppress(OSError, ValueError, KeyError, TypeError):
+                record = store._read()
+                if not kept and "id" in record and store._file(record["archive"]).is_file():
+                    _remove_copies(store.cache, set(_plates(record)))
+                    kept = True
+                else:
+                    store._retire(record)
+
+    @classmethod
+    def sweep(cls, settings: Path, designs: Designs) -> None:
+        """Remove unclaimed copies only when all the design folders are available."""
+        with suppress(OSError, ValueError):
+            root = inside(settings.resolve(), "slices")
+            if not root.is_dir():
+                return
+            with designs.held(), designs._alone():
+                left = {path for path in folders_in(root) if re.fullmatch(r"[0-9a-f]{64}", path.name)}
+                if not left:
+                    return
+                for design, project in designs.projects_with_trash().items():
+                    stores = list(cls._versions(settings, design, project))
+                    left.difference_update(store.cache for store in stores)
+                    cls._keep_latest(stores)
+                    if not left:
+                        return
+                if designs.reading or any(not one.folder.is_dir() or designs.gone(one) for one in designs.roots):
+                    return
+                for cache in left:
+                    with suppress(OSError):
+                        _remove_copies(cache, set())
+                        inside(cache, "latest.json").unlink(missing_ok=True)
+                        cache.rmdir()
+
+    @classmethod
     def owned(cls, settings: Path, design: str, folder: Path) -> tuple[Path, ...]:
         """Only a matching local receipt identifies a generated file and its private copies."""
         try:
@@ -75,8 +150,7 @@ class SavedSlice:
             target = store._file(record["archive"])
             if not _matches(target, record["digest"]):
                 return ()
-            rows = record["rows"] if isinstance(record.get("setup"), dict) and record["setup"].get("all_plates") else []
-            copies = tuple(inside(store.cache, row["digest"] + ".3mf") for row in rows)
+            copies = tuple(inside(store.cache, digest + ".3mf") for digest in _plates(record))
             return target, *copies, store.receipt
         except (OSError, ValueError, KeyError, TypeError):
             return ()
@@ -142,14 +216,17 @@ class SavedSlice:
                 old = self._file(not archive)
                 if _matches(old, previous["digest"]):
                     old.unlink()
-            keep = {row["digest"] for row in rows} if batch else set()
-            for row in previous.get("rows", []):
-                if row["digest"] not in keep:
-                    inside(self.cache, row["digest"] + ".3mf").unlink(missing_ok=True)
+            _remove_copies(self.cache, {row["digest"] for row in rows} if batch else set())
+        for store in self._versions(self.settings, self.design, self.folder.parent):
+            if store.cache != self.cache:
+                with suppress(OSError, ValueError, KeyError, TypeError):
+                    store._retire(store._read())
         return record["id"]
 
     def open(self, saved: str) -> dict[str, Any]:
         record = self._read()
+        if "digest" in record and "id" not in record:
+            raise MakerError(409, "saved_slice_changed", "Only the latest slice of this design can be reopened. Slice this version again to review it.")
         if not saved or record.get("id") != saved or not _matches(self._file(record["archive"]), record["digest"]):
             raise changed()
         self.record = record

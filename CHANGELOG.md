@@ -1,5 +1,9 @@
 # What changed
 
+## Not released yet
+
+- **Saved slices take far less space.** Open Maker keeps its own copies of the plates only for the newest slice of each design. Older copies are cleared when the app starts. The printable files in your project folders stay.
+
 ## 0.3.2, December 2026
 
 - **Designs can have more than twelve named parts.** You can preview, save and export each piece by name. Large designs still need to fit within the available drawing time and memory.
