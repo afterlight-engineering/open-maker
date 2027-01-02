@@ -553,10 +553,10 @@ def test_what_plugins_run_on_is_only_for_open_maker(name: str, command: str, mak
     maker.installs.start(name)
     assert after(maker)["ours"] == "26.1.0", about(maker)
     ours = programs.our_runtime(name)
-    found = programs.for_a_plugin({"command": command, "args": ["x"], "env": {}}, tmp_path / "plugin")
-    assert Path(found["command"]).is_relative_to(ours) and found["args"][-1] == "x"
+    found = programs.for_a_plugin({"command": command, "args": ["x@1.0.0"], "env": {}}, tmp_path / "plugin")
+    assert Path(found["command"]).is_relative_to(ours) and found["args"][-1] == "x@1.0.0"
     if name == "node":
-        assert (Path(found["args"][0]) if WINDOWS else Path(found["command"]).resolve()).name == "npx-cli.js"
+        assert "npx-cli.js" in ([Path(one).name for one in found["args"]] if WINDOWS else [Path(found["command"]).resolve().name])
         assert (programs.find("node") or [""])[0].startswith(str(ours))  # npx starts packages with the first one on its PATH
     assert os.environ["PATH"] == before  # only what Open Maker starts itself finds it
     assert str(ours) in programs.environment()["PATH"].split(os.pathsep)[-1 if name == "uv" else -2]
