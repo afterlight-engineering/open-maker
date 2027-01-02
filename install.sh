@@ -99,8 +99,8 @@ main() {
   sync
   # The one to go back to is one that has really run here. The current one may have been put here quietly, and never started.
   if [ -L "$home/current" ] && [ ! -s "$home/on-trial" ]; then point previous "$(readlink "$home/current")"; fi
+  echo new > "$home/on-trial" # until it has started for real once. First, so there is never a new one that is not on trial
   point current "versions/$folder"
-  echo new > "$home/on-trial" # until it has started for real once
   write_command
   echo "Version $version is ready"
 
@@ -261,9 +261,12 @@ esac
 case "${1:-}" in
   '' | --port | --no-browser | --designs | --settings)
     case "$(cat "$home/on-trial" 2>/dev/null)" in
-      new) echo begun > "$home/on-trial" ;;
+      new)
+        echo $$ > "$home/starting" # Open Maker keeps this number, because it takes the place of this script
+        echo begun > "$home/on-trial" ;;
       begun)
-        if [ -L "$home/previous" ]; then
+        if kill -0 "$(cat "$home/starting" 2>/dev/null || echo none)" 2>/dev/null; then : # it is still starting, in another window
+        elif [ -L "$home/previous" ]; then
           echo "Version $(awk '$1 == "version" { print $2; exit }' "$home/current/.release") did not start on this $computer. Your designs are as they were."
           back
         fi ;;

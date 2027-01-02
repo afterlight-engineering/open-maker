@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from ..settings import usual_folder
 from ..system import LINUX, WINDOWS, end, path_now, put
 from ..turn import Turn
 
@@ -27,10 +28,23 @@ if WINDOWS:
     USUAL += ("~/AppData/Local/Programs/OpenAI/Codex/bin", "~/AppData/Local/OpenAI/Codex/bin/*")
 
 
+def our_runtime(name: str) -> Path:
+    """Where Open Maker puts Node.js or uv when it fetched them for plugins (``installs``). Nobody else finds it there: it stands on no PATH but the one that Open Maker hands on."""
+
+    share = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "open-maker" if LINUX else usual_folder()
+    return share / "programs" / name
+
+
+def _our_runtimes() -> list[str]:
+    return [str(our_runtime("node") if WINDOWS else our_runtime("node") / "bin"), str(our_runtime("uv"))]
+
+
 def path() -> str:
+    """Ours come last, so what a person has themselves always counts."""
+
     known = os.environ.get("PATH", "" if WINDOWS else "/usr/bin:/bin").split(os.pathsep)
     more = [*path_now(), *(folder for usual in USUAL for folder in _folders(Path(usual).expanduser()))]
-    return os.pathsep.join(dict.fromkeys([*known, *more]))
+    return os.pathsep.join(dict.fromkeys([*known, *more, *_our_runtimes()]))
 
 
 def _folders(usual: Path) -> list[str]:

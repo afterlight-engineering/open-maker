@@ -54,6 +54,26 @@ it("adds a draft plate, duplicates there, moves by millimetres and resets to the
   expect(screen.queryByRole("button", { name: "Remove copy" })).toBeNull();
 });
 
+it("asks once for a size that is still changing, waits for a busy slicer, and can be asked again", async () => {
+  let answers: Response[] = [];
+  const refused = (code: string, message: string) => Response.json({ ok: false, error: { code, message } }, { status: 409 });
+  const asked = vi.fn(async () => answers.shift() ?? Response.json({ ok: true, data: { plates: [{ plate: 1, parts: [], supports: false, brim: false }] } }));
+  vi.stubGlobal("fetch", asked);
+  const { result, rerender } = renderHook((width: number) => usePlates({ width }, false), { initialProps: 0 });
+  await waitFor(() => expect(result.current.plates).toHaveLength(1));
+  for (let width = 1; width < 10; width++) rerender(width); // an arrow key that is held
+  answers = [refused("slicer_busy", "The slicing queue is full.")];
+  await waitFor(() => expect(result.current.plates).toHaveLength(1), { timeout: 4000 });
+  expect(asked).toHaveBeenCalledTimes(3);
+  expect(result.current.problem).toBeFalsy();
+  answers = [refused("slice_failed", "It went wrong.")];
+  rerender(20);
+  await waitFor(() => expect(result.current.problem).toBe("It went wrong."));
+  act(() => result.current.retry?.());
+  await waitFor(() => expect(result.current.plates).toHaveLength(1));
+  expect(result.current.retry).toBeUndefined();
+});
+
 it("shares validated placements with chat and never treats an empty bed as a slice", async () => {
   fixture();
   const { result, rerender } = renderHook(useEditor, { initialProps: setup as typeof setup | null });

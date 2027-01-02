@@ -701,6 +701,31 @@ it("checks the setup with AI only on Slice, then reuses the reviewed slice and r
   expect(requests.filter(({ path }) => path.endsWith("/slice"))[1]?.body).toMatchObject({ use: "every_day" });
 });
 
+it("stops the slicer when the user leaves, also when its ticket comes only then", async () => {
+  const requests = nativeFixture();
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  let reply!: (response: Response) => void;
+  let late = false;
+  vi.mocked(fetch).mockImplementation((url, options) => {
+    if (String(url).endsWith("/status")) return Promise.resolve(Response.json({ ok: true, data: { state: "running" } }));
+    if (!String(url).endsWith("/slice")) return fallback(url, options);
+    return late ? new Promise((resolve) => { reply = resolve; }) : Promise.resolve(Response.json({ ok: true, data: { ticket: "first" } }));
+  });
+  const left = () => requests.filter(({ path }) => path.endsWith("/leave")).map(({ body }) => body);
+  const press = async (name: string) => { await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled()); fireEvent.click(screen.getByRole("button", { name })); };
+  render(<PrintPanel {...props} />);
+  await press("Slice");
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/status"))).toBe(true));
+  await press("Back to settings");
+  await waitFor(() => expect(left()).toEqual([{ ticket: "first" }]));
+  late = true;
+  await press("Slice");
+  await waitFor(() => expect(reply).toBeDefined());
+  await press("Back to settings");
+  await act(async () => reply(Response.json({ ok: true, data: { ticket: "second" } })));
+  await waitFor(() => expect(left()).toEqual([{ ticket: "first" }, { ticket: "second" }]));
+});
+
 it("discards late AI advice when the user leaves before slicing", async () => {
   const requests = nativeFixture();
   const fallback = vi.mocked(fetch).getMockImplementation()!;

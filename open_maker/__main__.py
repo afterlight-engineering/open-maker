@@ -15,13 +15,27 @@ from pathlib import Path
 
 from . import __version__, hosted
 from .engine.errors import MakerError
+from .printers import printer
 from .server import API, Maker, Server
 from .settings import usual_folder
+from .updates import hold, not_its_fault
 
 PORT = 8765
 
 
 def main() -> int:
+    held = hold()
+    try:
+        return _main()
+    except (SystemExit, KeyboardInterrupt):
+        not_its_fault()
+        raise
+    finally:
+        if held:
+            held.close()
+
+
+def _main() -> int:
     parser = argparse.ArgumentParser(prog="open-maker", description="AI 3D design on your own computer.")
     parser.add_argument("--port", type=int, default=None, help=f"the port of its address; 0 takes any free one (usually {PORT})")
     parser.add_argument("--no-browser", action="store_true", help="don't open the page")
@@ -54,6 +68,8 @@ def main() -> int:
         mcp_server.let_in(server)
         maker.updates.runs()
         maker.updates.tidy_soon()
+        # The profiles of a slicer can take a while the first time, and the page needs the chosen printer. So they are read while it opens.
+        threading.Thread(target=printer.about, args=(maker.settings,), name="maker-profiles", daemon=True).start()
     for ends in (signal.SIGTERM, signal.SIGBREAK if sys.platform == "win32" else signal.SIGHUP):  # the second one comes when the Terminal's window is closed
         signal.signal(ends, lambda *_: threading.Thread(target=server.shutdown).start())
     if given.stop_with_parent:

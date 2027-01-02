@@ -349,6 +349,7 @@ kbd { min-width: 2.2em; padding: var(--x2) var(--x8); border-radius: var(--in); 
 .rows > * { min-height: calc(var(--row) + var(--x12)); padding: var(--x8) 0; line-height: 1.4; }
 .rows > div { display: flex; align-items: center; gap: var(--x12); }
 .rows > div > p { flex: 1; min-width: 0; }
+.rows > div > a.link { display: inline-flex; align-items: center; gap: var(--x4); white-space: nowrap; }
 .rows b { display: block; font-weight: 500; overflow-wrap: anywhere; }
 .rows small { display: block; color: var(--soft); }
 .settings summary { cursor: pointer; }

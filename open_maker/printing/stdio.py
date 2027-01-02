@@ -1,4 +1,4 @@
-"""The small part of MCP used to call a local slicer."""
+"""The small part of MCP used to call a local slicer or printer."""
 
 from __future__ import annotations
 
@@ -21,13 +21,14 @@ if TYPE_CHECKING:
     from .plugs import Installed
 
 ANSWER_SECONDS = 10.0
+SLICE_SECONDS = 300.0  # as long as a slicer of our own may take
 MAX_LINE = 8 * 1024 * 1024
 _VERSION = "2025-11-25"
 _VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", _VERSION}
 
 
 def _environment(declared: dict[str, str]) -> dict[str, str]:
-    """Give a slicer its runtime and approved variables, without the AI's credentials."""
+    """Give a slicer or printer its runtime and approved variables, without the AI's credentials."""
     keep = {
         "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "APPDATA", "LOCALAPPDATA",
         "PROGRAMFILES", "PROGRAMFILES(X86)", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL",
@@ -39,12 +40,13 @@ def _environment(declared: dict[str, str]) -> dict[str, str]:
 
 class Client:
     def __init__(self, installed: Installed, timeout: float = ANSWER_SECONDS) -> None:
+        self._what = installed.plug.fills
         if not installed.allowed:
-            raise MakerError(403, "printing_plugin_not_allowed", "Allow this plugin's program before using it to slice.")
+            raise MakerError(403, "printing_plugin_not_allowed", "Allow this plugin's program before using it.")
         settings = programs.for_a_plugin(installed.program, installed.folder)
         command = programs.find(settings["command"])
         if not command:
-            raise MakerError(422, "printing_plugin_missing", "The slicer plugin's program wasn't found.")
+            raise MakerError(422, "printing_plugin_missing", "The plugin's program wasn't found.")
         self._timeout = timeout
         self._calling, self._stopping = threading.Lock(), threading.Lock()
         self._id, self._closed = 0, False
@@ -57,7 +59,7 @@ class Client:
                 start_new_session=True, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             )
         except (OSError, ValueError):
-            raise Unseen() from None
+            raise Unseen(self._what) from None
 
     def _initialize(self) -> None:
         try:
@@ -73,31 +75,31 @@ class Client:
             self.close()
             raise
 
-    def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    def call(self, tool: str, arguments: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
         with self._calling:
             # The session can already be closed while the peer is still starting.
             if self._id == 0:
                 self._initialize()
-            result = self._ask("tools/call", {"name": tool, "arguments": arguments})
+            result = self._ask("tools/call", {"name": tool, "arguments": arguments}, timeout=timeout)
         if result.get("isError") is True:
-            raise MakerError(422, "printing_plugin_refused", "The slicer plugin couldn't do that.")
+            raise MakerError(422, "printing_plugin_refused", f"The {self._what} plugin couldn't do that.")
         return result
 
-    def _ask(self, method: str, params: dict[str, Any], *, reply: bool = True) -> dict[str, Any]:
+    def _ask(self, method: str, params: dict[str, Any], *, reply: bool = True, timeout: float | None = None) -> dict[str, Any]:
         if self._closed:
-            raise Unseen()
+            raise Unseen(self._what)
         self._id += 1
         id_ = self._id
         sent = {"jsonrpc": "2.0", "method": method, "params": params, **({"id": id_} if reply else {})}
         answers: queue.Queue[dict[str, Any] | None] = queue.Queue(maxsize=1)
         threading.Thread(target=self._read, args=(id_, sent, reply, answers), name="maker-print-plugin", daemon=True).start()
         try:
-            response = answers.get(timeout=self._timeout)
+            response = answers.get(timeout=timeout or self._timeout)
         except queue.Empty:
             response = None
         if response is None or self._closed:
             self._stop()
-            raise Unseen()
+            raise Unseen(self._what)
         data = response.get("result")
         if "error" in response or not isinstance(data, dict):
             raise bad_answer()

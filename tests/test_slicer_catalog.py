@@ -1,5 +1,9 @@
 """The printer list and the factory settings come from the same installed slicer."""
 
+import json
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -7,17 +11,24 @@ import pytest
 from conftest import LEADS_OUT
 
 from open_maker.engine.errors import MakerError
+from open_maker.printing import slicers
+from open_maker.printing.registry import Registry
 from open_maker.printing.slicers import Native, bambu, catalog
+from open_maker.printing.slicing import factories
+from open_maker.server import Maker
 
 MODEL = "Example Desk"
 MACHINE = "Desk fine nozzle"
 
 
 def saved(path: Path, data: dict[str, Any]) -> None:
-    import json
+    """Always later than what was there. On Linux two quick saves can get the same time, and then the second isn't noticed."""
 
     path.parent.mkdir(parents=True, exist_ok=True)
+    before = path.stat().st_mtime_ns if path.exists() else 0
     path.write_text(json.dumps(data), encoding="utf-8")
+    if path.stat().st_mtime_ns <= before:
+        os.utime(path, ns=(before + 1_000_000, before + 1_000_000))
 
 
 def vendor(root: Path, name: str, width: int = 190) -> None:
@@ -52,9 +63,9 @@ def test_native_lists_and_defaults_are_isolated_by_installation(tmp_path: Path) 
         assert presets.process["top_shell_layers"] == "5"
         assert presets.filaments[0]["name"] == "PETG"
         with pytest.raises(MakerError):
-            Native(engine).check_profile(MODEL, "ABS")
+            Native(engine).base(MODEL, "ABS")
         with pytest.raises(MakerError):
-            Native(engine).check_profile("Another Desk", "PLA")
+            Native(engine).base("Another Desk", "PLA")
 
 
 def test_factory_profile_does_not_borrow_the_plate_from_another_printer(tmp_path: Path) -> None:
@@ -168,10 +179,10 @@ def test_saved_spool_and_process_are_never_used(tmp_path: Path, monkeypatch: pyt
         {"name": "Basic", "material": "PLA"},
         {"name": "PETG", "material": "PETG"},
     ]
-    native.check_profile(MODEL, "PETG")
+    native.base(MODEL, "PETG")
     assert "wall_loops" not in engine.presets(MODEL, None, False, False, "PETG").process
     with pytest.raises(MakerError):
-        native.check_profile(MODEL, "ABS")
+        native.base(MODEL, "ABS")
     saved(user / "machine" / f"{MACHINE}.json", {"printer_model": MODEL, "nozzle_diameter": ["0.2"]})
     assert [row["name"] for row in native.filaments(MODEL)] == ["Basic", "PETG"]
 
@@ -209,6 +220,59 @@ def test_stale_default_uses_a_process_explicitly_for_the_machine(tmp_path: Path)
     del model.processes["Fine"]
     with pytest.raises(MakerError):
         model.presets("PLA")
+
+
+def test_profiles_are_looked_for_once_in_one_piece_of_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vendor(tmp_path, "Example")
+    looked, real = [], catalog._index
+    monkeypatch.setattr(catalog, "_index", lambda *which: looked.append(which) or real(*which))
+    engine = bambu.InstalledSlicer("OrcaSlicer", [], tmp_path)
+    for times in (1, 2):
+        with catalog.once():
+            assert [engine.model(MODEL).row["size"] for _ in range(3)] == [[190, 210, 220]] * 3
+        assert len(looked) == times
+    with catalog.once():
+        before = engine.model(MODEL).process()
+        fine = tmp_path / "Example" / "process" / "0.json"
+        page = json.loads(fine.read_text(encoding="utf-8"))
+        saved(fine, {**page, "top_shell_layers": "9"})
+        os.utime(fine, (1, 1))
+        assert engine.model(MODEL).process() == before
+        catalog.again()
+        assert engine.model(MODEL).process()["top_shell_layers"] == "9"
+
+
+def test_the_first_read_is_one_for_everybody(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vendor(tmp_path, "Example")
+    read, real = [], catalog._models
+
+    def slowly(file: Path, *more: Any) -> Any:
+        read.append(file)
+        time.sleep(0.3)
+        return real(file, *more)
+
+    monkeypatch.setattr(catalog, "_models", slowly)
+    with ThreadPoolExecutor(3) as several:
+        found = list(several.map(lambda _: list(catalog.index("OrcaSlicer", tmp_path)), range(3)))
+    assert found == [[MODEL]] * 3 and len(read) == 1
+
+
+def test_a_request_about_a_design_looks_for_its_profiles_twice_at_most(maker: Maker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Once when it is taken and once when it is worked on. It was eleven times."""
+
+    from test_printers import a_block
+
+    vendor(tmp_path / "profiles", "Example")
+    engine = bambu.InstalledSlicer("OrcaSlicer", ["orca-slicer"], tmp_path / "profiles")
+    monkeypatch.setattr(slicers, "installed", lambda: {"OrcaSlicer": engine})
+    monkeypatch.setattr(bambu.InstalledSlicer, "version", lambda *_, **__: "2.5.0")
+    maker.slicers = Registry(maker.plugins, discover=factories)
+    maker.post("/api/printer", {"name": MODEL, "size": [190, 210, 220], "kind": "filament", "slicer": "OrcaSlicer"})
+    design = a_block(maker, 25, 15, 10)
+    looked, real = [], catalog._index
+    monkeypatch.setattr(catalog, "_index", lambda *which: looked.append(which) or real(*which))
+    assert maker.post("/api/printing/filaments", {"slicer": "OrcaSlicer", "printer": MODEL, "design": design.id, "number": 1})["filaments"]
+    assert 0 < len(looked) <= 2
 
 
 def test_colours_follow_the_installed_product_not_the_material(tmp_path: Path) -> None:

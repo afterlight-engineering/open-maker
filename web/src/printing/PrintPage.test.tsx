@@ -99,7 +99,7 @@ it("links only to missing slicers and finds a second installation on refresh", a
   fixture(installed);
   render(page);
   fireEvent.click(await screen.findByText("Set up OrcaSlicer"));
-  expect(screen.getByRole("link", { name: /Get OrcaSlicer/ })).toHaveAttribute("href", "https://github.com/OrcaSlicer/OrcaSlicer/releases/latest");
+  expect(await screen.findByRole("link", { name: /Get OrcaSlicer/ })).toHaveAttribute("href", "https://github.com/OrcaSlicer/OrcaSlicer/releases/latest");
   expect(screen.queryByText("Get Bambu Studio")).toBeNull();
   installed.push("OrcaSlicer");
   await click("Refresh slicers");

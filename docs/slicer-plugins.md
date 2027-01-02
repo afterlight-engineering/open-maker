@@ -21,7 +21,7 @@ A plugin runs on your computer with your permissions. Only allow one you trust. 
 
 `GET /api/printing` lists enabled slicers and whether they are allowed. It starts nothing. `POST /api/printing/open` with `{"slicer":"plugin-name"}` opens one, reads its name, version and settings, then closes it. Both addresses are unavailable on the hosted service.
 
-The [local slicing API](local-slicing.md) accepts a saved design and plate number. Model paths stay inside the backend. No operation sends a file to a printer.
+The [local slicing API](local-slicing.md) accepts a saved design and plate number. Model paths stay inside the backend. A slicer never sends a file to a printer: that is for [a printer plugin](printer-plugins.md), after the person said yes.
 
 ## The three calls
 
@@ -58,7 +58,7 @@ The [local slicing API](local-slicing.md) accepts a saved design and plate numbe
 
    Write the output on each call. Open Maker rejects an unchanged file left in the job folder by an earlier slice. The file must be nonempty, have at least one layer and report no more time for supports than for the whole print. The adapter is responsible for the contents and the settings actually used. A model 3MF and a sliced 3MF are different files.
 
-Use MCP structured content, wrapping a scalar in `{"value": ...}`, or one text item containing JSON. A call times out after ten seconds. Open Maker never retries a failed call automatically.
+Use MCP structured content, wrapping a scalar in `{"value": ...}`, or one text item containing JSON. A call times out after ten seconds, and `slice` after five minutes. Open Maker never retries a failed call automatically.
 
 ## Try the contract
 

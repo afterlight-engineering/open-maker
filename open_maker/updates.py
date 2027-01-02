@@ -29,7 +29,7 @@ from . import hosted
 from .engine.errors import MakerError
 from .plugins import fetch
 from .settings import Settings
-from .system import WINDOWS, ssh_keygen
+from .system import WINDOWS, end, lock, ssh_keygen
 
 ROOT = Path(__file__).resolve().parents[1]
 A_WHILE = 10 * 60.0  # whoever opens the page again and again does not make it ask each time
@@ -53,6 +53,22 @@ class Updates:
         self.home = Path(home) if home and (root / ".release").is_file() and not hosted.on() else None  # where the installer put everything
         self.looking = self.working = self.relaunching = False
         self._lock = threading.Lock()
+        self._installer: subprocess.Popen | None = None
+        self._since = 0.0  # when it was started
+        self._closed = False
+
+    def close(self) -> None:
+        """What is being put in place ends with Open Maker, and tidies up after itself. Else it would go on without anybody, or end in the middle."""
+
+        with self._lock:
+            self._closed = True
+            installer = self._installer
+        if installer and installer.poll() is None:
+            end(installer)
+            with contextlib.suppress(OSError, AttributeError):  # Windows gives it no time to let go of its lock. One that is older belongs to somebody else
+                lies = self.home / ".installing"  # type: ignore[operator]
+                if lies.stat().st_mtime >= self._since:
+                    lies.rmdir()
 
     def describe(self) -> dict[str, Any]:
         """``ready``: a newer version is in place, and the next start takes it. ``failed``: it did not work here so far.
@@ -103,10 +119,12 @@ class Updates:
         except (ValueError, subprocess.SubprocessError):
             trouble = "What lies there is not a list that we signed, so nothing was taken from it."
         finally:
-            self.settings.set(looked={"at": time.time(), "trouble": trouble})
-            if self.on and not trouble:
-                self.bring()
-            self.looking = False
+            try:
+                self.settings.set(looked={"at": time.time(), "trouble": trouble})
+                if self.on and not trouble:
+                    self.bring()
+            finally:  # the settings may not be kept, on a full disk
+                self.looking = False
 
     def _looked(self) -> dict[str, Any] | None:
         """When it looked last, in seconds since 1970, and why it could not. Nothing, when what it found was forgotten
@@ -165,16 +183,28 @@ class Updates:
         threading.Thread(target=self._bring, args=(newest,), name="maker-install", daemon=True).start()
 
     def _bring(self, newest: dict[str, Any]) -> None:
+        try:
+            self._put_in_place(newest)
+        finally:
+            self.working = False
+
+    def _put_in_place(self, newest: dict[str, Any]) -> None:
         says, code = "", 1
         try:
-            while not self._idle():  # it would take the time of what somebody waits for
+            while not self._idle() and not self._closed:  # it would take the time of what somebody waits for
                 time.sleep(1)
             command = [sys.executable, "-I", "-X", "utf8", "-m", "open_maker.update_windows"] if WINDOWS else ["/usr/bin/nice", "-n", "10", "/bin/sh", str(self.root / "install.sh"), "--quiet"]
             quietly = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS} if sys.platform == "win32" else {}
-            running = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **quietly)
+            with self._lock:
+                if self._closed:
+                    return
+                self._since = time.time()
+                running = self._installer = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", start_new_session=True, **quietly)
             for line in running.stdout or ():
                 says = line.strip()[:300] or says
             code = running.wait()
+            if self._closed and code:
+                return  # that is no fault of the new version
         except OSError as exc:
             says = f"The installer could not be started: {exc}"
         failed = {"number": newest["number"], "says": says, "again": time.time() + (0 if code == NOT_FETCHED else A_DAY)}
@@ -182,7 +212,6 @@ class Updates:
             failed |= {"again": NEVER, "new_app": self._number_in(self.root)}
         self.settings.set(update_failed=failed if code else None)
         print(f"[open-maker] {says}", file=sys.stderr, flush=True)
-        self.working = False
 
     def _failed(self) -> dict[str, Any]:
         """Why the newest one is not here yet, and when it is tried again."""
@@ -212,10 +241,11 @@ class Updates:
     # Afterwards
 
     def runs(self) -> None:
-        """This version has started for real. Until then the next start would take the one before it: see install.sh."""
+        """This version has started for real. Until then the next start would take the one before it: see install.sh. An older one that
+        still runs, such as that of an agent, says nothing about the new one."""
 
         with contextlib.suppress(OSError):
-            if self.home and (self.home / "on-trial").is_file():
+            if self.home and self.root.resolve() == (self.home / "current").resolve() and (self.home / "on-trial").is_file():
                 (self.home / "on-trial").write_text("", encoding="utf-8")
 
     def tidy_soon(self) -> None:
@@ -255,7 +285,30 @@ class Updates:
             if folder in kept or folder.is_symlink() or not _FOLDER.match(folder.name) or not (folder / ".release").is_file():
                 continue
             with contextlib.suppress(OSError):
+                with open(folder / ".release", "rb") as its:
+                    if not lock(its.fileno(), alone=True):
+                        continue  # somebody still runs it, such as an agent that has been open for days
                 folder.rename(folder.with_name(f"{folder.name}.gone"))
+
+
+def hold(root: Path = ROOT) -> Any:
+    """As long as what comes back is there, nobody tidies this version away."""
+
+    try:
+        its = open(root / ".release", "rb")  # noqa: SIM115
+    except OSError:
+        return None
+    lock(its.fileno(), alone=False)
+    return its
+
+
+def not_its_fault() -> None:
+    """A start that ended before it began, because of a wrong word or a port that is taken, says nothing against a new version."""
+
+    with contextlib.suppress(OSError, KeyError):
+        trial = Path(os.environ["OPEN_MAKER_HOME"], "on-trial")
+        if trial.read_text(encoding="utf-8").strip() == "begun":
+            trial.write_text("new\n", encoding="utf-8")
 
 
 def where_from(root: Path) -> str:

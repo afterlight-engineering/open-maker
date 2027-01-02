@@ -203,7 +203,7 @@ describe("the settings", () => {
     const { rerender } = render(<Settings {...settings} />);
     const sheet = screen.getByRole("dialog", { name: "Settings" });
     expect(sheet).toHaveFocus();
-    expect(within(sheet).getAllByRole("listitem").map((one) => one.textContent?.trim())).toEqual(["Your AI", "My workshop", "Folder", "Themes", "Notifications", "Keyboard", "Updates", "What leaves this computer", "About"]);
+    expect(within(sheet).getAllByRole("listitem").map((one) => one.textContent?.trim())).toEqual(["Your AI", "My workshop", "Programs", "Folder", "Themes", "Notifications", "Keyboard", "Updates", "What leaves this computer", "About"]);
     expect(screen.getByText("Choose one")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Folder" }));
     expect(settings.onSection).toHaveBeenCalledWith("designs");
@@ -361,7 +361,7 @@ describe("the settings", () => {
 
 describe("the card for a new version", () => {
   const list = { shell: { folded: false, over: false, onFold: vi.fn() }, place: "make" as const, health, designs: [], folders: FOLDERS, does, open: null, onNew: vi.fn(), onOpen: vi.fn(), onGo: vi.fn(), onSettings: vi.fn() };
-  const Card = ({ health: seen, busy = false, onChanged = vi.fn() }: { health: Health; busy?: boolean; onChanged?: () => void }) => <Sidebar {...list} relaunches={useRelaunch(seen, busy, onChanged)} />;
+  const Card = ({ health: seen, busy = false, slicing = false, onChanged = vi.fn() }: { health: Health; busy?: boolean; slicing?: boolean; onChanged?: () => void }) => <Sidebar {...list} relaunches={useRelaunch(seen, busy, onChanged, slicing)} />;
   const has = (state: Update["state"]): Health => ({ ...health, update: { ...update, version: "0.2.0", what: ["More designs"], state } });
   const card = () => screen.queryByRole("button", { name: /Relaunch to update/ });
 
@@ -374,6 +374,14 @@ describe("the card for a new version", () => {
     rerender(<Card health={has("ready")} />);
     expect(card()).toHaveTextContent("Version 0.2.0 is ready");
     expect(card()).toHaveAttribute("data-hint", "More designs");
+  });
+
+  it("waits for a slice, and says so", () => {
+    const { rerender } = render(<Card health={has("relaunching")} slicing />);
+    expect(card()).toHaveTextContent("As soon as the slice is done");
+    expect(card()).toBeDisabled();
+    rerender(<Card health={has("relaunching")} />);
+    expect(card()).toHaveTextContent("Starting again");
   });
 
   it("leads to the new app when the new version needs one, and starts nothing", async () => {

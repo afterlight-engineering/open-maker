@@ -1,5 +1,18 @@
 # What changed
 
+## 0.3.5
+
+- **Install a slicer with one click.** Without OrcaSlicer or Bambu Studio, *Print* now has a button that downloads one, checks it and starts it once. It needs no administrator.
+- **Install an AI and sign in without the Terminal.** *Settings*, *Your AI* installs Claude Code, Codex or Cursor with the installer of its own makers, and on a Mac and on Linux also OpenCode and Copilot CLI. Claude Code and Codex open your browser to sign in.
+- **Plugins that need Node.js or uv bring a button for it.** Open Maker downloads and checks it, and uses it only for your plugins. If you have your own, yours is used.
+- **See what supports cost.** *Prepare* shows how many minutes and grams they add, measured by your slicer. If it is a lot, one press asks your AI for a design that needs less.
+- **See what is there.** *Settings*, *Programs* shows each program, updates it, and removes the ones that Open Maker put there.
+- **Leaving a slice stops it.** *Back to settings* now ends the slicer at once, and the file that you saved before stays as it was.
+- **Prepare answers sooner.** Open Maker looks for the profiles of your slicer once for each step instead of up to 18 times, and asks the slicer for its version only once. With Bambu Studio on one Windows computer, the plates came in about 0.1 seconds instead of 2.7.
+- **Errors in Prepare and Preview have a way on.** *Try again* loads the plates and the layers once more, and holding an arrow key no longer fills the queue.
+- **Large and slow slices are kept.** A file that is too large to compare stays yours, and a slicer from a plugin has five minutes instead of ten seconds.
+- **My filaments is never lost.** A list that can't be read is put aside, and no longer written over by the next star.
+
 ## 0.3.4
 
 - **Designs with many parts are checked much faster.** On an Apple M4, the checks of an engine with 52 parts took 27 seconds. Now they take about 2, with the same results.

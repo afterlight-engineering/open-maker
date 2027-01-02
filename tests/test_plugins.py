@@ -781,7 +781,7 @@ def test_on_a_server_those_that_need_a_computer_have_their_card_and_nothing_else
     there = Plugins(Settings(tmp_path / "there"), github, own_computer=False)
     works, away = there.all()[: -len(needs)], there.all()[-len(needs) :]
     assert works and all(card["installed"] and not card["programs"] and not card["needs_a_computer"] for card in works)
-    assert away == [{**card, "programs": []} for card in needs]
+    assert away == [{**card, "programs": [], "runs_on": []} for card in needs]
     assert not any(card["installed"] or card["on"] or card["programs_allowed"] for card in away)
     assert there.when() == {}
     before, repos = there.settings.get("plugins"), {one["name"]: one["source"]["repo"] for one in here._our_list()}

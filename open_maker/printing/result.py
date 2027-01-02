@@ -46,7 +46,7 @@ def text(value: Any, longest: int = 256) -> str:
     return value
 
 
-def _integer(value: Any) -> int:
+def whole(value: Any) -> int:
     if type(value) is not int or not 0 <= value <= 1_000_000_000:
         raise bad_answer()
     return value
@@ -75,8 +75,8 @@ def checked(row: dict[str, Any], model: Path, before: set[_Stamp]) -> Slice:
     warnings, grams = row.get("warnings"), row.get("grams")
     if not isinstance(warnings, list) or len(warnings) > 64 or grams is None or not is_number(grams) or not 0 <= grams <= 1e9:
         raise bad_answer()
-    seconds, layers = _integer(row.get("seconds")), _integer(row.get("layers"))
-    supports = _integer(row.get("supports_seconds"))
+    seconds, layers = whole(row.get("seconds")), whole(row.get("layers"))
+    supports = whole(row.get("supports_seconds"))
     if not layers or supports > seconds:
         raise bad_answer()
     result: Slice = {

@@ -1,3 +1,4 @@
+import { Needs } from "../../installs/Needs";
 import { Panel } from "../../components/Panel";
 import type { Plugin } from "../../api/types";
 import { Press } from "./Press";
@@ -43,6 +44,7 @@ export function Details({ plugin, does, onClose }: { plugin: Plugin; does: Does;
         {plugin.programs.length && !hosted ? (
           <div className="programs">
             {plugin.needs.length ? <ol>{plugin.needs.map((step) => <li key={step}>{step.split("`").map((part, at) => (at % 2 ? <code key={part}>{part}</code> : part))}</li>)}</ol> : null}
+            {plugin.runs_on?.length ? <Needs runsOn={plugin.runs_on} /> : null}
             {plugin.fills ? <p>Open Maker starts this from Print with your rights, outside its locked box.</p>
               : <p>{plugin.needs.length ? "Then this starts with your AI, with" : "With"} your rights, and outside Open Maker’s locked box:</p>}
             {plugin.programs.map((program) => <code key={program.name}>{program.starts}</code>)}

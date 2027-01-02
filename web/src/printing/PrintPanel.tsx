@@ -7,6 +7,7 @@ import { closestShade } from "../filaments/Swatches";
 import { MaterialPicker } from "../filaments/MaterialPicker";
 import { providerNames, SliceAdvice } from "./SliceAdvice";
 import { useSlicePlan, type AdviceProvider } from "./useSlicePlan";
+import { useSupportCost, type SupportCost } from "./useSupportCost";
 import { said } from "../state";
 import { SliceSettings, type ProcessOption } from "./SliceSettings";
 import { SlicerActions, SlicerGuide } from "./SlicerGuide";
@@ -24,7 +25,7 @@ import type { SliceFile } from "./SliceDownload";
 import { useChatSetup, type ChatSetup } from "./useChatSetup";
 import { usePlateEditor, usePlates, type PlateOverview } from "./usePlates";
 import { completeSlice, forgetSavedSlice, forgetSlice, lastView, pendingSlice, rememberSlice, rememberView, type SliceSession } from "./sliceSession";
-import { rejoin, usePrinting, whenAvailable, type Slice } from "./usePrinting";
+import { leave, rejoin, usePrinting, whenAvailable, type Slice } from "./usePrinting";
 import "./printing.css";
 
 import type { PrintPathProps } from "./PrintPath";
@@ -83,7 +84,7 @@ interface Props {
   sliceBlocked?: boolean;
   filaments?: boolean | undefined;
   printerSetup: PrinterSetup;
-  checks?: (supports: boolean | undefined) => ReactNode;
+  checks?: (supports: boolean | undefined, cost: SupportCost | null) => ReactNode;
 }
 
 export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, provider, onActivity, layout, onAdjust, previewing, active = true, design, version, reviewKey, material: originalMaterial, colour: initialColour, designFilament, supports, multipart, filaments, printerSetup, checks, onArrangement, onDownload, onPreview, onColour, initialPrinter, initialSlicer, onChooseDevice, sliceBlocked = false }: Props) {
@@ -326,6 +327,10 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
     })) : undefined,
   });
   const settings = settingsFor(preset.use, process);
+  // Only where supports are needed and on. Another colour takes as long as this one.
+  const supportCost = useSupportCost(active && checks && native && step === "choose" && !plan.pending && !choosing && !sliceBlocked && !profileBlocked
+    && !layoutPlates.loading && !layoutPlates.problem && plate?.supports && support !== false
+    ? { ...settings, supports: undefined, colour: undefined, printer: target, slicer } : null);
   // Each reviewed job belongs to a plate within the same layout and settings.
   const [result, setResult] = useState<{ inputs: string; all: boolean; files: Files }>();
   const slicing = step === "slicing" && progress.state === "running" ? (result?.all ? progress.plate ?? 1 : plate?.plate) : undefined;
@@ -382,7 +387,10 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
     ? () => { resume(); preview(files); } : undefined;
   const changeSetup = () => { onPreview?.(null); setStep("choose"); };
   const stopRecovery = () => {
-    if (recovery) forgetSlice(recovery.design, recovery.version, recovery.ticket);
+    if (recovery) {
+      forgetSlice(recovery.design, recovery.version, recovery.ticket);
+      if (!recovery.saved && !recovered) leave(recovery.ticket);
+    }
     setRecovery(undefined);
   };
   const changeSettings = () => { plan.cancel(); onPreview?.(null); edit(); };
@@ -577,7 +585,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
     (needsLayout && "This plugin takes one STL. Choose OrcaSlicer or Bambu Studio for separate parts, or download the 3MF.");
   const panel = (
     <section className="print-panel" aria-label="Prepare a print">
-      {issue ? <p role="alert">{issue}</p> : null}
+      {issue ? <p role="alert">{issue} {issue === layoutPlates.problem && layoutPlates.retry ? <button type="button" className="link" onClick={layoutPlates.retry}>Try again</button> : null}</p> : null}
       {!slicers && !problem ? <SliceLoading label="Looking for slicers…" /> : null}
       {!plan.pending && step === "choose" && !!slicer && setups.length > 0 && <Choice label="Printer profile"
         disabled={choosing} value={profileProblem ? "invalid" : loaded?.name ?? preferred?.name ?? ""} placeholder="Choose a profile"
@@ -603,11 +611,11 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
         </div>
       ) : null}
       {native && choices.loading && <p role="status">Reading printer profiles…</p>}
-      {!plan.pending && step === "choose" && !slicers?.length && checks?.(support)}
+      {!plan.pending && step === "choose" && !slicers?.length && checks?.(support, null)}
       {missingSlicer && <p role="status">No slicers available. You can enable one in Plugins.</p>}
       {!plan.pending && step === "choose" && slicers?.length ? <>
         <Device name="Slicer" refresh={refresh} disabled={choosing} list={slicers} value={slicer} choose={(id) => { if (id === slicer) return; custom(); choices.browse(""); setSetupError(""); setPrinter(""); setSlicer(id); resetPlan(); onChooseDevice?.("slicer", id); }} />
-        {native && <SlicerGuide installed={catalogues} />}
+        {native && <SlicerGuide installed={catalogues} onInstalled={refresh} />}
         {plateChoice}
         {native && (!currentCapabilities || currentCapabilities.error) ? null : <MaterialPicker profiles={profiles && {
           list: profiles, selected: spool, plate: plateType,
@@ -657,7 +665,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
           {askProvider ? <SliceAdvice provider={askProvider} final /> : useAdvice && canConfigure && !returnToLayers && <p className="hint">{plan.problem
             ? "Use the current settings or try the AI check again."
             : "AI will check the settings and review the G-code summary."}</p>}
-          {checks?.(support)}
+          {checks?.(support, supportCost)}
           <div className="slice-buttons">
             <button type="button" className={native || returnToLayers ? "quiet-press" : "strong"} disabled={!canConfigure} onClick={showSettings}>
               <Icon name="adjust" size="small" /> Slice settings
@@ -732,7 +740,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
         {multiple && !slice.bundle ? <button type="button" className="link" onClick={changeSetup}>Choose another plate</button> : null}
       </> : null}
       {!plan.pending && step === "choose" && !slicers?.length && (missingSlicer || problem) ? <>
-        {missingSlicer && <SlicerGuide installed={catalogues} />}
+        {missingSlicer && <SlicerGuide installed={catalogues} onInstalled={refresh} />}
         <SlicerActions refresh={refresh} disabled={choosing} onPlugins={missingSlicer ? onPlugins : undefined} />
       </> : null}
       {missingSlicer || needsLayout || (!native && (problem || currentCapabilities?.error)) || selected?.kind === "resin" || needsPrinter ? modelFile : null}

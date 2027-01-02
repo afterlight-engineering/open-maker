@@ -18,7 +18,7 @@ export type Slice = { retained?: number[]; saved?: string | false | undefined; s
 type Batch = { saved?: string | false; batch: string; filename: string; files: Slice[] };
 type Running = { state: "waiting" | "running"; plate?: number; plates?: number };
 export type Expected = { plate: number; parts: string[] };
-type Progress = Running | { state: "done"; result: Slice | Batch } | { state: "failed"; error: { message: string; code: string } };
+type Progress<T = Slice | Batch> = Running | { state: "done"; result: T } | { state: "failed"; error: { message: string; code: string } };
 
 interface Settings {
   layout?: import("./usePlates").PlateLayout | undefined;
@@ -69,16 +69,16 @@ export function useSlicers(initial = "", active = true) {
   return { slicers, slicer, setSlicer, problem, refresh, looking, scan };
 }
 
-async function finished(ticket: string, signal: AbortSignal, update: (progress: Running) => void) {
-  update({ state: "waiting" });
+export async function finished<T = Slice | Batch>(ticket: string, signal: AbortSignal, update?: (progress: Running) => void) {
+  update?.({ state: "waiting" });
   while (true) {
     await new Promise((done) => window.setTimeout(done, 500));
     signal.throwIfAborted();
-    const status = await ask<Progress>("/api/printing/status", { ticket }, signal);
+    const status = await ask<Progress<T>>("/api/printing/status", { ticket }, signal);
     signal.throwIfAborted();
     if (status.state === "done") return status.result;
     if (status.state === "failed") throw new Trouble(status.error.message, false, status.error.code);
-    update(status);
+    update?.(status);
   }
 }
 
@@ -99,6 +99,10 @@ function reviewedFiles(made: Slice | Batch, expected?: Expected[]) {
   const bundle = "files" in made ? { id: made.batch, filename: made.filename } : undefined;
   return files.map((file) => ({ ...file, bundle, saved: made.saved }));
 }
+
+/** Nobody waits for this slice any more. Else it would hold up the next one, and take the place of the file that was saved before. */
+export const leave = (ticket: string) => void ask("/api/printing/leave", { ticket }).catch(() => undefined);
+const LEFT = "left";
 
 // Only retry read-only lookups. A refresh must never resubmit a slice.
 export async function whenAvailable<T>(read: () => Promise<T>, signal: AbortSignal, waiting?: () => void) {
@@ -172,7 +176,8 @@ export function usePrinting(design: string, number: number, colour: string, cata
       signal.throwIfAborted();
       const all = !!expected && expected.length > 1;
       const request = all ? { ...settings, plate: undefined, all_plates: true } : settings;
-      const result = await ask<Slice | Batch | { ticket: string }>("/api/printing/slice", { ...request, printer, slicer, background: true }, signal);
+      const result = await ask<Slice | Batch | { ticket: string }>("/api/printing/slice", { ...request, printer, slicer, background: true });
+      if ("ticket" in result && signal.reason === LEFT) leave(result.ticket);
       signal.throwIfAborted();
       if ("ticket" in result) { tracking.current = result.ticket; onTicket?.(result.ticket); }
       const made = "ticket" in result ? await finished(result.ticket, signal, setProgress) : result;
@@ -183,7 +188,7 @@ export function usePrinting(design: string, number: number, colour: string, cata
     } catch (error) {
       if (!signal.aborted) {
         if (tracking.current) forgetSlice(design, number, tracking.current);
-        setProblem(!native && error instanceof Trouble && error.code === "plugin_refused"
+        setProblem(!native && error instanceof Trouble && error.code === "printing_plugin_refused"
           ? "Choose a matching printer and filament profile in the slicer, then try again." : said(error));
         setStep("settings");
       }
@@ -193,9 +198,12 @@ export function usePrinting(design: string, number: number, colour: string, cata
   }
 
   function edit(message = "") {
-    if (tracking.current) forgetSlice(design, number, tracking.current);
+    if (tracking.current) {
+      forgetSlice(design, number, tracking.current);
+      leave(tracking.current);
+    }
     tracking.current = undefined;
-    current.current?.abort();
+    current.current?.abort(LEFT);
     current.current = null;
     setProblem(message);
     setStep("settings");

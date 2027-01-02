@@ -11,9 +11,11 @@ import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from conftest import a_program
 from test_designs import box_of
 from test_plugins import until
 from test_slicer_catalog import MODEL, saved, vendor
@@ -183,7 +185,24 @@ def test_windows_orca_reads_its_private_log_only_when_silent(tmp_path: Path, mon
     assert len(folders) == 2 and folders[0] != folders[1] and not any(folder.exists() for folder in folders)
 
 
-@pytest.mark.parametrize("problem", ["missing", "failed", "unrelated", "invalid", "conflicting", "oversized", "linked", "noisy"])
+def test_windows_orca_without_a_graphics_card_still_says_its_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On a server, in a virtual computer or over Remote Desktop it ends well, and speaks of nothing but graphics."""
+
+    installed = bambu.InstalledSlicer("OrcaSlicer", [str(tmp_path / "orca-slicer.exe")], tmp_path)
+    running = bambu.Running()
+
+    def run(args: list[str], _work: Path, output) -> int:
+        output.write(b"System OpenGL library released\n\nLoading MESA OpenGL library: C:\\x\\mesa\\opengl32.dll\n\nMESA OpenGL library was not loaded\n")
+        Path(args[args.index("--logfile") + 1]).write_bytes(b"cli mode, Current OrcaSlicer Version 2.5.4\n")
+        return 0
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(running, "run", run)
+    monkeypatch.setattr(bambu, "_windows_version", lambda path: "")
+    assert installed.version(running) == "2.5.4"
+
+
+@pytest.mark.parametrize("problem", ["missing", "failed", "unrelated", "invalid", "conflicting", "oversized", "linked"])
 def test_unreliable_orca_log_cannot_supply_a_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str) -> None:
     installed = bambu.InstalledSlicer("OrcaSlicer", [str(tmp_path / "orca-slicer.exe")], tmp_path)
     running = bambu.Running()
@@ -191,8 +210,6 @@ def test_unreliable_orca_log_cannot_supply_a_version(tmp_path: Path, monkeypatch
 
     def run(args: list[str], work: Path, output) -> int:
         log = Path(args[args.index("--logfile") + 1])
-        if problem == "noisy":
-            output.write(b"Unexpected help output")
         if problem == "linked":
             other = work / "other.log"
             other.write_bytes(valid)
@@ -210,6 +227,20 @@ def test_unreliable_orca_log_cannot_supply_a_version(tmp_path: Path, monkeypatch
     with pytest.raises(MakerError) as error:
         installed.version(running)
     assert error.value.code == "slicer_version"
+
+
+def test_a_slicer_is_asked_for_its_version_once(tmp_path: Path) -> None:
+    """Each start takes seconds, and opening Prepare needs it three times."""
+
+    asked = tmp_path / "asked"
+    engine = bambu.InstalledSlicer("OrcaSlicer", [str(a_program(tmp_path / "slicer", f"open({str(asked)!r}, 'a').write('x'); print('OrcaSlicer-2.5.0:')"))], tmp_path)
+    for _ in range(3):
+        assert engine.version(bambu.Running()) == "2.5.0"
+    assert asked.read_text() == "x"
+    assert engine.version(bambu.Running(), by_starting=True) == "2.5.0" and asked.read_text() == "xx"  # to see that it starts
+    program = Path(engine.command[0])
+    os.utime(program, (1, 1))  # another one took its place
+    assert engine.version(bambu.Running()) == "2.5.0" and asked.read_text() == "xxx"
 
 
 def test_version_probe_is_private_and_reports_process_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -341,12 +372,37 @@ def test_each_arranged_object_must_be_printable_and_have_its_own_toolpath(tmp_pa
             verify(items, code)
 
 
+def test_what_printed_already_is_not_looked_at_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A large plate has millions of moves, and the first one of each object is enough."""
+
+    looked, real = [], toolpath._POSITION
+    monkeypatch.setattr(toolpath, "_POSITION", SimpleNamespace(search=lambda move: looked.append(move) or real.search(move)))
+    label = b"; start printing object, unique label id: %d\n"
+    with zipfile.ZipFile(tmp_path / "plate.3mf", "w") as out:
+        out.writestr(toolpath.GCODE, START + label % 1 + MOVE * 500 + label % 2 + MOVE * 500 + label % 1 + MOVE * 500 + END)
+    with zipfile.ZipFile(tmp_path / "plate.3mf") as file:
+        toolpath.verify(file, 2, 1, lambda: False)
+    assert len(looked) == 3
+
+
 def test_native_volume_is_a_copy_of_the_factory_dimensions(tmp_path: Path) -> None:
     vendor(tmp_path, "Example")
     native = Native(bambu.InstalledSlicer("OrcaSlicer", [], tmp_path))
     native.volume(MODEL)[0] = 7
     assert native.volume(MODEL) == [190, 210, 220]
     assert native.nozzle(MODEL) == 0.6
+
+
+def test_a_large_file_has_more_time_to_be_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Else a slice that went well would be thrown away on a slow computer."""
+
+    code = START + (b"; " + b"x" * 97 + b"\n") * 30_000 + MOVE + END  # three million bytes
+    with zipfile.ZipFile(tmp_path / "large.3mf", "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr(toolpath.GCODE, code)
+    clock = iter(range(0, 10**6, 2))  # two seconds for each look: 61 in all
+    monkeypatch.setattr(toolpath.time, "monotonic", lambda: next(clock) * 1.03)
+    with zipfile.ZipFile(tmp_path / "large.3mf") as file:
+        toolpath.verify(file, 1, 1, lambda: False)
 
 
 def test_single_object_needs_a_complete_toolpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

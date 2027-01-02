@@ -107,6 +107,9 @@ def _orca_log_version(log: Path) -> str:
     return version if len(version) <= 32 and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,4}(?:[-+][0-9A-Za-z.+-]+)?", version) else ""
 
 
+_versions: dict[tuple[str | int, ...], str] = {}
+
+
 @dataclass(frozen=True)
 class InstalledSlicer:
     name: str
@@ -119,9 +122,20 @@ class InstalledSlicer:
         if self.mac_bundle:
             mac.verify(self.name, Path(self.command[0]))
 
-    def version(self, running: Running) -> str:
+    def version(self, running: Running, *, by_starting: bool = False) -> str:
+        """Starting it takes seconds, so each program is asked once. What it says in the sliced file is compared with that later."""
+        try:
+            its = Path(self.command[0]).stat()
+            key = (*self.command, its.st_size, its.st_mtime_ns)
+        except OSError:  # found by its name alone
+            return self._version(running, by_starting)
+        if by_starting or self.mac_bundle or key not in _versions:
+            _versions[key] = self._version(running, by_starting)
+        return _versions[key]
+
+    def _version(self, running: Running, by_starting: bool) -> str:
         program = Path(self.command[0])
-        if program.parent.name == "MacOS":
+        if program.parent.name == "MacOS" and not by_starting:
             if self.mac_bundle:
                 mac.verify_metadata(self.name, program)
             try:
@@ -142,15 +156,16 @@ class InstalledSlicer:
             status = running.run([*args, "--help"], Path(folder), output)
             output.seek(0)
             help_text = output.read(_VERSION_LIMIT).decode("utf-8", "replace")
-            if windows_exe and status == 0 and not help_text.strip():
+            said = f"{self.name} ended with {status}. {help_text[-500:].strip() or (log.read_text(encoding='utf-8', errors='replace')[-500:] if log and log.is_file() else 'It said nothing.')}"
+            brand = r"OrcaSlicer" if self.name == "OrcaSlicer" else r"Bambu ?Studio"
+            found = re.search(brand + r"[ -]+(?:version +)?v?([0-9]+(?:\.[0-9]+){1,4}[-+a-z0-9.]*)", help_text, re.I)
+            if found and _VERSION.fullmatch(found[1]):
+                return found[1]
+            if windows_exe and status == 0:  # it says nothing, or on a computer without a graphics card only something about that
                 version = (_orca_log_version(log) if log else "") or _windows_version(program)
                 if _VERSION.fullmatch(version):
                     return version
-        brand = r"OrcaSlicer" if self.name == "OrcaSlicer" else r"Bambu ?Studio"
-        found = re.search(brand + r"[ -]+(?:version +)?v?([0-9]+(?:\.[0-9]+){1,4}[-+a-z0-9.]*)", help_text, re.I)
-        if found and _VERSION.fullmatch(found[1]):
-            return found[1]
-        raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
+        raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.", traceback=said)
 
     def model(self, printer: str) -> catalog.Model:
         model = catalog.installed(self).get(printer)
@@ -196,15 +211,32 @@ def _candidates(name: str) -> list[str]:
     if sys.platform == "win32":
         roots = (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), str(Path.home() / "AppData" / "Local" / "Programs"))
         return [str(Path(root) / name / (executable + ".exe")) for root in roots if root and Path(root).is_absolute()]
-    return [executable, "OrcaSlicer"] if name == "OrcaSlicer" else [executable, "BambuStudio"]
+    return [executable, "OrcaSlicer" if name == "OrcaSlicer" else "BambuStudio", str(our_folder(name) / "AppRun")]
+
+
+def our_folder(name: str) -> Path:
+    """Where Open Maker puts a slicer on Windows and Linux (``installs``). On Windows it is the usual place for one person alone."""
+    if sys.platform == "win32":
+        return Path.home() / "AppData" / "Local" / "Programs" / name
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "open-maker" / "programs" / SLICERS[name][1]  # Bambu Studio doesn't start from a path with a space
+
+
+def in_folder(name: str, folder: Path) -> InstalledSlicer:
+    """The one that was unpacked there. It may not have its final place yet."""
+    app, executable = SLICERS[name]
+    # On Linux its makers' own way in, which says where the libraries lie that it brings along.
+    inside = Path("Contents", "MacOS", app) if sys.platform == "darwin" else Path(executable + ".exe" if sys.platform == "win32" else "AppRun")
+    return _slicer(name, [str(folder / inside)])
 
 
 def available(name: str) -> InstalledSlicer | None:
     if name not in SLICERS:
         return None
     command = next((found for candidate in _candidates(name) if (found := programs.find(candidate))), None)
-    if command is None:
-        return None
+    return _slicer(name, command) if command else None
+
+
+def _slicer(name: str, command: list[str]) -> InstalledSlicer:
     if sys.platform == "darwin":
         return InstalledSlicer(name, command, Path(command[0]).parents[1] / "Resources" / "profiles", mac_bundle=True)
     folder = Path(command[0]).resolve().parent
@@ -234,8 +266,9 @@ def _environment(work: Path) -> dict[str, str]:
 class Running:
     """Own the slicer process from launch until it finishes or Open Maker closes."""
 
-    def __init__(self) -> None:
+    def __init__(self, patience: float = 10) -> None:
         self._lock = threading.Lock()
+        self._patience = patience  # seconds for something that only says a few words
         self._process: subprocess.Popen | None = None
         self._closed = False
 
@@ -262,7 +295,7 @@ class Running:
                 raise missing() from None
             self._process = process
         try:
-            return process.wait(timeout=10 if output else LIMIT)
+            return process.wait(timeout=self._patience if output else LIMIT)
         except subprocess.TimeoutExpired:
             raise MakerError(504, "slicer_timeout", "The slicer took too long and was stopped.") from None
         finally:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -10,6 +12,7 @@ import pytest
 from conftest import Ask, lead
 from test_designs import box_of
 from test_local_slicing import Local
+from test_plugins import until
 from test_printers import A1, MINI, a_block
 
 from open_maker.engine import Drawing
@@ -69,6 +72,52 @@ def engine(maker: Maker) -> Review:
 
 def sliced(maker: Maker) -> dict:
     return maker.post(f"{PRINT}/slice", {"design": a_block(maker, 25, 15, 10).id, "number": 1})
+
+
+def test_a_slice_waits_for_whoever_only_looks_at_the_slicer(maker: Maker, engine: Review) -> None:
+    """Another window that opens Prepare asks for its version, outside the queue."""
+
+    entered, go = threading.Event(), threading.Event()
+    here = engine.here
+
+    def slowly() -> dict:
+        entered.set()
+        assert go.wait(8)
+        return here()
+
+    request = {"design": a_block(maker, 25, 15, 10).id, "number": 1, "background": True}
+    engine.here = slowly
+    looks = threading.Thread(target=maker.post, args=(f"{PRINT}/open", {"slicer": "OrcaSlicer"}), daemon=True)
+    looks.start()
+    assert entered.wait(5)
+    ticket = maker.post(f"{PRINT}/slice", request)
+    time.sleep(0.3)
+    assert maker.post(f"{PRINT}/status", ticket)["state"] == "running"
+    with pytest.raises(MakerError, match="busy"):  # who looks doesn't wait, and the page asks again
+        maker.post(f"{PRINT}/open", {"slicer": "OrcaSlicer"})
+    go.set()
+    until(lambda: not maker.slicing.jobs.busy)
+    assert maker.post(f"{PRINT}/status", ticket)["state"] == "done"
+
+
+def test_a_slice_that_was_left_ends_and_never_replaces_the_saved_file(maker: Maker, engine: Review) -> None:
+    good = sliced(maker)
+    request = {"design": next(iter(maker.designs.all()))["id"], "number": 1}
+    engine.release.clear()
+    left = maker.post(f"{PRINT}/slice", {**request, "process": {"wall_loops": 5}, "background": True})
+    until(lambda: len(engine.runs) == 2)
+    waits = maker.post(f"{PRINT}/slice", {**request, "process": {"wall_loops": 6}, "background": True})
+    maker.post(f"{PRINT}/leave", waits)
+    begun = time.monotonic()
+    maker.post(f"{PRINT}/leave", left)
+    until(lambda: not maker.slicing.jobs.busy)
+    assert time.monotonic() - begun < 3 and len(engine.runs) == 2  # the one that waited never began
+    assert maker.post(f"{PRINT}/status", left)["state"] == "failed"
+    with pytest.raises(MakerError, match="no longer"):
+        maker.post(f"{PRINT}/status", waits)
+    assert maker.post(f"{PRINT}/status", {**request, "saved": good["saved"]})["state"] == "done"
+    for nothing in ({}, {"ticket": "unknown"}, {"ticket": ["x"]}, left):
+        assert maker.post(f"{PRINT}/leave", nothing) == {}
 
 
 @pytest.mark.parametrize("archive", [True, False])

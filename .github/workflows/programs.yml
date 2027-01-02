@@ -1,0 +1,63 @@
+# Can Open Maker still install the slicers and the AIs of other makers (open_maker/installs)? Their files and installers change without
+# us, so once a week all of them are really installed, on computers of GitHub's, and in each pull request that changes how. It also says
+# when a slicer has a newer version: then `uv run python tools/installs.py --write` takes it, and a person looks at it, tries it and sends it in a pull request.
+name: Programs
+
+on:
+  pull_request:
+    paths: ["open_maker/installs/**", "open_maker/printing/slicers/bambu.py", "tools/installs.py", ".github/workflows/programs.yml"]
+  schedule:
+    - cron: "47 3 * * 2" # Tuesdays, 9:17 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV: "0.13.5" # the same as in `start`
+
+jobs:
+  install:
+    name: Install on ${{ matrix.on }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, windows-2025, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: false
+      - run: uv sync --locked --group dev
+      - name: What the slicers need on Linux, as Open Maker says it when one doesn't start
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y libopengl0 libsm6 libwebkit2gtk-4.1-0
+      - name: Install, start and remove
+        run: uv run --no-sync python tools/installs.py --try
+
+  newest:
+    name: The newest versions
+    if: github.event_name != 'pull_request' # a newer one is no fault of the change
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV }}
+          require-checksums: true
+          enable-cache: false
+      - run: uv sync --locked --group dev
+      - run: uv run --no-sync python tools/installs.py

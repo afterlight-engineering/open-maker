@@ -170,7 +170,7 @@ class AIs:
             "models": self._models(id_), "asking": id_ in self._asking, "model": how.model, "thinking": how.thinking, "worked_at": (self._tested(id_) or {}).get("at"), "looks_up": getattr(self.all[id_], "looks_up", False),
         }  # fmt: skip
         if known:
-            return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in, "logo": known.logo}
+            return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in, "signs_in": bool(known.signs_in), "logo": known.logo}
         if self.is_ours(id_):
             return {**about, "name": "Open Maker", "included": True}
         if id_ == "api-key":

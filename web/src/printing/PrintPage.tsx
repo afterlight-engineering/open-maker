@@ -30,8 +30,8 @@ export function PrintPage({ onPlugins, onClose }: { onPlugins: () => void; onClo
                 if (saved) setSlicer(id);
               }} />
             {saveFailed ? <p role="alert">Couldn’t save the default slicer on this device.</p> : null}
-          </> : <p role="status">{scan ? "Still no slicers available." : "No slicers available."} Enable one in Plugins or download a 3MF from your design.</p>}
-        {slicers && !problem && <SlicerGuide installed={names} />}
+          </> : <p role="status">{scan ? "Still no slicers available." : "No slicers available."} Install one here, enable one in Plugins, or download a 3MF from your design.</p>}
+        {slicers && !problem && <SlicerGuide installed={names} onInstalled={refresh} />}
         <SlicerActions refresh={refresh} disabled={looking} />
       </section>
     </Page>

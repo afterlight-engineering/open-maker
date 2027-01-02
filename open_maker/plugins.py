@@ -205,7 +205,7 @@ class Plugins:
             "title": str(about.get("displayName") or name)[:60],
             "kind": str(about.get("category") or ("theme" if theme else ""))[:20],
             **({"theme": theme} if theme else {}),
-            **({"print_role": print_plugin.fills} if print_plugin else {}),
+            **({"fills": print_plugin.fills} if print_plugin else {}),
             "description": str(about.get("description") or "")[:4000],
             "says": str(more.get("says") or "")[:400],
             "wish": str(more.get("wish") or "")[:120],
@@ -235,6 +235,7 @@ class Plugins:
             "pages": pages,
             "words": _words(root, tuple(pages)) if root else more.get("words"),
             "programs": [{"name": server, "starts": _in_words(what)} for server, what in programs.items()],
+            "runs_on": sorted({its for what in programs.values() if (its := runtime_of(what["command"], what["args"]))}),
             "programs_allowed": bool(self.own_computer and kept and kept.get("allowed") and kept.get("slicer_approval") == (approval(print_plugin, programs) if print_plugin else None)),
             "job": job.describe() if job else None,
         }
@@ -490,15 +491,15 @@ class Plugins:
                     allowed[f"{name}-{server}"] = what
         return allowed
 
-    def printing(self) -> dict[str, Installed]:
-        """Enabled local print plugins and whether the person allowed their commands."""
+    def printing(self, fills: str = "slicer") -> dict[str, Installed]:
+        """Enabled local plugins for a slicer or a printer, and whether the person allowed their commands."""
 
         found: dict[str, Installed] = {}
         if not self.own_computer:
             return found
         for name, kept in self._on().items():
             folder = self._folder_of(name, kept)
-            if (plug := declaration(folder)) is None:
+            if (plug := declaration(folder)) is None or plug.fills != fills:
                 continue
             programs = self._programs(folder)
             if program := programs.get(plug.server):
@@ -550,6 +551,18 @@ class Plugins:
                 servers = given.get("mcpServers", given)
                 named.update(servers if isinstance(servers, dict) else {})
         return _servers(named, root)
+
+
+# What plugins start and many people don't have. Open Maker can fetch each for itself (``installs``). Under its name: the commands that come with it.
+RUNTIMES = {"node": ("npx", "node", "npm"), "uv": ("uvx", "uv")}
+
+
+def runtime_of(command: str, args: list[str]) -> str | None:
+    """Which of them a plugin needs, by what it starts."""
+
+    if command.lower() == "cmd" and args[:1] == ["/c"] and len(args) > 1:
+        command = args[1]
+    return next((name for name, commands in RUNTIMES.items() if Path(command).name.lower().removesuffix(".exe").removesuffix(".cmd") in commands), None)
 
 
 def _servers(named: Any, root: Path | None) -> dict[str, dict[str, Any]]:

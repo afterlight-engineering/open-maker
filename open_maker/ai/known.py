@@ -9,6 +9,7 @@ Gemini CLI comes back when somebody has tried it with an order of ours.
     start           what follows it, so that it speaks the Agent Client Protocol (without it, there is a file for it in this folder)
     get             the page that says how to get it
     sign_in         what to type in the Terminal to sign in
+    signs_in        what follows the program, so that it opens the browser for that and needs no Terminal
     signed_in       asks it whether somebody is signed in, without a message to its AI
     signed_in_when  what it says then, as a pattern
     tool_in_input   its question for a permission doesn't name the tool. Its own note of the call, right before, does
@@ -43,6 +44,7 @@ class Known:
     get: str
     sign_in: str
     start: tuple[str, ...] = ()
+    signs_in: tuple[str, ...] = ()
     signed_in: tuple[str, ...] = ()
     signed_in_when: str = ""
     tool_in_input: bool = False

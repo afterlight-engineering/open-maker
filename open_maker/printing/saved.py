@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 from contextlib import suppress
@@ -14,7 +15,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from ..designs import inside
 from ..engine.errors import MakerError
 from ..roots import folders_in
-from ..system import put
+from ..system import patiently, put
 from ..words import understood
 from .jobs import MAX_RETAINED, Artifact, Review, snapshot
 from .slicers import multiplate
@@ -50,7 +51,7 @@ def _receipt(path: Path) -> dict[str, Any]:
         return {}
     if not path.is_file() or path.stat().st_size > 8 * 1024**2 + 64:
         raise changed()
-    value = understood(path.read_bytes())
+    value = understood(patiently(path.read_bytes))
     if not isinstance(value, dict):
         raise changed()
     if "pending" in value and not (isinstance(value["pending"], dict) and isinstance(value.get("previous"), dict)):
@@ -186,8 +187,21 @@ class SavedSlice:
     def _file(self, archive: bool) -> Path:
         return inside(self.folder, "sliced.gcode.3mf" if archive else "sliced.gcode")
 
+    def _before(self) -> dict[str, Any]:
+        """What was saved last. When nobody can read any more whose the file is, it is kept under another name, and the next one can be saved."""
+        try:
+            record = self._read()
+            return record and {**record, "archive": record["archive"], "digest": record["digest"]}
+        except (ValueError, KeyError, TypeError):
+            mark = secrets.token_hex(3)
+            for path in (self.receipt, self._file(True), self._file(False)):
+                if path.is_file():
+                    name, dot, kind = path.name.partition(".")
+                    patiently(lambda path=path, to=f"{name}.before-{mark}{dot}{kind}": os.replace(path, path.with_name(to)))
+            return {}
+
     def save(self, result: Artifact | Review, setup: dict[str, Any], check: Callable[[], None]) -> str:
-        previous = self._read()
+        previous = self._before()
         batch = isinstance(result, Review)
         items = result.items if isinstance(result, Review) else [result]
         identity = _digest(json.dumps([batch, [item.result["job"] for item in items]]).encode())

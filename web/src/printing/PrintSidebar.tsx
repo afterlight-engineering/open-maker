@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
-import type { Filament, Version } from "../api/types";
+import type { CheckRow, Filament, Version } from "../api/types";
 import { CheckList, type Checks } from "../components/Checks";
 import { Icon, IconButton } from "../components/Icon";
 import { EstimatedFit } from "../printers/MyPrinter";
@@ -9,6 +9,7 @@ import type { SliceSource } from "./SlicePreview";
 import { PrintPath } from "./PrintPath";
 import { PrintPanel } from "./PrintPanel";
 import type { PrinterSetup } from "./usePrinterChoices";
+import type { SupportCost } from "./useSupportCost";
 
 interface Props {
   agent?: { panel: ReactNode; adjust: () => void; prepare: () => void } | undefined;
@@ -36,6 +37,20 @@ interface Props {
   onPreview?: ((source: SliceSource | null) => void) | undefined;
   onPlugins?: () => void;
   onFold: () => void;
+}
+
+/** So many seconds of supports are worth a look, and so many a design that needs less. */
+const SOME = 120, MUCH = 300;
+const many = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
+function adds({ seconds, grams }: SupportCost) {
+  const minutes = Math.round(seconds / 60);
+  return `${seconds < 60 ? many(seconds, "second") : minutes < 60 ? many(minutes, "minute") : `${Math.floor(minutes / 60)} h ${minutes % 60} min`} and ${Number(grams.toFixed(1))} g`;
+}
+
+/** What the slicer measured with and without supports. A difference that isn't more says nothing. */
+function supportRow(cost: SupportCost): CheckRow | null {
+  if (cost.seconds < 0 || cost.grams < 0) return null;
+  return { id: "supports", label: `Supports: ${adds(cost)}`, status: cost.seconds < SOME ? "good" : "look", says: `They add that much to ${cost.part}. The slicer measured it with and without them.` };
 }
 
 export function PrintCard({ ref, children }: { ref?: Ref<HTMLElement>; children?: ReactNode }) {
@@ -77,9 +92,11 @@ export function PrintSidebar({ agent, onPlugins, reviewing = false, onActivity, 
     if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
   }, [card]);
 
-  function printChecks(supports: boolean | undefined) {
-    const issues = supports === false ? concerns : repairs;
-    const allPassed = !estimated && passed.length > 0 && !issues.length;
+  function printChecks(supports: boolean | undefined, cost: SupportCost | null) {
+    const costs = cost && supportRow(cost);
+    const issues = [...(supports === false ? concerns : repairs), ...(costs?.status === "look" ? [costs] : [])];
+    const good = costs?.status === "good" ? [...passed, costs] : passed;
+    const allPassed = !estimated && good.length > 0 && !issues.length;
     return <section className="print-checks" data-passed={allPassed || undefined} aria-labelledby="print-checks-heading">
       {estimated && <EstimatedFit />}
       {!allPassed && <div className="print-check-heading">
@@ -91,14 +108,16 @@ export function PrintSidebar({ agent, onPlugins, reviewing = false, onActivity, 
           <CheckList rows={issues} />
           {repairs.length > 0 && <button type="button" className="quiet-press" onClick={() =>
             checks.onFix(["Please fix these print checks together.", ...repairs.map(row => row.label + " — " + row.says)].join("\n"))}>Ask to fix</button>}
+          {cost && cost.seconds > MUCH && <button type="button" className="quiet-press" onClick={() =>
+            checks.onFix(`Can you change it so that it needs less support? The supports of ${cost.part} add ${adds(cost)} to the print.`)}>Ask for a design that needs less</button>}
         </div> : null}
-        {passed.length ? <details className="print-preflight">
+        {good.length ? <details className="print-preflight">
           <summary>
             {allPassed && heading}
-            <Icon name="good" size="small" /><span>{passed.length} passed</span>
+            <Icon name="good" size="small" /><span>{good.length} passed</span>
             <Icon name="down" size="small" />
           </summary>
-          <div className="checks"><CheckList rows={passed} /></div>
+          <div className="checks"><CheckList rows={good} /></div>
         </details> : null}
       </> : <div className="print-check-progress">
         <p role="status">{status}</p>

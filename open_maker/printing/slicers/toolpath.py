@@ -11,7 +11,7 @@ from ...engine.errors import MakerError
 GCODE = "Metadata/plate_1.gcode"
 MAX_LINE = 64 * 1024
 MAX_UNPACKED = 512 * 1024**2
-SECONDS = 60
+SECONDS = 60  # and one more for each million bytes: a slow computer reads two or three in that time
 
 _LABEL = re.compile(rb"; start printing object, unique label id: ([0-9]{1,20})")
 _ORCA = re.compile(rb"; printing object .+ id:([0-9]+) copy 0")
@@ -34,13 +34,13 @@ def check_archive(archive: ZipFile) -> None:
 def verify(archive: ZipFile, expected: int, layers: int, cancelled: Callable[[], bool]) -> None:
     """Count only objects that actually receive extrusion, never purge lines or labels alone."""
     check_archive(archive)
-    deadline = time.monotonic() + SECONDS
+    deadline = time.monotonic() + SECONDS + archive.getinfo(GCODE).file_size / 1e6
     # This is the slicer's file-format checksum, used only to detect incomplete exports.
     digest = hashlib.md5(usedforsecurity=False)
     seen: dict[str, set[int]] = {}
     printed: dict[str, set[int]] = {}
     active: dict[str, int] = {}
-    started = ended = part = motion = False
+    started = ended = part = motion = known = False  # known: the objects that print now have been counted already
     changes = total = 0
     with archive.open(GCODE) as stream:
         for number, raw in enumerate(iter(lambda: stream.readline(MAX_LINE + 1), b"")):
@@ -79,6 +79,7 @@ def verify(archive: ZipFile, expected: int, layers: int, cancelled: Callable[[],
                     if match := pattern.fullmatch(line):
                         key = int(match[1])
                         active[kind] = key
+                        known = False
                         ids = seen.setdefault(kind, set())
                         ids.add(key)
                         if len(ids) > expected:
@@ -88,14 +89,17 @@ def verify(archive: ZipFile, expected: int, layers: int, cancelled: Callable[[],
                     raise ValueError
             elif line.startswith(b"; stop printing object, unique label id:"):
                 active.pop("label", None)
+                known = False
             elif line.startswith(b"; stop printing object "):
                 active.pop("orca", None)
+                known = False
             elif line.startswith(b"EXCLUDE_OBJECT_END"):
                 active.pop("klipper", None)
-            elif changes and part and line.startswith((b"G1 ", b"G2 ", b"G3 ")):
+                known = False
+            elif changes and part and not known and line.startswith((b"G1 ", b"G2 ", b"G3 ")):
                 move = line.partition(b";")[0]
                 if _POSITION.search(move) and (amount := _EXTRUSION.search(move)) and float(amount[1]) > 0:
-                    motion = True
+                    motion = known = True
                     for kind, key in active.items():
                         printed.setdefault(kind, set()).add(key)
 

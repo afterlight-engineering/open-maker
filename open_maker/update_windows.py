@@ -108,8 +108,8 @@ def _bring(home: Path, root: Path, get: Callable[[str], bytes]) -> str:
     # The one to go back to is one that has really run here. The current one may have been put here quietly, and never started.
     if _number(home / "current") and not _words(home / "on-trial").strip():
         _point(home / "previous", (home / "current").resolve())
+    (home / "on-trial").write_text("new\n", encoding="utf-8")  # first, so there is never a new one that is not on trial
     _point(home / "current", new)
-    (home / "on-trial").write_text("new\n", encoding="utf-8")
     return f"Version {version} is ready"
 
 

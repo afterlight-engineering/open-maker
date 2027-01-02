@@ -112,7 +112,7 @@ export type ListedPrinter = Printer & {
 };
 
 /** One from the list, one by its size, or none: for a design that means the one for all designs again. */
-export type PrinterWanted = { name: string } | Printer | { size: number[]; enclosed?: boolean } | { none: true };
+export type PrinterWanted = { name: string } | Printer | { size: number[] } | { none: true };
 
 export interface FoundInSlicers {
   found: (Printer & { slicer: string })[];
@@ -305,6 +305,8 @@ export interface AboutAI {
   get?: string;
   /** What to type in the Terminal to sign in. */
   sign_in?: string;
+  /** It can also open the browser for that by itself. */
+  signs_in?: boolean;
   /** The first two numbers of its own version. */
   version?: string;
   /** When it last drew something here. */
@@ -343,6 +345,23 @@ export interface PluginJob {
   of: number;
   /** Why it failed. */
   says: string;
+}
+
+/** A program of other makers that Open Maker can install: a slicer, an AI, or what plugins run on. */
+export interface Program {
+  id: string;
+  name: string;
+  kind: "slicer" | "ai" | "runtime";
+  /** Its makers' page. */
+  page: string;
+  /** What one gets. An AI always comes in its newest version, and nobody knows its size before. */
+  version: string | null;
+  size: number | null;
+  /** It is on this computer, whoever put it there. */
+  here: boolean;
+  /** The version that Open Maker put there. */
+  ours: string | null;
+  job: { kind: "install" | "update" | "remove" | "sign-in"; state: "waiting" | "fetching" | "comparing" | "unpacking" | "starting" | "installing" | "signing-in" | "removing" | "failed"; done: number; of: number; says: string } | null;
 }
 
 export interface Plugin {
@@ -397,7 +416,9 @@ export interface Plugin {
   words: number | null;
   programs: { name: string; starts: string }[];
   programs_allowed: boolean;
-  fills?: "slicer";
+  /** Which of Node.js and uv its programs start with, by their ids in the list of programs to install. */
+  runs_on?: string[];
+  fills?: "slicer" | "printer";
   /** What goes on with it at the moment. The server knows, so each window shows the same. */
   job: PluginJob | null;
 }

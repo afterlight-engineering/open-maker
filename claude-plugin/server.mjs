@@ -20,7 +20,8 @@ function installed() {
   if (process.platform === "win32") {
     const programs = join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "Programs");
     const python = join(programs, "open-maker-app", "resources", "open-maker", "python", "python.exe");
-    return existsSync(python) ? [python, "-I", "-m", "open_maker_where", "mcp"] : undefined;
+    // Not `open_maker_where`: that is for a start of the app, and would count this as the trial of a new version.
+    return existsSync(python) ? [python, "-I", "-m", "open_maker", "mcp"] : undefined;
   }
   const command = join(homedir(), ".open-maker", "open-maker");
   return existsSync(command) ? [command, "mcp"] : undefined;

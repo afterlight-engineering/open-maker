@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import time
 import zlib
+from concurrent.futures import wait
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -26,18 +27,18 @@ from ..parts import bed
 from ..printers import printer
 from ..system import put
 from . import agent, plates, process, readback, slicers, supports, toolpaths
-from .jobs import Artifact, Artifacts, Review, SliceJobs, check_size, snapshot
+from .jobs import Artifact, Artifacts, Progress, Review, SliceJobs, check_size, snapshot
 from .saved import SavedSlice, changed
 from .slicers import multiplate, toolpath
-from .sockets import Profiled, Use
+from .sockets import Profiled, Unseen, Use
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from concurrent.futures import Future
 
     from ..ai import AdviceIdentity
     from ..designs import Design, Version
     from ..server import Maker
-    from .jobs import Progress
     from .registry import Session
     from .sockets import Slicer
 
@@ -47,6 +48,15 @@ CLI_PROVIDERS = ("codex", "claude-code")
 
 def factories() -> dict[str, Callable[[], Slicer]]:
     return {name: partial(slicers.Native, engine) for name, engine in slicers.installed().items()}
+
+
+@dataclass
+class _Comparison:
+    """What supports cost, measured in the background. It ends as soon as somebody wants the slicer."""
+    session: Session | None = None
+    task: Future[dict[str, Any]] | None = None
+    stopped: bool = False
+    later: bool = False
 
 
 @dataclass(frozen=True)
@@ -64,6 +74,9 @@ class _Request:
     guard: Callable[[], None] | None = None
 
 
+LOOKS = 60  # seconds: longer than a slicer takes to say its version
+
+
 class Slicing:
     def __init__(self, maker: Maker) -> None:
         self.maker = maker
@@ -75,12 +88,26 @@ class Slicing:
         self._last_layout: tuple[bytes, dict[str, Any]] | None = None
         self._last_slice: tuple[bytes, list[tuple[int, str, bool]]] | None = None
         self._confirmation: tuple[str, bytes, AdviceIdentity, float] | None = None
+        self._comparing: _Comparison | None = None
+        self._compared: dict[str, dict[str, Any] | None] = {}  # by fingerprint. None: the slicer could not do it
 
     def close(self) -> None:
         self.jobs.close()
         self.maker.slicers.close()
         self.outputs.close()
         self._overview = None
+
+    def give_way(self, *, later: bool = True) -> None:
+        """Nobody waits for what supports would cost: that comparison ends when somebody wants the slicer. ``later``: the page may ask for it again."""
+        one, self._comparing = self._comparing, None
+        if one is None:
+            return
+        one.later = later
+        one.stopped = True
+        if one.session:
+            one.session.close()
+        if later and one.task and one.task.running():  # one that still waits for its turn ends by itself then
+            wait([one.task], timeout=10)
 
     def read(self, job: str) -> bytes:
         return self.outputs.reviewed(job).data
@@ -137,7 +164,7 @@ class Slicing:
         self._check_review(item)
         name = item.result["filename"]
         if gcode and name.endswith(".3mf"):
-            with toolpaths.plate(item.data, name) as (source, length):
+            with toolpaths.plate(item.data, name, toolpath.MAX_UNPACKED) as (source, length):
                 yield name.removesuffix(".3mf"), source, length
         else:
             with BytesIO(item.data) as source:
@@ -253,6 +280,7 @@ class Slicing:
                 raise agent.changed()
         return {key: snapshot[key] for key in ("setup", "arrangement", "plates")} | {"result": selected}
 
+    @slicers.catalog.once()
     def request(self, operation: str, given: dict[str, Any], *, saved: SavedSlice | None = None,
                 planned: dict[str, Any] | None = None, guard: Callable[[], None] | None = None) -> dict[str, Any]:
         if operation == "filaments" and given.keys() == {"slicer", "printer", "nozzle"}:
@@ -298,11 +326,12 @@ class Slicing:
             raise advice_changed()
         if cli and background:
             raise MakerError(409, "confirm_advice", "CLI advice needs your confirmation. Ask again without background mode.")
+        one = _Comparison() if operation == "supports" else None
         external = operation == "agent_plan" or planned is not None
         geometry = operation != "filaments"
         initial = _state(design, version, geometry)
 
-        def check() -> None:
+        def same() -> None:
             if identity is not None and self.maker.ais.advice_identity() != identity:
                 raise advice_changed()
             current = self.maker.designs.open(design.id)
@@ -311,7 +340,14 @@ class Slicing:
             if current.shown != version.number or _state(current, self.maker.designs.version(current, version.number), geometry) != initial:
                 raise MakerError(409, "design_changed", "The design changed. Save it and slice again.")
 
+        @slicers.catalog.once()
         def work(progress: Progress) -> dict[str, Any]:
+            def check() -> None:
+                progress.check()
+                if one and one.stopped:
+                    raise Unseen
+                same()
+
             try:
                 check()
                 if guard:
@@ -333,7 +369,10 @@ class Slicing:
                     raise MakerError(422, "slice_layout", "Choose an installed slicer to arrange objects.")
                 if external and not self.maker.slicers.native(setup["slicer"]):
                     raise agent.changed()
-                with self.maker.slicers.open(setup["slicer"], design, native_only=external) as session:
+                with self.maker.slicers.open(setup["slicer"], design, native_only=external, waits=0 if one else LOOKS) as session:
+                    progress.ends = session.close
+                    if one:
+                        one.session = session
                     check()
                     request = _Request(operation, setup, chosen, design, version, identity, expected, progress, saved, planned, guard)
                     result = self._run(session, request, check)
@@ -356,12 +395,13 @@ class Slicing:
                         result = replace(result, result={**result.result, "saved": stored})
                 return self.outputs.publish(result)
             except (MakerError, OSError) as exc:
-                if operation == "supports":
-                    return {"supports": None}
+                if one:
+                    return {"supports": None, "later": one.later or (isinstance(exc, MakerError) and exc.code == "slicer_busy")}
                 if isinstance(exc, MakerError):
                     raise
                 raise MakerError(422, "slice_failed", "The slicer could not read or save the plate. Try again.") from exc
 
+        self.give_way(later=one is None)
         # A move and admission to the worker share the same lock. Never hold it during a slice.
         with self.maker._lock:
             self.maker.designs._stands_still()
@@ -372,6 +412,8 @@ class Slicing:
             if cli and self.jobs.busy:
                 raise MakerError(409, "slicer_busy", "Wait for slicing to finish, then confirm the CLI account again.")
             ticket, task = self.jobs.enqueue(work, background)
+            if one:
+                one.task, self._comparing = task, one
         return {"ticket": ticket} if background else self.jobs.wait(ticket, task)
 
     def _review_advice(self, given: dict[str, Any], root: Path) -> dict[str, Any]:
@@ -397,6 +439,7 @@ class Slicing:
                 raise advice_changed()
             return result
 
+        self.give_way()
         with self.maker._lock:
             self.maker.designs._stands_still()
             if root != self.maker.designs.folder or self.jobs.busy:
@@ -475,6 +518,7 @@ class Slicing:
             exclusions = library.exclusions(model)
 
         def current() -> None:
+            slicers.catalog.again()
             check()
             session.check()
             if library and library.revision(model, material) != revision:
@@ -627,7 +671,16 @@ class Slicing:
                 return {"supports": None}
             names = selected["parts"]
             title = job.design.title if not names else names[0] if len(names) == 1 else f"Plate {selected['plate']}"
-            return {"supports": supports.compare(run(False).result, run(True).result, title), "plate": selected["plate"],
+            if key not in self._compared:
+                try:
+                    found = supports.compare(run(False).result, run(True).result, title)
+                except MakerError:
+                    current()  # ended by somebody, or for an older shape: that says nothing about the slicer
+                    found = None
+                if len(self._compared) >= 32:
+                    del self._compared[next(iter(self._compared))]
+                self._compared[key] = found
+            return {"supports": self._compared[key], "plate": selected["plate"],
                     "slicer": details["slicer"], "use": details["use"], "material": material}
         return run(given.get("supports", selected["supports"]))
 

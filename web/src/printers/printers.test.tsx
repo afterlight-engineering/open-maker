@@ -202,13 +202,12 @@ it("shows that what stands there is about the printer before, until it is measur
   expect(container.firstChild).not.toHaveAttribute("data-old");
 });
 
-it("saves the enclosure together with a custom build volume", async () => {
+it("saves a custom build volume", async () => {
   render(<MyPrinter printer={null} onChoose={onChoose} />);
   await userEvent.click(screen.getByRole("button", { name: "By its size" }));
   await userEvent.type(screen.getByRole("textbox", { name: "Wide" }), "320");
   await userEvent.type(screen.getByRole("textbox", { name: "Deep" }), "300");
   await userEvent.type(screen.getByRole("textbox", { name: "High" }), "340");
-  await userEvent.click(screen.getByRole("checkbox", { name: "Enclosed printer" }));
   await userEvent.click(screen.getByRole("button", { name: "Use it" }));
-  expect(onChoose).toHaveBeenCalledExactlyOnceWith({ size: [320, 300, 340], enclosed: true });
+  expect(onChoose).toHaveBeenCalledExactlyOnceWith({ size: [320, 300, 340] });
 });

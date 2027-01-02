@@ -1,7 +1,7 @@
 import type { SetupEdit } from "../printing/useChatSetup";
 import type { Edit } from "../byhand/edits";
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, OnPhone, Outside, Permission, Plugin, PrinterWanted, Question, SigningIn, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, FoundInSlicers, Health, Kept, Line, ListedPrinter, Mesh, OnPhone, Outside, Permission, Plugin, PrinterWanted, Program, Question, SigningIn, Update, Version, WholeDesign } from "./types";
 import { through } from "../lib/awake";
 import { below } from "../lib/below";
 import { isHosted, setHosted } from "../lib/hosted";
@@ -108,6 +108,9 @@ export const api = {
   stopSigningIn: () => ask<SigningIn>("/api/sign-in", { do: "stop" }),
   signOut: () => ask<SigningIn>("/api/sign-out", {}),
   aiTest: (id: string) => ask<{ ais: AboutAI[] }>("/api/ai/test", { id }),
+  installs: () => ask<{ installs: Program[] }>("/api/installs"),
+  /** Only ever when somebody pressed a button for it. */
+  installing: (what: "start" | "stop" | "remove" | "sign-in", id: string) => ask<{ installs: Program[] }>(`/api/installs/${what}`, { id }),
   plugins: () => ask<{ plugins: Plugin[] }>("/api/plugins"),
   install: (what: { name: string } | { repo: string }) => ask<{ plugins: Plugin[] }>("/api/plugins/install", what),
   remove: (name: string) => ask<{ plugins: Plugin[] }>("/api/plugins/remove", { name }),
