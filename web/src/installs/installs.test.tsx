@@ -21,7 +21,8 @@ function server(...answers: Program[][]) {
 afterEach(() => vi.unstubAllGlobals());
 
 it("installs a slicer where one needs it, shows how far it is, and looks for it when it is done", async () => {
-  const asked = server([orca], [working(orca, { done: 101_000_000, of: 202_134_508 })], [working(orca, { state: "starting", done: 1, of: 1 })], [{ ...orca, here: true, ours: "2.5.4" }]);
+  const halfway = [working(orca, { done: 101_000_000, of: 202_134_508 })];
+  const asked = server([orca], halfway, halfway, [working(orca, { state: "starting", done: 1, of: 1 })], [{ ...orca, here: true, ours: "2.5.4" }]);
   const onInstalled = vi.fn();
   render(<SlicerGuide installed={[]} onInstalled={onInstalled} />);
   expect(await screen.findByText("202 MB, from its makers’ page on GitHub")).toBeVisible();
@@ -32,6 +33,20 @@ it("installs a slicer where one needs it, shows how far it is, and looks for it 
   expect(asked[1]).toEqual(["/api/installs/start", { id: "orcaslicer" }]);
   expect(await screen.findByText("Trying whether it starts")).toBeVisible();
   expect(onInstalled).not.toHaveBeenCalled();
+  await waitFor(() => expect(onInstalled).toHaveBeenCalledOnce(), { timeout: 3000 });
+});
+
+it("tells Print what was installed in the settings", async () => {
+  let now = orca;
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.endsWith("/start")) now = working(orca, { state: "starting" });
+    return Response.json({ ok: true, data: { installs: [now] } });
+  }));
+  const onInstalled = vi.fn();
+  render(<><section aria-label="Print"><SlicerGuide installed={[]} onInstalled={onInstalled} /></section><section aria-label="Settings"><Programs onChanged={vi.fn()} /></section></>);
+  fireEvent.click(await within(screen.getByRole("region", { name: "Settings" })).findByRole("button", { name: "Install OrcaSlicer" }));
+  expect(await within(screen.getByRole("region", { name: "Print" })).findByText("Trying whether it starts")).toBeVisible();
+  now = { ...orca, here: true, ours: "2.5.4" };
   await waitFor(() => expect(onInstalled).toHaveBeenCalledOnce(), { timeout: 3000 });
 });
 
