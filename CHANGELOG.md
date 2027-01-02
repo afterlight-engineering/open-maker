@@ -8,6 +8,7 @@
 - **See what supports cost.** *Prepare* shows how many minutes and grams they add, measured by your slicer. If it is a lot, one press asks your AI for a design that needs less.
 - **See what is there.** *Settings*, *Programs* shows each program, updates it, and removes the ones that Open Maker put there.
 - **Leaving a slice stops it.** *Back to settings* now ends the slicer at once, and the file that you saved before stays as it was.
+- **Prepare answers sooner.** Open Maker looks for the profiles of your slicer once for each step instead of up to 18 times, and asks the slicer for its version only once. With Bambu Studio on one Windows computer, the plates came in about 0.1 seconds instead of 2.7.
 - **Errors in Prepare and Preview have a way on.** *Try again* loads the plates and the layers once more, and holding an arrow key no longer fills the queue.
 - **Large and slow slices are kept.** A file that is too large to compare stays yours, and a slicer from a plugin has five minutes instead of ten seconds.
 - **My filaments is never lost.** A list that can't be read is put aside, and no longer written over by the next star.

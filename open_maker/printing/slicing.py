@@ -280,6 +280,7 @@ class Slicing:
                 raise agent.changed()
         return {key: snapshot[key] for key in ("setup", "arrangement", "plates")} | {"result": selected}
 
+    @slicers.catalog.once()
     def request(self, operation: str, given: dict[str, Any], *, saved: SavedSlice | None = None,
                 planned: dict[str, Any] | None = None, guard: Callable[[], None] | None = None) -> dict[str, Any]:
         if operation == "filaments" and given.keys() == {"slicer", "printer", "nozzle"}:
@@ -339,6 +340,7 @@ class Slicing:
             if current.shown != version.number or _state(current, self.maker.designs.version(current, version.number), geometry) != initial:
                 raise MakerError(409, "design_changed", "The design changed. Save it and slice again.")
 
+        @slicers.catalog.once()
         def work(progress: Progress) -> dict[str, Any]:
             def check() -> None:
                 progress.check()
@@ -516,6 +518,7 @@ class Slicing:
             exclusions = library.exclusions(model)
 
         def current() -> None:
+            slicers.catalog.again()
             check()
             session.check()
             if library and library.revision(model, material) != revision:

@@ -6,6 +6,10 @@ vendor: several vendors have a different preset called fdm_machine_common.
 
 from __future__ import annotations
 
+import os
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -313,7 +317,53 @@ def _load(engine: str, files: tuple[tuple[Path, int], ...], executable: Path | N
     return models
 
 
+_loading = {name: threading.Lock() for name in ("OrcaSlicer", "Bambu Studio")}  # the first read takes long, and one is enough for everybody
+_looked = threading.local()
+
+
+@contextmanager
+def once() -> Iterator[None]:
+    """One piece of work asks for the same profiles again and again. Until it ends, or says :func:`again`, they are looked for a single time."""
+
+    before = getattr(_looked, "found", None)
+    _looked.found = {}
+    try:
+        yield
+    finally:
+        _looked.found = before
+
+
+def again() -> None:
+    """Somebody may have changed them meanwhile."""
+
+    if getattr(_looked, "found", None) is not None:
+        _looked.found = {}
+
+
+def _stamps(folder: str | Path) -> Iterator[tuple[str, int]]:
+    """Each page and when it was written. A listing brings that along, so none of some thousand files is opened for it."""
+
+    with os.scandir(folder) as inside:
+        for one in inside:
+            if one.is_symlink() or one.is_junction():
+                continue
+            if one.is_dir(follow_symlinks=False):
+                yield from _stamps(one.path)
+            elif one.name.lower().endswith(".json"):
+                yield one.path, one.stat(follow_symlinks=False).st_mtime_ns
+
+
 def index(engine: str, root: Path, executable: Path | None = None) -> dict[str, Model]:
+    held = getattr(_looked, "found", None)
+    if held is not None and (engine, root, executable) in held:
+        return held[engine, root, executable]
+    found = _index(engine, root, executable)
+    if held is not None:
+        held[engine, root, executable] = found
+    return found
+
+
+def _index(engine: str, root: Path, executable: Path | None) -> dict[str, Model]:
     files: dict[str, tuple[Path, int]] = {}
     if is_link(root):
         return {}
@@ -321,11 +371,12 @@ def index(engine: str, root: Path, executable: Path | None = None) -> dict[str, 
         for file in root.glob(pattern):
             if _name(file.stem) and not is_link(file) and file.is_file():
                 stamp = file.stat().st_mtime_ns
-                if file.suffix == ".json" and not is_link(folder := file.with_suffix("")):
-                    stamp = hash((stamp, tuple((page, page.stat().st_mtime_ns) for page in sorted(folder.rglob("*.json")) if not is_link(page))))
+                if file.suffix == ".json" and (folder := file.with_suffix("")).is_dir() and not is_link(folder):
+                    stamp = hash((stamp, tuple(sorted(_stamps(folder)))))
                 files[file.stem] = (file, stamp)
     order = sorted(files, key=lambda key: (key != "OrcaFilamentLibrary", key != "BBL", key.casefold()))
-    return _load(engine, tuple(files[key] for key in order), executable)
+    with _loading.setdefault(engine, threading.Lock()):
+        return _load(engine, tuple(files[key] for key in order), executable)
 
 
 def installed(engine: InstalledSlicer) -> dict[str, Model]:

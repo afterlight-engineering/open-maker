@@ -11,9 +11,11 @@ import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from conftest import a_program
 from test_designs import box_of
 from test_plugins import until
 from test_slicer_catalog import MODEL, saved, vendor
@@ -212,6 +214,20 @@ def test_unreliable_orca_log_cannot_supply_a_version(tmp_path: Path, monkeypatch
     assert error.value.code == "slicer_version"
 
 
+def test_a_slicer_is_asked_for_its_version_once(tmp_path: Path) -> None:
+    """Each start takes seconds, and opening Prepare needs it three times."""
+
+    asked = tmp_path / "asked"
+    engine = bambu.InstalledSlicer("OrcaSlicer", [str(a_program(tmp_path / "slicer", f"open({str(asked)!r}, 'a').write('x'); print('OrcaSlicer-2.5.0:')"))], tmp_path)
+    for _ in range(3):
+        assert engine.version(bambu.Running()) == "2.5.0"
+    assert asked.read_text() == "x"
+    assert engine.version(bambu.Running(), by_starting=True) == "2.5.0" and asked.read_text() == "xx"  # to see that it starts
+    program = Path(engine.command[0])
+    os.utime(program, (1, 1))  # another one took its place
+    assert engine.version(bambu.Running()) == "2.5.0" and asked.read_text() == "xxx"
+
+
 def test_version_probe_is_private_and_reports_process_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MY_SECRET", "private")
     probe = """import os
@@ -339,6 +355,19 @@ def test_each_arranged_object_must_be_printable_and_have_its_own_toolpath(tmp_pa
     ):
         with pytest.raises(MakerError, match="object"):
             verify(items, code)
+
+
+def test_what_printed_already_is_not_looked_at_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A large plate has millions of moves, and the first one of each object is enough."""
+
+    looked, real = [], toolpath._POSITION
+    monkeypatch.setattr(toolpath, "_POSITION", SimpleNamespace(search=lambda move: looked.append(move) or real.search(move)))
+    label = b"; start printing object, unique label id: %d\n"
+    with zipfile.ZipFile(tmp_path / "plate.3mf", "w") as out:
+        out.writestr(toolpath.GCODE, START + label % 1 + MOVE * 500 + label % 2 + MOVE * 500 + label % 1 + MOVE * 500 + END)
+    with zipfile.ZipFile(tmp_path / "plate.3mf") as file:
+        toolpath.verify(file, 2, 1, lambda: False)
+    assert len(looked) == 3
 
 
 def test_native_volume_is_a_copy_of_the_factory_dimensions(tmp_path: Path) -> None:

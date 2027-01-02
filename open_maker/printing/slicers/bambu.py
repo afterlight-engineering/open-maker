@@ -107,6 +107,9 @@ def _orca_log_version(log: Path) -> str:
     return version if len(version) <= 32 and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,4}(?:[-+][0-9A-Za-z.+-]+)?", version) else ""
 
 
+_versions: dict[tuple[str | int, ...], str] = {}
+
+
 @dataclass(frozen=True)
 class InstalledSlicer:
     name: str
@@ -120,6 +123,17 @@ class InstalledSlicer:
             mac.verify(self.name, Path(self.command[0]))
 
     def version(self, running: Running, *, by_starting: bool = False) -> str:
+        """Starting it takes seconds, so each program is asked once. What it says in the sliced file is compared with that later."""
+        try:
+            its = Path(self.command[0]).stat()
+            key = (*self.command, its.st_size, its.st_mtime_ns)
+        except OSError:  # found by its name alone
+            return self._version(running, by_starting)
+        if by_starting or self.mac_bundle or key not in _versions:
+            _versions[key] = self._version(running, by_starting)
+        return _versions[key]
+
+    def _version(self, running: Running, by_starting: bool) -> str:
         program = Path(self.command[0])
         if program.parent.name == "MacOS" and not by_starting:
             if self.mac_bundle:

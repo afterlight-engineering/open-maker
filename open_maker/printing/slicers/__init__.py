@@ -134,10 +134,6 @@ class Native:
                         choices[name]["colours"] = [{**one, "material": material} for one in swatches]
         return list(choices.values())
 
-    def check_profile(self, model: str, material: str) -> None:
-        """Check the same installed profiles as slice without launching a process."""
-        self.base(model, material)
-
     def base(self, model: str, material: str) -> Presets:
         presets = self.engine.presets(model, None, False, False, material)
         presets = _material(presets, material, self._profile)
