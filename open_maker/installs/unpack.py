@@ -108,7 +108,10 @@ def _far(job: Job, done: int, of: int) -> None:
 
 
 def _runs(job: Job, command: list[str], folder: Path | None = None) -> None:
-    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as exc:  # no program, or a disk on which none may be started
+        raise _unreadable() from exc
     try:
         for _ in range(TAKES * 10):
             job.go_on()

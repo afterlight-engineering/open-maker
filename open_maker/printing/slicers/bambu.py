@@ -203,7 +203,7 @@ def our_folder(name: str) -> Path:
     """Where Open Maker puts a slicer on Windows and Linux (``installs``). On Windows it is the usual place for one person alone."""
     if sys.platform == "win32":
         return Path.home() / "AppData" / "Local" / "Programs" / name
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "open-maker" / "programs" / name
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "open-maker" / "programs" / SLICERS[name][1]  # Bambu Studio doesn't start from a path with a space
 
 
 def in_folder(name: str, folder: Path) -> InstalledSlicer:

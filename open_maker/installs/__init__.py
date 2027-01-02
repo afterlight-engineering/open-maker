@@ -48,6 +48,20 @@ def system() -> str:
     return f"{name}-{PROCESSORS.get(platform.machine().lower(), 'other')}"
 
 
+def _file(one: dict[str, Any], here: str) -> dict[str, Any] | None:
+    """What one gets on this computer. A slicer for the newest Linux doesn't start with an older glibc. Its makers may have another file for that."""
+
+    file = one["files"].get(here)
+    kind, version = platform.libc_ver() if LINUX else ("", "")
+    if file and "glibc" in file and kind == "glibc" and _numbers(version) < _numbers(file["glibc"]):
+        return file.get("older")
+    return file
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(number) for number in version.split(".")[:2])
+
+
 def _mark(folder: Path) -> list[int] | None:
     """Which folder it is, whatever lies in it. Another one that somebody puts in the same place has another number."""
 
@@ -71,7 +85,7 @@ class Installs:
 
     def all(self) -> list[dict[str, Any]]:
         jobs = self.jobs.all()
-        return [self._describe(one, file, jobs.get(one["id"])) for one in self._list.values() if (file := one["files"].get(self._here))]
+        return [self._describe(one, file, jobs.get(one["id"])) for one in self._list.values() if (file := _file(one, self._here))]
 
     def _describe(self, one: dict[str, Any], file: dict[str, Any], job: Job | None) -> dict[str, Any]:
         ours = self._ours(one["id"])
@@ -100,7 +114,7 @@ class Installs:
 
     def _wanted(self, name: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         one = self._list.get(name) if isinstance(name, str) else None
-        file = one["files"].get(self._here) if one else None
+        file = _file(one, self._here) if one else None
         if not one or not file:
             raise MakerError(404, "unknown_program", "Open Maker can't install this here.")
         return one, file
@@ -280,7 +294,7 @@ def _starts(one: dict[str, Any], folder: Path, job: Job) -> None:
             bambu.in_folder(name, folder).version(running, by_starting=True)
     except MakerError as exc:
         job.go_on()
-        needs = "On Ubuntu, sudo apt install libopengl0 libwebkit2gtk-4.1-0 brings what it lacks most often." if LINUX and one["kind"] == "slicer" else "Its own page says what it needs."
+        needs = "On Ubuntu, sudo apt install libopengl0 libsm6 libwebkit2gtk-4.1-0 brings what it lacks most often." if LINUX and one["kind"] == "slicer" else "Its own page says what it needs."
         raise MakerError(422, "does_not_start", f"{name} doesn't start on this computer, so it was not installed. {needs}") from exc
     finally:
         over.set()

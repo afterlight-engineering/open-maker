@@ -32,6 +32,7 @@ A_WEEK = datetime.timedelta(days=7)
 PROGRAMS: list[dict[str, Any]] = [
     {
         "id": "orcaslicer", "name": "OrcaSlicer", "kind": "slicer", "page": "https://www.orcaslicer.com", "repo": "OrcaSlicer/OrcaSlicer",
+        "glibc": "2.38",  # without it the file for Linux doesn't start, so it is not offered there
         "files": {
             "windows-x64": ("zip", r"OrcaSlicer_Windows_V[\d.]+_x64_portable\.zip"),
             "mac-x64": ("dmg", r"OrcaSlicer_Mac_universal_V[\d.]+\.dmg"),
@@ -41,11 +42,12 @@ PROGRAMS: list[dict[str, Any]] = [
     },
     {
         "id": "bambu-studio", "name": "Bambu Studio", "kind": "slicer", "page": "https://bambulab.com/en/download/studio", "repo": "bambulab/BambuStudio",
+        "glibc": "2.38", "older": ("appimage", r"BambuStudio_ubu(?:ntu)?22(?:\.04)?[-_]v[\d.]+(?:-\d+)?\.AppImage"),  # that one misses libtiff.so.5 on a newer Linux
         "files": {
             "windows-x64": ("zip", r"Bambu_Studio_(?:win-)?v[\d.]+(?:-\d+)?\.zip"),
             "mac-x64": ("dmg", r"Bambu_Studio_(?:mac-)?v[\d.]+(?:-\d+)?\.dmg"),
             "mac-arm64": ("dmg", r"Bambu_Studio_(?:mac-)?v[\d.]+(?:-\d+)?\.dmg"),
-            "linux-x64": ("appimage", r"BambuStudio_ubu(?:ntu)?22(?:\.04)?[-_]v[\d.]+(?:-\d+)?\.AppImage"),
+            "linux-x64": ("appimage", r"BambuStudio_ubu(?:ntu)?24(?:\.04)?[-_]v[\d.]+(?:-\d+)?\.AppImage"),
         },
     },
     {
@@ -88,12 +90,14 @@ def newest(one: dict[str, Any], today: datetime.datetime) -> dict[str, Any]:
         if release["prerelease"] or release["draft"] or not release["assets"] or today - max(map(datetime.datetime.fromisoformat, made)) < A_WEEK:
             continue
         files = {}
-        for system, (how, name) in one["files"].items():
+        for system, (how, name) in {**one["files"], **({"older": one["older"]} if "older" in one else {})}.items():
             found = [asset for asset in release["assets"] if re.fullmatch(name, asset["name"])]
             if len(found) != 1 or not re.fullmatch(r"sha256:[0-9a-f]{64}", found[0]["digest"] or ""):
                 break
             files[system] = {"how": how, "url": found[0]["browser_download_url"], "size": found[0]["size"], "sha256": found[0]["digest"].removeprefix("sha256:")}
         else:
+            if "glibc" in one:
+                files["linux-x64"] |= {"glibc": one["glibc"], **({"older": files.pop("older")} if "older" in files else {})}
             return {**{key: one[key] for key in ("id", "name", "kind", "page")}, "version": release["tag_name"].removeprefix("v"), "files": files}
     raise SystemExit(f"{one['name']} has no release that can be taken. Look at https://github.com/{one['repo']}/releases")
 

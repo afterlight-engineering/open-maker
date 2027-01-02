@@ -592,6 +592,23 @@ def test_nothing_in_a_tar_leads_out(bad: str, tmp_path: Path) -> None:
         unpack.WAYS["tar"](file, tmp_path / "half", installs.Job("install", {}))
 
 
+@pytest.mark.parametrize(("version", "orca", "studio"), [("2.35", None, "22.04"), ("2.38", "2404", "24.04"), ("2.39", "2404", "24.04")])
+def test_an_older_linux_gets_only_what_starts_there(version: str, orca: str | None, studio: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(installs, "LINUX", True)
+    monkeypatch.setattr(installs.platform, "libc_ver", lambda: ("glibc", version))
+    listed = {one["id"]: installs._file(one, "linux-x64") for one in json.loads(installs.LIST.read_bytes())}
+    assert orca in listed[ID]["url"] if orca and listed[ID] else listed[ID] is None
+    assert listed["bambu-studio"] and studio in listed["bambu-studio"]["url"]
+    assert all(listed[name] for name in listed if name != ID)
+
+
+def test_a_slicer_lies_in_a_folder_without_a_space_on_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bambu Studio's own way in stops at one."""
+
+    monkeypatch.setattr(bambu.sys, "platform", "linux")
+    assert all(" " not in bambu.our_folder(name).name for name in bambu.SLICERS)
+
+
 def test_only_a_person_starts_it(ask: Ask) -> None:
     assert not [name for name in TOOLS if "install" in name]
     for path, given in (("start", {"id": "../x"}), ("start", {}), ("start", {"id": ["x"]}), ("stop", {"id": ID}), ("remove", {"id": "nothing"}), ("sign-in", {"id": "opencode"}), ("other", {})):
@@ -603,7 +620,7 @@ def test_our_list_names_exact_files_of_the_makers() -> None:
     assert [one["id"] for one in listed if one["kind"] == "slicer"] == [ID, "bambu-studio"]
     for one in listed:
         assert one["page"].startswith("https://") and (one["kind"] != "slicer" or one["name"] in bambu.SLICERS)
-        for file in one["files"].values():
+        for file in [*one["files"].values(), *(its["older"] for its in one["files"].values() if "older" in its)]:
             assert file["url"].startswith("https://")
             if one["kind"] != "ai":
                 assert one["version"] in file["url"] and len(bytes.fromhex(file["sha256"])) == 32 and file["size"] > 10**7 and file["how"] in unpack.WAYS

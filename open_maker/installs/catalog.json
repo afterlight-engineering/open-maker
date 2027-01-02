@@ -28,7 +28,8 @@
         "how": "appimage",
         "url": "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.5.4/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.5.4.AppImage",
         "size": 201214456,
-        "sha256": "aea86c5739040cec064a9e39b60ed3ac2eaa9e8955d2f5a72a2dc021cb91f594"
+        "sha256": "aea86c5739040cec064a9e39b60ed3ac2eaa9e8955d2f5a72a2dc021cb91f594",
+        "glibc": "2.38"
       }
     }
   },
@@ -59,9 +60,16 @@
       },
       "linux-x64": {
         "how": "appimage",
-        "url": "https://github.com/bambulab/BambuStudio/releases/download/v02.09.02.65/BambuStudio_ubuntu22.04-v02.09.02.65-20261208150728.AppImage",
-        "size": 187222520,
-        "sha256": "324c25c83256177ef917cc7aeaccab564e9b669aa74d232973affdc7ee8ef099"
+        "url": "https://github.com/bambulab/BambuStudio/releases/download/v02.09.02.65/BambuStudio_ubuntu24.04-v02.09.02.65-20261208142859.AppImage",
+        "size": 188738040,
+        "sha256": "7a94fed5e851157dd6ec18877a7657dd6d6407284c592736d3144555ed5bc04c",
+        "glibc": "2.38",
+        "older": {
+          "how": "appimage",
+          "url": "https://github.com/bambulab/BambuStudio/releases/download/v02.09.02.65/BambuStudio_ubuntu22.04-v02.09.02.65-20261208150728.AppImage",
+          "size": 187222520,
+          "sha256": "324c25c83256177ef917cc7aeaccab564e9b669aa74d232973affdc7ee8ef099"
+        }
       }
     }
   },
