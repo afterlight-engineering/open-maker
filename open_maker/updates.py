@@ -54,6 +54,7 @@ class Updates:
         self.looking = self.working = self.relaunching = False
         self._lock = threading.Lock()
         self._installer: subprocess.Popen | None = None
+        self._since = 0.0  # when it was started
         self._closed = False
 
     def close(self) -> None:
@@ -62,8 +63,12 @@ class Updates:
         with self._lock:
             self._closed = True
             installer = self._installer
-        if installer:
+        if installer and installer.poll() is None:
             end(installer)
+            with contextlib.suppress(OSError, AttributeError):  # Windows gives it no time to let go of its lock. One that is older belongs to somebody else
+                lies = self.home / ".installing"  # type: ignore[operator]
+                if lies.stat().st_mtime >= self._since:
+                    lies.rmdir()
 
     def describe(self) -> dict[str, Any]:
         """``ready``: a newer version is in place, and the next start takes it. ``failed``: it did not work here so far.
@@ -193,6 +198,7 @@ class Updates:
             with self._lock:
                 if self._closed:
                     return
+                self._since = time.time()
                 running = self._installer = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", start_new_session=True, **quietly)
             for line in running.stdout or ():
                 says = line.strip()[:300] or says

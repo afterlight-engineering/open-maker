@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import threading
@@ -46,12 +47,20 @@ def until(true: Any, seconds: float = 20) -> None:
         time.sleep(0.02)
 
 
+def instead_of_the_installer(monkeypatch: pytest.MonkeyPatch, does: str) -> None:
+    """And nothing else: what ends a program on Windows is a program, too."""
+
+    real = subprocess.Popen
+    installs = lambda command: any("update_windows" in one or "install.sh" in one for one in command)  # noqa: E731
+    monkeypatch.setattr(updates.subprocess, "Popen", lambda command, *more, **how: real([sys.executable, "-c", does] if installs(command) else command, *more, **how))
+
+
 def test_an_update_ends_with_open_maker(mine: Updates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Without that it would go on without anybody, or break off in the middle and leave its lock behind."""
 
-    ticks, real = tmp_path / "ticks", subprocess.Popen
+    ticks = tmp_path / "ticks"
     goes_on = f"import time\nwhile True:\n    open({str(ticks)!r}, 'a').write('x'); time.sleep(0.05)"
-    monkeypatch.setattr(updates.subprocess, "Popen", lambda _command, **how: real([sys.executable, "-c", goes_on], **how))
+    instead_of_the_installer(monkeypatch, goes_on)
     mine.settings.set(newest=NEWER)
     mine.bring(pressed=True)
     until(ticks.is_file)
@@ -63,6 +72,23 @@ def test_an_update_ends_with_open_maker(mine: Updates, tmp_path: Path, monkeypat
     mine.bring(pressed=True)
     until(lambda: not mine.working)
     assert ticks.stat().st_size == was
+
+
+@pytest.mark.parametrize("whose", ["its own", "of another one"])
+def test_what_it_ended_leaves_no_lock_behind(whose: str, mine: Updates, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows a program that is ended can't tidy up after itself. The next update would have to wait for an hour."""
+
+    lies = home / ".installing"
+    if whose == "of another one":
+        lies.mkdir()
+        os.utime(lies, (time.time() - 60,) * 2)
+    takes = f"import os, signal, time\nif os.name != 'nt': signal.signal(signal.SIGTERM, signal.SIG_IGN)\nos.makedirs({str(lies)!r}, exist_ok=True); open({str(home / 'there')!r}, 'w').close(); time.sleep(60)"
+    instead_of_the_installer(monkeypatch, takes)
+    mine.settings.set(newest=NEWER)
+    mine.bring(pressed=True)
+    until((home / "there").is_file)
+    mine.close()
+    assert lies.exists() is (whose == "of another one")
 
 
 def test_on_a_full_disk_it_does_not_look_busy_for_ever(mine: Updates, monkeypatch: pytest.MonkeyPatch) -> None:
