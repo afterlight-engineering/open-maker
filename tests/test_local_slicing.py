@@ -233,6 +233,38 @@ def test_supports_are_measured_on_the_same_plate_and_failure_keeps_the_check(mak
     assert maker.post("/api/check", request)["rows"]
 
 
+def a_bridge(maker: Maker) -> dict:
+    design = maker.designs.new("Bridge")
+    mesh = bridge(5)
+    maker.designs.add(design, Drawing("PARAMS = {}", {}, {}, mesh, binary_stl(mesh), ()), "First")
+    return {"design": design.id, "number": 1}
+
+
+@pytest.mark.parametrize("wanted", ["slice", "plates", "filaments"])
+def test_a_comparison_of_supports_gives_way_to_whoever_wants_the_slicer(maker: Maker, engine: Local, wanted: str) -> None:
+    request = a_bridge(maker)
+    engine.release.clear()
+    ticket = maker.post("/api/check/supports", {**request, "slicer": "OrcaSlicer", "background": True})
+    until(lambda: len(engine.runs) == 1)  # without this it would hold the slicer until its two slices are done
+    assert maker.post(f"/api/printing/{wanted}", {**request, "slicer": "OrcaSlicer"})
+    assert maker.post("/api/printing/status", ticket)["result"] == {"supports": None, "later": True}
+    assert len([run for run in engine.runs if not run[2]]) == 1
+    assert maker.post("/api/check/supports", {**request, "slicer": "OrcaSlicer"})["supports"]["seconds"] == 120  # that it was ended is not kept
+
+
+def test_comparisons_don_t_queue_and_a_failure_is_not_tried_again(maker: Maker, engine: Local) -> None:
+    request = {**a_bridge(maker), "slicer": "OrcaSlicer"}
+    engine.release.clear()
+    older = maker.post("/api/check/supports", {**request, "background": True})
+    until(lambda: len(engine.runs) == 1)
+    engine.fail = True
+    newer = maker.post("/api/check/supports", {**request, "use": "strong"})
+    assert maker.post("/api/printing/status", older)["result"] == {"supports": None, "later": False}
+    assert newer["supports"] is None and len(engine.runs) == 2
+    engine.fail = False
+    assert maker.post("/api/check/supports", {**request, "use": "strong"})["supports"] is None and len(engine.runs) == 2
+
+
 def test_printer_plate_and_material_discovery_are_local(maker: Maker, engine: Local) -> None:
     request = {"design": a_block(maker, 25, 15, 10).id, "number": 1}
     assert maker.post("/api/printing/filaments", request)["filaments"] == engine.filaments(A1)
@@ -277,12 +309,12 @@ def test_support_comparison_reuses_the_exact_reviewed_setup(maker: Maker, engine
         assert result["supports"]["seconds"] == 120 and result["material"] == "PETG"
         assert engine.runs[-1][0:2] == engine.runs[0][0:2] and engine.runs[-1][2]
         assert engine.profile["colour"] == "#AA1100"
-    assert len(engine.runs) == 3
+    assert len(engine.runs) == 2  # the same comparison is not sliced again
     with pytest.raises(MakerError):
         maker.post("/api/check/supports", {"job": row["job"], "use": "looks"})
     engine.revision_id = "changed"
     assert maker.post("/api/check/supports", request)["supports"] is None
-    assert len(engine.runs) == 3
+    assert len(engine.runs) == 2
     assert maker.slicing.read(row["job"]) == b"fixture"
 
 

@@ -18,7 +18,7 @@ export type Slice = { retained?: number[]; saved?: string | false | undefined; s
 type Batch = { saved?: string | false; batch: string; filename: string; files: Slice[] };
 type Running = { state: "waiting" | "running"; plate?: number; plates?: number };
 export type Expected = { plate: number; parts: string[] };
-type Progress = Running | { state: "done"; result: Slice | Batch } | { state: "failed"; error: { message: string; code: string } };
+type Progress<T = Slice | Batch> = Running | { state: "done"; result: T } | { state: "failed"; error: { message: string; code: string } };
 
 interface Settings {
   layout?: import("./usePlates").PlateLayout | undefined;
@@ -69,16 +69,16 @@ export function useSlicers(initial = "", active = true) {
   return { slicers, slicer, setSlicer, problem, refresh, looking, scan };
 }
 
-async function finished(ticket: string, signal: AbortSignal, update: (progress: Running) => void) {
-  update({ state: "waiting" });
+export async function finished<T = Slice | Batch>(ticket: string, signal: AbortSignal, update?: (progress: Running) => void) {
+  update?.({ state: "waiting" });
   while (true) {
     await new Promise((done) => window.setTimeout(done, 500));
     signal.throwIfAborted();
-    const status = await ask<Progress>("/api/printing/status", { ticket }, signal);
+    const status = await ask<Progress<T>>("/api/printing/status", { ticket }, signal);
     signal.throwIfAborted();
     if (status.state === "done") return status.result;
     if (status.state === "failed") throw new Trouble(status.error.message, false, status.error.code);
-    update(status);
+    update?.(status);
   }
 }
 

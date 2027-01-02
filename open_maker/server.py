@@ -263,6 +263,7 @@ class Maker:
     def _stand_still(self) -> None:
         """For a move: nobody is in the middle of something, and nobody begins anything before it is over."""
 
+        self.slicing.give_way()
         with self._lock:
             if self.slicing.jobs.busy:
                 raise MakerError(409, "slicer_busy", "Wait until slicing finishes before moving the folder.")
@@ -472,6 +473,7 @@ class Maker:
         if path == "/api/printing/open" and "printer" in given:
             return self.prints.open(given["printer"])
         if path == "/api/printing/open":
+            self.slicing.give_way()
             with self.slicers.open(given.get("slicer", "")) as session:
                 return session.info
         if path.startswith("/api/printing/") and (action := path.removeprefix("/api/printing/")) in ACTIONS:
