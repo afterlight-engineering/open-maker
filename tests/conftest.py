@@ -128,7 +128,8 @@ def _nobodys_ai(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for elsewhere in ("XDG_CONFIG_HOME", "XDG_DATA_HOME"):  # where a Linux may keep settings and the Trash instead
         monkeypatch.delenv(elsewhere, raising=False)
     monkeypatch.setenv("PATH", PLAIN_PATH)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for theirs in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL"):
+        monkeypatch.delenv(theirs, raising=False)
     monkeypatch.setattr("open_maker.ai.programs.USUAL", ())
     monkeypatch.setattr("open_maker.ai.programs.path_now", list)
     monkeypatch.setattr("open_maker.folder.OSASCRIPT", "/usr/bin/false")

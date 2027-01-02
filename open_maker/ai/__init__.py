@@ -267,6 +267,12 @@ class AIs:
             value = given.get(name)
             if value is not None and (not isinstance(value, str) or len(value) > 400 or any(not letter.isprintable() for letter in value)):
                 raise MakerError(422, "bad_setting", "This can't be saved. It has to be one line.")
+        if "base" in given and id_ == "openai":  # before its key and its model: those that come along are for the new one
+            where = given["base"].strip()
+            if where and not where.startswith(("http://", "https://")):
+                raise MakerError(422, "bad_setting", "This is not an address that can be saved. It has to begin with http:// or https://.")
+            self.openai.moves(where)
+            self._asked.pop("openai", None)
         for name, kept in (("model", "ai_models"), ("thinking", "ai_thinking")):
             if name in given:
                 self.settings.set(**{kept: {**(self.settings.get(kept) or {}), id_: str(given[name]).strip()}})
@@ -274,17 +280,11 @@ class AIs:
             if hosted.on() and not hosted.own_key():
                 raise MakerError(403, "no_own_key", "Here Open Maker's own AI works. In the free app you can use yours.")
             if id_ == "openai":  # its key lies beside its own address, and is not the one for Anthropic
-                self.settings.set(openai_key=given["api_key"].strip() or None)
+                self.openai.takes(given["api_key"].strip())
                 self._asked.pop("openai", None)
             else:
                 self.settings.set(api_key=given["api_key"].strip() or None)
                 self._asked.pop("api-key", None)
-        if "base" in given and id_ == "openai":
-            where = given["base"].strip()
-            if where and not where.startswith(("http://", "https://")):
-                raise MakerError(422, "bad_setting", "This is not an address that can be saved. It has to begin with http:// or https://.")
-            self.settings.set(openai_base=where or None)
-            self._asked.pop("openai", None)
         if "command" in given:
             self.settings.set(agent_command=given["command"].strip() or None)
         if given.get("id"):

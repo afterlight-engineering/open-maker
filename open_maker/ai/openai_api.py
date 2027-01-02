@@ -15,6 +15,7 @@ import threading
 from collections.abc import Iterator
 from functools import partial
 from typing import Any, NamedTuple
+from urllib.parse import urlsplit
 
 from ..engine.errors import MakerError
 from ..plugins import Plugins
@@ -58,6 +59,18 @@ class OpenAI:
 
         says = (str(self.settings.get("openai_base") or "") or os.environ.get("OPENAI_BASE_URL", "")).strip().rstrip("/")
         return says if says.startswith(("http://", "https://")) else USUAL  # anything else was mistyped, and OpenAI is what most people mean
+
+    def moves(self, to: str) -> None:
+        """To another address, or to none. What belongs to the server before doesn't go along: its key above all, and its models."""
+
+        stays = to and _server(to) == _server(self.base())
+        others = {name: {id_: one for id_, one in (self.settings.get(name) or {}).items() if id_ != self.id} for name in ("ai_models", "models")}
+        self.settings.set(openai_base=to or None, **({} if stays else {"openai_key": None, **others}))
+
+    def takes(self, key: str) -> None:
+        """A key is for the address that the person sees above it. That is kept with it, because what the Terminal knows may be another one tomorrow."""
+
+        self.settings.set(openai_key=key or None, **({"openai_base": self.base()} if key else {}))
 
     def key(self) -> str | None:
         """The kept key, or the one the Terminal knew when an address was set with it. A key left over in the environment
@@ -218,6 +231,13 @@ class OpenAI:
             return understood(says) if says else {}
         except ValueError:
             return {"note": says}
+
+
+def _server(address: str) -> tuple[str, str | None, int | None]:
+    """Who hears what is sent there. Another port is another program, and may be somebody else's."""
+
+    at = urlsplit(address)
+    return at.scheme, at.hostname, at.port or {"http": 80, "https": 443}.get(at.scheme)
 
 
 _STOP = object()  # the listener's letter that the answer is over

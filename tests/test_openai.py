@@ -3,6 +3,7 @@ The requests are real ones, only the AI is a small server in its place."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
 import time
@@ -13,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from open_maker.ai import openai_api
+from open_maker.ai import AIs, openai_api
 from open_maker.ai.models import How
 from open_maker.ai.openai_api import OpenAI
 from open_maker.designs import Designs
@@ -80,18 +81,39 @@ class Answer(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
-@pytest.fixture
-def stand(monkeypatch: pytest.MonkeyPatch) -> Iterator[Stand]:
+@contextlib.contextmanager
+def standing() -> Iterator[Stand]:
     server = Stand(("127.0.0.1", 0), Answer)
     server.asked, server.given, server.paths, server.first, server.daemon_threads = [], [], [], [], True
-    server.gets = (200, {"object": "list", "data": []})
-    monkeypatch.setattr(openai_api, "AGAIN_AFTER", (0.01, 0.02))
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
     server.server_close()
+
+
+@pytest.fixture
+def stand(monkeypatch: pytest.MonkeyPatch) -> Iterator[Stand]:
+    monkeypatch.setattr(openai_api, "AGAIN_AFTER", (0.01, 0.02))
+    with standing() as server:
+        yield server
+
+
+@pytest.fixture
+def elsewhere() -> Iterator[Stand]:
+    """Another server, of somebody else."""
+
+    with standing() as server:
+        yield server
+
+
+@pytest.fixture
+def ais(tmp_path: Path) -> AIs:
+    settings = Settings(tmp_path / "settings")
+    return AIs(settings, Plugins(settings), None, None)  # type: ignore[arg-type]
+
+
+def at(server: Stand, below: str = "/v1") -> str:
+    return f"http://127.0.0.1:{server.server_port}{below}"
 
 
 @pytest.fixture
@@ -235,3 +257,37 @@ def test_an_address_naming_absurdly_long_ones_is_not_believed(stand: Stand, begu
 def test_without_an_address_it_would_need_a_key_to_be_ready(begun: tuple[OpenAI, Turn]) -> None:
     begun[0].settings.set(openai_key=None, openai_base=None)
     assert not begun[0].ready()  # at OpenAI itself, nothing answers without a key
+
+
+# Another address
+
+
+def test_a_key_and_a_model_stay_with_the_server_they_were_chosen_for(stand: Stand, elsewhere: Stand, ais: AIs) -> None:
+    stand.gets = (200, {"data": [{"id": "theirs"}]})
+    for one in ({"base": at(stand)}, {"api_key": KEY}, {"model": "theirs"}):
+        ais.change({"id": "openai", **one})
+    ais.look()
+    ais.change({"id": "openai", "base": at(stand, "/v2")})  # the same server, by another path
+    assert ais.openai.key() == KEY and ais.openai.models() and stand.asked == [f"Bearer {KEY}"] * 2
+    ais.change({"id": "openai", "base": at(elsewhere)})
+    ais.look()
+    assert elsewhere.asked == [None] and KEY not in (ais.settings.folder / "settings.json").read_text("utf-8")
+    (told,) = [one for one in ais.describe() if one["id"] == "openai"]
+    assert told["model"] == "" and [one["id"] for one in told["models"]] == [""] and not told["can_forget"]  # and its models aren't shown for those of the new one
+    ais.change({"id": "openai", "base": at(stand)})
+    assert ais.openai.key() is None  # not kept in secret either
+
+
+def test_a_key_that_comes_with_a_new_address_is_for_that_one(stand: Stand, elsewhere: Stand, ais: AIs) -> None:
+    ais.change({"id": "openai", "base": at(stand), "api_key": "sk-the-first-made-up"})
+    ais.change({"id": "openai", "base": at(elsewhere), "api_key": KEY, "model": "one"})
+    ais.openai.models()
+    assert elsewhere.asked == [f"Bearer {KEY}"] and stand.asked == [] and ais.settings.get("ai_models") == {"openai": "one"}
+
+
+def test_a_key_stays_with_the_address_that_the_terminal_knew_when_it_was_typed(elsewhere: Stand, stand: Stand, ais: AIs, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_BASE_URL", at(stand))
+    ais.change({"id": "openai", "api_key": KEY})
+    monkeypatch.setenv("OPENAI_BASE_URL", at(elsewhere))  # started from another Terminal the next day
+    ais.openai.models()
+    assert stand.asked == [f"Bearer {KEY}"] and elsewhere.asked == []
