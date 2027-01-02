@@ -12,6 +12,7 @@ import contextlib
 import os
 import queue
 import re
+import socket
 import threading
 from collections.abc import Callable, Iterator
 from functools import partial
@@ -182,12 +183,15 @@ class OpenAI:
                 return _Ended("", "", [])
             came: queue.SimpleQueue[Any] = queue.SimpleQueue()
 
+            def connected(what: str, told: Any) -> None:  # long before the first word: a program on this computer may read the question for minutes
+                if what.endswith((".connect_tcp.complete", ".start_tls.complete")):
+                    turn.on_stop(partial(_hang_up, told["return_value"]))
+
             def listen(came: queue.SimpleQueue[Any] = came) -> None:
                 try:
                     with httpx2.Client(timeout=httpx2.Timeout(10.0, read=300.0)) as client, client.stream(
-                        "POST", f"{self.base()}/chat/completions", json=_ask(model, messages, tools), headers=self._headers()
+                        "POST", f"{self.base()}/chat/completions", json=_ask(model, messages, tools), headers=self._headers(), extensions={"trace": connected}
                     ) as answer:
-                        turn.on_stop(partial(_hang_up, answer))
                         if answer.status_code != 200:
                             raise refused(answer.status_code, _says(next(answer.iter_bytes(MAX_ANSWER), b"")))  # its beginning only: the reason fits before the cap
                         _listen(answer.iter_lines(), turn, came, refused)
@@ -407,8 +411,8 @@ def _says(said: Any) -> str:
     return str(said or "")
 
 
-def _hang_up(answer: Any) -> None:
-    """So that the AI stops writing, and nobody waits for or pays for what nobody reads."""
+def _hang_up(line: Any) -> None:
+    """So that the AI stops writing, and nobody waits for or pays for what nobody reads. As with a key at Anthropic (``api_key.py``)."""
 
-    with contextlib.suppress(Exception):  # it is over already
-        answer.close()
+    with contextlib.suppress(AttributeError, OSError):  # it is over already
+        line.get_extra_info("socket").shutdown(socket.SHUT_RDWR)

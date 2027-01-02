@@ -37,7 +37,8 @@ def chunks(*says: str) -> list[dict[str, Any]]:
 
 class Stand(ThreadingHTTPServer):
     """In the AI's place. ``answers`` is a status with what goes with it. With 200 the body is the stream, line by line.
-    ``first`` are answers that come before that one, and "silence" is one that never begins."""
+    ``first`` are answers that come before that one. "silence" is one that never begins, and "waits" one that never ends:
+    both listen whether the other side hangs up."""
 
     answers: tuple[int, Any] = (200, [])
     gets: tuple[int, Any] = (200, {"object": "list", "data": []})  # what a question that needs no AI answers
@@ -47,6 +48,7 @@ class Stand(ThreadingHTTPServer):
     paths: list[str]
     wait: str | None = None
     zips = False  # many servers do that with a longer answer, as the client says that it can unpack one
+    left: threading.Event  # the other side has hung up
     packet = b""  # sent as it is, whatever was asked
 
 
@@ -68,8 +70,15 @@ class Answer(BaseHTTPRequestHandler):
         status, body = self.server.first.pop(0) if self.server.first else self.server.answers
         if status != 200:
             return self._send(status, body)
-        if body == "silence":
-            time.sleep(6)
+        if body in ("silence", "waits"):
+            if body == "waits":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(f"data: {json.dumps(chunks('Half')[0])}\n\n".encode())
+            self.connection.settimeout(6)
+            with contextlib.suppress(OSError):
+                if self.connection.recv(1) == b"":
+                    self.server.left.set()
             return
         self._send(200, body, stream=True)
 
@@ -91,7 +100,7 @@ class Answer(BaseHTTPRequestHandler):
 @contextlib.contextmanager
 def standing() -> Iterator[Stand]:
     server = Stand(("127.0.0.1", 0), Answer)
-    server.asked, server.given, server.paths, server.first, server.daemon_threads = [], [], [], [], True
+    server.asked, server.given, server.paths, server.first, server.left, server.daemon_threads = [], [], [], [], threading.Event(), True
     threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     yield server
     server.shutdown()
@@ -399,3 +408,32 @@ def test_a_key_stays_with_the_address_that_the_terminal_knew_when_it_was_typed(e
     monkeypatch.setenv("OPENAI_BASE_URL", at(elsewhere))  # started from another Terminal the next day
     ais.openai.models()
     assert stand.asked == [f"Bearer {KEY}"] and elsewhere.asked == []
+
+
+# Stop
+
+
+@pytest.mark.parametrize(("answers", "said"), [((200, "waits"), ["Half"]), ((200, "silence"), [])])
+def test_stop_ends_it_at_once_and_the_other_side_hears_it(stand: Stand, begun: tuple[OpenAI, Turn], answers: Any, said: list[str]) -> None:
+    """In the middle of an answer, and before the first word of it: a program on this computer may read the question for minutes, and the next one waits for it."""
+
+    stand.answers = answers
+    key, turn = begun
+    threading.Timer(0.3, turn.stop).start()
+    since = time.monotonic()
+    key.work(turn, How(model="a-model"))
+    assert turn.stopped and time.monotonic() - since < 2 and turn.said == said and len(stand.given) == 1
+    assert stand.left.wait(2)
+    key.work(turn, How(model="a-model"))  # and nothing more is asked in its name
+    assert len(stand.given) == 1
+
+
+def test_stop_needs_no_help_of_the_system(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows, hanging up doesn't wake the one who listens."""
+
+    monkeypatch.setattr(openai_api, "_hang_up", lambda _line: None)
+    stand.answers = (200, "waits")
+    threading.Timer(0.3, begun[1].stop).start()
+    since = time.monotonic()
+    begun[0].work(begun[1], How(model="a-model"))
+    assert time.monotonic() - since < 2
