@@ -499,14 +499,15 @@ describe("the AIs in the settings", () => {
     expect(screen.queryByLabelText("Key from Anthropic")).toBeNull();
   });
 
-  const own: AboutAI = { ...codex, id: "openai", name: "OpenAI-compatible API", state: "no_key", base: "https://api.openai.com/v1" };
+  const own: AboutAI = { ...codex, id: "openai", name: "OpenAI-compatible API", state: "no_key", base: "" };
 
   it("take a base URL and its API key together, so that the key goes to no other server", async () => {
     render(<YourAI health={{ ...health, ais: [own], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Set it up" }));
     const field = screen.getByLabelText("Base URL");
     expect(field).toHaveFocus();
-    await userEvent.clear(field);
+    expect(field).toHaveValue(""); // nobody is sent anywhere who didn't say where
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.type(field, "https://ai.example.com/v1");
     expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
     await userEvent.type(screen.getByLabelText("API key"), "sk-test{Enter}"); // and nobody pressed Save at the base URL
@@ -520,11 +521,25 @@ describe("the AIs in the settings", () => {
     render(<YourAI health={{ ...health, ais: [own], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Set it up" }));
     const field = screen.getByLabelText("Base URL");
-    await userEvent.clear(field);
     await userEvent.type(field, "http://ai.example.com/v1{Enter}");
     expect(field.closest("form")).toContainElement(await screen.findByRole("alert"));
     expect(field).toHaveValue("http://ai.example.com/v1");
     expect(does.test).not.toHaveBeenCalled();
+    await userEvent.type(field, "{Backspace}"); // it was said of another one than stands there now
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["https://api.openai.com/v1", true], ["https://API.openai.com", true], ["https://eu.api.openai.com/v1", true],
+    ["https://api.openai.com.evil.example/v1", false], ["https://openrouter.ai/api/v1", false],
+  ])("say below %s whether its models can draw here, and save it all the same", async (base, says) => {
+    render(<YourAI health={{ ...health, ais: [own], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Set it up" }));
+    await userEvent.type(screen.getByLabelText("Base URL"), base);
+    expect(Boolean(screen.queryByText(/need a newer API.*Use Codex for OpenAI models/))).toBe(says);
+    expect(Boolean(screen.queryByText("Read how"))).toBe(!says);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(does.change).toHaveBeenCalledExactlyOnceWith({ id: "openai", base });
   });
 
   it("say of an OpenAI-compatible API that it can't search the web here", () => {

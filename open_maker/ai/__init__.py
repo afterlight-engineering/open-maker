@@ -50,7 +50,7 @@ BROKEN = {"missing", "not_signed_in", "agent_failed", "agent_silent", "agent_end
 # Named in the list, so that nobody has to wonder. They can't be chosen.
 LOCAL = {
     "id": "local", "name": "Local model", "state": "elsewhere", "get": "https://opencode.ai/docs/providers/",
-    "says": "Ollama and LM Studio work with “OpenAI-compatible API” above. Or set the model up in OpenCode, then choose OpenCode here. Small models often can't do it.",
+    "says": "Ollama and LM Studio work with “OpenAI-compatible API” above, with a context length of 64,000 tokens or more. Or set the model up in OpenCode, then choose OpenCode here. Small models often can't do it.",
 }  # fmt: skip
 OURS = "open-maker"
 
@@ -176,7 +176,7 @@ class AIs:
         if id_ == "api-key":
             return {**about, "name": "Anthropic API", "get": "https://platform.claude.com/settings/keys", "can_forget": bool(self.settings.get("api_key"))}
         if id_ == "openai":
-            return {**about, "name": "OpenAI-compatible API", "get": "https://platform.openai.com/docs/api-reference", "can_forget": bool(self.settings.get("openai_key")), "base": self.openai.base()}
+            return {**about, "name": "OpenAI-compatible API", "get": "https://github.com/afterlight-engineering/open-maker/blob/main/docs/ais.md", "can_forget": bool(self.settings.get("openai_key")), "base": self.openai.base()}
         return {**about, "name": self.own.known.name, "get": self.own.known.get, "command": self.settings.get("agent_command", "")}
 
     def _state(self, id_: str) -> tuple[str, str]:
@@ -190,7 +190,7 @@ class AIs:
         if id_ == "api-key" and not self.key.key():
             return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you. A search on the web costs one US cent more."
         if id_ == "openai" and not self.openai.ready():
-            return "no_key", "Needs an API key, or the base URL of a program on this computer, like Ollama. Set it up in the settings, under Your AI."
+            return "no_key", "Needs a base URL, like http://127.0.0.1:11434/v1 for Ollama on this computer. Set it up in the settings, under Your AI."
         if id_ == "agent" and not self.own.command():
             command = self.settings.get("agent_command")
             return "missing", f"“{command}” was not found on this computer." if command else "Any other one that speaks the Agent Client Protocol. Write the command that starts it."

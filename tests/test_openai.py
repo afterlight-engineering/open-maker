@@ -351,7 +351,7 @@ def test_nothing_kept_yet_asks_the_address_and_keeps_what_it_hears(stand: Stand,
 @pytest.mark.parametrize(
     ("named", "typed", "goes"),
     [
-        (None, None, False),  # a key left over in the Terminal must not start asking api.openai.com by itself
+        (None, None, False),  # a key left over in the Terminal chooses no server by itself, and OpenAI least of all
         (None, "https://api.openai.com/v1", True),
         (None, "http://127.0.0.1:11434/v1", False),  # Ollama has no business with a key for OpenAI
         (None, "https://api.openai.com.evil.example/v1", False),
@@ -370,6 +370,8 @@ def test_a_key_from_the_terminal_is_for_openai_or_for_the_address_beside_it(ais:
     if typed:
         ais.change({"id": "openai", "base": typed})
     assert ais.openai.key() == (KEY if goes else None)
+    if not (named or typed):
+        assert (ais.openai.base(), ais.openai.ready(), ais._state("openai")[0], ais.openai.models()) == ("", False, "no_key", []) and ais.chosen() != "openai"
     assert typed or ais.openai.ready() is goes
 
 
@@ -394,9 +396,59 @@ def test_an_address_naming_absurdly_long_ones_is_not_believed(stand: Stand, begu
     assert [one["id"] for one in begun[0].models()] == ["", "gpt-one"]  # one line is the longest an id may be
 
 
-def test_without_an_address_it_would_need_a_key_to_be_ready(begun: tuple[OpenAI, Turn]) -> None:
-    begun[0].settings.set(openai_key=None, openai_base=None)
-    assert not begun[0].ready()  # at OpenAI itself, nothing answers without a key
+def test_a_key_without_an_address_is_not_kept(ais: AIs) -> None:
+    with pytest.raises(MakerError, match="Write that one, too"):
+        ais.change({"id": "openai", "base": "", "api_key": KEY})
+    assert ais.settings.get("openai_key") is None and not ais.openai.ready()
+
+
+# What needs the newer API
+
+
+OPENAI_SAYS = {  # word for word, from https://community.crewai.com/t/bug-report-openai-5-6-family-fails-all-tool-calling-via-native-openai-provider/7648: no effort was sent there either
+    "message": "Function tools with reasoning_effort are not supported for gpt-5.6-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.",
+    "type": "invalid_request_error", "param": "reasoning_effort", "code": None,
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        (400, {"error": OPENAI_SAYS}),
+        (400, {"error": {**OPENAI_SAYS, "message": "That isn't possible."}}),  # in other words, and only the fact beside them
+        (400, {"error": {"message": "Tool calling with gpt-6-astra requires the Responses API.", "type": "invalid_request_error", "param": "tools"}}),
+        (404, {"error": {"message": "This model is only supported in v1/responses and not in v1/chat/completions.", "param": "model"}}),
+        (200, [{"error": OPENAI_SAYS}]),
+    ],
+)
+@pytest.mark.parametrize("sees", [True, False])
+def test_a_model_that_needs_the_newer_api_is_named_as_that(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch, answers: Any, sees: bool) -> None:
+    key, turn = begun
+    if sees:
+        monkeypatch.setattr(turn, "pictures", lambda: [("Their photo:", Picture("image/jpeg", "REVG"))])
+    stand.answers = answers
+    with pytest.raises(MakerError, match="This model needs a newer API that Open Maker doesn't support yet. Choose another one.") as raised:
+        key.work(turn, How(model="a-model"))
+    assert raised.value.code == "too_new" and len(stand.given) == 1 and turn.lines == []  # and nobody tries it without the pictures, or again
+
+
+def test_what_else_is_refused_isnt_taken_for_that(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.answers = (400, {"error": {"message": "This model doesn't support tools.", "param": "tools"}})
+    with pytest.raises(MakerError, match="didn't take this. It says: This model doesn't support tools."):
+        begun[0].work(begun[1], How(model="a-model"))
+
+
+@pytest.mark.parametrize(
+    ("base", "says"),
+    [
+        ("https://api.openai.com/v1", "OpenAI's current models need a newer API that Open Maker doesn't support yet. Use Codex for OpenAI models."),
+        ("https://eu.api.openai.com/v1", "OpenAI's current models need"),
+        ("https://api.openai.com.evil.example/v1", "This model needs"),
+    ],
+)
+def test_openai_itself_is_called_by_its_name(ais: AIs, base: str, says: str) -> None:
+    ais.change({"id": "openai", "base": base})  # one may save it
+    assert str(openai_api._too_new(openai_api._Where(ais.openai.base(), None))).startswith(says)
 
 
 # Another address
@@ -491,7 +543,7 @@ def test_what_is_no_plain_address_is_neither_saved_nor_taken_from_the_terminal(a
     assert ais.settings.get("openai_base") is None
     monkeypatch.setenv("OPENAI_BASE_URL", typed)
     monkeypatch.setenv("OPENAI_API_KEY", KEY)
-    assert (ais.openai.base(), ais.openai.key()) == (openai_api.USUAL, None) and "secret" not in json.dumps(ais.describe())
+    assert (ais.openai.base(), ais.openai.key()) == ("", None) and "secret" not in json.dumps(ais.describe())
     ais.settings.set(openai_base=typed, openai_key="sk-written-by-hand")  # into the file
     assert ais.openai.key() is None
 
