@@ -107,7 +107,8 @@ def packed(tmp_path: Path, version: str, *, starts: bool = True) -> bytes:
 
     app, executable = bambu.SLICERS[NAME]
     folder = tmp_path / f"made-{version}"
-    says = f"import sys, time\nprint({f'{NAME} {version}:' if starts else 'no'!r}, flush=True)\nif sys.argv[1:] == ['stays']: time.sleep(60)"
+    # One that doesn't start says something else and ends with an error, as a program does.
+    says = f"import sys, time\nprint({f'{NAME} {version}:' if starts else 'no'!r}, flush=True)\nif sys.argv[1:] == ['stays']: time.sleep(60)\nsys.exit({0 if starts else 3})"
     if WINDOWS:
         folder.mkdir()
         a_program(folder / executable, says)
