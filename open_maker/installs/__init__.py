@@ -1,0 +1,244 @@
+"""Programs that Open Maker can put on this computer: slicers and AIs. It begins only when a person presses Install, never by an AI.
+
+A slicer is its maker's own file, in the exact version and with the checksum that stand in ``catalog.json`` (``tools/installs.py`` writes
+both). It is fetched and unpacked beside its place, started once, and only then gets its name there. So whatever goes wrong before that
+leaves everything as it was. An AI comes with the installer of its own makers (``vendor.py``), and belongs to the person from then on.
+Nothing here asks for an administrator, and nothing touches a program that somebody installed themselves.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import errno
+import os
+import platform
+import shutil
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from ..ai import AIs
+from ..engine.errors import MakerError
+from ..jobs import REMOVING, Job, Jobs
+from ..printing.slicers import bambu
+from ..settings import Settings
+from ..system import LINUX, patiently, take_away
+from ..words import understood
+from . import fetch, unpack, vendor
+
+LIST = Path(__file__).with_name("catalog.json")
+PROCESSORS = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}
+ROOM = 5  # so many times the size of the download has to be free: for itself, and for what is in it
+LEFT_BEHIND = 24 * 3600  # after that long nobody is still at work in a folder of ours: the computer went off
+BESIDE = ".open-maker-"
+STARTING = "starting"
+
+
+def system() -> str:
+    """As ``catalog.json`` calls this computer. An app for the Mac that is made for both processors stands there under both."""
+
+    name = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
+    return f"{name}-{PROCESSORS.get(platform.machine().lower(), 'other')}"
+
+
+def _mark(folder: Path) -> list[int] | None:
+    """Which folder it is, whatever lies in it. Another one that somebody puts in the same place has another number."""
+
+    try:
+        its = folder.stat(follow_symlinks=False)
+    except OSError:
+        return None
+    return [its.st_dev, its.st_ino]
+
+
+class Installs:
+    def __init__(self, settings: Settings, ais: AIs, get: fetch.Open = fetch.opened) -> None:
+        self._settings, self._ais, self._get, self._here = settings, ais, get, system()
+        self._list: dict[str, dict[str, Any]] = {one["id"]: one for one in understood(LIST.read_bytes()) if one["kind"] != "ai" or one["id"] in ais.known}
+        self._last_step = threading.Lock()  # one that was stopped may still be on its way out when the next one begins
+        self.jobs = Jobs()
+
+    @property
+    def at_work(self) -> bool:
+        return self.jobs.at_work
+
+    def all(self) -> list[dict[str, Any]]:
+        jobs = self.jobs.all()
+        return [self._describe(one, file, jobs.get(one["id"])) for one in self._list.values() if (file := one["files"].get(self._here))]
+
+    def _describe(self, one: dict[str, Any], file: dict[str, Any], job: Job | None) -> dict[str, Any]:
+        ours = self._ours(one["id"])
+        return {
+            "id": one["id"], "name": one["name"], "kind": one["kind"], "page": one["page"], "version": one.get("version"), "size": file.get("size"),
+            "here": ours is not None or self._is_here(one), "ours": ours["version"] if ours else None,
+            "job": job.describe() if job else None,
+        }  # fmt: skip
+
+    def _is_here(self, one: dict[str, Any]) -> bool:
+        """Whoever put it there."""
+
+        return (self._ais.known[one["id"]].command() if one["kind"] == "ai" else bambu.available(one["name"])) is not None
+
+    def _ours(self, name: str) -> dict[str, Any] | None:
+        """What we put here, as long as it is still the same folder. Somebody may have thrown it away since, and put their own there."""
+
+        kept = (self._settings.get("installs") or {}).get(name)
+        return kept if kept and _mark(Path(kept["folder"])) == kept["mark"] else None
+
+    def _wanted(self, name: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        one = self._list.get(name) if isinstance(name, str) else None
+        file = one["files"].get(self._here) if one else None
+        if not one or not file:
+            raise MakerError(404, "unknown_program", "Open Maker can't install this here.")
+        return one, file
+
+    def start(self, name: Any) -> None:
+        """Also for a newer version of one that we put here. It takes the place of the old one in a single step."""
+
+        one, file = self._wanted(name)
+        ours = self._ours(one["id"])
+        if (ours and ours["version"] == one["version"]) or (not ours and self._is_here(one)):
+            raise MakerError(409, "already_here", f"{one['name']} is on this computer already.")
+        self.jobs.start(one["id"], Job("update" if ours else "install", {"id": one["id"]}), lambda job: self._its_own_way(one, file, job) if one["kind"] == "ai" else self._install(one, file, job))
+
+    def _its_own_way(self, one: dict[str, Any], file: dict[str, Any], job: Job) -> None:
+        vendor.install(self._ais.known[one["id"]], file, job, self._get)
+        self._ais.look()
+
+    def sign_in(self, name: Any) -> None:
+        """To an AI that is here, whoever put it there."""
+
+        known = self._ais.known.get(name) if isinstance(name, str) else None
+        if not known or not known.signs_in:
+            raise MakerError(404, "unknown_program", "Open Maker can't sign in there. Do it in the Terminal.")
+
+        def work(job: Job) -> None:
+            vendor.sign_in(known, job)
+            self._ais.look()
+
+        self.jobs.start(known.id, Job("sign-in", {"id": known.id}), work)
+
+    def stop(self, name: Any) -> None:
+        if not isinstance(name, str) or not self.jobs.stop(name):
+            raise MakerError(404, "not_at_work", "Nothing is being installed there.")
+
+    def remove(self, name: Any) -> None:
+        """Only what we put here."""
+
+        one, _file = self._wanted(name)
+        if not self._ours(one["id"]):
+            raise MakerError(409, "not_ours", f"Open Maker didn't install {one['name']}, so it doesn't remove it.")
+
+        def work(job: Job) -> None:
+            job.state = REMOVING
+            with self._last_step:
+                if ours := self._ours(one["id"]):
+                    folder = Path(ours["folder"])
+                    with _beside(folder) as aside:
+                        _move(one["name"], folder, aside / "old")
+                        self._keep(one["id"], None)
+
+        self.jobs.start(one["id"], Job("remove", {"id": one["id"]}), work)
+
+    def _keep(self, name: str, what: dict[str, Any] | None) -> None:
+        self._settings.change("installs", lambda kept: {key: value for key, value in {**(kept or {}), name: what}.items() if value} or None)
+
+    def _install(self, one: dict[str, Any], file: dict[str, Any], job: Job) -> None:
+        ours = self._ours(one["id"])
+        place = Path(ours["folder"]) if ours else _place(one["name"])
+        _free(one["name"], place, ours)
+        try:
+            place.parent.mkdir(parents=True, exist_ok=True)
+            if shutil.disk_usage(place.parent).free < file["size"] * ROOM:
+                raise OSError(errno.ENOSPC, "")
+            with _beside(place) as work:
+                packed = work / ("download" + Path(file["url"]).suffix)
+                fetch.take(file, packed, job, self._get)
+                new = unpack.WAYS[file["how"]](packed, work / "new", job)
+                packed.unlink()
+                _starts(one["name"], new, job)
+                with self._last_step:
+                    job.go_on()
+                    _free(one["name"], place, ours)
+                    if ours:
+                        _move(one["name"], place, work / "old")
+                    try:
+                        patiently(lambda: os.rename(new, place))
+                    except OSError:
+                        if ours:
+                            os.rename(work / "old", place)
+                        raise
+                    self._keep(one["id"], {"version": one["version"], "folder": str(place), "mark": _mark(place)})
+        except OSError as exc:
+            if exc.errno == errno.ENOSPC or getattr(exc, "winerror", None) == 112:
+                raise MakerError(507, "no_space", f"There isn't enough space. {one['name']} needs {file['size'] * ROOM / 1e9:.1f} GB while it is being installed.") from exc
+            if isinstance(exc, PermissionError):
+                raise MakerError(403, "not_allowed", f"Open Maker may not write into {place.parent}. Get {one['name']} from its own page instead.") from exc
+            raise
+
+
+def _place(name: str) -> Path:
+    """Where a person would put it. On a Mac that is the folder for all, when this person may write there, or else their own."""
+
+    if sys.platform == "darwin":
+        for_all = Path("/Applications")
+        return (for_all if os.access(for_all, os.W_OK) else Path.home() / "Applications") / f"{name}.app"
+    return bambu.our_folder(name)
+
+
+def _free(name: str, place: Path, ours: dict[str, Any] | None) -> None:
+    if os.path.lexists(place) and (not ours or _mark(place) != ours["mark"]):
+        raise MakerError(409, "place_taken", f"{place} is there already, and Open Maker didn't put it there. Move it away, and try again. Or get {name} from its own page.")
+
+
+def _move(name: str, folder: Path, to: Path) -> None:
+    """In one step, so there is never half of it. Windows refuses as long as it runs."""
+
+    try:
+        patiently(lambda: os.rename(folder, to))
+    except PermissionError as exc:
+        raise MakerError(409, "in_use", f"{name} is open, or something of it is. Close it, and try again.") from exc
+
+
+@contextlib.contextmanager
+def _beside(place: Path) -> Iterator[Path]:
+    """A folder of our own on the same disk, so that the last step only changes a name. It goes at the end, whatever happened."""
+
+    for left in place.parent.glob(BESIDE + "*"):
+        with contextlib.suppress(OSError):
+            if time.time() - left.stat().st_mtime > LEFT_BEHIND:
+                take_away(left, or_leave_it=True)
+    work = Path(tempfile.mkdtemp(prefix=BESIDE, dir=place.parent))
+    try:
+        yield work
+    finally:
+        take_away(work, or_leave_it=True)
+
+
+def _starts(name: str, folder: Path, job: Job) -> None:
+    """It has to say its version once. The first start of something new can take long: Windows looks through all of it for viruses."""
+
+    job.go_on()
+    job.state = STARTING
+    running = bambu.Running(patience=180)
+    over = threading.Event()
+
+    def watch() -> None:
+        while not over.wait(0.1):
+            if job.stopped:
+                return running.close()
+
+    threading.Thread(target=watch, name="maker-install", daemon=True).start()
+    try:
+        bambu.in_folder(name, folder).version(running)
+    except MakerError as exc:
+        job.go_on()
+        needs = "On Ubuntu, sudo apt install libopengl0 libwebkit2gtk-4.1-0 brings what it lacks most often." if LINUX else "Its own page says what it needs."
+        raise MakerError(422, "does_not_start", f"{name} doesn't start on this computer, so it was not installed. {needs}") from exc
+    finally:
+        over.set()
+    job.go_on()

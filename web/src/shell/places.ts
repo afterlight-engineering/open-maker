@@ -3,13 +3,13 @@ export type Place = "make" | "designs" | "print" | "plugins" | "community";
 
 /** The parts of the settings, as they stand in their own list: what one does every day, what belongs to this window, and what there is to know. */
 export const PARTS = [
-  [["ai", "Your AI"], ["workshop", "My workshop"]],
+  [["ai", "Your AI"], ["workshop", "My workshop"], ["programs", "Programs"]],
   [["designs", "Folder"], ["look", "Themes"], ["notices", "Notifications"], ["keyboard", "Keyboard"]],
   [["updates", "Updates"], ["leaves", "What leaves this computer"], ["about", "About"]],
 ] as const;
 export type Section = (typeof PARTS)[number][number][0];
-/** On a server there is no folder to look into, and nothing to bring up to date. And two parts have another name there. */
-const NOT_THERE: Section[] = ["designs", "updates"];
+/** On a server there is no folder to look into, nothing to install, and nothing to bring up to date. And two parts have another name there. */
+const NOT_THERE: Section[] = ["designs", "programs", "updates"];
 const THERE: Partial<Record<Section, string>> = { ai: "Usage", leaves: "Storage" };
 export const partsOf = (hosted: boolean): (readonly [Section, string])[][] =>
   PARTS.map((group) => group.filter(([id]) => !hosted || !NOT_THERE.includes(id)).map(([id, name]) => [id, (hosted && THERE[id]) || name] as const)).filter((group) => group.length);

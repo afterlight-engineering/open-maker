@@ -116,7 +116,7 @@ describe("the settings", () => {
 
   it("are as they were everywhere else", () => {
     show("leaves", { ...health, hosted: undefined, account: undefined });
-    expect(within(screen.getByRole("navigation")).getAllByRole("button")).toHaveLength(9);
+    expect(within(screen.getByRole("navigation")).getAllByRole("button")).toHaveLength(10);
     expect(screen.getByRole("heading", { level: 1, name: "What leaves this computer" })).toBeInTheDocument();
   });
 });

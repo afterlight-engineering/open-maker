@@ -607,7 +607,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
       {missingSlicer && <p role="status">No slicers available. You can enable one in Plugins.</p>}
       {!plan.pending && step === "choose" && slicers?.length ? <>
         <Device name="Slicer" refresh={refresh} disabled={choosing} list={slicers} value={slicer} choose={(id) => { if (id === slicer) return; custom(); choices.browse(""); setSetupError(""); setPrinter(""); setSlicer(id); resetPlan(); onChooseDevice?.("slicer", id); }} />
-        {native && <SlicerGuide installed={catalogues} />}
+        {native && <SlicerGuide installed={catalogues} onInstalled={refresh} />}
         {plateChoice}
         {native && (!currentCapabilities || currentCapabilities.error) ? null : <MaterialPicker profiles={profiles && {
           list: profiles, selected: spool, plate: plateType,
@@ -732,7 +732,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
         {multiple && !slice.bundle ? <button type="button" className="link" onClick={changeSetup}>Choose another plate</button> : null}
       </> : null}
       {!plan.pending && step === "choose" && !slicers?.length && (missingSlicer || problem) ? <>
-        {missingSlicer && <SlicerGuide installed={catalogues} />}
+        {missingSlicer && <SlicerGuide installed={catalogues} onInstalled={refresh} />}
         <SlicerActions refresh={refresh} disabled={choosing} onPlugins={missingSlicer ? onPlugins : undefined} />
       </> : null}
       {missingSlicer || needsLayout || (!native && (problem || currentCapabilities?.error)) || selected?.kind === "resin" || needsPrinter ? modelFile : null}

@@ -1,4 +1,4 @@
-"""What goes on with the plugins at the moment. It belongs to the server: whoever comes back to the page sees the same."""
+"""What goes on with the plugins, and with the programs that are being installed. It belongs to the server: whoever comes back to the page sees the same."""
 
 from __future__ import annotations
 
@@ -33,6 +33,10 @@ class Job:
 
     def stop(self) -> None:
         self._stopped.set()
+
+    @property
+    def stopped(self) -> bool:
+        return self._stopped.is_set()
 
     def go_on(self) -> None:
         if self._stopped.is_set():
@@ -78,7 +82,7 @@ class Job:
 
 
 class Jobs:
-    """One for each plugin, and two that work at the same time. The others wait."""
+    """One for each plugin or program, and two that work at the same time. The others wait."""
 
     def __init__(self) -> None:
         self._now: dict[str, Job] = {}

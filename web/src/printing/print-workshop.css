@@ -12,6 +12,7 @@
 .slicer-guide .link { display: inline-flex; align-items: center; gap: var(--x4); }
 .workshop-default summary, .print-panel details:has(.slicer-guide) summary { cursor: pointer; font-weight: 500; }
 .slicer-guide { justify-items: start; font-size: var(--text-small); }
+.slicer-guide > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--x4) var(--x12); color: var(--soft); }
 details .slicer-guide { padding-top: var(--x8); }
 .profile-heading, .profile-actions { display: flex; align-items: center; gap: var(--x8); flex-wrap: wrap; justify-content: space-between; }
 .profile-actions { justify-content: flex-end; }

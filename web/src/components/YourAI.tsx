@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { AboutAI, Health } from "../api/types";
 import { api } from "../api/client";
+import { before, Install, Trouble } from "../installs/Install";
+import { useInstalls } from "../installs/useInstalls";
 import { ago } from "../lib/words";
 import { opensSignIn } from "../lib/signIn";
 import { Sign } from "../shell/signs";
@@ -22,6 +24,8 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
   const attempt = (work: Promise<unknown>) => void work.then(() => setWrong(""), (error: unknown) => setWrong(said(error)));
   const use = (ai: AboutAI) => attempt(does.change({ id: ai.id }).then(() => (ai.state === "ready" ? undefined : does.test(ai.id))));
   const look = () => attempt(does.look());
+  const installs = useInstalls(look);
+  const programOf = (ai: AboutAI) => installs.programs.find((one) => one.id === ai.id);
 
   const chosen = ais.find((ai) => ai.chosen);
   const ours = ais.find((ai) => ai.included);
@@ -47,7 +51,16 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
     </div>
   );
   const usual = (ai: AboutAI) =>
-    ai.state === "signed_out" ? row(ai, ai.says, link("I signed in", look)) : row(ai, ai.state === "failed" ? ai.says : ai.state === "ready" ? "" : WORDS[ai.state], <button type="button" className="done" onClick={() => use(ai)}>{ai.state === "failed" ? "Try it again" : "Use"}</button>);
+    ai.state === "signed_out" ? row(ai, ...signingIn(ai)) : row(ai, ai.state === "failed" ? ai.says : ai.state === "ready" ? "" : WORDS[ai.state], <button type="button" className="done" onClick={() => use(ai)}>{ai.state === "failed" ? "Try it again" : "Use"}</button>);
+  const signingIn = (ai: AboutAI): [ReactNode, ReactNode] => {
+    const its = programOf(ai);
+    if (!ai.signs_in) return [ai.says, link("I signed in", look)];
+    return [its?.job?.state === "failed" ? <Trouble program={its} /> : "Not signed in. It opens your browser for that.", its?.job ? <Install program={its} does={installs} /> : <button type="button" className="done" onClick={() => installs.signIn(ai.id)}>Sign in</button>];
+  };
+  const toAdd = (ai: AboutAI) => {
+    const its = programOf(ai);
+    return its && !its.here ? row(ai, its.job?.state === "failed" ? <Trouble program={its} /> : before(its), <Install program={its} does={installs} />) : row(ai, "", out("Get it", ai.get));
+  };
   /** A way that has to be set up first, with one line to fill in. */
   const way = (ai: AboutAI, empty: string, words: string, field: ReactNode) =>
     row(ai, usable(ai) ? "" : empty, <>{usable(ai) && !ai.chosen ? <button type="button" className="done" onClick={() => use(ai)}>Use</button> : null}{link(usable(ai) ? "Change" : words, () => setAdding(adding === ai.id ? null : ai.id))}</>, adding === ai.id ? field : null);
@@ -59,17 +72,17 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
   return (
     <div className="your-ai">
       <p className="lead">{own ? "Open Maker draws with an AI that you bring. What you say goes from this computer straight to it." : "Use Open Maker or choose your own provider."}</p>
-      {wrong ? <p className="red" role="alert">{wrong}</p> : null}
+      {wrong || installs.wrong ? <p className="red" role="alert">{wrong || installs.wrong}</p> : null}
       {ours ? <div className="rows">{oursRow}</div> : null}
       {signedIn && !own ? <Usage health={health} /> : null}
-      {own ? <InUse ai={own} name={name(own)} onTest={() => attempt(does.test(own.id))} onChange={(what) => attempt(does.change({ id: own.id, ...what }))} /> : null}
+      {own ? <InUse ai={own} name={name(own)} signIn={own.state === "signed_out" && own.signs_in ? signingIn(own) : null} onTest={() => attempt(does.test(own.id))} onChange={(what) => attempt(does.change({ id: own.id, ...what }))} /> : null}
       <OnTheWeb ais={ais} looksUp={health.looks_up} onLooksUp={(on) => attempt(onLooksUp(on))} />
       {here.length ? <><h3>{own ? "Also on this computer" : "Your own, on this computer"}</h3><div className="rows">{here.map(usual)}</div></> : null}
       <p>{here.length || own ? null : "There is no AI of yours on this computer yet. "}{link("Look again who is here", look)}</p>
       {away.length ? (
         <details>
           <summary>You can add {away.length} more</summary>
-          <div className="rows">{away.map((ai) => row(ai, "", out("Get it", ai.get)))}</div>
+          <div className="rows">{away.map(toAdd)}</div>
         </details>
       ) : null}
       <h3>Other ways</h3>
@@ -102,14 +115,14 @@ export function OnTheWeb({ ais, looksUp, onLooksUp }: { ais: AboutAI[]; looksUp:
 }
 
 /** The one that answers, with the two things one can choose about it. */
-function InUse({ ai, name, onTest, onChange }: { ai: AboutAI; name: ReactNode; onTest: () => void; onChange: (what: { model?: string; thinking?: string }) => void }) {
+function InUse({ ai, name, signIn, onTest, onChange }: { ai: AboutAI; name: ReactNode; signIn: [ReactNode, ReactNode] | null; onTest: () => void; onChange: (what: { model?: string; thinking?: string }) => void }) {
   const levels = modelOf(ai)?.thinking ?? [];
   const says = ai.state === "ready" ? `It works. It last drew here ${ai.worked_at ? ago(ai.worked_at) : "a while ago"}.` : ai.state === "untested" ? "Not tested here yet." : ai.state === "testing" ? "Testing it: it draws a small cube." : ai.says;
   return (
     <section className="in-use" aria-label="In use">
       <Kind ai={ai} />
-      <p>{name}<small className={ai.state === "failed" ? "red" : undefined}>{says}</small></p>
-      {ai.state === "testing" ? null : <button type="button" className="link" onClick={onTest}>Test it</button>}
+      <p>{name}<small className={ai.state === "failed" ? "red" : undefined}>{signIn ? signIn[0] : says}</small></p>
+      {signIn ? signIn[1] : ai.state === "testing" ? null : <button type="button" className="link" onClick={onTest}>Test it</button>}
       {usable(ai) ? (
         <div className="choices">
           <span>Model</span>

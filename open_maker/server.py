@@ -40,6 +40,7 @@ from .engine.native import Native
 from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
 from .folder import WHICH, Folder, shown, usual
+from .installs import Installs
 from .moving import Moving
 from .ours import OurDesigns
 from .parts import named
@@ -113,11 +114,12 @@ class Maker:
         self.slicing = Slicing(self)
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
-        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy)
+        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy and not self.installs.at_work)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
         self.outside = outside.Outside()
         self.ais = AIs(self.settings, self.plugins, self.door, self.engine)
+        self.installs = Installs(self.settings, self.ais)
         self.turns: dict[str, Turn] = {}  # one for each design that an AI is working on
         self._lock = threading.Lock()
         self.folder = Folder(self.settings, self.designs, self._stand_still, given=self.given)
@@ -443,6 +445,11 @@ class Maker:
         if path == "/api/ai/test":
             self.ais.test(given.get("id"))
             return {"ais": self.ais.describe()}
+        if path.startswith("/api/installs/"):
+            does = {"start": self.installs.start, "stop": self.installs.stop, "remove": self.installs.remove, "sign-in": self.installs.sign_in}.get(path.removeprefix("/api/installs/"))
+            if does:
+                does(given.get("id"))
+                return {"installs": self.installs.all()}
         if path == "/api/plugins/install":
             return {"plugins": self.plugins.install(given.get("name"), given.get("repo"))}
         if path == "/api/plugins/remove":
@@ -723,6 +730,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, envelope(data=maker.listed()))
         elif path == "/api/plugins":
             self._json(200, envelope(data={"plugins": maker.plugins.all()}))
+        elif path == "/api/installs":
+            hosted.may_ask(path)
+            self._json(200, envelope(data={"installs": maker.installs.all()}))
         elif path == "/api/sign-in" and not hosted.on():
             self._json(200, envelope(data=maker.ais.ours.signing_in.about()))
         elif path == "/api/me" and not hosted.on():

@@ -196,15 +196,32 @@ def _candidates(name: str) -> list[str]:
     if sys.platform == "win32":
         roots = (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), str(Path.home() / "AppData" / "Local" / "Programs"))
         return [str(Path(root) / name / (executable + ".exe")) for root in roots if root and Path(root).is_absolute()]
-    return [executable, "OrcaSlicer"] if name == "OrcaSlicer" else [executable, "BambuStudio"]
+    return [executable, "OrcaSlicer" if name == "OrcaSlicer" else "BambuStudio", str(our_folder(name) / "AppRun")]
+
+
+def our_folder(name: str) -> Path:
+    """Where Open Maker puts a slicer on Windows and Linux (``installs``). On Windows it is the usual place for one person alone."""
+    if sys.platform == "win32":
+        return Path.home() / "AppData" / "Local" / "Programs" / name
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "open-maker" / "programs" / name
+
+
+def in_folder(name: str, folder: Path) -> InstalledSlicer:
+    """The one that was unpacked there. It may not have its final place yet."""
+    app, executable = SLICERS[name]
+    # On Linux its makers' own way in, which says where the libraries lie that it brings along.
+    inside = Path("Contents", "MacOS", app) if sys.platform == "darwin" else Path(executable + ".exe" if sys.platform == "win32" else "AppRun")
+    return _slicer(name, [str(folder / inside)])
 
 
 def available(name: str) -> InstalledSlicer | None:
     if name not in SLICERS:
         return None
     command = next((found for candidate in _candidates(name) if (found := programs.find(candidate))), None)
-    if command is None:
-        return None
+    return _slicer(name, command) if command else None
+
+
+def _slicer(name: str, command: list[str]) -> InstalledSlicer:
     if sys.platform == "darwin":
         return InstalledSlicer(name, command, Path(command[0]).parents[1] / "Resources" / "profiles", mac_bundle=True)
     folder = Path(command[0]).resolve().parent
@@ -234,8 +251,9 @@ def _environment(work: Path) -> dict[str, str]:
 class Running:
     """Own the slicer process from launch until it finishes or Open Maker closes."""
 
-    def __init__(self) -> None:
+    def __init__(self, patience: float = 10) -> None:
         self._lock = threading.Lock()
+        self._patience = patience  # seconds for something that only says a few words
         self._process: subprocess.Popen | None = None
         self._closed = False
 
@@ -262,7 +280,7 @@ class Running:
                 raise missing() from None
             self._process = process
         try:
-            return process.wait(timeout=10 if output else LIMIT)
+            return process.wait(timeout=self._patience if output else LIMIT)
         except subprocess.TimeoutExpired:
             raise MakerError(504, "slicer_timeout", "The slicer took too long and was stopped.") from None
         finally:

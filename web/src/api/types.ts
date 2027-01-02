@@ -305,6 +305,8 @@ export interface AboutAI {
   get?: string;
   /** What to type in the Terminal to sign in. */
   sign_in?: string;
+  /** It can also open the browser for that by itself. */
+  signs_in?: boolean;
   /** The first two numbers of its own version. */
   version?: string;
   /** When it last drew something here. */
@@ -341,6 +343,23 @@ export interface PluginJob {
   of: number;
   /** Why it failed. */
   says: string;
+}
+
+/** A program of other makers that Open Maker can install: a slicer or an AI. */
+export interface Program {
+  id: string;
+  name: string;
+  kind: "slicer" | "ai";
+  /** Its makers' page. */
+  page: string;
+  /** What one gets. An AI always comes in its newest version, and nobody knows its size before. */
+  version: string | null;
+  size: number | null;
+  /** It is on this computer, whoever put it there. */
+  here: boolean;
+  /** The version that Open Maker put there. */
+  ours: string | null;
+  job: { kind: "install" | "update" | "remove" | "sign-in"; state: "waiting" | "fetching" | "comparing" | "unpacking" | "starting" | "installing" | "signing-in" | "removing" | "failed"; done: number; of: number; says: string } | null;
 }
 
 export interface Plugin {
