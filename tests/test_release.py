@@ -138,7 +138,7 @@ def test_what_changes_during_the_approval_is_not_signed(folder: Folder, tmp_path
 def test_nor_what_changes_while_the_app_for_the_mac_is_made(folder: Folder, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, meanwhile: str) -> None:
     did: list[str] = []
     monkeypatch.setattr(release, "set_number", lambda *_: None)
-    monkeypatch.setattr(release, "pack", lambda *given: did.append(f"packed {given[-1]}"))
+    monkeypatch.setattr(release, "pack", lambda *given, **_: did.append(f"packed {given[-1]}"))
     monkeypatch.setattr(release, "show", lambda *command: folder.changes(meanwhile) if command[0] == "sh" else None)
     monkeypatch.setattr(release, "sign_list", lambda *_, **__: did.append("signed"))
     for name in ("under_one_name", "try_it", "notes"):
@@ -163,6 +163,46 @@ def test_the_code_that_is_packed_is_of_the_commit_that_was_approved(folder: Fold
     with tarfile.open(out / "open-maker-0.3.3.tar.gz") as archive:
         assert archive.pax_headers["comment"] == folder.commit
         assert b"nobody" not in archive.extractfile("open-maker-0.3.3/code.py").read()  # type: ignore[union-attr]
+
+
+def test_our_own_libraries_for_the_mac_are_signed_as_the_app_is(folder: Folder, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Apple looks into the archive that the app brings along. It refused 0.3.3 because of these two."""
+
+    (folder.root / "tools").mkdir(exist_ok=True)
+    (folder.root / "tools" / "build_rays.py").touch()
+    asked: list[tuple[str, ...]] = []
+
+    def show(*command: str, folder: Path = release.ROOT) -> None:
+        if command[0] == "uv":
+            for target in ("aarch64-macos", "x86_64-macos", "x86_64-linux", "x86_64-windows-gnu"):
+                (Path(command[-1]) / f"trace-{target}.so").write_bytes(b"made")
+            return
+        asked.append(command)
+        for path in command[command.index("--sign") + 2 :]:
+            Path(path).write_bytes(b"made and signed")
+
+    monkeypatch.setattr(release, "show", show)
+
+    def packed(sign_as: str) -> dict[str, bytes]:
+        release.pack(folder.root, "0.3.3", [], None, tmp_path / "out", time.gmtime(0), sign_as=sign_as)
+        with tarfile.open(tmp_path / "out" / "open-maker-0.3.3.tar.gz") as archive:
+            return {Path(one.name).name: archive.extractfile(one).read() for one in archive if "/parts/trace-" in one.name}  # type: ignore[union-attr]
+
+    assert set(packed("").values()) == {b"made"} and not asked  # at GitHub, and for the comparison with what GitHub has made
+    signed = packed("Somebody (ABC)")
+    assert {name for name, holds in signed.items() if holds == b"made and signed"} == {"trace-aarch64-macos.so", "trace-x86_64-macos.so"} and len(signed) == 4
+    (command,) = asked
+    assert command[:7] == ("/usr/bin/codesign", "--force", "--timestamp", "--options", "runtime", "--sign", "Somebody (ABC)")
+
+
+def test_they_are_signed_by_the_one_who_signs_the_app(tmp_path: Path) -> None:
+    says = (release.ROOT / "desktop" / "signed.yml").read_text(encoding="utf-8")
+    assert f"\n  identity: {release.developer_id(release.ROOT)}\n" in says
+    assert not release.developer_id(tmp_path)  # there is no app to make
+    (tmp_path / "desktop").mkdir()
+    (tmp_path / "desktop" / "signed.yml").write_text("mac:\n")
+    with pytest.raises(SystemExit, match="names no identity"):
+        release.developer_id(tmp_path)
 
 
 def test_only_the_approved_installers_are_signed(tmp_path: Path) -> None:
