@@ -116,6 +116,15 @@ class Jobs:
             job.stop()
         return job is not None
 
+    def close(self, seconds: float = 6) -> None:
+        """Stops all of them, and waits until each has ended what it started and put away what was half done. None begins after that."""
+
+        for key in self.all():
+            self.stop(key)
+        until = time.monotonic() + seconds
+        for _ in range(AT_ONCE):
+            self._places.acquire(timeout=max(0, until - time.monotonic()))
+
     def _run(self, key: str, job: Job, work: Callable[[Job], None]) -> None:
         try:
             while not self._places.acquire(timeout=0.05):

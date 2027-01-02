@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import io
 import json
 import os
 import plistlib
+import ssl
 import subprocess
 import sys
 import threading
@@ -27,6 +29,7 @@ from open_maker.engine.errors import MakerError
 from open_maker.installs import fetch, unpack
 from open_maker.printing.slicers import bambu, mac
 from open_maker.server import Maker
+from open_maker.system import end
 from open_maker.turn import TOOLS
 
 NAME, ID = "OrcaSlicer", "orcaslicer"
@@ -90,6 +93,7 @@ def _nowhere_else(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     if sys.platform == "darwin":
         monkeypatch.setattr(installs.os, "access", lambda *_: False)  # so it goes into their own Applications
         monkeypatch.setattr(mac, "verify", lambda *_: None)  # only the makers can sign it
+        monkeypatch.setattr(mac, "sandbox", lambda *_: [])  # the stand-in is a script, and its Python lies where a slicer may not read
         found = bambu._candidates
         monkeypatch.setattr(bambu, "_candidates", lambda name: [one for one in found(name) if not one.startswith("/Applications/")])
 
@@ -99,7 +103,7 @@ def packed(tmp_path: Path, version: str, *, starts: bool = True) -> bytes:
 
     app, executable = bambu.SLICERS[NAME]
     folder = tmp_path / f"made-{version}"
-    says = f"print({f'{NAME} {version}:' if starts else 'no'!r})"
+    says = f"import sys, time\nprint({f'{NAME} {version}:' if starts else 'no'!r}, flush=True)\nif sys.argv[1:] == ['stays']: time.sleep(60)"
     if WINDOWS:
         folder.mkdir()
         a_program(folder / executable, says)
@@ -247,7 +251,7 @@ def test_stop_ends_it_in_the_middle(maker: Maker, offers: Offers, makers: Makers
 
 
 def test_stop_ends_one_that_does_not_come_up(maker: Maker, offers: Offers, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(bambu.InstalledSlicer, "version", lambda _self, running: _waits(running))
+    monkeypatch.setattr(bambu.InstalledSlicer, "version", lambda _self, running, **_: _waits(running))
     offers("2.5.4")
     maker.installs.start(ID)
     until(lambda: about(maker)["job"]["state"] == installs.STARTING)
@@ -290,6 +294,66 @@ def test_nothing_of_the_person_is_touched(maker: Maker, offers: Offers, tmp_path
     with pytest.raises(MakerError, match="didn't install"):
         maker.installs.remove(ID)
     assert [one.name for one in place().iterdir()] == ["theirs"]
+
+
+def test_their_settings_inside_it_are_kept(maker: Maker, offers: Offers) -> None:
+    """OrcaSlicer keeps them there when somebody makes this folder."""
+
+    offers("2.5.4")
+    install(maker)
+    (place() / "data_dir").mkdir()
+    (place() / "data_dir" / "mine.json").write_text("mine", encoding="utf-8")
+    offers("2.5.5")
+    assert install(maker)["ours"] == "2.5.5"
+    maker.installs.remove(ID)
+    assert "Your own settings" in after(maker)["job"]["says"]
+    assert (place() / "data_dir" / "mine.json").read_text(encoding="utf-8") == "mine"
+
+
+def test_one_that_runs_is_left_alone(maker: Maker, offers: Offers) -> None:
+    offers("2.5.4")
+    install(maker)
+    slicer = bambu.available(NAME)
+    assert slicer
+    with subprocess.Popen([*slicer.command, "stays"], stdout=subprocess.PIPE, start_new_session=True) as runs:
+        try:
+            assert runs.stdout and runs.stdout.readline()
+            maker.installs.remove(ID)
+            assert "Close it" in after(maker)["job"]["says"]
+            offers("2.5.5")
+            assert "Close it" in install(maker)["job"]["says"]
+        finally:
+            end(runs)
+    assert about(maker)["ours"] == "2.5.4" and (place().exists())
+
+
+def test_closing_open_maker_ends_what_is_being_installed(maker: Maker, offers: Offers, makers: Makers) -> None:
+    offers("2.5.4")
+    makers.slow = 2
+    maker.installs.start(ID)
+    until(lambda: about(maker)["job"]["done"] > 0)
+    maker.installs.jobs.close()
+    assert not list(place().parent.iterdir())
+    maker.installs.start(ID)  # too late for another one
+    time.sleep(0.3)
+    assert about(maker)["job"]["state"] == "waiting" and not list(place().parent.iterdir())
+
+
+@pytest.mark.parametrize("trouble", [ssl.SSLError("bad record"), OSError(113, "no route to host"), http.client.IncompleteRead(b"")])
+def test_any_trouble_on_the_line_is_worth_another_try(trouble: Exception, makers: Makers, tmp_path: Path) -> None:
+    makers.content = b"a whole file"
+    tries = []
+
+    class Line(io.BytesIO):
+        def read1(self, size: int | None = -1, /) -> bytes:
+            tries.append(size)
+            if len(tries) == 1:
+                raise trouble
+            return super().read1(size)
+
+    file = {"url": "https://example.com/a", "size": 12, "sha256": hashlib.sha256(makers.content).hexdigest()}
+    fetch.take(file, tmp_path / "a", installs.Job("install", {}), lambda _url, begins: Line(makers.content[begins:]))
+    assert (tmp_path / "a").read_bytes() == makers.content
 
 
 def test_what_they_put_in_the_place_of_ours_is_theirs(maker: Maker, offers: Offers) -> None:
@@ -405,6 +469,38 @@ def test_an_ai_comes_with_its_own_installer_and_signs_in(maker: Maker, an_ai: Ca
         maker.installs.remove("codex")
     ask("/api/installs/sign-in", {"id": "codex"})
     assert after(maker)["job"] is None and state() == "untested"
+
+
+def test_half_an_installer_is_not_run(maker: Maker, makers: Makers, an_ai: Callable[[bool], None]) -> None:
+    ran = Path(os.environ["HOME"]) / "ran"
+    an_ai(True)
+    makers.content = (f"New-Item '{ran}' | Out-Null\n" if WINDOWS else f"touch '{ran}'\n").encode() + b"#" * 400
+    makers.breaks = 1
+    maker.installs.start("codex")
+    assert "could not be fetched" in after(maker)["job"]["says"] and not ran.exists()
+    maker.installs.stop("codex")
+    maker.installs.start("codex")
+    assert "didn't finish" in after(maker)["job"]["says"] and ran.exists()  # whole, it does run
+
+
+def test_a_failure_goes_when_the_program_is_there(maker: Maker, makers: Makers, an_ai: Callable[[bool], None]) -> None:
+    an_ai(True)
+    makers.content += b"\nexit 5"
+    maker.installs.start("codex")
+    now = after(maker)
+    assert now["here"] and now["job"] is None
+
+
+@pytest.mark.skipif(not WINDOWS, reason="only Windows has two kinds of PowerShell")
+def test_a_newer_powershell_does_not_hide_the_commands_of_the_old_one(maker: Maker, an_ai: Callable[[bool], None], makers: Makers, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    newer = tmp_path / "newer" / "Microsoft.PowerShell.Utility"
+    newer.mkdir(parents=True)
+    (newer / "Microsoft.PowerShell.Utility.psd1").write_text("@{ ModuleVersion = '7.0.0.0'; PowerShellVersion = '7.0'; CmdletsToExport = @('Get-FileHash') }", encoding="utf-8")
+    monkeypatch.setenv("PSModulePath", str(newer.parent))
+    an_ai(True)
+    makers.content = b"$ErrorActionPreference = 'Stop'\nGet-FileHash $PSCommandPath | Out-Null\n" + makers.content
+    maker.installs.start("codex")
+    assert after(maker)["here"]
 
 
 def test_only_a_person_starts_it(ask: Ask) -> None:

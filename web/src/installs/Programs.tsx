@@ -21,7 +21,7 @@ export function Programs({ onChanged }: { onChanged: () => void }) {
               {these.map((one) => (
                 <div key={one.id}>
                   <p><b>{one.name}</b><small>{about(one)}</small><Trouble program={one} /></p>
-                  {one.ours && !one.job ? <button type="button" className="link" aria-label={`Remove ${one.name}`} onClick={() => does.remove(one.id)}>Remove</button> : null}
+                  {one.ours && !atWork(one) ? <button type="button" className="link" aria-label={`Remove ${one.name}`} onClick={() => does.remove(one.id)}>Remove</button> : null}
                   <a className="link" href={one.page} target="_blank" rel="noopener noreferrer" aria-label={`The page of ${one.name}`}>Its page <Sign name="out" size="small" /></a>
                   <Install program={one} does={does} />
                 </div>

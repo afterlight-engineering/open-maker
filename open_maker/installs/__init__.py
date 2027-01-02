@@ -13,6 +13,7 @@ import errno
 import os
 import platform
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -23,7 +24,7 @@ from typing import Any
 
 from ..ai import AIs
 from ..engine.errors import MakerError
-from ..jobs import REMOVING, Job, Jobs
+from ..jobs import FAILED, REMOVING, Job, Jobs
 from ..printing.slicers import bambu
 from ..settings import Settings
 from ..system import LINUX, patiently, take_away
@@ -36,6 +37,7 @@ ROOM = 5  # so many times the size of the download has to be free: for itself, a
 LEFT_BEHIND = 24 * 3600  # after that long nobody is still at work in a folder of ours: the computer went off
 BESIDE = ".open-maker-"
 STARTING = "starting"
+THEIRS = "data_dir"  # when somebody makes this folder in OrcaSlicer's own, it keeps all of their settings in there
 
 
 def system() -> str:
@@ -72,9 +74,13 @@ class Installs:
 
     def _describe(self, one: dict[str, Any], file: dict[str, Any], job: Job | None) -> dict[str, Any]:
         ours = self._ours(one["id"])
+        here = ours is not None or self._is_here(one)
+        if job and job.state == FAILED and job.kind == "install" and here:  # it came all the same, or somebody brought it meanwhile
+            self.jobs.stop(one["id"])
+            job = None
         return {
             "id": one["id"], "name": one["name"], "kind": one["kind"], "page": one["page"], "version": one.get("version"), "size": file.get("size"),
-            "here": ours is not None or self._is_here(one), "ours": ours["version"] if ours else None,
+            "here": here, "ours": ours["version"] if ours else None,
             "job": job.describe() if job else None,
         }  # fmt: skip
 
@@ -138,6 +144,8 @@ class Installs:
             with self._last_step:
                 if ours := self._ours(one["id"]):
                     folder = Path(ours["folder"])
+                    if (folder / THEIRS).exists():
+                        raise MakerError(409, "holds_theirs", f"Your own settings of {one['name']} lie in {folder / THEIRS}. Take that folder out first, and try again.")
                     with _beside(folder) as aside:
                         _move(one["name"], folder, aside / "old")
                         self._keep(one["id"], None)
@@ -167,6 +175,8 @@ class Installs:
                     if ours:
                         _move(one["name"], place, work / "old")
                     try:
+                        if ours and (work / "old" / THEIRS).exists():
+                            shutil.copytree(work / "old" / THEIRS, new / THEIRS, symlinks=True)
                         patiently(lambda: os.rename(new, place))
                     except OSError:
                         if ours:
@@ -196,12 +206,33 @@ def _free(name: str, place: Path, ours: dict[str, Any] | None) -> None:
 
 
 def _move(name: str, folder: Path, to: Path) -> None:
-    """In one step, so there is never half of it. Windows refuses as long as it runs."""
+    """In one step, so there is never half of it, and never while it runs."""
 
+    open_ = MakerError(409, "in_use", f"{name} is open, or something of it is. Close it, and try again.")
+    if _runs(name, folder):
+        raise open_
     try:
         patiently(lambda: os.rename(folder, to))
     except PermissionError as exc:
-        raise MakerError(409, "in_use", f"{name} is open, or something of it is. Close it, and try again.") from exc
+        raise open_ from exc
+
+
+def _runs(name: str, folder: Path) -> bool:
+    """Windows lets nobody write to a program that runs, but lets its folder go. Elsewhere the list of what runs says it."""
+
+    if sys.platform == "win32":
+        try:
+            with open(bambu.in_folder(name, folder).command[0], "r+b"):
+                return False
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
+    try:
+        listed = subprocess.run(["/bin/ps", "-axo", "args="], capture_output=True, encoding="utf-8", errors="replace", timeout=10, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return f"{folder}{os.sep}" in listed
 
 
 @contextlib.contextmanager
@@ -234,7 +265,7 @@ def _starts(name: str, folder: Path, job: Job) -> None:
 
     threading.Thread(target=watch, name="maker-install", daemon=True).start()
     try:
-        bambu.in_folder(name, folder).version(running)
+        bambu.in_folder(name, folder).version(running, by_starting=True)
     except MakerError as exc:
         job.go_on()
         needs = "On Ubuntu, sudo apt install libopengl0 libwebkit2gtk-4.1-0 brings what it lacks most often." if LINUX else "Its own page says what it needs."

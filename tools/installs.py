@@ -103,20 +103,23 @@ def try_all() -> None:
                     return now
                 time.sleep(0.2)
 
-        for one in installs.all():
-            print(one["name"], flush=True)
-            if one["here"]:
-                print("  is here already")
-                continue
-            installs.start(one["id"])
-            now = over(one["id"])
-            if now["job"] or not now["here"]:
-                failed.append(f"{one['name']}: {(now['job'] or {}).get('says', 'it is not here')}")
-            elif now["ours"]:
-                installs.remove(one["id"])
-                if over(one["id"])["here"]:
-                    failed.append(f"{one['name']} could not be removed")
-        maker.engine.close()
+        try:
+            for one in installs.all():
+                print(one["name"], flush=True)
+                if one["here"]:
+                    print("  is here already")
+                    continue
+                installs.start(one["id"])
+                now = over(one["id"])
+                if now["job"] or not now["here"]:
+                    failed.append(f"{one['name']}: {(now['job'] or {}).get('says', 'it is not here')}")
+                elif now["ours"]:
+                    installs.remove(one["id"])
+                    if over(one["id"])["here"]:
+                        failed.append(f"{one['name']} could not be removed")
+        finally:
+            maker.engine.close()
+            maker.folder.close()
     if failed:
         raise SystemExit("\n".join(failed))
 

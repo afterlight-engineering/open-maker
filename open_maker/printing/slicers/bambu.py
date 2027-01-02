@@ -119,9 +119,9 @@ class InstalledSlicer:
         if self.mac_bundle:
             mac.verify(self.name, Path(self.command[0]))
 
-    def version(self, running: Running) -> str:
+    def version(self, running: Running, *, by_starting: bool = False) -> str:
         program = Path(self.command[0])
-        if program.parent.name == "MacOS":
+        if program.parent.name == "MacOS" and not by_starting:
             if self.mac_bundle:
                 mac.verify_metadata(self.name, program)
             try:

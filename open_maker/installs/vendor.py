@@ -26,12 +26,9 @@ TAKES, WAITS = 15 * 60, 10 * 60  # seconds: for an installer, and for somebody w
 def install(known: Known, file: dict[str, Any], job: Job, get: fetch.Open) -> None:
     again = MakerError(502, "not_installed", f"The installer of {known.name} didn't finish. Try it again, or follow the steps on its own page.")
     try:
-        with contextlib.closing(get(file["url"], 0)) as answer:
-            script = answer.read(MOST_BYTES + 1)
-    except OSError as exc:
+        script = fetch.whole(file["url"], MOST_BYTES, job, get)
+    except (OSError, fetch.Broken) as exc:
         raise MakerError(502, "not_fetched", f"The installer of {known.name} could not be fetched. Check your internet, and try again.") from exc
-    if not script or len(script) > MOST_BYTES:
-        raise again
     job.go_on()
     job.state = INSTALLING
     with tempfile.TemporaryDirectory(prefix="open-maker-") as folder:
@@ -59,7 +56,9 @@ def sign_in(known: Known, job: Job) -> None:
 def _runs(job: Job, command: list[str], seconds: float, more: dict[str, str] | None = None) -> bool:
     """Whether it ended well. What it says may hold an address for signing in, so it is kept nowhere."""
 
-    environment = {name: value for name, value in programs.environment().items() if name not in programs.NO_BROWSER}
+    # Where a newer PowerShell keeps its own commands. Windows' own one would look there, too, and miss some of its own.
+    left_out = (*programs.NO_BROWSER, "PSMODULEPATH")
+    environment = {name: value for name, value in programs.environment().items() if name.upper() not in left_out}
     process = subprocess.Popen(
         command, cwd=Path.home(), env={**environment, **(more or {})}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
