@@ -435,14 +435,15 @@ class AIs:
     def _advice(self) -> tuple[AI, AdviceIdentity]:
         from .api_key import ApiKey
         from .codex import Codex
-        from .openai_api import OpenAI
 
         self.settings.again()
         ai, how = self.for_a_turn()
-        if isinstance(ai, (ApiKey, OpenAI)):  # includes the signed-in Open Maker session. Neither has tools of its own to switch off.
+        if isinstance(ai, ApiKey):  # Includes the signed-in Open Maker session.
             account = advice_account(ai.key() or "")
         elif ai.id in ("claude-code", "codex"):
             account = advice_account(getattr(ai, "with_settings", False))
+        elif ai is self.openai:  # not yet: its address would have to be part of the account, and the page to name it
+            raise MakerError(409, "slicing_advice_unavailable", "Open Maker doesn't ask an AI with its own address about print settings yet. Choose them yourself.")
         else:
             raise MakerError(409, "slicing_advice_unavailable", "Open Maker can't switch off this agent's own tools. Choose print settings manually.")
         if isinstance(ai, Codex) and not how.model:
