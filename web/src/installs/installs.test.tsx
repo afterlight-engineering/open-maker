@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { AboutAI, Health, Program } from "../api/types";
 import { YourAI } from "../components/YourAI";
 import { SlicerGuide } from "../printing/SlicerGuide";
+import { Needs } from "./Needs";
 import { Programs } from "./Programs";
 
 const orca: Program = { id: "orcaslicer", name: "OrcaSlicer", kind: "slicer", page: "https://example.com/orca", version: "2.5.4", size: 202_134_508, here: false, ours: null, job: null };
@@ -48,6 +49,18 @@ it("tells Print what was installed in the settings", async () => {
   expect(await within(screen.getByRole("region", { name: "Print" })).findByText("Trying whether it starts")).toBeVisible();
   now = { ...orca, here: true, ours: "2.5.4" };
   await waitFor(() => expect(onInstalled).toHaveBeenCalledOnce(), { timeout: 3000 });
+});
+
+it("offers what a plugin runs on, until it is here", async () => {
+  const node: Program = { ...orca, id: "node", name: "Node.js", kind: "runtime", version: "26.15.1", size: 41_382_715 };
+  const uv: Program = { ...node, id: "uv", name: "uv", here: true };
+  const asked = server([node, uv]);
+  render(<Needs runsOn={["node", "uv"]} />);
+  expect(await screen.findByText("Needs Node.js")).toBeVisible();
+  expect(screen.getByText("41 MB, only for Open Maker’s plugins")).toBeVisible();
+  expect(screen.queryByText("Needs uv")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Install Node.js" }));
+  await waitFor(() => expect(asked).toContainEqual(["/api/installs/start", { id: "node" }]));
 });
 
 it("gives the links when the server has no list", async () => {

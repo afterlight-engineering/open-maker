@@ -6,7 +6,7 @@ its checksum.
     uv run python tools/installs.py --try     installs all of it for real and removes the slicers again. Only for a computer of GitHub's:
                                               the AIs stay, because their own installers put them there
 
-GitHub says the checksum of each file. A release has to be a week old, as for every package of ours.
+GitHub says the checksum of each file, and for Node.js its makers do. A release has to be a week old, as for every package of ours.
 """
 
 from __future__ import annotations
@@ -17,11 +17,14 @@ import re
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 from open_maker import github
 from open_maker.ai.known import agents
+from open_maker.engine.errors import MakerError
+from open_maker.jobs import Job
 from open_maker.server import Maker
 
 LIST = Path(__file__).resolve().parents[1] / "open_maker" / "installs" / "catalog.json"
@@ -45,7 +48,18 @@ PROGRAMS: list[dict[str, Any]] = [
             "linux-x64": ("appimage", r"BambuStudio_ubu(?:ntu)?22(?:\.04)?[-_]v[\d.]+(?:-\d+)?\.AppImage"),
         },
     },
+    {
+        "id": "uv", "name": "uv", "kind": "runtime", "page": "https://docs.astral.sh/uv", "repo": "astral-sh/uv",
+        "files": {
+            "windows-x64": ("zip", r"uv-x86_64-pc-windows-msvc\.zip"),
+            "mac-x64": ("tar", r"uv-x86_64-apple-darwin\.tar\.gz"),
+            "mac-arm64": ("tar", r"uv-aarch64-apple-darwin\.tar\.gz"),
+            "linux-x64": ("tar", r"uv-x86_64-unknown-linux-gnu\.tar\.gz"),
+        },
+    },
 ]  # fmt: skip
+NODE = "https://nodejs.org/dist"
+NODE_FILES = {"windows-x64": ("zip", "win-x64.zip"), "mac-x64": ("tar", "darwin-x64.tar.gz"), "mac-arm64": ("tar", "darwin-arm64.tar.gz"), "linux-x64": ("tar", "linux-x64.tar.gz")}
 # Their makers' own installers, which always bring the newest version. OpenCode and Copilot CLI have none for Windows.
 AIS: dict[str, dict[str, str]] = {
     "claude-code": {"unix": "https://claude.ai/install.sh", "windows": "https://claude.ai/install.ps1"},
@@ -84,6 +98,22 @@ def newest(one: dict[str, Any], today: datetime.datetime) -> dict[str, Any]:
     raise SystemExit(f"{one['name']} has no release that can be taken. Look at https://github.com/{one['repo']}/releases")
 
 
+def node(today: datetime.datetime) -> dict[str, Any]:
+    """The newest version with long-term support. Its makers say the checksums, in a file beside it."""
+
+    for release in json.loads(github.fetch(f"{NODE}/index.json")):
+        if not release["lts"] or today - datetime.datetime.fromisoformat(f"{release['date']}T00:00:00+00:00") < A_WEEK:
+            continue
+        version, files = release["version"], {}
+        sums = {name: its for its, name in map(str.split, github.fetch(f"{NODE}/{version}/SHASUMS256.txt").decode().splitlines())}
+        for system, (how, name) in NODE_FILES.items():
+            url = f"{NODE}/{version}/node-{version}-{name}"
+            with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30) as answer:
+                files[system] = {"how": how, "url": url, "size": int(answer.headers["Content-Length"]), "sha256": sums[f"node-{version}-{name}"]}
+        return {"id": "node", "name": "Node.js", "kind": "runtime", "page": "https://nodejs.org", "version": version.removeprefix("v"), "files": files}
+    raise SystemExit("Node.js has no version that can be taken. Look at https://nodejs.org")
+
+
 def try_all() -> None:
     """As a person would: one after the other, and each has to be there and say its version."""
 
@@ -106,16 +136,23 @@ def try_all() -> None:
         try:
             for one in installs.all():
                 print(one["name"], flush=True)
-                if one["here"]:
+                if one["here"] and one["kind"] != "runtime":
                     print("  is here already")
                     continue
-                installs.start(one["id"])
+                if one["here"]:  # GitHub's computers bring Node.js, and a person who has it gets none from us. Here it is tried all the same
+                    try:
+                        installs._install(*installs._wanted(one["id"]), Job("install", {}))
+                    except MakerError as exc:
+                        failed.append(f"{one['name']}: {exc}")
+                        continue
+                else:
+                    installs.start(one["id"])
                 now = over(one["id"])
                 if now["job"] or not now["here"]:
                     failed.append(f"{one['name']}: {(now['job'] or {}).get('says', 'it is not here')}")
                 elif now["ours"]:
                     installs.remove(one["id"])
-                    if over(one["id"])["here"]:
+                    if over(one["id"])["ours"]:
                         failed.append(f"{one['name']} could not be removed")
         finally:
             maker.engine.close()
@@ -128,7 +165,7 @@ def main() -> None:
     if "--try" in sys.argv[1:]:
         return try_all()
     now = datetime.datetime.now(datetime.UTC)
-    text = json.dumps([*(newest(one, now) for one in PROGRAMS), *(an_ai(name, its) for name, its in AIS.items())], indent=2) + "\n"
+    text = json.dumps([*(newest(one, now) for one in PROGRAMS), *(an_ai(name, its) for name, its in AIS.items()), node(now)], indent=2) + "\n"
     if "--write" in sys.argv[1:]:
         LIST.write_text(text, encoding="utf-8", newline="\n")
     elif LIST.read_text(encoding="utf-8") != text:

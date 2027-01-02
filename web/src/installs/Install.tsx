@@ -35,4 +35,4 @@ export function Install({ program, does, words, strong = false }: { program: Pro
 export const Trouble = ({ program }: { program: Program }) => (program.job?.state === "failed" ? <small className="red" role="alert">{program.job.says}</small> : null);
 
 /** What somebody should know before they press it. */
-export const before = ({ kind, name, size }: Program) => (kind === "ai" ? `This runs ${name}’s own installer. It may add a line to the settings of your Terminal.` : size ? `${mega(size)} MB, from its makers’ page on GitHub` : "");
+export const before = ({ kind, name, size }: Program) => (kind === "ai" ? `This runs ${name}’s own installer. It may add a line to the settings of your Terminal.` : kind === "runtime" ? `${mega(size ?? 0)} MB, only for Open Maker’s plugins` : size ? `${mega(size)} MB, from its makers’ page on GitHub` : "");

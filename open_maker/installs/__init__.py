@@ -1,4 +1,4 @@
-"""Programs that Open Maker can put on this computer: slicers and AIs. It begins only when a person presses Install, never by an AI.
+"""Programs that Open Maker can put on this computer: slicers, AIs, and what plugins run on (Node.js and uv). It begins only when a person presses Install, never by an AI.
 
 A slicer is its maker's own file, in the exact version and with the checksum that stand in ``catalog.json`` (``tools/installs.py`` writes
 both). It is fetched and unpacked beside its place, started once, and only then gets its name there. So whatever goes wrong before that
@@ -22,9 +22,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ..ai import AIs
+from ..ai import AIs, programs
 from ..engine.errors import MakerError
 from ..jobs import FAILED, REMOVING, Job, Jobs
+from ..plugins import RUNTIMES
 from ..printing.slicers import bambu
 from ..settings import Settings
 from ..system import LINUX, patiently, take_away
@@ -87,6 +88,8 @@ class Installs:
     def _is_here(self, one: dict[str, Any]) -> bool:
         """Whoever put it there."""
 
+        if one["kind"] == "runtime":
+            return programs.find(RUNTIMES[one["id"]][0]) is not None
         return (self._ais.known[one["id"]].command() if one["kind"] == "ai" else bambu.available(one["name"])) is not None
 
     def _ours(self, name: str) -> dict[str, Any] | None:
@@ -157,7 +160,7 @@ class Installs:
 
     def _install(self, one: dict[str, Any], file: dict[str, Any], job: Job) -> None:
         ours = self._ours(one["id"])
-        place = Path(ours["folder"]) if ours else _place(one["name"])
+        place = Path(ours["folder"]) if ours else _place(one)
         _free(one["name"], place, ours)
         try:
             place.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +171,7 @@ class Installs:
                 fetch.take(file, packed, job, self._get)
                 new = unpack.WAYS[file["how"]](packed, work / "new", job)
                 packed.unlink()
-                _starts(one["name"], new, job)
+                _starts(one, new, job)
                 with self._last_step:
                     job.go_on()
                     _free(one["name"], place, ours)
@@ -191,8 +194,13 @@ class Installs:
             raise
 
 
-def _place(name: str) -> Path:
-    """Where a person would put it. On a Mac that is the folder for all, when this person may write there, or else their own."""
+def _place(one: dict[str, Any]) -> Path:
+    """Where a person would put it. On a Mac that is the folder for all, when this person may write there, or else their own. What plugins
+    run on is only for Open Maker, and lies with its own things."""
+
+    name = one["name"]
+    if one["kind"] == "runtime":
+        return programs.our_runtime(one["id"])
 
     if sys.platform == "darwin":
         for_all = Path("/Applications")
@@ -209,7 +217,7 @@ def _move(name: str, folder: Path, to: Path) -> None:
     """In one step, so there is never half of it, and never while it runs."""
 
     open_ = MakerError(409, "in_use", f"{name} is open, or something of it is. Close it, and try again.")
-    if _runs(name, folder):
+    if _runs(folder):
         raise open_
     try:
         patiently(lambda: os.rename(folder, to))
@@ -217,17 +225,17 @@ def _move(name: str, folder: Path, to: Path) -> None:
         raise open_ from exc
 
 
-def _runs(name: str, folder: Path) -> bool:
+def _runs(folder: Path) -> bool:
     """Windows lets nobody write to a program that runs, but lets its folder go. Elsewhere the list of what runs says it."""
 
     if sys.platform == "win32":
-        try:
-            with open(bambu.in_folder(name, folder).command[0], "r+b"):
-                return False
-        except FileNotFoundError:
-            return False
-        except OSError:
-            return True
+        for program in folder.glob("*.exe"):
+            try:
+                with open(program, "r+b"):
+                    pass
+            except OSError:
+                return True
+        return False
     try:
         listed = subprocess.run(["/bin/ps", "-axo", "args="], capture_output=True, encoding="utf-8", errors="replace", timeout=10, check=False).stdout
     except (OSError, subprocess.SubprocessError):
@@ -250,9 +258,10 @@ def _beside(place: Path) -> Iterator[Path]:
         take_away(work, or_leave_it=True)
 
 
-def _starts(name: str, folder: Path, job: Job) -> None:
+def _starts(one: dict[str, Any], folder: Path, job: Job) -> None:
     """It has to say its version once. The first start of something new can take long: Windows looks through all of it for viruses."""
 
+    name = one["name"]
     job.go_on()
     job.state = STARTING
     running = bambu.Running(patience=180)
@@ -265,11 +274,24 @@ def _starts(name: str, folder: Path, job: Job) -> None:
 
     threading.Thread(target=watch, name="maker-install", daemon=True).start()
     try:
-        bambu.in_folder(name, folder).version(running, by_starting=True)
+        if one["kind"] == "runtime":
+            _says(one, folder, running)
+        else:
+            bambu.in_folder(name, folder).version(running, by_starting=True)
     except MakerError as exc:
         job.go_on()
-        needs = "On Ubuntu, sudo apt install libopengl0 libwebkit2gtk-4.1-0 brings what it lacks most often." if LINUX else "Its own page says what it needs."
+        needs = "On Ubuntu, sudo apt install libopengl0 libwebkit2gtk-4.1-0 brings what it lacks most often." if LINUX and one["kind"] == "slicer" else "Its own page says what it needs."
         raise MakerError(422, "does_not_start", f"{name} doesn't start on this computer, so it was not installed. {needs}") from exc
     finally:
         over.set()
     job.go_on()
+
+
+def _says(one: dict[str, Any], folder: Path, running: bambu.Running) -> None:
+    command = "node" if one["id"] == "node" else "uvx"
+    inside = Path(f"{command}.exe") if sys.platform == "win32" else Path("bin", command) if one["id"] == "node" else Path(command)
+    with tempfile.TemporaryDirectory(prefix="maker-version-") as held, tempfile.TemporaryFile(dir=held) as output:
+        status = running.run([str(folder / inside), "--version"], Path(held), output)
+        output.seek(0)
+        if status or one["version"] not in output.read(1000).decode("utf-8", "replace"):
+            raise MakerError(422, "does_not_start", "It says another version.")

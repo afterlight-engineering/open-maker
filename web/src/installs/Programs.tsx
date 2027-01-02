@@ -3,7 +3,7 @@ import type { Program } from "../api/types";
 import { before, Install, Trouble } from "./Install";
 import { atWork, useInstalls } from "./useInstalls";
 
-const KINDS = [["slicer", "Slicers"], ["ai", "AIs"]] as const;
+const KINDS = [["slicer", "Slicers"], ["ai", "AIs"], ["runtime", "For plugins"]] as const;
 
 /** In the settings: everything that Open Maker can put on this computer, and what is here already. */
 export function Programs({ onChanged }: { onChanged: () => void }) {
@@ -30,7 +30,7 @@ export function Programs({ onChanged }: { onChanged: () => void }) {
           </section>
         ) : null;
       })}
-      <p className="hint">Nothing is installed before you press it, and Open Maker never changes a program that you installed yourself. A slicer comes in a version that we chose, and has to match its checksum. An AI comes in its newest version, through its own installer. Each of them has terms of its own.</p>
+      <p className="hint">Nothing is installed before you press it, and Open Maker never changes a program that you installed yourself. Slicers, Node.js and uv come in a version that we chose, and have to match its checksum. An AI comes in its newest version, through its own installer. Each of them has terms of its own.</p>
     </>
   );
 }

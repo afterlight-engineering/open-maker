@@ -13,6 +13,7 @@ import plistlib
 import ssl
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import zipfile
@@ -25,8 +26,10 @@ import pytest
 from conftest import LEADS_OUT, Ask, a_program
 
 from open_maker import installs
+from open_maker.ai import programs
 from open_maker.engine.errors import MakerError
 from open_maker.installs import fetch, unpack
+from open_maker.plugins import runtime_of
 from open_maker.printing.slicers import bambu, mac
 from open_maker.server import Maker
 from open_maker.system import end
@@ -174,7 +177,7 @@ def install(maker: Maker) -> dict[str, Any]:
 
 
 def place() -> Path:
-    return installs._place(NAME)
+    return installs._place({"id": ID, "name": NAME, "kind": "slicer"})
 
 
 def nothing_lies_there(maker: Maker) -> bool:
@@ -503,6 +506,92 @@ def test_a_newer_powershell_does_not_hide_the_commands_of_the_old_one(maker: Mak
     assert after(maker)["here"]
 
 
+# What plugins run on
+
+
+def a_runtime(tmp_path: Path, name: str, version: str) -> bytes:
+    """Packed as its makers do it: all of it in one folder, and in that of Node.js for a Mac and Linux ``npx`` is a link."""
+
+    whole = tmp_path / f"{name}-{version}"
+    its = whole if WINDOWS or name == "uv" else whole / "bin"
+    its.mkdir(parents=True)
+    first = a_program(its / ("node" if name == "node" else "uvx"), f"import sys; print('v{version}' if '--version' in sys.argv[-1:] and len(sys.argv) == 2 else sys.argv[1:])")
+    if name == "node":
+        script = whole / ("node_modules" if WINDOWS else "lib/node_modules") / "npm" / "bin" / "npx-cli.js"
+        script.parent.mkdir(parents=True)
+        script.write_text(f"#!{sys.executable}\nprint('npx')", encoding="utf-8")
+        script.chmod(0o755)
+        if WINDOWS:
+            (whole / "npx.cmd").write_text("rem as its makers write it", encoding="utf-8")
+        else:
+            (first.parent / "npx").symlink_to("../lib/node_modules/npm/bin/npx-cli.js")
+    held = io.BytesIO()
+    if WINDOWS:
+        with zipfile.ZipFile(held, "w") as files:
+            for file in whole.rglob("*"):
+                files.write(file, file.relative_to(tmp_path).as_posix())
+    else:
+        with tarfile.open(fileobj=held, mode="w:gz") as files:
+            files.add(whole, whole.name)
+    return held.getvalue()
+
+
+@pytest.mark.parametrize(("name", "command"), [("node", "npx"), ("uv", "uvx")])
+def test_what_plugins_run_on_is_only_for_open_maker(name: str, command: str, maker: Maker, makers: Makers, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    makers.content = a_runtime(tmp_path, name, "26.1.0")
+    how = "zip" if WINDOWS else "tar"
+    file = {"how": how, "url": f"http://127.0.0.1:{makers.server_port}/a", "size": len(makers.content), "sha256": hashlib.sha256(makers.content).hexdigest()}
+    listed = tmp_path / "runtimes.json"
+    listed.write_text(json.dumps([{"id": name, "name": name, "kind": "runtime", "page": "https://example.com", "version": "26.1.0", "files": {installs.system(): file}}]), encoding="utf-8")
+    monkeypatch.setattr(installs, "LIST", listed)
+    maker.installs = installs.Installs(maker.settings, maker.ais)
+    assert programs.find(command) is None and not about(maker)["here"]
+
+    before = os.environ["PATH"]
+    maker.installs.start(name)
+    assert after(maker)["ours"] == "26.1.0", about(maker)
+    ours = programs.our_runtime(name)
+    found = programs.for_a_plugin({"command": command, "args": ["x"], "env": {}}, tmp_path / "plugin")
+    assert Path(found["command"]).is_relative_to(ours) and found["args"][-1] == "x"
+    if name == "node":
+        assert (Path(found["args"][0]) if WINDOWS else Path(found["command"]).resolve()).name == "npx-cli.js"
+        assert (programs.find("node") or [""])[0].startswith(str(ours))  # npx starts packages with the first one on its PATH
+    assert os.environ["PATH"] == before  # only what Open Maker starts itself finds it
+    assert str(ours) in programs.environment()["PATH"].split(os.pathsep)[-1 if name == "uv" else -2]
+
+    own = tmp_path / "own"  # of their own, they come first
+    own.mkdir()
+    theirs = a_program(own / command, "print('mine')")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(own), before]))
+    found_now = programs.find(command)
+    assert found_now and len(found_now) == 1 and Path(found_now[0]).samefile(theirs)
+    maker.installs.remove(name)
+    now = after(maker)
+    assert now["here"] and now["ours"] is None and not ours.exists()
+
+
+def test_a_plugin_says_what_it_runs_on(maker: Maker) -> None:
+    runs_on = {one["name"]: one["runs_on"] for one in maker.plugins.all() if "runs_on" in one}
+    assert (runs_on["sculta"], runs_on["mesh-repair-mcp"], runs_on["bob"]) == (["node"], ["uv"], [])
+    assert [runtime_of(*one) for one in (("cmd", ["/c", "npx", "-y", "a"]), ("C:/x/uvx.EXE", []), ("npx.cmd", []), ("python3", []), ("cmd", []))] == ["node", "uv", "node", None, None]
+
+
+@pytest.mark.parametrize("bad", ["../out", "/out", "link"])
+def test_nothing_in_a_tar_leads_out(bad: str, tmp_path: Path) -> None:
+    file = tmp_path / "a.tar.gz"
+    with tarfile.open(file, "w:gz") as files:
+        one = tarfile.TarInfo("a/link" if bad == "link" else bad)
+        if bad == "link":
+            one.type, one.linkname = tarfile.SYMTYPE, "../../out"
+        files.addfile(one)
+    with contextlib.suppress(MakerError):  # Python takes the "/" away at the beginning, and that is fine
+        unpack.WAYS["tar"](file, tmp_path / "new", installs.Job("install", {}))
+    assert {one.name for one in tmp_path.iterdir()} == {"A Person", "a.tar.gz", "new"} and not (tmp_path / "new" / "a" / "link").is_symlink()
+    file.write_bytes(file.read_bytes()[:20])
+    with pytest.raises(MakerError, match="could not be unpacked"):
+        unpack.WAYS["tar"](file, tmp_path / "half", installs.Job("install", {}))
+
+
 def test_only_a_person_starts_it(ask: Ask) -> None:
     assert not [name for name in TOOLS if "install" in name]
     for path, given in (("start", {"id": "../x"}), ("start", {}), ("start", {"id": ["x"]}), ("stop", {"id": ID}), ("remove", {"id": "nothing"}), ("sign-in", {"id": "opencode"}), ("other", {})):
@@ -513,8 +602,8 @@ def test_our_list_names_exact_files_of_the_makers() -> None:
     listed = json.loads(installs.LIST.read_bytes())
     assert [one["id"] for one in listed if one["kind"] == "slicer"] == [ID, "bambu-studio"]
     for one in listed:
-        assert one["page"].startswith("https://") and (one["kind"] == "ai" or one["name"] in bambu.SLICERS)
+        assert one["page"].startswith("https://") and (one["kind"] != "slicer" or one["name"] in bambu.SLICERS)
         for file in one["files"].values():
             assert file["url"].startswith("https://")
-            if one["kind"] == "slicer":
-                assert one["version"] in file["url"] and len(bytes.fromhex(file["sha256"])) == 32 and file["size"] > 10**8 and file["how"] in unpack.WAYS
+            if one["kind"] != "ai":
+                assert one["version"] in file["url"] and len(bytes.fromhex(file["sha256"])) == 32 and file["size"] > 10**7 and file["how"] in unpack.WAYS

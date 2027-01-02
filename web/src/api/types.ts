@@ -345,11 +345,11 @@ export interface PluginJob {
   says: string;
 }
 
-/** A program of other makers that Open Maker can install: a slicer or an AI. */
+/** A program of other makers that Open Maker can install: a slicer, an AI, or what plugins run on. */
 export interface Program {
   id: string;
   name: string;
-  kind: "slicer" | "ai";
+  kind: "slicer" | "ai" | "runtime";
   /** Its makers' page. */
   page: string;
   /** What one gets. An AI always comes in its newest version, and nobody knows its size before. */
@@ -414,6 +414,8 @@ export interface Plugin {
   words: number | null;
   programs: { name: string; starts: string }[];
   programs_allowed: boolean;
+  /** Which of Node.js and uv its programs start with, by their ids in the list of programs to install. */
+  runs_on?: string[];
   fills?: "slicer";
   /** What goes on with it at the moment. The server knows, so each window shows the same. */
   job: PluginJob | null;

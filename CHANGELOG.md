@@ -4,7 +4,8 @@
 
 - **Install a slicer with one click.** Without OrcaSlicer or Bambu Studio, *Print* now has a button that downloads one, checks it and starts it once. It needs no administrator.
 - **Install an AI and sign in without the Terminal.** *Settings*, *Your AI* installs Claude Code, Codex or Cursor with the installer of its own makers, and on a Mac and on Linux also OpenCode and Copilot CLI. Claude Code and Codex open your browser to sign in.
-- **See what is there.** *Settings*, *Programs* shows each program, updates it, and removes the slicers that Open Maker installed.
+- **Plugins that need Node.js or uv bring a button for it.** Open Maker downloads and checks it, and uses it only for your plugins. If you have your own, yours is used.
+- **See what is there.** *Settings*, *Programs* shows each program, updates it, and removes the ones that Open Maker put there.
 
 ## 0.3.4
 

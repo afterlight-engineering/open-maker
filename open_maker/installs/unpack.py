@@ -5,7 +5,9 @@ from __future__ import annotations
 import contextlib
 import shutil
 import subprocess
+import tarfile
 import zipfile
+import zlib
 from pathlib import Path
 
 from ..engine.errors import MakerError
@@ -37,7 +39,32 @@ def _zip(packed: Path, to: Path, job: Job) -> Path:
                 done += one.file_size
     except zipfile.BadZipFile as exc:
         raise _unreadable() from exc
-    return to
+    return _inside(to)
+
+
+def _tar(packed: Path, to: Path, job: Job) -> Path:
+    """Only for the Mac and Linux. Python's own filter refuses whatever leads out, also by a link."""
+
+    of, count, took = packed.stat().st_size, 0, 0
+    to.mkdir()
+    try:
+        with open(packed, "rb") as raw, tarfile.open(fileobj=raw, mode="r:gz") as files:
+            for one in files:
+                _far(job, raw.tell(), of)
+                count, took = count + 1, took + one.size
+                if count > MOST_FILES or took > MOST_BYTES:
+                    raise MakerError(422, "too_large", "What was downloaded is far too large, so nothing was installed.")
+                files.extract(one, to, filter="data")
+    except (tarfile.TarError, EOFError, zlib.error) as exc:
+        raise _unreadable() from exc
+    return _inside(to)
+
+
+def _inside(to: Path) -> Path:
+    """Many pack all of it into one folder."""
+
+    its = list(to.iterdir())
+    return its[0] if len(its) == 1 and its[0].is_dir() else to
 
 
 def _dmg(packed: Path, to: Path, job: Job) -> Path:
@@ -72,7 +99,7 @@ def _appimage(packed: Path, to: Path, job: Job) -> Path:
     return out
 
 
-WAYS = {"zip": _zip, "dmg": _dmg, "appimage": _appimage}
+WAYS = {"zip": _zip, "tar": _tar, "dmg": _dmg, "appimage": _appimage}
 
 
 def _far(job: Job, done: int, of: int) -> None:
