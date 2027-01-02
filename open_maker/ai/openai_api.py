@@ -73,12 +73,13 @@ class OpenAI:
         self.settings.set(openai_key=key or None, **({"openai_base": self.base()} if key else {}))
 
     def key(self) -> str | None:
-        """The kept key, or the one the Terminal knew when an address was set with it. A key left over in the environment
-        should not open the door to an address nobody typed."""
+        """The kept key, or the one that the Terminal knows. That one is for the address that the Terminal names, and for OpenAI
+        when it names none. No other address hears of it, and nobody is asked with it before an address was chosen."""
 
-        if kept := str(self.settings.get("openai_key") or "").strip():
+        typed, named = (str(says or "").strip() for says in (self.settings.get("openai_base"), os.environ.get("OPENAI_BASE_URL")))
+        if typed and (kept := str(self.settings.get("openai_key") or "").strip()):
             return kept
-        if not str(self.settings.get("openai_base") or "").strip() and not os.environ.get("OPENAI_BASE_URL", "").strip():
+        if not (typed or named) or _server(self.base()) != _server(named or USUAL):
             return None
         return os.environ.get("OPENAI_API_KEY", "").strip() or None
 

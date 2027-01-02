@@ -232,13 +232,37 @@ def test_nothing_kept_yet_asks_the_address_and_keeps_what_it_hears(stand: Stand,
     assert [one["id"] for one in kept] == ["", "gpt-one", "gpt-two"]  # and the page can show the choice right after
 
 
-def test_a_key_from_the_environment_only_opens_the_door_with_an_address(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("named", "typed", "goes"),
+    [
+        (None, None, False),  # a key left over in the Terminal must not start asking api.openai.com by itself
+        (None, "https://api.openai.com/v1", True),
+        (None, "http://127.0.0.1:11434/v1", False),  # Ollama has no business with a key for OpenAI
+        (None, "https://api.openai.com.evil.example/v1", False),
+        ("https://gateway.example/v1", None, True),
+        ("https://gateway.example/v1", "https://gateway.example/v1/", True),
+        ("https://gateway.example/v1", "http://127.0.0.1:11434/v1", False),
+        ("https://gateway.example/v1", "https://api.openai.com/v1", False),  # it is for the one that stands beside it
+        ("gateway.example/v1", None, False),  # mistyped, and OpenAI is not who was meant
+        ("gateway.example/v1", "https://api.openai.com/v1", False),
+    ],
+)
+def test_a_key_from_the_terminal_is_for_openai_or_for_the_address_beside_it(ais: AIs, monkeypatch: pytest.MonkeyPatch, named: str | None, typed: str | None, goes: bool) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", KEY)
-    settings = Settings(tmp_path / "settings")
-    ai = OpenAI(settings, Plugins(settings))
-    assert not ai.ready()  # a key left over in the Terminal must not start asking api.openai.com by itself
-    settings.set(openai_base="http://127.0.0.1:11434/v1")
-    assert ai.ready() and ai.key() == KEY  # with an address named beside it, it answers like any other key
+    if named:
+        monkeypatch.setenv("OPENAI_BASE_URL", named)
+    if typed:
+        ais.change({"id": "openai", "base": typed})
+    assert ais.openai.key() == (KEY if goes else None) and (KEY in str(ais.openai._headers())) is goes
+    assert typed or ais.openai.ready() is goes
+
+
+def test_a_key_of_ones_own_counts_before_the_one_of_the_terminal(stand: Stand, ais: AIs, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-of-the-terminal-made-up")
+    monkeypatch.setenv("OPENAI_BASE_URL", at(stand))
+    ais.change({"id": "openai", "api_key": KEY})
+    ais.openai.models()
+    assert stand.asked == [f"Bearer {KEY}"]
 
 
 def test_an_answer_that_grows_without_end_is_stopped(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
