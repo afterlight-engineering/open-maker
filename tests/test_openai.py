@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from open_maker.ai import AIs, openai_api
+from open_maker.ai import AIs, looking_up, openai_api
 from open_maker.ai.models import How
 from open_maker.ai.openai_api import OpenAI
 from open_maker.designs import Designs
@@ -48,6 +48,7 @@ class Stand(ThreadingHTTPServer):
     paths: list[str]
     wait: str | None = None
     zips = False  # many servers do that with a longer answer, as the client says that it can unpack one
+    leads = ""  # to another address
     left: threading.Event  # the other side has hung up
     packet = b""  # sent as it is, whatever was asked
 
@@ -89,6 +90,8 @@ class Answer(BaseHTTPRequestHandler):
         if self.server.zips:
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
+        if self.server.leads:
+            self.send_header("Location", self.server.leads)
         if self.server.wait:
             self.send_header("retry-after", self.server.wait)
         self.send_header("Content-Length", str(len(sent)))
@@ -437,3 +440,56 @@ def test_stop_needs_no_help_of_the_system(stand: Stand, begun: tuple[OpenAI, Tur
     since = time.monotonic()
     begun[0].work(begun[1], How(model="a-model"))
     assert time.monotonic() - since < 2
+
+
+# Where a key must not end up
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "127.0.0.1:11434/v1", "ftp://127.0.0.1/v1", "file:///etc/passwd", "http://", "https:///v1", "http://[::1/v1", "http://127.0.0.1:99999/v1", "https://ai.example/v 1",
+        "http://me:secret@127.0.0.1:1234/v1", "https://token@ai.example/v1", "https://api.openai.com@evil.example/v1", "https://api.openai.com\\@evil.example/v1",
+        "https://ai.example/v1?key=secret", "https://ai.example/v1#part", "https://\u0430i.example/v1",
+    ],
+)  # fmt: skip
+def test_what_is_no_plain_address_is_neither_saved_nor_taken_from_the_terminal(ais: AIs, monkeypatch: pytest.MonkeyPatch, typed: str) -> None:
+    with pytest.raises(MakerError, match="not an address that can be saved"):
+        ais.change({"id": "openai", "base": typed})
+    assert ais.settings.get("openai_base") is None
+    monkeypatch.setenv("OPENAI_BASE_URL", typed)
+    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    assert (ais.openai.base(), ais.openai.key()) == (openai_api.USUAL, None) and "secret" not in json.dumps(ais.describe())
+    ais.settings.set(openai_base=typed, openai_key="sk-written-by-hand")  # into the file
+    assert ais.openai.key() is None
+
+
+@pytest.mark.parametrize(("place", "may"), [("127.0.0.1", True), ("192.168.1.20", True), ("100.101.102.103", True), ("fd00::1", True), ("8.8.8.8", False), ("2a00:1450:4001::1", False)])
+def test_without_https_nothing_leaves_ones_own_network(ais: AIs, monkeypatch: pytest.MonkeyPatch, place: str, may: bool) -> None:
+    """Also when the name has come to stand for somewhere else since it was saved."""
+
+    now = ["10.0.0.1"]
+    monkeypatch.setattr(looking_up, "_stands_for", lambda _name: now)
+    ais.change({"id": "openai", "base": "http://tower.example:8080/v1", "api_key": KEY})
+    now[:] = [place]
+    asked: list[Any] = []
+    monkeypatch.setattr("httpx2.stream", lambda *_, **how: asked.append(how["headers"]) or contextlib.nullcontext())
+    ais.openai.models()
+    assert bool(asked) is may
+    if may:
+        ais.change({"id": "openai", "base": "http://tower.example:8080/v1"})
+        return
+    with pytest.raises(MakerError, match="anybody on the way could read your key"):
+        ais.change({"id": "openai", "base": "http://tower.example:8080/v1"})
+    with pytest.raises(MakerError, match="Begin this address with https"):
+        ais.openai.work(None, How())  # type: ignore[arg-type]
+    ais.change({"id": "openai", "base": "https://tower.example:8080/v1"})
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308])
+def test_an_address_that_sends_one_on_gets_the_key_nowhere_else(stand: Stand, elsewhere: Stand, begun: tuple[OpenAI, Turn], status: int) -> None:
+    stand.leads, stand.gets, stand.answers = at(elsewhere, "/chat/completions"), (status, {}), (status, {})
+    assert begun[0].models() == []
+    with pytest.raises(MakerError, match=rf"\({status}\)"):
+        begun[0].work(begun[1], How(model="a-model"))
+    assert elsewhere.asked == [] and len(stand.asked) == 2

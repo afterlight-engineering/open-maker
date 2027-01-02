@@ -26,9 +26,13 @@ from ..spot import Picture
 from ..turn import Turn
 from ..words import understood, whole
 from . import instructions
+from .looking_up import leads_out
 from .models import How, from_openai
 
 USUAL = "https://api.openai.com/v1"  # where OpenAI itself answers
+# As every program reads it the same way. So nobody's name and password stand in it, which would count before the key and be shown on the page, and nothing
+# behind a question mark, where the rest of the address would be lost.
+ADDRESS = re.compile(r"https?://(?:[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(?::([0-9]{1,5}))?(?:/[A-Za-z0-9._~%+=,:-]*)*")
 MAX_STEPS = 24
 AGAIN_AFTER = (1.0, 5.0)  # seconds, when the AI was busy or nobody reached it
 ABOUT_PICTURES = re.compile(r"image|picture|vision|multi.?modal|mmproj", re.IGNORECASE)
@@ -67,12 +71,14 @@ class OpenAI:
     def base(self) -> str:
         """Where it answers. What was typed in the settings counts before what the Terminal knows."""
 
-        says = (str(self.settings.get("openai_base") or "") or os.environ.get("OPENAI_BASE_URL", "")).strip().rstrip("/")
-        return says if says.startswith(("http://", "https://")) else USUAL  # anything else was mistyped, and OpenAI is what most people mean
+        return _address(self.settings.get("openai_base")) or _address(os.environ.get("OPENAI_BASE_URL")) or USUAL  # OpenAI is what most people mean
 
     def moves(self, to: str) -> None:
         """To another address, or to none. What belongs to the server before doesn't go along: its key above all, and its models."""
 
+        if to and not _address(to):
+            raise MakerError(422, "bad_setting", "This is not an address that can be saved. It has to begin with http:// or https://, like http://127.0.0.1:11434/v1, without a name, a password or a question mark in it.")
+        _not_in_the_open(to := _address(to))
         stays = to and _server(to) == _server(self.base())
         others = {name: {id_: one for id_, one in (self.settings.get(name) or {}).items() if id_ != self.id} for name in ("ai_models", "models")}
         self.settings.set(openai_base=to or None, **({} if stays else {"openai_key": None, **others}))
@@ -86,10 +92,10 @@ class OpenAI:
         """The kept key, or the one that the Terminal knows. That one is for the address that the Terminal names, and for OpenAI
         when it names none. No other address hears of it, and nobody is asked with it before an address was chosen."""
 
-        typed, named = (str(says or "").strip() for says in (self.settings.get("openai_base"), os.environ.get("OPENAI_BASE_URL")))
+        typed, named = _address(self.settings.get("openai_base")), os.environ.get("OPENAI_BASE_URL", "").strip()
         if typed and (kept := str(self.settings.get("openai_key") or "").strip()):
             return kept
-        if not (typed or named) or _server(self.base()) != _server(named or USUAL):
+        if not (typed or named) or _server(self.base()) != _server(_address(named) if named else USUAL):
             return None
         return os.environ.get("OPENAI_API_KEY", "").strip() or None
 
@@ -113,6 +119,7 @@ class OpenAI:
     def work(self, turn: Turn, how: How) -> None:
         import httpx2
 
+        _not_in_the_open(self.base())
         knows = "" if turn.system_prompt else turn.designs.knows()
         told = turn.system_prompt or instructions(self.plugins, knows)
         messages: list[dict[str, Any]] = [{"role": "system", "content": whole(told)}, _user(turn)]
@@ -233,6 +240,7 @@ class OpenAI:
 
         import httpx2
 
+        _not_in_the_open(self.base())
         with httpx2.stream("GET", f"{self.base()}{path}", headers=self._headers(), timeout=15.0) as answer:
             answer.raise_for_status()
             says = next(answer.iter_bytes(MAX_ANSWER), b"")  # unpacked, and no more of it than that
@@ -264,6 +272,20 @@ class OpenAI:
             return understood(says) if says else {}
         except ValueError:
             return {"note": says}
+
+
+def _address(says: Any) -> str:
+    """As it is asked, or nothing when it is none."""
+
+    says = str(says or "").strip().rstrip("/")
+    return says if (found := ADDRESS.fullmatch(says)) and int(found[1] or 0) < 65536 else ""
+
+
+def _not_in_the_open(address: str) -> None:
+    """A name counts by what it stands for here and now: the computer in the next room may have one that looks like any other."""
+
+    if address.startswith("http://") and leads_out(address):
+        raise MakerError(422, "bad_setting", "With http:// anybody on the way could read your key and what you write. So that is only for this computer and your own network. Begin this address with https://.")
 
 
 def _server(address: str) -> tuple[str, str | None, int | None]:

@@ -268,10 +268,7 @@ class AIs:
             if value is not None and (not isinstance(value, str) or len(value) > 400 or any(not letter.isprintable() for letter in value)):
                 raise MakerError(422, "bad_setting", "This can't be saved. It has to be one line.")
         if "base" in given and id_ == "openai":  # before its key and its model: those that come along are for the new one
-            where = given["base"].strip()
-            if where and not where.startswith(("http://", "https://")):
-                raise MakerError(422, "bad_setting", "This is not an address that can be saved. It has to begin with http:// or https://.")
-            self.openai.moves(where)
+            self.openai.moves(given["base"].strip())
             self._asked.pop("openai", None)
         for name, kept in (("model", "ai_models"), ("thinking", "ai_thinking")):
             if name in given:
