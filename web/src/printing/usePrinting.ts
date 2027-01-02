@@ -100,6 +100,10 @@ function reviewedFiles(made: Slice | Batch, expected?: Expected[]) {
   return files.map((file) => ({ ...file, bundle, saved: made.saved }));
 }
 
+/** Nobody waits for this slice any more. Else it would hold up the next one, and take the place of the file that was saved before. */
+export const leave = (ticket: string) => void ask("/api/printing/leave", { ticket }).catch(() => undefined);
+const LEFT = "left";
+
 // Only retry read-only lookups. A refresh must never resubmit a slice.
 export async function whenAvailable<T>(read: () => Promise<T>, signal: AbortSignal, waiting?: () => void) {
   for (let attempt = 0; ; attempt++) {
@@ -172,7 +176,8 @@ export function usePrinting(design: string, number: number, colour: string, cata
       signal.throwIfAborted();
       const all = !!expected && expected.length > 1;
       const request = all ? { ...settings, plate: undefined, all_plates: true } : settings;
-      const result = await ask<Slice | Batch | { ticket: string }>("/api/printing/slice", { ...request, printer, slicer, background: true }, signal);
+      const result = await ask<Slice | Batch | { ticket: string }>("/api/printing/slice", { ...request, printer, slicer, background: true });
+      if ("ticket" in result && signal.reason === LEFT) leave(result.ticket);
       signal.throwIfAborted();
       if ("ticket" in result) { tracking.current = result.ticket; onTicket?.(result.ticket); }
       const made = "ticket" in result ? await finished(result.ticket, signal, setProgress) : result;
@@ -193,9 +198,12 @@ export function usePrinting(design: string, number: number, colour: string, cata
   }
 
   function edit(message = "") {
-    if (tracking.current) forgetSlice(design, number, tracking.current);
+    if (tracking.current) {
+      forgetSlice(design, number, tracking.current);
+      leave(tracking.current);
+    }
     tracking.current = undefined;
-    current.current?.abort();
+    current.current?.abort(LEFT);
     current.current = null;
     setProblem(message);
     setStep("settings");

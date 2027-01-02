@@ -28,7 +28,8 @@ export interface Relaunches {
  * A new version comes from two sides. Open Maker puts its own in place, and starts again by itself. The app brings Open Maker
  * along, so it tells the page with the event `open-maker-update` when a new app is ready, and hears `open-maker:relaunch`.
  */
-export function useRelaunch(health: Health | null, busy: boolean, onChanged: () => void): Relaunches {
+export function useRelaunch(health: Health | null, ai: boolean, onChanged: () => void, slicing = false): Relaunches {
+  const busy = ai || slicing;
   const [app, setApp] = useState<NewVersion | null>(null);
   const [asked, setAsked] = useState(false);
   const [wrong, setWrong] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export function useRelaunch(health: Health | null, busy: boolean, onChanged: () 
   return {
     ready: app ?? (update?.state === "ready" || update?.state === "relaunching" ? newer : null),
     needsApp: update?.state === "new-app" ? newer : null,
-    says: wrong ?? (!going ? null : busy ? "As soon as your AI is done" : late ? "Please start Open Maker once more" : "Starting again"),
+    says: wrong ?? (!going ? null : ai ? "As soon as your AI is done" : slicing ? "As soon as the slice is done" : late ? "Please start Open Maker once more" : "Starting again"),
     go,
   };
 }
@@ -73,7 +74,7 @@ export function Relaunch({ of: { ready, needsApp, says, go } }: { of: Relaunches
     </a>
   ) : null;
   return (
-    <button type="button" className="relaunch" data-hint={ready.what.join("\n") || undefined} disabled={says === "Starting again" || says === "As soon as your AI is done"} onClick={go}>
+    <button type="button" className="relaunch" data-hint={ready.what.join("\n") || undefined} disabled={says === "Starting again" || says?.startsWith("As soon as")} onClick={go}>
       <span><b>Relaunch to update</b><small role="status">{says ?? `Version ${ready.version} is ready`}</small></span>
       <Sign name="go" />
     </button>

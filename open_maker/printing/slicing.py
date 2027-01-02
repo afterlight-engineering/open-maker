@@ -27,7 +27,7 @@ from ..parts import bed
 from ..printers import printer
 from ..system import put
 from . import agent, plates, process, readback, slicers, supports, toolpaths
-from .jobs import Artifact, Artifacts, Review, SliceJobs, check_size, snapshot
+from .jobs import Artifact, Artifacts, Progress, Review, SliceJobs, check_size, snapshot
 from .saved import SavedSlice, changed
 from .slicers import multiplate, toolpath
 from .sockets import Profiled, Unseen, Use
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from ..ai import AdviceIdentity
     from ..designs import Design, Version
     from ..server import Maker
-    from .jobs import Progress
     from .registry import Session
     from .sockets import Slicer
 
@@ -328,9 +327,7 @@ class Slicing:
         geometry = operation != "filaments"
         initial = _state(design, version, geometry)
 
-        def check() -> None:
-            if one and one.stopped:
-                raise Unseen
+        def same() -> None:
             if identity is not None and self.maker.ais.advice_identity() != identity:
                 raise advice_changed()
             current = self.maker.designs.open(design.id)
@@ -340,6 +337,12 @@ class Slicing:
                 raise MakerError(409, "design_changed", "The design changed. Save it and slice again.")
 
         def work(progress: Progress) -> dict[str, Any]:
+            def check() -> None:
+                progress.check()
+                if one and one.stopped:
+                    raise Unseen
+                same()
+
             try:
                 check()
                 if guard:
@@ -362,6 +365,7 @@ class Slicing:
                 if external and not self.maker.slicers.native(setup["slicer"]):
                     raise agent.changed()
                 with self.maker.slicers.open(setup["slicer"], design, native_only=external) as session:
+                    progress.ends = session.close
                     if one:
                         one.session = session
                     check()

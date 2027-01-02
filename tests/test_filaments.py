@@ -8,6 +8,7 @@ import re
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from xml.etree import ElementTree
 
 import filaments as fetched
@@ -162,6 +163,26 @@ def test_mine_is_a_plain_file_beside_the_designs_and_comes_first(ask: Ask, maker
     assert maker.designs.all() == []  # it is no design
     (maker.designs.folder / "my-filaments.json").write_text("[1, 2", encoding="utf-8")
     assert ask("/api/filaments")[1]["data"]["mine"] == []
+
+
+def test_a_star_never_writes_over_what_cannot_be_read(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    mine, (first, second, third) = maker.filaments, list(everything()[1])[:3]
+    mine.star(first, True)
+    whole = mine._file.read_bytes()
+
+    def locked(_: Path) -> str:
+        raise PermissionError(13, "in use")
+
+    with monkeypatch.context() as scanner:  # a program that looks for viruses, for longer than we wait
+        scanner.setattr("open_maker.filaments.shelf.words_in", locked)
+        with pytest.raises(MakerError, match="right now"):
+            mine.star(second, True)
+    assert mine._file.read_bytes() == whole
+    mine._file.write_bytes(whole[:-5])
+    mine.star(third, True)
+    assert [one["id"] for one in mine.mine()] == [third]
+    aside, = mine._file.parent.glob("my-filaments.damaged-*.json")
+    assert aside.read_bytes() == whole[:-5]  # for whoever wants to look
 
 
 def test_no_star_is_lost_when_several_are_pressed_at_once(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:

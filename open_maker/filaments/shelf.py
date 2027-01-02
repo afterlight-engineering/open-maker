@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import colorsys
 import json
+import os
 import re
+import secrets
 import threading
 import unicodedata
 from functools import lru_cache
@@ -12,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..engine.errors import MakerError
+from ..system import patiently, words_in
 from ..words import understood
 from .filament import Filament, sound
 
@@ -210,16 +213,35 @@ class Filaments:
 
     def mine(self) -> list[Filament]:
         try:
-            kept = understood(self._file.read_text(encoding="utf-8"))["filaments"]
-        except (OSError, ValueError, KeyError, TypeError):
+            return self._kept()
+        except (OSError, ValueError):
             return []
-        return [one for one in map(sound, kept) if one and one["id"]][:MAX_MINE] if isinstance(kept, list) else []
+
+    def _kept(self) -> list[Filament]:
+        kept = understood(words_in(self._file))
+        if not isinstance(kept, dict) or not isinstance(kept.get("filaments"), list):
+            raise ValueError("no list of filaments")
+        return [one for one in map(sound, kept["filaments"]) if one and one["id"]][:MAX_MINE]
+
+    def _before(self) -> list[Filament]:
+        """Those that a star is added to. What can't be read is never written over: only a file that isn't there is an empty one."""
+
+        try:
+            return self._kept()
+        except FileNotFoundError:
+            return []
+        except ValueError:
+            aside = self._file.with_name(f"my-filaments.damaged-{secrets.token_hex(3)}.json")
+            patiently(lambda: os.replace(self._file, aside))
+            return []
+        except OSError as exc:
+            raise MakerError(409, "not_saved", "My filaments can't be read right now. Try it again in a moment.") from exc
 
     def star(self, id_: Any, yes: Any) -> None:
         from ..designs import as_json
 
         with _ONE_BY_ONE:
-            others = [one for one in self.mine() if one["id"] != id_]
+            others = [one for one in self._before() if one["id"] != id_]
             if yes is True and len(others) >= MAX_MINE:
                 raise MakerError(422, "too_many", f"My filaments holds {MAX_MINE} at most. Take one out first.")
             self.designs.put_beside(self.designs.FILAMENTS, as_json({"format": 1, "filaments": [*others, self.one(id_)] if yes is True else others}))

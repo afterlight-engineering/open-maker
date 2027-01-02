@@ -17,7 +17,21 @@ from typing import Any
 
 from ..engine.errors import MakerError
 
-type Progress = Callable[[int, int], None]
+
+class Progress:
+    """How far one job is, and whether somebody left it."""
+
+    def __init__(self) -> None:
+        self.plates: tuple[int, int] | None = None
+        self.left = False
+        self.ends: Callable[[], None] | None = None  # the slicer that works for it at the moment
+
+    def __call__(self, plate: int, total: int) -> None:
+        self.plates = plate, total
+
+    def check(self) -> None:
+        if self.left:
+            raise MakerError(409, "slice_left", "This slice was stopped.")
 
 
 class SliceJobs:
@@ -27,7 +41,7 @@ class SliceJobs:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="maker-slice")
         self._lock = threading.Lock()
         self._jobs: dict[str, Future[dict[str, Any]]] = {}
-        self._progress: dict[str, tuple[int, int]] = {}
+        self._progress: dict[str, Progress] = {}
         self._closed = False
 
     def close(self) -> None:
@@ -41,9 +55,7 @@ class SliceJobs:
             return any(not future.done() for future in self._jobs.values())
 
     def enqueue(self, work: Callable[[Progress], dict[str, Any]], background: bool) -> tuple[str, Future[dict[str, Any]]]:
-        def progress(plate: int, total: int) -> None:
-            with self._lock:
-                self._progress[ticket] = plate, total
+        progress = Progress()
 
         def run() -> dict[str, Any]:
             try:
@@ -62,7 +74,27 @@ class SliceJobs:
             ticket = secrets.token_urlsafe(18)
             task = self._worker.submit(_background, run) if background else self._worker.submit(run)
             self._jobs[ticket] = task
+            if not task.done():
+                self._progress[ticket] = progress
         return ticket, task
+
+    def leave(self, ticket: Any) -> None:
+        """Nobody waits for it any more. It ends at once, and never takes the place of a file that was saved before."""
+
+        with self._lock:
+            task = self._jobs.get(ticket) if isinstance(ticket, str) else None
+            if task is None or task.done():
+                return
+            progress = self._progress.pop(ticket, None)
+            if task.cancel():
+                del self._jobs[ticket]
+                return
+            if progress is None:
+                return
+            progress.left = True
+            ends = progress.ends
+        if ends:
+            ends()
 
     def wait(self, ticket: str, task: Future[dict[str, Any]]) -> dict[str, Any]:
         try:
@@ -80,8 +112,8 @@ class SliceJobs:
         if future is None or future.cancelled():
             raise MakerError(404, "unknown_slice", "This slicing job is no longer available.")
         if not future.done():
-            if progress:
-                return {"state": "running", "plate": progress[0], "plates": progress[1]}
+            if progress and progress.plates:
+                return {"state": "running", "plate": progress.plates[0], "plates": progress.plates[1]}
             return {"state": "running" if future.running() else "waiting"}
         return future.result()
 

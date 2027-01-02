@@ -478,6 +478,9 @@ class Maker:
                 return session.info
         if path.startswith("/api/printing/") and (action := path.removeprefix("/api/printing/")) in ACTIONS:
             return self.prints.ask(action, given)
+        if path == "/api/printing/leave":
+            self.slicing.jobs.leave(given.get("ticket"))
+            return {}
         if path == "/api/printing/review":
             return self.outside.review(given)
         if path == "/api/printing/status":

@@ -7,6 +7,8 @@
 - **Plugins that need Node.js or uv bring a button for it.** Open Maker downloads and checks it, and uses it only for your plugins. If you have your own, yours is used.
 - **See what supports cost.** *Prepare* shows how many minutes and grams they add, measured by your slicer. If it is a lot, one press asks your AI for a design that needs less.
 - **See what is there.** *Settings*, *Programs* shows each program, updates it, and removes the ones that Open Maker put there.
+- **Leaving a slice stops it.** *Back to settings* now ends the slicer at once, and the file that you saved before stays as it was.
+- **My filaments is never lost.** A list that can't be read is put aside, and no longer written over by the next star.
 
 ## 0.3.4
 

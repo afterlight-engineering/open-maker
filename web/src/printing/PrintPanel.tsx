@@ -25,7 +25,7 @@ import type { SliceFile } from "./SliceDownload";
 import { useChatSetup, type ChatSetup } from "./useChatSetup";
 import { usePlateEditor, usePlates, type PlateOverview } from "./usePlates";
 import { completeSlice, forgetSavedSlice, forgetSlice, lastView, pendingSlice, rememberSlice, rememberView, type SliceSession } from "./sliceSession";
-import { rejoin, usePrinting, whenAvailable, type Slice } from "./usePrinting";
+import { leave, rejoin, usePrinting, whenAvailable, type Slice } from "./usePrinting";
 import "./printing.css";
 
 import type { PrintPathProps } from "./PrintPath";
@@ -387,7 +387,10 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
     ? () => { resume(); preview(files); } : undefined;
   const changeSetup = () => { onPreview?.(null); setStep("choose"); };
   const stopRecovery = () => {
-    if (recovery) forgetSlice(recovery.design, recovery.version, recovery.ticket);
+    if (recovery) {
+      forgetSlice(recovery.design, recovery.version, recovery.ticket);
+      if (!recovery.saved && !recovered) leave(recovery.ticket);
+    }
     setRecovery(undefined);
   };
   const changeSettings = () => { plan.cancel(); onPreview?.(null); edit(); };
