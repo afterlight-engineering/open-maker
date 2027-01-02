@@ -31,6 +31,10 @@ const ABOUT_IT: Record<string, string> = {
   "api-key": "If it may know files or notes of yours, you’re asked first. Anthropic bills you one US cent for each search, and what it finds counts as text that Claude reads.",
 };
 
+/** OpenAI itself, also where it answers for one part of the world. One may save it, and reads this. The chat says the same when a model refuses (open_maker/ai/openai_api.py). */
+export const AT_OPENAI = /^https?:\/\/(?:[a-z-]+\.)?api\.openai\.com(?![\w.-])/i;
+export const TOO_NEW = "OpenAI’s current models need a newer API that Open Maker doesn’t support yet. Use Codex for OpenAI models.";
+
 /** When it can't. The switch is for the three above, and changes nothing for another agent. */
 const CANT: Record<string, string> = {
   "claude-code": "This Claude Code works in another way than Open Maker knows, so it looks nothing up here.",

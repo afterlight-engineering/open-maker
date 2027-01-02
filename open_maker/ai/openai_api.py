@@ -4,6 +4,9 @@ Many makers speak this one standard, so this one way reaches many of them — an
 often need no key at all. It asks for chat completions and reads the list of models. It doesn't search the web: that tool belongs to Anthropic
 (:mod:`.looking_up`), and none of these makers agrees on how their own one looks. Whatever the AI answers comes to the page piece by piece,
 and Stop answers right away. The whole story travels with every message, as with an agent (``agent.py``): no conversation is kept.
+
+OpenAI itself is no good place for it. Its models take tools this way only while they don't think, and the newest ones not at all: they want its newer
+Responses API (https://developers.openai.com/api/docs/guides/migrate-to-responses). So nobody is sent there who didn't write its base URL.
 """
 
 from __future__ import annotations
@@ -29,13 +32,15 @@ from . import instructions
 from .looking_up import leads_out
 from .models import How, from_openai
 
-USUAL = "https://api.openai.com/v1"  # where OpenAI itself answers
+AT_OPENAI = "https://api.openai.com/v1"  # where OpenAI itself answers, and where a key of the Terminal belongs that stands there alone
 # As every program reads it the same way. So nobody's name and password stand in it, which would count before the key and be shown on the page, and nothing
 # behind a question mark, where the rest of the address would be lost.
 ADDRESS = re.compile(r"https?://(?:[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(?::([0-9]{1,5}))?(?:/[A-Za-z0-9._~%+=,:-]*)*")
 MAX_STEPS = 24
 AGAIN_AFTER = (1.0, 5.0)  # seconds, when the AI was busy or nobody reached it
 ABOUT_PICTURES = re.compile(r"image|picture|vision|multi.?modal|mmproj", re.IGNORECASE)
+# The facts that stand in its answer when a model takes tools only over the newer API: where else to ask, or a word about thinking, of which we said none.
+NEWER = re.compile(r"""v1/responses|responses api|["']param["']:\s*["']reasoning_effort["']""", re.IGNORECASE)
 UNSEEN = "The AI didn't take the pictures, so it goes on without them"
 NOT_SEEN = "(There is a picture here that you can't see. Go by the sizes and by `check`. If the person sent it, tell them that you can't see it.)"
 LIST_SECONDS = 15.0  # so long may it take to say which models there are
@@ -75,7 +80,13 @@ class _Where(NamedTuple):
         return {"Authorization": f"Bearer {self.key}"} if self.key else {}
 
     def __str__(self) -> str:
-        return "OpenAI" if self.base == USUAL else "The OpenAI-compatible API"
+        return "OpenAI" if self.at_openai else "The OpenAI-compatible API"
+
+    @property
+    def at_openai(self) -> bool:
+        """Also where it answers for one part of the world, like eu.api.openai.com."""
+
+        return f".{urlsplit(self.base).hostname}".endswith(".api.openai.com")
 
 
 class OpenAI:
@@ -86,9 +97,9 @@ class OpenAI:
         self.settings, self.plugins = settings, plugins
 
     def base(self) -> str:
-        """Where it answers. What was typed in the settings counts before what the Terminal knows."""
+        """Where it answers, or nothing while nobody said so. What was typed in the settings counts before what the Terminal knows."""
 
-        return _address(self.settings.get("openai_base")) or _address(os.environ.get("OPENAI_BASE_URL")) or USUAL  # OpenAI is what most people mean
+        return _address(self.settings.get("openai_base")) or _address(os.environ.get("OPENAI_BASE_URL"))
 
     def moves(self, to: str) -> None:
         """To another address, or to none. What belongs to the server before doesn't go along: its key above all, and its models."""
@@ -103,23 +114,25 @@ class OpenAI:
     def takes(self, key: str) -> None:
         """A key is for the address that the person sees above it. That is kept with it, because what the Terminal knows may be another one tomorrow."""
 
+        if key and not self.base():
+            raise MakerError(422, "bad_setting", "An API key is kept for its base URL only. Write that one, too.")
         self.settings.set(openai_key=key or None, **({"openai_base": self.base()} if key else {}))
 
     def key(self) -> str | None:
         """The kept key, or the one that the Terminal knows. That one is for the address that the Terminal names, and for OpenAI
-        when it names none. No other address hears of it, and nobody is asked with it before an address was chosen."""
+        when it names none. No other address hears of it, and alone it chooses none."""
 
-        typed, named = _address(self.settings.get("openai_base")), os.environ.get("OPENAI_BASE_URL", "").strip()
-        if typed and (kept := str(self.settings.get("openai_key") or "").strip()):
+        base, named = self.base(), os.environ.get("OPENAI_BASE_URL", "").strip()
+        if _address(self.settings.get("openai_base")) and (kept := str(self.settings.get("openai_key") or "").strip()):
             return kept
-        if not (typed or named) or _server(self.base()) != _server(_address(named) if named else USUAL):
+        if not base or _server(base) != _server(_address(named) if named else AT_OPENAI):
             return None
         return os.environ.get("OPENAI_API_KEY", "").strip() or None
 
     def ready(self) -> bool:
-        """A key, or an address of your own: a program on this computer often needs no key."""
+        """It has an address. Whether that one wants a key it says itself: a program on this computer often needs none."""
 
-        return self.key() is not None or self.base() != USUAL
+        return bool(self.base())
 
     def models(self, turn: Turn | None = None) -> list[dict[str, Any]]:
         """Which ones this address lists. Asking costs nothing. ``turn``: the message that waits for it, and hears Stop."""
@@ -204,7 +217,10 @@ class OpenAI:
 
         import httpx2
 
-        def refused(status: int, says: str) -> MakerError | _Again:
+        def refused(status: int, said: Any) -> MakerError | _Again:
+            if NEWER.search(said.decode("utf-8", "replace") if isinstance(said, bytes) else str(said)):
+                return _too_new(where)  # with or without the pictures
+            says = _says(said)
             why = _refused(status, says, str(where), where.key or "")
             if not _without_sight(status, says) or not any(_has_pictures(one) for one in messages):
                 return why
@@ -221,7 +237,7 @@ class OpenAI:
                         "POST", f"{where.base}/chat/completions", json=_ask(model, messages, tools), headers=where.headers, extensions=_connected(turn.on_stop)
                     ) as answer:
                         if answer.status_code != 200:
-                            raise refused(answer.status_code, _says(next(answer.iter_bytes(MAX_ANSWER), b"")))  # its beginning only: the reason fits before the cap
+                            raise refused(answer.status_code, next(answer.iter_bytes(MAX_ANSWER), b""))  # its beginning only: the reason fits before the cap
                         _listen(answer.iter_lines(), turn, came, refused)
                         came.put(_STOP)
                 except Exception as exc:  # noqa: BLE001 - raised again where it belongs
@@ -388,7 +404,7 @@ def _without_sight(status: int, says: str) -> bool:
     return 400 <= status < 500 and status not in (401, 402, 403, 408, 429) or status >= 500 and bool(ABOUT_PICTURES.search(says))
 
 
-def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any], refused: Callable[[int, str], MakerError | _Again]) -> None:
+def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any], refused: Callable[[int, Any], MakerError | _Again]) -> None:
     """The pieces of one answer, until the end. What it says goes to the page at once; what it wants to use is collected."""
 
     text, calls, finish, took, over = "", {}, "", 0, False  # ``took``: only what is kept counts. Many send their thinking along, and that may be long
@@ -406,7 +422,7 @@ def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any], refu
         if not isinstance(piece, dict):
             continue
         if message := piece.get("error"):  # some addresses say their grief in the middle of a 200
-            raise refused(500, _says(message))
+            raise refused(500, message)
         for choice in _rows(piece.get("choices")):
             if not isinstance(choice, dict):
                 continue
@@ -442,6 +458,13 @@ def _rows(value: Any) -> list[Any]:
 
 def _not_understood() -> MakerError:
     return MakerError(502, "not_understood", "What came back from this base URL is no answer of an AI. Is it right? Many end with /v1. You find it in the settings, under Your AI.")
+
+
+def _too_new(where: _Where) -> MakerError:
+    """At OpenAI the page says the same below the base URL (``YourAI.tsx``). Elsewhere it may be a model of somebody else."""
+
+    needs = "OpenAI's current models need" if where.at_openai else "This model needs"
+    return MakerError(409, "too_new", f"{needs} a newer API that Open Maker doesn't support yet. {'' if where.at_openai else 'Choose another one. '}Use Codex for OpenAI models.")
 
 
 def _refused(status: int, says: str, name: str, key: str) -> MakerError | _Again:

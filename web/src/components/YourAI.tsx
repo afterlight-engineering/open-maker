@@ -5,7 +5,7 @@ import { ago } from "../lib/words";
 import { opensSignIn } from "../lib/signIn";
 import { Sign } from "../shell/signs";
 import { Usage } from "../shell/Usage";
-import { besideTheSwitch, SWITCH } from "../shell/words";
+import { AT_OPENAI, besideTheSwitch, SWITCH, TOO_NEW } from "../shell/words";
 import { said, type Maker } from "../state";
 import { AT_ONCE, Kind, WORDS, usable } from "./PickAI";
 import { PickModel, modelOf } from "./PickModel";
@@ -76,10 +76,11 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
         {key ? way(key, "Pay Anthropic directly with your own key.", "Add a key", (
           <OneLine label="Key from Anthropic" secret value="" placeholder={key.can_forget ? "One is saved" : "sk-ant-…"} says={<>It is kept in a file on this computer that only you can read. {out("Make a key", key.get)}{key.can_forget ? <> {link("Forget the saved one", () => attempt(does.change({ api_key: "" })))}</> : null}</>} onSave={(api_key) => { setAdding(null); attempt(does.change({ id: key.id, api_key }).then(() => does.test(key.id))); }} />
         )) : null}
-        {openai ? way(openai, "For OpenAI, OpenRouter, Ollama, LM Studio and others.", "Set it up", (
+        {openai ? way(openai, "For OpenRouter, Ollama, LM Studio and others.", "Set it up", (
           <ItsBaseURL
             ai={openai}
             wrong={wrong}
+            onType={() => setWrong("")}
             how={out("Read how", openai.get)}
             forget={openai.can_forget ? link("Forget the saved one", () => attempt(does.change({ id: openai.id, api_key: "" }))) : null}
             onSave={(where) => attempt(does.change({ id: openai.id, ...where }).then(() => { setAdding(null); return does.look(); }).then(() => (where.api_key ? does.test(openai.id) : onChanged())))}
@@ -135,16 +136,16 @@ function InUse({ ai, name, onTest, onChange, onLook }: { ai: AboutAI; name: Reac
 }
 
 /** The base URL of an API, and the key for it. They are saved together: a key that went alone would go to the URL from before. */
-function ItsBaseURL({ ai, wrong, how, forget, onSave }: { ai: AboutAI; wrong: string; how: ReactNode; forget: ReactNode; onSave: (where: { base: string; api_key?: string }) => void }) {
+function ItsBaseURL({ ai, wrong, onType, how, forget, onSave }: { ai: AboutAI; wrong: string; onType: () => void; how: ReactNode; forget: ReactNode; onSave: (where: { base: string; api_key?: string }) => void }) {
   const [base, setBase] = useState(ai.base ?? "");
   const [key, setKey] = useState("");
-  const same = usable(ai) && base.trim() === ai.base && !key.trim();
+  const same = base.trim() === (ai.base ?? "") && !key.trim();
   return (
     <form className="fill-in" onSubmit={(event) => { event.preventDefault(); if (!same) onSave({ base: base.trim(), ...(key.trim() ? { api_key: key.trim() } : {}) }); }}>
-      <div className="one-line"><label>Base URL<input autoComplete="off" spellCheck={false} autoFocus value={base} placeholder="https://api.openai.com/v1" onChange={(event) => setBase(event.target.value)} /></label></div>
-      {wrong ? <small><span className="red" role="alert">{wrong}</span></small> : <small>For Ollama on this computer it’s http://127.0.0.1:11434/v1. {how}</small>}
+      <div className="one-line"><label>Base URL<input autoComplete="off" spellCheck={false} autoFocus value={base} placeholder="https://openrouter.ai/api/v1" onChange={(event) => { setBase(event.target.value); onType(); }} /></label></div>
+      {wrong ? <small><span className="red" role="alert">{wrong}</span></small> : <small role="status">{AT_OPENAI.test(base.trim()) ? TOO_NEW : <>For Ollama on this computer it’s http://127.0.0.1:11434/v1. {how}</>}</small>}
       <div className="one-line"><label>API key<input type="password" autoComplete="off" spellCheck={false} value={key} placeholder={ai.can_forget ? "One is saved" : "sk-…"} onChange={(event) => setKey(event.target.value)} /></label></div>
-      <small>Ollama and LM Studio don’t need one. It’s kept for this URL only, in a file on this computer that only you can read. {forget}</small>
+      <small>Ollama and LM Studio on this computer don’t need one, unless you asked LM Studio for that. It’s kept for this URL only, in a file on this computer that only you can read. {forget}</small>
       <div className="one-line"><button type="submit" className="done" disabled={same}>Save</button></div>
     </form>
   );

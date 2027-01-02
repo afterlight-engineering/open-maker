@@ -10,10 +10,16 @@ Open Maker works with an AI you already have. You choose it right where you type
 | **Copilot CLI, Qwen Code** | The same. They only get Open Maker's tools and none of their own | Not with a real design yet |
 | **Gemini CLI** | It isn't in the list yet | When we tried, it told us that Google no longer supports it for personal accounts |
 | **Another agent (ACP)** | Any other one that speaks the Agent Client Protocol. You give Open Maker the command that starts it | |
-| **Local model** | Ollama and LM Studio work with the OpenAI-compatible API below. Or set the model up in OpenCode and choose OpenCode here. Small models often can't manage it | Not yet |
+| **Local model** | Ollama and LM Studio work with the OpenAI-compatible API below, with a context length of 64,000 tokens or more. Or set the model up in OpenCode and choose OpenCode here. Small models often can't manage it | Not yet |
 | **Anthropic API** | Open Maker sends your messages to Claude with your own API key, and Anthropic bills you. When Claude searches the web for a design, that is one US cent more for each search, and what it finds counts as text that it reads | Yes, the test cube and a change of colours. Not a whole new design yet |
-| **OpenAI-compatible API** | For OpenAI, OpenRouter, Ollama, LM Studio and others. You write the base URL and, where it needs one, the API key. The model has to be able to use tools. One that can see pictures also looks at what it drew. Open Maker gives it no way to search the web, and doesn't ask it about print settings yet | Not yet |
+| **OpenAI-compatible API** | For OpenRouter, Ollama, LM Studio and others, but not for OpenAI itself. You write the base URL and, where it needs one, the API key. The model has to be able to use tools. One that can see pictures also looks at what it drew. Open Maker gives it no way to search the web, and doesn't ask it about print settings yet | Not yet |
 | **Afterlight Studio's AI, with credits** | We're planning this for people who don't have an AI of their own | |
+
+**What do I write for an OpenAI-compatible API?** Its base URL. For [OpenRouter](https://openrouter.ai/docs/quickstart) that's `https://openrouter.ai/api/v1`, and it needs an API key. On your own computer it's usually `http://127.0.0.1:11434/v1` for [Ollama](https://docs.ollama.com/api/openai-compatibility) and `http://127.0.0.1:1234/v1` for [LM Studio](https://lmstudio.ai/docs/developer/openai-compat). Those two need no API key, unless you [asked LM Studio for that](https://lmstudio.ai/docs/developer/core/authentication). Open Maker asks nobody before you wrote a base URL, or named one in the Terminal as `OPENAI_BASE_URL`.
+
+**Why a context length of 64,000 tokens?** That is how much a model can keep in mind, and Ollama recommends as much for work like this. What Open Maker tells an AI before your first word is about 10,000 tokens already. With less than 24 GB of memory on the graphics card, [Ollama takes only 4,000](https://docs.ollama.com/context-length) until you change it.
+
+**Why not OpenAI itself?** To use tools, its current models need OpenAI's newer [Responses API](https://developers.openai.com/api/docs/guides/migrate-to-responses), and Open Maker doesn't support that yet. Use Codex for OpenAI models. You can [sign in there](https://learn.chatgpt.com/docs/auth) with ChatGPT or with an API key from OpenAI.
 
 **An account for a chat website isn't enough on its own.** Open Maker needs a program on your computer that it can start, or an API key.
 
