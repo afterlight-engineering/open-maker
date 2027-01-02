@@ -52,6 +52,8 @@ GONE = {
     "/api/update", "/api/updates", "/api/updates/look", "/api/ours", "/api/plugins/install", "/api/plugins/remove", "/api/plugins/allow", "/api/outside",
     "/api/printers/cover", "/api/printer/slicers", "/api/printing", "/api/printing/open", "/api/printing/slice", "/api/printing/status", "/api/printing/plates",
     "/api/printing/filaments", "/api/printing/advice", "/api/printing/download", "/api/printing/review", "/api/check/supports",
+    "/api/printing/state", "/api/printing/send", "/api/printing/confirm", "/api/printing/start", "/api/printing/pause", "/api/printing/go-on",
+    "/api/printing/stop", "/api/printing/light", "/api/printing/close",
     "/api/sign-in", "/api/sign-out", "/api/me",
     "/api/installs", "/api/installs/start", "/api/installs/stop", "/api/installs/remove", "/api/installs/sign-in",
     "/api/phone",  # it would open a door into the network of the server

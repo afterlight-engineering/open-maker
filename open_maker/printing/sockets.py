@@ -1,4 +1,4 @@
-"""The operations shared by local engines and slicer plugins."""
+"""The operations shared by local engines and the plugins for slicers and printers."""
 
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ Use = Literal["looks", "every_day", "strong"]
 
 
 class Unseen(MakerError):
-    def __init__(self) -> None:
-        super().__init__(503, "slicer_unseen", "I can't see the slicer. Try opening it again.")
+    def __init__(self, what: str = "slicer") -> None:
+        super().__init__(503, f"{what}_unseen", f"I can't see the {what}. Try opening it again.")
 
 
 def bad_answer() -> MakerError:
-    return MakerError(502, "printing_plugin_answer", "The slicer didn't give the expected answer.")
+    return MakerError(502, "printing_plugin_answer", "The slicer or printer didn't give the expected answer.")
 
 
 class Slice(TypedDict):
@@ -39,6 +39,51 @@ class Slicer(Protocol):
     def settings(self, printer: Printer, material: str, use: Use, *, process: dict[str, Any]) -> str: ...
     def slice(self, files: list[Path], settings: str, supports: bool, brim: bool) -> dict[str, Any]: ...
     def close(self) -> None: ...
+
+
+State = Literal["ready", "heating", "printing", "paused", "done", "failed", "unseen"]
+Feature = Literal["pause", "stop", "light"]
+ErrorKind = Literal[
+    "filament_out", "filament_stuck", "nozzle_clogged", "came_loose", "temperature",
+    "door_open", "plate_wrong", "storage", "no_answer", "other",
+]
+
+
+class Fault(TypedDict):
+    kind: ErrorKind
+    code: str
+    says: str
+
+
+class PrintState(TypedDict):
+    state: State
+    done: float | None
+    layer: int | None
+    layers: int | None
+    seconds_left: int | None
+    nozzle_c: float | None
+    bed_c: float | None
+    error: Fault | None
+
+
+class Loaded(TypedDict):
+    slot: int
+    material: str
+    colour: str
+
+
+class Printing(Protocol):
+    """A printer that does something. ``Printer`` above is only which one it is, and how large."""
+
+    def state(self) -> PrintState: ...
+    def loaded(self) -> list[Loaded]: ...
+    def can(self) -> set[Feature]: ...
+    def send(self, file: Path) -> str: ...
+    def start(self, name: str, word: str) -> None: ...
+    def pause(self) -> None: ...
+    def go_on(self) -> None: ...
+    def stop(self) -> None: ...
+    def light(self, on: bool) -> None: ...
 
 
 @runtime_checkable

@@ -416,7 +416,7 @@ export interface Plugin {
   programs_allowed: boolean;
   /** Which of Node.js and uv its programs start with, by their ids in the list of programs to install. */
   runs_on?: string[];
-  fills?: "slicer";
+  fills?: "slicer" | "printer";
   /** What goes on with it at the moment. The server knows, so each window shows the same. */
   job: PluginJob | null;
 }

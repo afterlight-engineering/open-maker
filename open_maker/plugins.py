@@ -205,7 +205,7 @@ class Plugins:
             "title": str(about.get("displayName") or name)[:60],
             "kind": str(about.get("category") or ("theme" if theme else ""))[:20],
             **({"theme": theme} if theme else {}),
-            **({"print_role": print_plugin.fills} if print_plugin else {}),
+            **({"fills": print_plugin.fills} if print_plugin else {}),
             "description": str(about.get("description") or "")[:4000],
             "says": str(more.get("says") or "")[:400],
             "wish": str(more.get("wish") or "")[:120],
@@ -491,15 +491,15 @@ class Plugins:
                     allowed[f"{name}-{server}"] = what
         return allowed
 
-    def printing(self) -> dict[str, Installed]:
-        """Enabled local print plugins and whether the person allowed their commands."""
+    def printing(self, fills: str = "slicer") -> dict[str, Installed]:
+        """Enabled local plugins for a slicer or a printer, and whether the person allowed their commands."""
 
         found: dict[str, Installed] = {}
         if not self.own_computer:
             return found
         for name, kept in self._on().items():
             folder = self._folder_of(name, kept)
-            if (plug := declaration(folder)) is None:
+            if (plug := declaration(folder)) is None or plug.fills != fills:
                 continue
             programs = self._programs(folder)
             if program := programs.get(plug.server):

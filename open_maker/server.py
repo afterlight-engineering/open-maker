@@ -49,6 +49,7 @@ from .parts import turn as parts
 from .phone import Phone
 from .plugins import Plugins
 from .printers import covers, printer, slicers
+from .printing.prints import ACTIONS, Prints
 from .printing.registry import Registry
 from .printing.saved import SavedSlice
 from .printing.slicing import Slicing, factories
@@ -112,9 +113,11 @@ class Maker:
         self.plugins = Plugins(self.settings, own_computer=not hosted.on())
         self.slicers = Registry(self.plugins, discover=None if hosted.on() else factories)
         self.slicing = Slicing(self)
+        self.prints = Prints(self.plugins, self.slicing)
+        self.plugins.printing_changed = self._printing_changed
         self.filaments = Filaments(self.settings, self.designs)
         self.plugins.build_in(CARD, lambda: self.filaments.on, self.filaments.switch)
-        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy and not self.installs.at_work)
+        self.updates = Updates(self.settings, idle=lambda: not self.turns and not self.engine.at_work and not self.slicing.jobs.busy and not self.prints.busy and not self.installs.at_work)
         self.ours = OurDesigns(self.settings)
         self.door = ToolDoor()
         self.outside = outside.Outside()
@@ -131,6 +134,10 @@ class Maker:
             SavedSlice.sweep(self.settings.folder, self.designs)
         self.port = 0  # the server that shows it says which one
         self.left = hosted.Left(self.ais.key.client)
+
+    def _printing_changed(self, name: str) -> None:
+        self.slicers.changed(name)
+        self.prints.changed(name)
 
     def about(self) -> dict[str, Any]:
         reason = self.engine.why_not()
@@ -462,9 +469,13 @@ class Maker:
             return {"plugins": self.plugins.switch(given.get("name"), given.get("yes"))}
         if path.startswith("/api/filaments"):
             return self.filaments.post(path.removeprefix("/api/filaments"), given)
+        if path == "/api/printing/open" and "printer" in given:
+            return self.prints.open(given["printer"])
         if path == "/api/printing/open":
             with self.slicers.open(given.get("slicer", "")) as session:
                 return session.info
+        if path.startswith("/api/printing/") and (action := path.removeprefix("/api/printing/")) in ACTIONS:
+            return self.prints.ask(action, given)
         if path == "/api/printing/review":
             return self.outside.review(given)
         if path == "/api/printing/status":
@@ -752,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 raise MakerError(422, "slice_query", "Choose one slice.") from exc
             if not query and path == "/api/printing":
-                self._json(200, envelope(data={"slicers": maker.slicers.available()}))
+                self._json(200, envelope(data={"slicers": maker.slicers.available(), "printers": maker.prints.available()}))
             elif path == "/api/printing" and query.keys() == {"thumbnail"}:
                 self._send(200, "image/png", maker.slicing.thumbnail(query["thumbnail"]))
             elif path == "/api/printing" and "preview" in query and query.keys() <= {"preview", "layer"}:
@@ -988,7 +999,7 @@ class Server(ThreadingHTTPServer):
     def start_again(self) -> None:
         """As soon as nobody is in the middle of something."""
 
-        while self.maker.turns or self.maker.engine.at_work or self.maker.designs.moving or self.maker.plugins.at_work or self.maker.installs.at_work or self.maker.slicing.jobs.busy:
+        while self.maker.turns or self.maker.engine.at_work or self.maker.designs.moving or self.maker.plugins.at_work or self.maker.installs.at_work or self.maker.slicing.jobs.busy or self.maker.prints.busy:
             time.sleep(0.5)
         self.again = True
         self.shutdown()
@@ -1001,6 +1012,7 @@ class Server(ThreadingHTTPServer):
         super().server_close()
         # Everything that it started ends with it: the AI's program, its helpers and the box.
         self.maker.updates.close()
+        self.maker.prints.close()
         self.maker.slicing.close()
         self.maker.installs.jobs.close()
         self.maker.ais.close()
