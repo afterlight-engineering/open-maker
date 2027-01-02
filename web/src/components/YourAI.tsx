@@ -12,7 +12,6 @@ import { PickModel, modelOf } from "./PickModel";
 import { Thinking } from "./Thinking";
 
 const OWN = ["api-key", "openai", "local", "agent", "open-maker"];
-const OWN_NAMES: Record<string, string> = { "api-key": "Your API key" };
 
 /** Everything about the AIs, in the settings: the one in use, the others that are here, and how to get more. */
 export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health; does: Maker["ai"]; onChanged: () => void; onLooksUp: (on: boolean) => Promise<unknown> }) {
@@ -36,7 +35,7 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
   const link = (words: string, press: () => void) => <button type="button" className="link" onClick={press}>{words}</button>;
   const out = (words: string, to: string | undefined) => <a className="link" href={to} target="_blank" rel="noopener noreferrer">{words} <Sign name="out" size="small" /></a>;
   const name = (ai: AboutAI) => (
-    <b>{OWN_NAMES[ai.id] ?? ai.name}{ai.version ? <em> {ai.version}</em> : null}{ai.tried || OWN.includes(ai.id) ? null : <span className="mark" data-hint="None of us has made designs with it yet.">New here</span>}</b>
+    <b>{ai.name}{ai.version ? <em> {ai.version}</em> : null}{ai.tried || OWN.includes(ai.id) ? null : <span className="mark" data-hint="None of us has made designs with it yet.">New here</span>}</b>
   );
   const row = (ai: AboutAI, says: ReactNode, action: ReactNode, more: ReactNode = null) => (
     <div key={ai.id}>
@@ -72,13 +71,13 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
           <div className="rows">{away.map((ai) => row(ai, "", out("Get it", ai.get)))}</div>
         </details>
       ) : null}
-      <h3>Other ways</h3>
+      <h3>Other providers</h3>
       <div className="rows">
-        {key ? way(key, "For people who pay Anthropic directly.", "Add a key", (
+        {key ? way(key, "Pay Anthropic directly with your own key.", "Add a key", (
           <OneLine label="Key from Anthropic" secret value="" placeholder={key.can_forget ? "One is saved" : "sk-ant-…"} says={<>It is kept in a file on this computer that only you can read. {out("Make a key", key.get)}{key.can_forget ? <> {link("Forget the saved one", () => attempt(does.change({ api_key: "" })))}</> : null}</>} onSave={(api_key) => { setAdding(null); attempt(does.change({ id: key.id, api_key }).then(() => does.test(key.id))); }} />
         )) : null}
-        {openai ? way(openai, "For people who want to use an OpenAI-compatible AI.", "Set its address", (
-          <ItsAddress
+        {openai ? way(openai, "For OpenAI, OpenRouter, Ollama, LM Studio and others.", "Set it up", (
+          <ItsBaseURL
             ai={openai}
             wrong={wrong}
             how={out("Read how", openai.get)}
@@ -135,17 +134,17 @@ function InUse({ ai, name, onTest, onChange, onLook }: { ai: AboutAI; name: Reac
   );
 }
 
-/** Where an AI answers, and the key for there. They are saved together: a key that went alone would go to the address from before. */
-function ItsAddress({ ai, wrong, how, forget, onSave }: { ai: AboutAI; wrong: string; how: ReactNode; forget: ReactNode; onSave: (where: { base: string; api_key?: string }) => void }) {
+/** The base URL of an API, and the key for it. They are saved together: a key that went alone would go to the URL from before. */
+function ItsBaseURL({ ai, wrong, how, forget, onSave }: { ai: AboutAI; wrong: string; how: ReactNode; forget: ReactNode; onSave: (where: { base: string; api_key?: string }) => void }) {
   const [base, setBase] = useState(ai.base ?? "");
   const [key, setKey] = useState("");
   const same = usable(ai) && base.trim() === ai.base && !key.trim();
   return (
     <form className="fill-in" onSubmit={(event) => { event.preventDefault(); if (!same) onSave({ base: base.trim(), ...(key.trim() ? { api_key: key.trim() } : {}) }); }}>
-      <div className="one-line"><input aria-label="Address" autoComplete="off" spellCheck={false} autoFocus value={base} placeholder="https://api.openai.com/v1" onChange={(event) => setBase(event.target.value)} /></div>
-      {wrong ? <small><span className="red" role="alert">{wrong}</span></small> : <small>Where the AI answers. Programs on this computer often use something like http://127.0.0.1:11434/v1. {how}</small>}
-      <div className="one-line"><input type="password" aria-label="Key" autoComplete="off" spellCheck={false} value={key} placeholder={ai.can_forget ? "One is saved" : "sk-…"} onChange={(event) => setKey(event.target.value)} /></div>
-      <small>Only where your AI wants one. It is kept for this address alone, in a file on this computer that only you can read. {forget}</small>
+      <div className="one-line"><label>Base URL<input autoComplete="off" spellCheck={false} autoFocus value={base} placeholder="https://api.openai.com/v1" onChange={(event) => setBase(event.target.value)} /></label></div>
+      {wrong ? <small><span className="red" role="alert">{wrong}</span></small> : <small>For Ollama on this computer it’s http://127.0.0.1:11434/v1. {how}</small>}
+      <div className="one-line"><label>API key<input type="password" autoComplete="off" spellCheck={false} value={key} placeholder={ai.can_forget ? "One is saved" : "sk-…"} onChange={(event) => setKey(event.target.value)} /></label></div>
+      <small>Ollama and LM Studio don’t need one. It’s kept for this URL only, in a file on this computer that only you can read. {forget}</small>
       <div className="one-line"><button type="submit" className="done" disabled={same}>Save</button></div>
     </form>
   );

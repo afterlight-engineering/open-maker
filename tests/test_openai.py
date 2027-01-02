@@ -1,4 +1,4 @@
-"""An address of its own: what somebody reads when an OpenAI-compatible AI doesn't answer as it should.
+"""An OpenAI-compatible API: what somebody reads when it doesn't answer as it should.
 The requests are real ones, only the AI is a small server in its place."""
 
 from __future__ import annotations
@@ -164,8 +164,8 @@ def call(name: str, given: str = '{"size": 10}') -> list[dict[str, Any]]:
 @pytest.mark.parametrize(
     ("answers", "code", "says"),
     [
-        ((401, {"error": {"message": "Invalid API key provided"}}), "key_refused", "didn't accept this key"),
-        ((403, {"error": {"message": "Forbidden"}}), "key_refused", "didn't accept this key"),
+        ((401, {"error": {"message": "Invalid API key provided"}}), "key_refused", "didn't accept this API key"),
+        ((403, {"error": {"message": "Forbidden"}}), "key_refused", "didn't accept this API key"),
         ((401, {"error": {"message": f"Key {KEY} has no credit"}}), "key_empty", "no credit left"),
         ((404, {"error": {"message": "model not found"}}), "key_not_for_this", "Choose another one"),
         ((429, {"error": {"message": "You exceeded your current quota"}}), "key_limit", "reached a limit"),
@@ -486,7 +486,7 @@ def test_stop_needs_no_help_of_the_system(stand: Stand, begun: tuple[OpenAI, Tur
     ],
 )  # fmt: skip
 def test_what_is_no_plain_address_is_neither_saved_nor_taken_from_the_terminal(ais: AIs, monkeypatch: pytest.MonkeyPatch, typed: str) -> None:
-    with pytest.raises(MakerError, match="not an address that can be saved"):
+    with pytest.raises(MakerError, match="not a base URL that can be saved"):
         ais.change({"id": "openai", "base": typed})
     assert ais.settings.get("openai_base") is None
     monkeypatch.setenv("OPENAI_BASE_URL", typed)
@@ -511,9 +511,9 @@ def test_without_https_nothing_leaves_ones_own_network(ais: AIs, monkeypatch: py
     if may:
         ais.change({"id": "openai", "base": "http://tower.example:8080/v1"})
         return
-    with pytest.raises(MakerError, match="anybody on the way could read your key"):
+    with pytest.raises(MakerError, match="anybody on the way could read your API key"):
         ais.change({"id": "openai", "base": "http://tower.example:8080/v1"})
-    with pytest.raises(MakerError, match="Begin this address with https"):
+    with pytest.raises(MakerError, match="Begin this base URL with https"):
         ais.openai.work(None, How())  # type: ignore[arg-type]
     ais.change({"id": "openai", "base": "https://tower.example:8080/v1"})
 

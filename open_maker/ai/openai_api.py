@@ -1,4 +1,4 @@
-"""Asks an AI over its OpenAI-compatible API: the address, the key, and the model you choose.
+"""Asks an AI over its OpenAI-compatible API: the base URL, the API key, and the model you choose.
 
 Many makers speak this one standard, so this one way reaches many of them — and also programs on your own computer like Ollama or LM Studio, which
 often need no key at all. It asks for chat completions and reads the list of models. It doesn't search the web: that tool belongs to Anthropic
@@ -65,7 +65,7 @@ class _Ended(NamedTuple):
 
 
 class _Where(NamedTuple):
-    """An address and its key. A message stays with those that it began with, whatever somebody types in the settings meanwhile."""
+    """A base URL and its API key. A message stays with those that it began with, whatever somebody types in the settings meanwhile."""
 
     base: str
     key: str | None
@@ -75,7 +75,7 @@ class _Where(NamedTuple):
         return {"Authorization": f"Bearer {self.key}"} if self.key else {}
 
     def __str__(self) -> str:
-        return "OpenAI" if self.base == USUAL else "The AI at your address"
+        return "OpenAI" if self.base == USUAL else "The OpenAI-compatible API"
 
 
 class OpenAI:
@@ -94,7 +94,7 @@ class OpenAI:
         """To another address, or to none. What belongs to the server before doesn't go along: its key above all, and its models."""
 
         if to and not _address(to):
-            raise MakerError(422, "bad_setting", "This is not an address that can be saved. It has to begin with http:// or https://, like http://127.0.0.1:11434/v1, without a name, a password or a question mark in it.")
+            raise MakerError(422, "bad_setting", "This is not a base URL that can be saved. It has to begin with http:// or https://, like http://127.0.0.1:11434/v1, without a name, a password or a question mark in it.")
         _not_in_the_open(to := _address(to))
         stays = to and _server(to) == _server(self.base())
         others = {name: {id_: one for id_, one in (self.settings.get(name) or {}).items() if id_ != self.id} for name in ("ai_models", "models")}
@@ -140,7 +140,7 @@ class OpenAI:
         _not_in_the_open(where.base)
         key = where.key or ""
         if not key.isascii() or not key.isprintable() or " " in key:
-            raise MakerError(409, "key_refused", "There is something in this key that no key has, such as a space or “…”. Copy it once more, and only the key.")
+            raise MakerError(409, "key_refused", "There is something in this API key that no key has, such as a space or “…”. Copy it once more, and only the key.")
         knows = "" if turn.system_prompt else turn.designs.knows()
         told = turn.system_prompt or instructions(self.plugins, knows)
         messages: list[dict[str, Any]] = [{"role": "system", "content": told}, _user(turn)]
@@ -154,8 +154,8 @@ class OpenAI:
             if isinstance(exc, httpx2.ReadTimeout):
                 raise MakerError(502, "silent", f"{where} said nothing for {SILENCE / 60:.0f} minutes, so Open Maker stopped waiting. Send it again, or choose a faster model.") from exc
             if turn.said or any(one["status"] != "now" for one in turn.lines):
-                raise MakerError(502, "broke_off", f"The connection to {where} broke off in the middle of the answer. Send it again.") from exc
-            raise MakerError(502, "offline", f"{where} could not be reached. Are the address and the port right, and are you online?") from exc
+                raise MakerError(502, "broke_off", f"{where} broke off in the middle of the answer. Send it again.") from exc
+            raise MakerError(502, "offline", f"{where} could not be reached. Is the base URL right, with its port, and are you online?") from exc
 
     # Asking
 
@@ -163,7 +163,7 @@ class OpenAI:
         """The question, then each tool it asked for, until it has said what it wanted — the same way as with a key at Anthropic (``api_key.py``)."""
 
         if not model and not turn.stopped:
-            raise MakerError(409, "no_model", f"{where} didn't say which models it has. Check the address in the settings, under Your AI, and look again.")
+            raise MakerError(409, "no_model", f"{where} didn't say which models it has. Check the base URL in the settings, under Your AI, and look again.")
         tools = [
             {"type": "function", "function": {"name": tool["name"], "description": tool["description"], "parameters": tool["input_schema"]}} for tool in turn.tools
         ]  # fmt: skip
@@ -322,7 +322,7 @@ def _not_in_the_open(address: str) -> None:
     """A name counts by what it stands for here and now: the computer in the next room may have one that looks like any other."""
 
     if address.startswith("http://") and leads_out(address):
-        raise MakerError(422, "bad_setting", "With http:// anybody on the way could read your key and what you write. So that is only for this computer and your own network. Begin this address with https://.")
+        raise MakerError(422, "bad_setting", "With http:// anybody on the way could read your API key and what you write. So that is only for this computer and your own network. Begin this base URL with https://.")
 
 
 def _server(address: str) -> tuple[str, str | None, int | None]:
@@ -441,7 +441,7 @@ def _rows(value: Any) -> list[Any]:
 
 
 def _not_understood() -> MakerError:
-    return MakerError(502, "not_understood", "What came back from this address is no answer of an AI. Is the address right? Many end with /v1. You find it in the settings, under Your AI.")
+    return MakerError(502, "not_understood", "What came back from this base URL is no answer of an AI. Is it right? Many end with /v1. You find it in the settings, under Your AI.")
 
 
 def _refused(status: int, says: str, name: str, key: str) -> MakerError | _Again:
@@ -450,13 +450,13 @@ def _refused(status: int, says: str, name: str, key: str) -> MakerError | _Again
     says = (says.replace(key, "…") if key and key in says else says)[:300]
     plain = says.lower()
     if "insufficient_quota" in plain or "credit" in plain or "billing" in plain:
-        return MakerError(409, "key_empty", f"Your account has no credit left at {name}. Add some there, and send it again.")
+        return MakerError(409, "key_empty", f"{name} says that your account has no credit left. Add some there, and send it again.")
     if status in (401, 403):
-        return MakerError(409, "key_refused", f"{name} didn't accept this key. Check it, or type it in again under Your AI. It says: {says}" if says else f"{name} didn't accept this key. Check it, or type it in again under Your AI.")
+        return MakerError(409, "key_refused", f"{name} didn't accept this API key. Check it, or type it in again under Your AI. It says: {says}" if says else f"{name} didn't accept this API key. Check it, or type it in again under Your AI.")
     if status == 404:
-        return MakerError(409, "key_not_for_this", f"{name} has no model by this name, or doesn't let this key use it. Choose another one in the settings, under Your AI.")
+        return MakerError(409, "key_not_for_this", f"{name} has no model by this name, or doesn't let this API key use it. Choose another one in the settings, under Your AI.")
     if status == 429:
-        return MakerError(429, "key_limit", f"Your key has reached a limit at {name}. Wait a moment and send it again.")
+        return MakerError(429, "key_limit", f"{name} says that this API key has reached a limit. Wait a moment and send it again.")
     if status >= 500:
         return _Again(MakerError(502, "api_busy", f"{name} has too much to do at the moment, or something went wrong there. " + (f"It says: {says}" if says else "Send it again in a minute.")))
     return MakerError(502, "api_failed", f"{name} didn't take this. It says: {says}" if says else f"{name} didn't take this, and gave no reason ({status}).")

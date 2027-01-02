@@ -37,9 +37,9 @@ const CANT: Record<string, string> = {
   codex: "This Codex works in another way than Open Maker knows, so it looks nothing up here.",
   "api-key": "Anthropic doesn’t let Claude search the web with this key and this model. If that has changed, switch this off and on again.",
   included: "This model can’t search the web right now.",
-  openai: "Open Maker gives an AI with its own address no way to search the web. Whether it looks something up by itself is up to whoever runs it.",
+  openai: "Open Maker gives an OpenAI-compatible API no way to search the web. Whether its AI looks something up by itself is up to whoever runs it.",
 };
-const another = (name: string) => `This switch is for Claude Code, Codex and your own API key. ${name} can have web tools of its own. It asks you before it uses them, unless its own settings allow them.`;
+const another = (name: string) => `This switch is for Claude Code, Codex and the Anthropic API. ${name} can have web tools of its own. It asks you before it uses them, unless its own settings allow them.`;
 const which = (ai: AboutAI) => (isHosted() && !ai.can_forget ? "included" : ai.id);
 
 /** Beside the switch: short, and only what counts for the AI in use. */

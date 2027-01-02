@@ -24,7 +24,7 @@ interface PickModelProps {
   only?: "thinking" | undefined;
   /** Then how hard it thinks stands in the same list, under the models. */
   onThinking?: (level: string) => void;
-  /** Ask its own address for its models right away, rather than waiting out its ten minutes. */
+  /** Ask an OpenAI-compatible API for its models right away, rather than waiting out its ten minutes. */
   onLook?: () => void;
   backTo?: RefObject<HTMLElement | null>;
   opener?: RefObject<HTMLButtonElement | null>;

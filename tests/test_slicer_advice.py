@@ -262,7 +262,7 @@ def test_an_ai_with_its_own_address_is_not_asked_and_says_so(maker: Maker) -> No
     """The page doesn't know it, so it read “Your AI settings changed. Ask again” each time."""
 
     maker.settings.set(ai="openai", openai_base="http://127.0.0.1:9/v1")
-    with pytest.raises(MakerError, match="with its own address about print settings yet") as error:
+    with pytest.raises(MakerError, match="OpenAI-compatible API about print settings yet") as error:
         maker.ais.advice_identity()
     assert error.value.code == "slicing_advice_unavailable"
 

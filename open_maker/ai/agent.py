@@ -224,7 +224,7 @@ class OwnAgent(AcpAgent):
 
     def __init__(self, settings: Settings, plugins: Plugins, door: ToolDoor) -> None:
         more, rules = ({name: says for one in agents().values() for name, says in getattr(one, kind).items()} for kind in ("more", "rules"))
-        super().__init__(Known(id="agent", name="Another agent", program="", get="https://agentclientprotocol.com", sign_in="it", more=more, rules=rules), settings, plugins, door)
+        super().__init__(Known(id="agent", name="Another agent (ACP)", program="", get="https://agentclientprotocol.com", sign_in="it", more=more, rules=rules), settings, plugins, door)
 
     def command(self) -> list[str] | None:
         try:

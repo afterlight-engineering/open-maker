@@ -45,7 +45,7 @@ export function PickAI({ ais, does, onSettings, backTo }: PickAIProps) {
     await does.change({ id: one.id });
     if (one.state === "untested" || one.state === "failed") await does.test(one.id);
   };
-  const name = ai?.id === "openai" ? "Own address" : ai?.name; // its whole name would leave no room for its model
+  const name = ai?.id === "openai" ? <em>OpenAI-compatible</em> : ai?.name; // beside a design that is too long, and an <em> leaves its place there to the model's name
   return (
     <Pop anchor="picker" backTo={backTo} className={`pick${ai?.included && usable(ai) ? " whose" : ""}`} listClass="ais" label="Your AI" more={wrong(ai) ? ai!.says : ai ? "It draws for you. Press to choose another" : "Open Maker draws with an AI of yours"} onOpen={() => { setAsked(""); void does.look().catch(() => undefined); }} button={<><Kind ai={ai} /> <span>{name ?? "Choose your AI"}</span> {wrong(ai) ? <><Icon name="look" size="small" /><span className="unseen">{WORDS[ai!.state]}</span></> : null} <Icon name="down" size="small" /></>}>
       {(close) => (
