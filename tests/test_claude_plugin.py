@@ -67,7 +67,7 @@ def install(home: Path) -> None:
     venv.create(app, with_pip=False)
     (app / "Scripts").rename(app / "python")  # as it is called in the app
     ours = [str(ROOT), *(one for one in sys.path if one.endswith("site-packages"))]
-    (app / "Lib/site-packages/open_maker_where.py").write_text(f"import sys\nsys.path[:0] = {ours!r}\nsys.argv += {where!r}\nfrom open_maker.__main__ import main\nraise SystemExit(main())\n", encoding="utf-8")
+    (app / "Lib/site-packages/open-maker.pth").write_text(f"import sys; sys.path[:0] = {ours!r}; sys.argv += {where!r}\n", encoding="utf-8")  # in the app it says which version runs
 
 
 @needs_node

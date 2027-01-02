@@ -27,7 +27,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-BEFORE, ITS = "0.1.5", "eb812a4e28d97b848399988377ef42ca31e14f250dbfcfba914e7d01fa34e446"
+# The newest version with the same libraries (uv.lock): one with others says that it needs a new app, and there is nothing to try.
+BEFORE, ITS = "0.3.4", "47bbc033f4b4f1e04147444113227be8621410c63fa4fba15d2986248787666c"
 FILE = f"https://github.com/afterlight-engineering/open-maker/releases/download/v{BEFORE}/Open-Maker-{BEFORE}-windows-x64.exe"
 wrong: list[str] = []
 

@@ -988,7 +988,7 @@ class Server(ThreadingHTTPServer):
     def start_again(self) -> None:
         """As soon as nobody is in the middle of something."""
 
-        while self.maker.turns or self.maker.engine.at_work or self.maker.designs.moving or self.maker.plugins.at_work or self.maker.installs.at_work:
+        while self.maker.turns or self.maker.engine.at_work or self.maker.designs.moving or self.maker.plugins.at_work or self.maker.installs.at_work or self.maker.slicing.jobs.busy:
             time.sleep(0.5)
         self.again = True
         self.shutdown()
@@ -1000,6 +1000,7 @@ class Server(ThreadingHTTPServer):
     def server_close(self) -> None:
         super().server_close()
         # Everything that it started ends with it: the AI's program, its helpers and the box.
+        self.maker.updates.close()
         self.maker.slicing.close()
         self.maker.installs.jobs.close()
         self.maker.ais.close()

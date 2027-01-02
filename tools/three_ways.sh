@@ -35,6 +35,12 @@ if [ -n "$(signed 'windows-x64[.]exe$')" ]; then # a version may come out for th
   echo "The button for Windows works"
 fi
 
+if [ -n "$(signed 'linux-amd64[.]deb$')" ]; then
+  fetch Open-Maker.deb "The button for Linux leads nowhere:"
+  [ "$(sum Open-Maker.deb)" = "$(signed 'linux-amd64[.]deb$')" ] || stop "The button for Linux doesn't bring the package that we signed."
+  echo "The button for Linux works"
+fi
+
 fetch install.sh "The line for the Terminal leads nowhere:"
 [ "$(sum install.sh)" = "$(signed '^install[.]sh$')" ] || stop "The line for the Terminal doesn't bring the installer that we signed."
 echo "The line for the Terminal works"

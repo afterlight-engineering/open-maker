@@ -24,7 +24,7 @@ from open_maker.engine.errors import MakerError
 from open_maker.github import fetch
 from open_maker.server import Server
 from open_maker.settings import Settings
-from open_maker.updates import A_WHILE, ROOT, SIX_HOURS, Updates, read_list, why_not
+from open_maker.updates import A_WHILE, ROOT, SIX_HOURS, Updates, not_its_fault, read_list, why_not
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="on Windows update_windows.py does this (test_update_windows.py)")
 THIS = "Mac" if sys.platform == "darwin" else "computer"
@@ -293,6 +293,31 @@ def test_a_version_that_does_not_start_gives_way_to_the_one_before(ours: Ours, p
     assert person.types().stdout == "0.1.0 started: \n" and (person.folder / "passed-over").read_text().strip().isdigit()
     person.installs(ours.release("0.3.0"), "--quiet")
     assert [person.types().stdout for _ in range(2)] == ["0.3.0 started: \n"] * 2
+
+
+def test_a_start_that_ended_for_another_reason_says_nothing_against_it(ours: Ours, person: Person, monkeypatch: pytest.MonkeyPatch) -> None:
+    person.installs(ours.release("0.1.0"))
+    person.installs(ours.release("0.2.0", ends=True))
+    assert "ends at once" in person.types("--port", "abc").stdout
+    monkeypatch.setenv("OPEN_MAKER_HOME", str(person.folder))
+    not_its_fault()  # as Open Maker does when a word is wrong or a port is taken
+    assert (person.folder / "on-trial").read_text().strip() == "new"
+    person.types()
+    assert person.uses == "0.2.0"  # and only after a start of its own that failed does it give way
+    person.types()
+    assert person.uses == "0.1.0"
+
+
+def test_one_that_still_starts_in_another_window_is_not_given_up(ours: Ours, person: Person) -> None:
+    person.installs(ours.release("0.1.0"))
+    person.installs(ours.release("0.2.0", ends=True))
+    (person.folder / "on-trial").write_text("begun\n")
+    (person.folder / "starting").write_text(f"{os.getpid()}\n")
+    person.types()
+    assert person.uses == "0.2.0"
+    (person.folder / "starting").write_text("999999999\n")
+    person.types()
+    assert person.uses == "0.1.0"
 
 
 def test_who_goes_back_by_hand_stays_there(ours: Ours, person: Person) -> None:
