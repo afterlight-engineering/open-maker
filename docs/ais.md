@@ -12,7 +12,7 @@ Open Maker works with an AI you already have. You choose it right where you type
 | **Any other agent** that speaks the protocol | You give Open Maker the command that starts it | |
 | **A model on your own computer** | Set it up in OpenCode and choose OpenCode here. Small models often can't manage it | Not yet |
 | **Your own Anthropic API key** | Open Maker sends your messages to Claude with it, and Anthropic bills you. When Claude searches the web for a design, that is one US cent more for each search, and what it finds counts as text that it reads | Yes, the test cube and a change of colours. Not a whole new design yet |
-| **An AI that answers like OpenAI** | You write its address and, where it wants one, its key. Many makers speak this one standard, and programs on your own computer like Ollama or LM Studio answer this way too. It doesn't search the web | Not yet |
+| **An AI that answers like OpenAI** | You write its address and, where it wants one, its key. Many makers speak this one standard, and programs on your own computer like Ollama or LM Studio answer this way too. The model has to be able to use tools. One that can see pictures also looks at what it drew. Open Maker gives it no way to search the web, and doesn't ask it about print settings yet | Not yet |
 | **Afterlight Studio's AI, with credits** | We're planning this for people who don't have an AI of their own | |
 
 **An account for a chat website isn't enough on its own.** Open Maker needs a program on your computer that it can start, or an API key.

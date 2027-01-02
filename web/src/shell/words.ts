@@ -31,12 +31,13 @@ const ABOUT_IT: Record<string, string> = {
   "api-key": "If it may know files or notes of yours, you’re asked first. Anthropic bills you one US cent for each search, and what it finds counts as text that Claude reads.",
 };
 
-/** When it can't. The switch is for those three, and changes nothing for another agent. */
+/** When it can't. The switch is for the three above, and changes nothing for another agent. */
 const CANT: Record<string, string> = {
   "claude-code": "This Claude Code works in another way than Open Maker knows, so it looks nothing up here.",
   codex: "This Codex works in another way than Open Maker knows, so it looks nothing up here.",
   "api-key": "Anthropic doesn’t let Claude search the web with this key and this model. If that has changed, switch this off and on again.",
   included: "This model can’t search the web right now.",
+  openai: "Open Maker gives an AI with its own address no way to search the web. Whether it looks something up by itself is up to whoever runs it.",
 };
 const another = (name: string) => `This switch is for Claude Code, Codex and your own API key. ${name} can have web tools of its own. It asks you before it uses them, unless its own settings allow them.`;
 const which = (ai: AboutAI) => (isHosted() && !ai.can_forget ? "included" : ai.id);
@@ -53,7 +54,7 @@ export function onTheWeb(ais: AboutAI[], on = true): string {
   const chosen = ais.find((ai) => ai.chosen);
   if (!chosen) return "There is no AI yet that could.";
   const its = WEB[which(chosen)];
-  if (!its) return another(chosen.name);
+  if (!its) return CANT[which(chosen)] ?? another(chosen.name);
   if (!on) return "Nothing. It’s switched off.";
   return (chosen.looks_up ? its : CANT[which(chosen)]) ?? "";
 }

@@ -12,6 +12,7 @@ import { YourAI } from "./components/YourAI";
 import { colourOf, paint } from "./lib/colours";
 import { ago, fileName, ideasIn, measures, onStep, unitOf } from "./lib/words";
 import { NO_TRAIL, walk } from "./lib/trail";
+import { besideTheSwitch, onTheWeb } from "./shell/words";
 import { heard, type Now } from "./state";
 
 const design: Design = { id: "tray-1", title: "Tray", made_at: "", shown: 1, versions: [{ number: 1, why: "First", made_at: "" }] };
@@ -494,6 +495,42 @@ describe("the AIs in the settings", () => {
     expect(does.change).toHaveBeenCalledExactlyOnceWith({ id: "api-key", api_key: "sk-test" });
     await waitFor(() => expect(does.test).toHaveBeenCalledExactlyOnceWith("api-key"));
     expect(screen.queryByLabelText("Key from Anthropic")).toBeNull();
+  });
+
+  const own: AboutAI = { ...codex, id: "openai", name: "An AI with its own address", state: "no_key", base: "https://api.openai.com/v1" };
+
+  it("take an address and its key together, so that the key goes to no other address", async () => {
+    render(<YourAI health={{ ...health, ais: [own], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Set its address" }));
+    const field = screen.getByLabelText("Address");
+    expect(field).toHaveFocus();
+    await userEvent.clear(field);
+    await userEvent.type(field, "https://ai.example.com/v1");
+    expect(screen.getByLabelText("Key")).toHaveAttribute("type", "password");
+    await userEvent.type(screen.getByLabelText("Key"), "sk-test{Enter}"); // and nobody pressed Save at the address
+    expect(does.change).toHaveBeenCalledExactlyOnceWith({ id: "openai", base: "https://ai.example.com/v1", api_key: "sk-test" });
+    await waitFor(() => expect(does.test).toHaveBeenCalledExactlyOnceWith("openai"));
+    expect(screen.queryByLabelText("Key")).toBeNull();
+  });
+
+  it("say beside an address why it can't be used, and keep what was typed", async () => {
+    does.change.mockRejectedValueOnce(new Error("Begin this address with https://."));
+    render(<YourAI health={{ ...health, ais: [own], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Set its address" }));
+    const field = screen.getByLabelText("Address");
+    await userEvent.clear(field);
+    await userEvent.type(field, "http://ai.example.com/v1{Enter}");
+    expect(field.closest("form")).toContainElement(await screen.findByRole("alert"));
+    expect(field).toHaveValue("http://ai.example.com/v1");
+    expect(does.test).not.toHaveBeenCalled();
+  });
+
+  it("say of one with its own address that it can't search the web here", () => {
+    const ais = [{ ...own, state: "ready" as const, chosen: true }];
+    for (const says of [besideTheSwitch(ais), onTheWeb(ais)]) {
+      expect(says).toContain("no way to search the web");
+      expect(says).not.toContain("It asks you");
+    }
   });
 });
 

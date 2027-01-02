@@ -50,7 +50,7 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
     ai.state === "signed_out" ? row(ai, ai.says, link("I signed in", look)) : row(ai, ai.state === "failed" ? ai.says : ai.state === "ready" ? "" : WORDS[ai.state], <button type="button" className="done" onClick={() => use(ai)}>{ai.state === "failed" ? "Try it again" : "Use"}</button>);
   /** A way that has to be set up first, with one line to fill in. */
   const way = (ai: AboutAI, empty: string, words: string, field: ReactNode) =>
-    row(ai, usable(ai) ? "" : empty, <>{usable(ai) && !ai.chosen ? <button type="button" className="done" onClick={() => use(ai)}>Use</button> : null}{link(usable(ai) ? "Change" : words, () => setAdding(adding === ai.id ? null : ai.id))}</>, adding === ai.id ? field : null);
+    row(ai, usable(ai) ? "" : empty, <>{usable(ai) && !ai.chosen ? <button type="button" className="done" onClick={() => use(ai)}>Use</button> : null}{link(usable(ai) ? "Change" : words, () => { setWrong(""); setAdding(adding === ai.id ? null : ai.id); })}</>, adding === ai.id ? field : null);
 
   const oursRow = ours ? row(ours, signedIn ? "The same models and credits as at open-maker.app." : AT_ONCE, signedIn
     ? <>{signOut}{ours.chosen ? null : <button type="button" className="done" onClick={() => use(ours)}>Use</button>}</>
@@ -59,7 +59,7 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
   return (
     <div className="your-ai">
       <p className="lead">{own ? "Open Maker draws with an AI that you bring. What you say goes from this computer straight to it." : "Use Open Maker or choose your own provider."}</p>
-      {wrong ? <p className="red" role="alert">{wrong}</p> : null}
+      {wrong && adding !== "openai" ? <p className="red" role="alert">{wrong}</p> : null}
       {ours ? <div className="rows">{oursRow}</div> : null}
       {signedIn && !own ? <Usage health={health} /> : null}
       {own ? <InUse ai={own} name={name(own)} onTest={() => attempt(does.test(own.id))} onChange={(what) => attempt(does.change({ id: own.id, ...what }))} onLook={own.id === "openai" ? () => void does.look("openai").catch(() => undefined) : undefined} /> : null}
@@ -78,10 +78,13 @@ export function YourAI({ health, does, onChanged, onLooksUp }: { health: Health;
           <OneLine label="Key from Anthropic" secret value="" placeholder={key.can_forget ? "One is saved" : "sk-ant-…"} says={<>It is kept in a file on this computer that only you can read. {out("Make a key", key.get)}{key.can_forget ? <> {link("Forget the saved one", () => attempt(does.change({ api_key: "" })))}</> : null}</>} onSave={(api_key) => { setAdding(null); attempt(does.change({ id: key.id, api_key }).then(() => does.test(key.id))); }} />
         )) : null}
         {openai ? way(openai, "For people who want to use an OpenAI-compatible AI.", "Set its address", (
-          <>
-            <OneLine label="Address" value={openai.base ?? ""} placeholder="https://api.openai.com/v1" says={<>Where the AI answers. Programs on this computer often use something like http://127.0.0.1:11434/v1. {out("Read how", openai.get)}</>} onSave={(base) => attempt(does.change({ id: openai.id, base }).then(() => does.look()).then(onChanged))} />
-            <OneLine label="Key" secret value="" placeholder={openai.can_forget ? "One is saved" : "sk-…"} says={<>Only where your AI wants one. {openai.can_forget ? link("Forget the saved one", () => attempt(does.change({ id: openai.id, api_key: "" }))) : null}</>} onSave={(api_key) => { setAdding(null); attempt(does.change({ id: openai.id, api_key }).then(() => does.look()).then(() => does.test(openai.id))); }} />
-          </>
+          <ItsAddress
+            ai={openai}
+            wrong={wrong}
+            how={out("Read how", openai.get)}
+            forget={openai.can_forget ? link("Forget the saved one", () => attempt(does.change({ id: openai.id, api_key: "" }))) : null}
+            onSave={(where) => attempt(does.change({ id: openai.id, ...where }).then(() => { setAdding(null); return does.look(); }).then(() => (where.api_key ? does.test(openai.id) : onChanged())))}
+          />
         )) : null}
         {agent ? way(agent, "Any that speaks the Agent Client Protocol.", "Set it up", (
           <OneLine label="The command that starts it" value={agent.command ?? ""} placeholder="my-agent --acp" says={<>What you type in the Terminal to start it. {out("What it has to speak", agent.get)}</>} onSave={(command) => { setAdding(null); attempt(does.change({ id: agent.id, command }).then(() => (command ? does.test(agent.id) : undefined))); }} />
@@ -129,6 +132,22 @@ function InUse({ ai, name, onTest, onChange, onLook }: { ai: AboutAI; name: Reac
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Where an AI answers, and the key for there. They are saved together: a key that went alone would go to the address from before. */
+function ItsAddress({ ai, wrong, how, forget, onSave }: { ai: AboutAI; wrong: string; how: ReactNode; forget: ReactNode; onSave: (where: { base: string; api_key?: string }) => void }) {
+  const [base, setBase] = useState(ai.base ?? "");
+  const [key, setKey] = useState("");
+  const same = usable(ai) && base.trim() === ai.base && !key.trim();
+  return (
+    <form className="fill-in" onSubmit={(event) => { event.preventDefault(); if (!same) onSave({ base: base.trim(), ...(key.trim() ? { api_key: key.trim() } : {}) }); }}>
+      <div className="one-line"><input aria-label="Address" autoComplete="off" spellCheck={false} autoFocus value={base} placeholder="https://api.openai.com/v1" onChange={(event) => setBase(event.target.value)} /></div>
+      {wrong ? <small><span className="red" role="alert">{wrong}</span></small> : <small>Where the AI answers. Programs on this computer often use something like http://127.0.0.1:11434/v1. {how}</small>}
+      <div className="one-line"><input type="password" aria-label="Key" autoComplete="off" spellCheck={false} value={key} placeholder={ai.can_forget ? "One is saved" : "sk-…"} onChange={(event) => setKey(event.target.value)} /></div>
+      <small>Only where your AI wants one. It is kept for this address alone, in a file on this computer that only you can read. {forget}</small>
+      <div className="one-line"><button type="submit" className="done" disabled={same}>Save</button></div>
+    </form>
   );
 }
 
