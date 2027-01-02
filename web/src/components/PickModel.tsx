@@ -38,6 +38,7 @@ export function PickModel({ ai, onModel, only, onThinking, onLook, backTo, opene
   const models = ai.models?.filter((one) => one.id && !isUsual(one, usual)) ?? [];
   const now = modelOf(ai);
   const hosted = useHosted();
+  const why = ai.id === "openai" ? "The first on its list" : hosted ? "Recommended" : `Recommended by ${ai.name}`; // a mere list recommends nothing
   const choice = !only && (!hosted || models.length > 0); // with one model there is nothing to choose but how hard it thinks
   const wanted = typed.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = models.filter(({ id, name }) => wanted.every((word) => `${id} ${name}`.toLowerCase().includes(word)));
@@ -73,7 +74,7 @@ export function PickModel({ ai, onModel, only, onThinking, onLook, backTo, opene
             <input value={typed} placeholder={models.length ? "Search a model" : "Write a model’s name"} aria-label={models.length ? "Search a model" : "A model’s name"} spellCheck={false} autoComplete="off" onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && typed.trim()) { event.preventDefault(); pick(shown[0]?.id ?? typed.trim(), close); } }} />
           ) : null}
           {choice ? <div className="rows-that-scroll">
-            {usual && !wanted.length ? row(usual, usual.name ? (hosted ? "Recommended" : `Recommended by ${ai.name}`) : ai.asking ? `Asking ${ai.name} for its models` : "As you set it up there", close) : null}
+            {usual && !wanted.length ? row(usual, usual.name ? why : ai.asking ? `Asking ${ai.name} for its models` : "As you set it up there", close) : null}
             {[...new Set(shown.map(({ name }) => makerOf(name)))].map((who) => (
               <div key={who} role="group" aria-label={who || undefined}>
                 {who ? <p>{who}</p> : null}

@@ -187,6 +187,8 @@ describe("the box", () => {
     const { rerender } = render(<Box {...nothing} health={{ ...health, ais: [own, codex] }} />);
     await userEvent.click(pickModel());
     expect(does.look).toHaveBeenCalledExactlyOnceWith("openai"); // it asks its address once, on this press, and the answer fills the open list
+    expect(screen.getByText("The first on its list")).toBeVisible(); // and its maker has recommended nothing
+    expect(screen.getByRole("button", { name: "Your AI" })).toHaveTextContent(/^Own address/); // short, so that its model can be read beside it
     rerender(<Box {...nothing} health={{ ...health, ais: [{ ...ai, models: ones }, codex] }} />);
     await userEvent.click(pickModel());
     expect(does.look).toHaveBeenCalledExactlyOnceWith("openai"); // another AI writes its own list, so its ten minutes stay
