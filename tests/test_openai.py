@@ -49,6 +49,7 @@ class Stand(ThreadingHTTPServer):
     wait: str | None = None
     zips = False  # many servers do that with a longer answer, as the client says that it can unpack one
     leads = ""  # to another address
+    trickles = False  # one letter at a time, and never an end
     left: threading.Event  # the other side has hung up
     packet = b""  # sent as it is, whatever was asked
 
@@ -61,6 +62,13 @@ class Answer(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         self.server.paths.append(self.path)
         self.server.asked.append(self.headers.get("authorization"))
+        if self.server.trickles:
+            self.send_response(200)
+            self.end_headers()
+            with contextlib.suppress(OSError):
+                while not time.sleep(0.02):
+                    self.wfile.write(b" ")
+            return self.server.left.set()
         status, body = self.server.first.pop(0) if self.server.first else self.server.gets
         self._send(status, body)
 
@@ -84,7 +92,7 @@ class Answer(BaseHTTPRequestHandler):
         self._send(200, body, stream=True)
 
     def _send(self, status: int, body: Any, stream: bool = False) -> None:
-        says = json.dumps(body) if not stream else (f"data: {json.dumps(body)}\n\n" if isinstance(body, dict) else "".join(f"data: {json.dumps(one)}\n\n" for one in body) + "data: [DONE]\n\n")
+        says = body if isinstance(body, str) else json.dumps(body) if not stream else (f"data: {json.dumps(body)}\n\n" if isinstance(body, dict) else "".join(f"data: {json.dumps(one)}\n\n" for one in body) + "data: [DONE]\n\n")
         sent = self.server.packet or (gzip.compress(says.encode()) if self.server.zips else says.encode())
         self.send_response(status)
         if self.server.zips:
@@ -473,7 +481,7 @@ def test_without_https_nothing_leaves_ones_own_network(ais: AIs, monkeypatch: py
     ais.change({"id": "openai", "base": "http://tower.example:8080/v1", "api_key": KEY})
     now[:] = [place]
     asked: list[Any] = []
-    monkeypatch.setattr("httpx2.stream", lambda *_, **how: asked.append(how["headers"]) or contextlib.nullcontext())
+    monkeypatch.setattr("httpx2.Client", lambda **_: asked.append("asked") or contextlib.nullcontext())
     ais.openai.models()
     assert bool(asked) is may
     if may:
@@ -493,3 +501,89 @@ def test_an_address_that_sends_one_on_gets_the_key_nowhere_else(stand: Stand, el
     with pytest.raises(MakerError, match=rf"\({status}\)"):
         begun[0].work(begun[1], How(model="a-model"))
     assert elsewhere.asked == [] and len(stand.asked) == 2
+
+
+# A server that is slow, or strange
+
+
+def test_a_list_that_never_ends_holds_nobody_up(stand: Stand, begun: tuple[OpenAI, Turn], ais: AIs, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(openai_api, "LIST_SECONDS", 0.3)
+    stand.trickles = True
+    ais.change({"id": "openai", "base": at(stand)})
+    since = time.monotonic()
+    ais.look()
+    assert time.monotonic() - since < 2 and stand.left.wait(2)
+    monkeypatch.setattr(openai_api, "LIST_SECONDS", 20)
+    threading.Timer(0.3, begun[1].stop).start()
+    begun[0].work(begun[1], How())  # it asks for the list first, and hears Stop meanwhile
+    assert time.monotonic() - since < 4 and stand.given == []
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        {"choices": 7}, {"choices": [None, 7, {"delta": 7}, {"delta": {"content": 7, "tool_calls": 7}}]}, {"choices": {"delta": {}}}, [], None,
+        {"choices": [{"delta": {"tool_calls": [None, {"function": "draw"}, {"index": "x", "function": {"name": 7, "arguments": {"a": 1}}}]}}]},
+    ],
+)  # fmt: skip
+def test_strange_pieces_end_no_answer(stand: Stand, begun: tuple[OpenAI, Turn], piece: Any) -> None:
+    stand.answers = (200, [piece, *chunks("All the same.")])
+    begun[0].work(begun[1], How(model="a-model"))
+    assert begun[1].said == ["All the same."]
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        (f"data: {json.dumps(call('draw')[0])}\n\n", "broke_off"),  # half of what it wanted to draw with
+        (f"data: {json.dumps(chunks('Half of')[0])}\n\n", "broke_off"),
+        ("<html>Welcome to my router</html>", "not_understood"),
+        ("", "not_understood"),
+        ("data: " + "x" * 1_100_000, "not_understood"),  # one line without an end
+    ],
+)
+def test_half_an_answer_is_none(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch, body: str, code: str) -> None:
+    monkeypatch.setattr(begun[1], "use", lambda *_: pytest.fail("used with half of what it wanted to say"))
+    stand.answers = (200, body)
+    with pytest.raises(MakerError) as seen:
+        begun[0].work(begun[1], How(model="a-model"))
+    assert seen.value.code == code
+
+
+def test_long_thinking_is_no_long_answer(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Many models on a computer of one's own send their thinking along. Nothing of it is kept, so it doesn't count."""
+
+    monkeypatch.setattr(openai_api, "MAX_ANSWER", 40)
+    stand.answers = (200, [*({"id": "chatcmpl-1", "choices": [{"delta": {"reasoning_content": "hm"}}]} for _ in range(50)), *chunks("Here it is.")])
+    begun[0].work(begun[1], How(model="a-model"))
+    assert begun[1].said == ["Here it is."]
+
+
+def test_it_does_not_ask_for_tools_without_end(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.answers = (200, [{"choices": [{"delta": {"tool_calls": [{"index": at_, "id": f"c{at_}", "function": {"name": "look"}}]}}]} for at_ in range(openai_api.MAX_CALLS + 1)])
+    with pytest.raises(MakerError) as seen:
+        begun[0].work(begun[1], How(model="a-model"))
+    assert seen.value.code == "too_much"
+
+
+def test_a_program_on_this_computer_says_why_it_fails(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.answers = (500, {"error": {"message": f"model requires more system memory (9 GiB) than is available, {KEY}"}})
+    with pytest.raises(MakerError, match=r"It says: model requires more system memory \(9 GiB\) than is available, …") as seen:
+        begun[0].work(begun[1], How(model="a-model"))
+    assert seen.value.code == "api_busy"
+
+
+def test_one_that_says_nothing_for_long_is_not_called_unreachable(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(openai_api, "SILENCE", 0.3)
+    stand.answers = (200, "silence")
+    with pytest.raises(MakerError) as seen:
+        begun[0].work(begun[1], How(model="a-model"))
+    assert seen.value.code == "silent" and "choose a faster model" in str(seen.value)
+
+
+@pytest.mark.parametrize("typed", ["sk-…", "sk-one two", "sk-ö"])
+def test_a_key_that_can_not_be_one_says_so_and_is_sent_to_nobody(stand: Stand, begun: tuple[OpenAI, Turn], typed: str) -> None:
+    begun[0].settings.set(openai_key=typed)
+    with pytest.raises(MakerError, match="Copy it once more"):
+        begun[0].work(begun[1], How(model="a-model"))
+    assert stand.asked == []

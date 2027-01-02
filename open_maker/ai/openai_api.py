@@ -38,7 +38,10 @@ AGAIN_AFTER = (1.0, 5.0)  # seconds, when the AI was busy or nobody reached it
 ABOUT_PICTURES = re.compile(r"image|picture|vision|multi.?modal|mmproj", re.IGNORECASE)
 UNSEEN = "The AI didn't take the pictures, so it goes on without them"
 NOT_SEEN = "(There is a picture here that you can't see. Go by the sizes and by `check`. If the person sent it, tell them that you can't see it.)"
+LIST_SECONDS = 15.0  # so long may it take to say which models there are
+SILENCE = 300.0  # seconds without a word. A program on this computer may read the question for minutes before it begins
 MAX_ANSWER = 4_000_000  # at most so many characters taken from an address: nothing longer is an answer that can be kept here
+MAX_CALLS = 100  # tools that it asks for at once
 
 
 class _Again(Exception):
@@ -104,13 +107,13 @@ class OpenAI:
 
         return self.key() is not None or self.base() != USUAL
 
-    def models(self) -> list[dict[str, Any]]:
-        """Which ones this address lists. Asking costs nothing."""
+    def models(self, turn: Turn | None = None) -> list[dict[str, Any]]:
+        """Which ones this address lists. Asking costs nothing. ``turn``: the message that waits for it, and hears Stop."""
 
         if not self.ready():
             return []
         try:
-            says = self._get("/models")
+            says = self._get("/models", turn)
         except Exception:  # noqa: BLE001 - another maker's address, and whatever it answers
             return []
         rows = says.get("data") if isinstance(says, dict) else []
@@ -120,14 +123,21 @@ class OpenAI:
         import httpx2
 
         _not_in_the_open(self.base())
+        key = self.key() or ""
+        if not key.isascii() or not key.isprintable() or " " in key:
+            raise MakerError(409, "key_refused", "There is something in this key that no key has, such as a space or “…”. Copy it once more, and only the key.")
         knows = "" if turn.system_prompt else turn.designs.knows()
         told = turn.system_prompt or instructions(self.plugins, knows)
         messages: list[dict[str, Any]] = [{"role": "system", "content": whole(told)}, _user(turn)]
         try:
-            self._steps(turn, how.model or self._usual(), messages)
-        except httpx2.TransportError as exc:
+            self._steps(turn, how.model or self._usual(turn), messages)
+        except httpx2.RequestError as exc:
             if turn.stopped:
                 return  # then it is no fault that nothing comes any more
+            if isinstance(exc, httpx2.DecodingError):
+                raise _not_understood() from exc
+            if isinstance(exc, httpx2.ReadTimeout):
+                raise MakerError(502, "silent", f"{self._name()} said nothing for {SILENCE / 60:.0f} minutes, so Open Maker stopped waiting. Send it again, or choose a faster model.") from exc
             if turn.said or any(one["status"] != "now" for one in turn.lines):
                 raise MakerError(502, "broke_off", f"The connection to {self._name()} broke off in the middle of the answer. Send it again.") from exc
             raise MakerError(502, "offline", f"{self._name()} could not be reached. Are the address and the port right, and are you online?") from exc
@@ -137,7 +147,7 @@ class OpenAI:
     def _steps(self, turn: Turn, model: str, messages: list[dict[str, Any]]) -> None:
         """The question, then each tool it asked for, until it has said what it wanted — the same way as with a key at Anthropic (``api_key.py``)."""
 
-        if not model:
+        if not model and not turn.stopped:
             raise MakerError(409, "no_model", f"{self._name()} didn't say which models it has. Check the address in the settings, under Your AI, and look again.")
         tools = [
             {"type": "function", "function": {"name": tool["name"], "description": tool["description"], "parameters": tool["input_schema"]}} for tool in turn.tools
@@ -190,14 +200,10 @@ class OpenAI:
                 return _Ended("", "", [])
             came: queue.SimpleQueue[Any] = queue.SimpleQueue()
 
-            def connected(what: str, told: Any) -> None:  # long before the first word: a program on this computer may read the question for minutes
-                if what.endswith((".connect_tcp.complete", ".start_tls.complete")):
-                    turn.on_stop(partial(_hang_up, told["return_value"]))
-
             def listen(came: queue.SimpleQueue[Any] = came) -> None:
                 try:
-                    with httpx2.Client(timeout=httpx2.Timeout(10.0, read=300.0)) as client, client.stream(
-                        "POST", f"{self.base()}/chat/completions", json=_ask(model, messages, tools), headers=self._headers(), extensions={"trace": connected}
+                    with httpx2.Client(timeout=httpx2.Timeout(10.0, read=SILENCE)) as client, client.stream(
+                        "POST", f"{self.base()}/chat/completions", json=_ask(model, messages, tools), headers=self._headers(), extensions=_connected(turn.on_stop)
                     ) as answer:
                         if answer.status_code != 200:
                             raise refused(answer.status_code, _says(next(answer.iter_bytes(MAX_ANSWER), b"")))  # its beginning only: the reason fits before the cap
@@ -235,16 +241,38 @@ class OpenAI:
                 turn.sleep(pause)
         raise AssertionError("the last try always ends the loop")
 
-    def _get(self, path: str) -> Any:
-        """One question that needs no AI, like the list of models. Read up to its cap at most: no list grows over it either."""
+    def _get(self, path: str, turn: Turn | None) -> Any:
+        """One question that needs no AI, like the list of models. Read up to its cap at most: no list grows over it either.
+
+        Somebody else asks. A server that sends one letter at a time would hold up the page, and each of its letters comes in time."""
 
         import httpx2
 
-        _not_in_the_open(self.base())
-        with httpx2.stream("GET", f"{self.base()}{path}", headers=self._headers(), timeout=15.0) as answer:
-            answer.raise_for_status()
-            says = next(answer.iter_bytes(MAX_ANSWER), b"")  # unpacked, and no more of it than that
-        return understood(says.decode("utf-8", "replace"))
+        came: queue.SimpleQueue[Any] = queue.SimpleQueue()
+        lines: list[Callable[[], None]] = []
+
+        def ask() -> None:
+            try:
+                _not_in_the_open(self.base())
+                with httpx2.Client(timeout=LIST_SECONDS) as client, client.stream(
+                    "GET", f"{self.base()}{path}", headers=self._headers(), extensions=_connected(lines.append)
+                ) as answer:
+                    answer.raise_for_status()
+                    came.put(next(answer.iter_bytes(MAX_ANSWER), b""))  # unpacked, and no more of it than that
+            except Exception as exc:  # noqa: BLE001 - raised again where it belongs
+                came.put(exc)
+
+        if turn:
+            turn.on_stop(partial(came.put, b""))
+        threading.Thread(target=ask, name="maker-asks", daemon=True).start()
+        try:
+            found = came.get(timeout=LIST_SECONDS)
+        finally:
+            for hang_up in lines:
+                hang_up()
+        if isinstance(found, Exception):
+            raise found
+        return understood(found.decode("utf-8", "replace"))
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.key()}"} if self.key() else {}
@@ -252,14 +280,14 @@ class OpenAI:
     def _name(self) -> str:
         return "OpenAI" if self.base() == USUAL else "The AI at your address"
 
-    def _usual(self) -> str:
+    def _usual(self, turn: Turn) -> str:
         """The one that answers when nobody chose: the first its own list has. It is asked for that list when nothing was kept yet,
         and what it answers then is kept right away, so the page can show the choice without waiting for the next look."""
 
         kept = (self.settings.get("models") or {}).get(self.id) or []
         if usual := next((one["id"] for one in kept if isinstance(one, dict) and one.get("id")), ""):
             return usual
-        found = self.models()
+        found = self.models(turn)
         if found:
             self.settings.set(models={**(self.settings.get("models") or {}), self.id: found})
         return next((one["id"] for one in found if one["id"]), "")
@@ -354,25 +382,23 @@ def _without_sight(status: int, says: str) -> bool:
 def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any], refused: Callable[[int, str], MakerError | _Again]) -> None:
     """The pieces of one answer, until the end. What it says goes to the page at once; what it wants to use is collected."""
 
-    text, calls, finish, took = "", {}, "", 0
+    text, calls, finish, took, over = "", {}, "", 0, False  # ``took``: only what is kept counts. Many send their thinking along, and that may be long
     for line in lines:
         if turn.stopped:
             came.put(None)
             return
-        took += len(line)
-        if took > MAX_ANSWER:
-            raise MakerError(502, "too_much", "That answer grew bigger than Open Maker can keep here. Ask for less at once.")
         if not line.startswith("data:"):
             continue
         says = line[5:].strip()
         if says == "[DONE]":
+            over = True
             break
         piece = understands(says)
         if not isinstance(piece, dict):
             continue
         if message := piece.get("error"):  # some addresses say their grief in the middle of a 200
             raise refused(500, _says(message))
-        for choice in piece.get("choices") or ():
+        for choice in _rows(piece.get("choices")):
             if not isinstance(choice, dict):
                 continue
             if says := choice.get("finish_reason"):
@@ -382,17 +408,31 @@ def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any], refu
                 continue
             if isinstance(says := delta.get("content"), str) and says:
                 text += says
+                took += len(says)
                 came.put(says)
-            for given in delta.get("tool_calls") or ():
+            for given in _rows(delta.get("tool_calls")):
                 if not isinstance(given, dict):
                     continue
                 where = given.get("index")
                 one = calls.setdefault(int(where) if isinstance(where, int) else len(calls), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
                 one["id"] = str(given.get("id") or one["id"])
-                if part := given.get("function"):
-                    one["function"]["name"] += str(part.get("name") or "")
-                    one["function"]["arguments"] += str(part.get("arguments") or "")
+                for name in ("name", "arguments"):
+                    if isinstance(part := given.get("function"), dict) and isinstance(part.get(name), str):
+                        one["function"][name] += part[name]
+                        took += len(part[name])
+        if took > MAX_ANSWER or len(calls) > MAX_CALLS:
+            raise MakerError(502, "too_much", "That answer grew bigger than Open Maker can keep here. Ask for less at once.")
+    if not finish and not over:  # the line just ended. Half a program must not be drawn as if it were whole
+        raise MakerError(502, "broke_off", "The connection to the AI broke off in the middle of the answer. Send it again.") if text or calls else _not_understood()
     came.put((finish, text, [one for _, one in sorted(calls.items()) if one["id"] or one["function"]["name"]]))
+
+
+def _rows(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _not_understood() -> MakerError:
+    return MakerError(502, "not_understood", "What came back from this address is no answer of an AI. Is the address right? Many end with /v1. You find it in the settings, under Your AI.")
 
 
 def _refused(status: int, says: str, name: str, key: str) -> MakerError | _Again:
@@ -409,7 +449,7 @@ def _refused(status: int, says: str, name: str, key: str) -> MakerError | _Again
     if status == 429:
         return MakerError(429, "key_limit", f"Your key has reached a limit at {name}. Wait a moment and send it again.")
     if status >= 500:
-        return _Again(MakerError(502, "api_busy", f"{name} has too much to do at the moment. Your key is fine. Send it again in a minute."))
+        return _Again(MakerError(502, "api_busy", f"{name} has too much to do at the moment, or something went wrong there. " + (f"It says: {says}" if says else "Send it again in a minute.")))
     return MakerError(502, "api_failed", f"{name} didn't take this. It says: {says}" if says else f"{name} didn't take this, and gave no reason ({status}).")
 
 
@@ -431,6 +471,12 @@ def _says(said: Any) -> str:
                 return part
         return ""  # junk of no use to anybody: better no reason than a heap of braces
     return str(said or "")
+
+
+def _connected(do: Callable[[Callable[[], None]], Any]) -> dict[str, Any]:
+    """``do`` gets what hangs up, as soon as there is a line. That is long before the first word: a program on this computer may read the question for minutes."""
+
+    return {"trace": lambda what, told: do(partial(_hang_up, told["return_value"])) if what.endswith((".connect_tcp.complete", ".start_tls.complete")) else None}
 
 
 def _hang_up(line: Any) -> None:
