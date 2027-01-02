@@ -22,8 +22,13 @@ MACHINE = "Desk fine nozzle"
 
 
 def saved(path: Path, data: dict[str, Any]) -> None:
+    """Always later than what was there. On Linux two quick saves can get the same time, and then the second isn't noticed."""
+
     path.parent.mkdir(parents=True, exist_ok=True)
+    before = path.stat().st_mtime_ns if path.exists() else 0
     path.write_text(json.dumps(data), encoding="utf-8")
+    if path.stat().st_mtime_ns <= before:
+        os.utime(path, ns=(before + 1_000_000, before + 1_000_000))
 
 
 def vendor(root: Path, name: str, width: int = 190) -> None:
