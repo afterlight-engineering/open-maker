@@ -319,7 +319,7 @@ class AIs:
         if OURS in self.all:
             self.ours.safe.again()
         here, now = [known for known in self.known.values() if known.command()], time.monotonic()
-        ready = [*(known.id for known in here), *(["api-key"] if self.key.key() else []), *(["openai"] if self.openai.ready() else []), *([OURS] if OURS in self.all and self.ours.key() else [])]
+        ready = [*(known.id for known in here), *(["api-key"] if self.key.key() else []), *(["openai"] if self.openai.id in self.all and self.openai.ready() else []), *([OURS] if OURS in self.all and self.ours.key() else [])]
         due = [id_ for id_ in ready if now - self._asked.get(id_, -ASK_AGAIN) >= ASK_AGAIN]
         self._asking.update(id_ for id_ in due if id_ not in (self.settings.get("models") or {}))
         with ThreadPoolExecutor(max_workers=8) as asking:

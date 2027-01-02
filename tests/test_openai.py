@@ -611,3 +611,27 @@ def test_a_key_that_can_not_be_one_says_so_and_is_sent_to_nobody(stand: Stand, b
     with pytest.raises(MakerError, match="Copy it once more"):
         begun[0].work(begun[1], How(model="a-model"))
     assert stand.asked == []
+
+
+# On a server
+
+
+def test_on_a_server_nobody_makes_it_ask_an_address(stand: Stand, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It stands in a network that is not theirs. Neither what somebody sends, nor what was kept, nor what the server itself knows has it ask."""
+
+    monkeypatch.setenv("OPEN_MAKER_HOSTED", "1")
+    monkeypatch.setenv("OPEN_MAKER_OWN_KEY", "1")
+    monkeypatch.setenv("OPENAI_BASE_URL", at(stand))
+    settings = Settings(tmp_path / "settings")
+    settings.set(ai="openai", openai_base=at(stand), openai_key=KEY)
+    ais = AIs(settings, Plugins(settings), None, None)  # type: ignore[arg-type]
+    for given in ({"id": "openai", "base": at(stand)}, {"id": "openai", "api_key": KEY}, {"id": "openai"}):
+        with pytest.raises(MakerError, match="does not know this AI"):
+            ais.change(given)
+    with pytest.raises(MakerError, match="does not know this AI"):
+        ais.test("openai")
+    ais.anew("openai")
+    ais.look()
+    assert [one["id"] for one in ais.describe()] == ["api-key"] and ais.chosen() == "api-key" and stand.asked == []
+    ais.change({"base": at(stand, "/else")})  # for the one that is there, an address means nothing
+    assert settings.get("openai_base") == at(stand)
