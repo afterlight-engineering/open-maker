@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from io import BytesIO
 from pathlib import Path
@@ -71,6 +72,32 @@ def engine(maker: Maker) -> Review:
 
 def sliced(maker: Maker) -> dict:
     return maker.post(f"{PRINT}/slice", {"design": a_block(maker, 25, 15, 10).id, "number": 1})
+
+
+def test_a_slice_waits_for_whoever_only_looks_at_the_slicer(maker: Maker, engine: Review) -> None:
+    """Another window that opens Prepare asks for its version, outside the queue."""
+
+    entered, go = threading.Event(), threading.Event()
+    here = engine.here
+
+    def slowly() -> dict:
+        entered.set()
+        assert go.wait(8)
+        return here()
+
+    request = {"design": a_block(maker, 25, 15, 10).id, "number": 1, "background": True}
+    engine.here = slowly
+    looks = threading.Thread(target=maker.post, args=(f"{PRINT}/open", {"slicer": "OrcaSlicer"}), daemon=True)
+    looks.start()
+    assert entered.wait(5)
+    ticket = maker.post(f"{PRINT}/slice", request)
+    time.sleep(0.3)
+    assert maker.post(f"{PRINT}/status", ticket)["state"] == "running"
+    with pytest.raises(MakerError, match="busy"):  # who looks doesn't wait, and the page asks again
+        maker.post(f"{PRINT}/open", {"slicer": "OrcaSlicer"})
+    go.set()
+    until(lambda: not maker.slicing.jobs.busy)
+    assert maker.post(f"{PRINT}/status", ticket)["state"] == "done"
 
 
 def test_a_slice_that_was_left_ends_and_never_replaces_the_saved_file(maker: Maker, engine: Review) -> None:

@@ -149,11 +149,10 @@ function InSlicers({ onTake }: { onTake: (wanted: PrinterWanted) => void }) {
 
 function OwnSizes({ onTake }: { onTake: (wanted: PrinterWanted) => void }) {
   const [typed, setTyped] = useState({ Wide: "", Deep: "", High: "" });
-  const [enclosed, setEnclosed] = useState(false);
   const size = Object.values(typed).map((one) => Number(one.trim().replace(",", ".")));
   const use = (event: FormEvent) => {
     event.preventDefault();
-    onTake(enclosed ? { size, enclosed } : { size });
+    onTake({ size });
   };
   return (
     <form className="own-printer-sizes" onSubmit={use}>
@@ -163,7 +162,6 @@ function OwnSizes({ onTake }: { onTake: (wanted: PrinterWanted) => void }) {
         ))}
         <button type="submit" className="strong" disabled={!size.every((one) => one > 0)}>Use it</button>
       </div>
-      <label className="printer-enclosure"><input type="checkbox" checked={enclosed} onChange={(event) => setEnclosed(event.target.checked)} /> Enclosed printer</label>
     </form>
   );
 }

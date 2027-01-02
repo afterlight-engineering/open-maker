@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from .plugs import Installed
 
 ANSWER_SECONDS = 10.0
+SLICE_SECONDS = 300.0  # as long as a slicer of our own may take
 MAX_LINE = 8 * 1024 * 1024
 _VERSION = "2025-11-25"
 _VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", _VERSION}
@@ -74,17 +75,17 @@ class Client:
             self.close()
             raise
 
-    def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    def call(self, tool: str, arguments: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
         with self._calling:
             # The session can already be closed while the peer is still starting.
             if self._id == 0:
                 self._initialize()
-            result = self._ask("tools/call", {"name": tool, "arguments": arguments})
+            result = self._ask("tools/call", {"name": tool, "arguments": arguments}, timeout=timeout)
         if result.get("isError") is True:
             raise MakerError(422, "printing_plugin_refused", f"The {self._what} plugin couldn't do that.")
         return result
 
-    def _ask(self, method: str, params: dict[str, Any], *, reply: bool = True) -> dict[str, Any]:
+    def _ask(self, method: str, params: dict[str, Any], *, reply: bool = True, timeout: float | None = None) -> dict[str, Any]:
         if self._closed:
             raise Unseen(self._what)
         self._id += 1
@@ -93,7 +94,7 @@ class Client:
         answers: queue.Queue[dict[str, Any] | None] = queue.Queue(maxsize=1)
         threading.Thread(target=self._read, args=(id_, sent, reply, answers), name="maker-print-plugin", daemon=True).start()
         try:
-            response = answers.get(timeout=self._timeout)
+            response = answers.get(timeout=timeout or self._timeout)
         except queue.Empty:
             response = None
         if response is None or self._closed:

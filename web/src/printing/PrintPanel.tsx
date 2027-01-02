@@ -585,7 +585,7 @@ export function PrintPanel({ onPlugins, reviewing = false, chatSetup, aiReady, p
     (needsLayout && "This plugin takes one STL. Choose OrcaSlicer or Bambu Studio for separate parts, or download the 3MF.");
   const panel = (
     <section className="print-panel" aria-label="Prepare a print">
-      {issue ? <p role="alert">{issue}</p> : null}
+      {issue ? <p role="alert">{issue} {issue === layoutPlates.problem && layoutPlates.retry ? <button type="button" className="link" onClick={layoutPlates.retry}>Try again</button> : null}</p> : null}
       {!slicers && !problem ? <SliceLoading label="Looking for slicers…" /> : null}
       {!plan.pending && step === "choose" && !!slicer && setups.length > 0 && <Choice label="Printer profile"
         disabled={choosing} value={profileProblem ? "invalid" : loaded?.name ?? preferred?.name ?? ""} placeholder="Choose a profile"

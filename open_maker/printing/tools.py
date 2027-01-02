@@ -8,7 +8,7 @@ from ..engine.geometry import is_number
 from ..words import understood
 from .result import text, whole
 from .sockets import ErrorKind, Feature, State, Unseen, bad_answer
-from .stdio import Client
+from .stdio import SLICE_SECONDS, Client
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,7 +36,7 @@ class _Tools:
         tool = self.calls.get(operation)
         if tool is None:
             raise bad_answer()
-        return self.client.call(tool, arguments)
+        return self.client.call(tool, arguments, SLICE_SECONDS if operation == "slice" else None)
 
     def _value(self, operation: str, **arguments: Any) -> Any:
         answer = self._call(operation, **arguments)

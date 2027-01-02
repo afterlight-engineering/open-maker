@@ -74,16 +74,19 @@ class Start(NamedTuple):
 
 
 @contextmanager
-def plate(data: bytes, name: str) -> Iterator[tuple[IO[bytes], int]]:
+def plate(data: bytes, name: str, most: int = 0) -> Iterator[tuple[IO[bytes], int]]:
+    """``most``: for who doesn't draw all of it, a file may be larger."""
+
+    most = most or MAX_BYTES
     try:
-        if len(data) > MAX_BYTES:
+        if len(data) > most:
             raise _size()
         if name.lower().endswith(".3mf"):
             with ZipFile(BytesIO(data)) as archive:
                 plates = [member for member in archive.infolist() if PLATE.fullmatch(member.filename)]
                 if len(plates) != 1 or not plates[0].file_size:
                     raise _unsupported()
-                if plates[0].file_size > MAX_BYTES:
+                if plates[0].file_size > most:
                     raise _size()
                 with archive.open(plates[0]) as handle:
                     yield handle, plates[0].file_size

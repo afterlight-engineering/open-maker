@@ -52,6 +52,16 @@ def _deposits(position: toolpaths.Plot, move: bytes) -> bool | None:
 
 
 def check(data: bytes, name: str, summary: dict[str, Any]) -> dict[str, Any]:
+    """A file that is too large for that stays what it is: one that was sliced well, and only isn't compared."""
+    try:
+        return _check(data, name, summary)
+    except MakerError as exc:
+        if exc.code != "preview_size":
+            raise
+        return {"status": "incomplete", "issues": ["too_large"], "settings": {}, "layers": summary["layers"], "extruding_layers": 0}
+
+
+def _check(data: bytes, name: str, summary: dict[str, Any]) -> dict[str, Any]:
     """Read the whole plate for CRC. Retain only numeric settings and one deposition height per layer."""
     config: dict[str, bytes] = {}
     in_block = finished = uncertain = False

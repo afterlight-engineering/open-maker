@@ -52,8 +52,9 @@ function useDetail(job: string | undefined, layer: number | undefined) {
   const [detail, setDetail] = useState<{ job: string; layer: number; data?: SliceLayer; commands?: Command[] | undefined; error?: string; expired?: boolean }>();
   const active = detail && detail.job === job && detail.layer === layer ? detail : undefined;
   const loaded = active?.data;
+  const failed = !!active?.error;
   useEffect(() => {
-    if (!job || !layer || loaded) return;
+    if (!job || !layer || loaded || failed) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void ask<{ layers: [SliceLayer]; commands?: Command[] }>(`/api/printing?preview=${encodeURIComponent(job)}&layer=${layer}`, undefined, controller.signal).then(
@@ -62,9 +63,9 @@ function useDetail(job: string | undefined, layer: number | undefined) {
       );
     }, 160);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [job, layer, loaded]);
+  }, [job, layer, loaded, failed]);
   // Never show commands from another file while the selected layer loads.
-  return { active, displayed: detail?.job === job && layer ? detail : undefined };
+  return { active, displayed: detail?.job === job && layer ? detail : undefined, retry: () => setDetail(undefined) };
 }
 
 export function useSliceInspection(job: string | undefined, colour: string | undefined, batch?: string) {
@@ -80,13 +81,14 @@ export function useSliceInspection(job: string | undefined, colour: string | und
   const [result, setResult] = useState<Result>();
   // Returning from the design should keep the inspected layer, filters and path position.
   const loaded = result && "view" in result ? result.job : undefined;
+  const failed = result && "error" in result ? result.job : undefined;
   useEffect(() => {
     if (!batch || result?.job !== job || !result || !("view" in result)) return;
     const { layer, progress, only, byFeature, hidden, code } = result.view;
     positions.current.set(result.job, { layer, progress, only, byFeature, hidden, code });
   }, [batch, job, result]);
   useEffect(() => {
-    if (!job || job === loaded) return;
+    if (!job || job === loaded || job === failed) return;
     const controller = new AbortController();
     void ask<{ layers: SliceLayer[]; endings?: Ending[]; stride?: number }>(`/api/printing?preview=${encodeURIComponent(job)}`, undefined, controller.signal).then(
       ({ layers, endings, stride = 1 }) => {
@@ -102,12 +104,12 @@ export function useSliceInspection(job: string | undefined, colour: string | und
       (error: unknown) => { if (!controller.signal.aborted) setResult({ job, ...failure(error) }); },
     );
     return () => controller.abort();
-  }, [job, loaded]);
+  }, [job, loaded, failed]);
   const found = result?.job === job ? result : undefined;
   const view = found && "view" in found ? found.view : undefined;
   // The overview includes every stride-th layer and always the top layer.
   const wanted = view && view.layer !== view.layers.length && view.layer % view.stride ? view.layer : undefined;
-  const { active: detail, displayed } = useDetail(job, view?.code ? view.layer : wanted);
+  const { active: detail, displayed, retry: again } = useDetail(job, view?.code ? view.layer : wanted);
   const layers = view?.layers;
   const overviewRoles = useMemo(() => [...new Set(layers?.flatMap((one) => Object.keys(one.paths)))].sort(), [layers]);
   // A skipped layer gets its own draw buffers. Never re-upload the overview just to
@@ -122,7 +124,8 @@ export function useSliceInspection(job: string | undefined, colour: string | und
       ? { ...previous, view: { ...previous.view, ...change } } : previous);
   };
   const expired = detail?.expired || (found && "expired" in found && found.expired);
-  return { view, expired, roles, overviewRoles, overlay, current, visible, commands: displayed?.commands, commandLayer: displayed?.layer, codeError: detail?.error, filament: view?.byFeature ? undefined : colour, error: found && "error" in found ? found.error : undefined, update };
+  const retry = () => { setResult((before) => before && "error" in before ? undefined : before); again(); };
+  return { retry, view, expired, roles, overviewRoles, overlay, current, visible, commands: displayed?.commands, commandLayer: displayed?.layer, codeError: detail?.error, filament: view?.byFeature ? undefined : colour, error: found && "error" in found ? found.error : undefined, update };
 }
 
 function pathsThrough(moves: SliceLayer["moves"], progress: number) {
@@ -235,7 +238,7 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
   const pending = view && inspection.commandLayer !== view.layer;
   const ending = pending && view.progress === 100 ? view.endings?.[view.layer - 1] : undefined;
   const panel = view?.code && <GcodePanel layer={ending ? view.layer : inspection.commandLayer ?? view.layer}
-    pending={!!pending} ending={ending} commands={inspection.commands} error={inspection.codeError}
+    pending={!!pending} ending={ending} commands={inspection.commands} error={inspection.codeError} retry={inspection.retry}
     segment={Array.from(inspection.visible.values()).reduce((a, b) => a + b, 0)}
     move={move} close={() => update({ code: false })} />;
   return <>
@@ -243,7 +246,7 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
     {batch && batch.plates.length > 1 && <ReviewPlates batch={batch} />}
     <div className="slice-tools" role="toolbar" aria-label="Sliced preview">
       {view && current ? <>
-        {inspection.codeError && !view.code && <p className="card hint" role="alert">{inspection.codeError}</p>}
+        {inspection.codeError && !view.code && <p className="card hint" role="alert">{inspection.codeError} <button type="button" className="link" onClick={inspection.retry}>Try again</button></p>}
         {view.stride > 1 && !view.only && <p className="card hint sampled-preview" role="status" aria-label="Sampled preview">
           Showing every {view.stride} layers. Pause on a layer for full detail.
         </p>}
@@ -272,7 +275,7 @@ export function SlicePreview({ inspection, views, source, codeHost, compact }: P
           </button>}
         </div>
       </> : <div className="card bar slice-actions">
-        {error ? <p role="alert">{error}</p> : <div className="loading-layers" role="status">
+        {error ? <p role="alert">{error} {inspection.expired ? null : <button type="button" className="link" onClick={inspection.retry}>Try again</button>}</p> : <div className="loading-layers" role="status">
           <b>Loading layers…</b>
           <progress aria-label="Loading layers" />
         </div>}

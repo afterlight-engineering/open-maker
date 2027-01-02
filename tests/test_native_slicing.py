@@ -349,6 +349,18 @@ def test_native_volume_is_a_copy_of_the_factory_dimensions(tmp_path: Path) -> No
     assert native.nozzle(MODEL) == 0.6
 
 
+def test_a_large_file_has_more_time_to_be_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Else a slice that went well would be thrown away on a slow computer."""
+
+    code = START + (b"; " + b"x" * 97 + b"\n") * 30_000 + MOVE + END  # three million bytes
+    with zipfile.ZipFile(tmp_path / "large.3mf", "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr(toolpath.GCODE, code)
+    clock = iter(range(0, 10**6, 2))  # two seconds for each look: 61 in all
+    monkeypatch.setattr(toolpath.time, "monotonic", lambda: next(clock) * 1.03)
+    with zipfile.ZipFile(tmp_path / "large.3mf") as file:
+        toolpath.verify(file, 1, 1, lambda: False)
+
+
 def test_single_object_needs_a_complete_toolpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     model = save.three_mf([Part("Base", box_of((0, 0, 0), (35, 24, 5)))], "Test")
     file = tmp_path / "plate.3mf"

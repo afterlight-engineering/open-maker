@@ -81,6 +81,16 @@ test("shows the chosen colour without passing unsupported options to plugins", a
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("says what to do when a plugin refuses a setup", async () => {
+  const { fetch } = fixture();
+  const original = fetch.getMockImplementation()!;
+  fetch.mockImplementation((path, options) => path.endsWith("/slice")
+    ? Promise.resolve(Response.json({ ok: false, error: { code: "printing_plugin_refused", message: "The slicer plugin couldn’t do that." } }, { status: 422 })) : original(path, options));
+  render(<PrintPanel {...props} />);
+  await click("Slice");
+  expect(await screen.findByText(/Choose a matching printer and filament profile in the slicer/)).toBeVisible();
+});
+
 test("printer choices allow local slicing for either printer profile", async () => {
   fixture();
   render(<PrintPanel {...props} />);

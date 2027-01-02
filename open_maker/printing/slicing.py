@@ -74,6 +74,9 @@ class _Request:
     guard: Callable[[], None] | None = None
 
 
+LOOKS = 60  # seconds: longer than a slicer takes to say its version
+
+
 class Slicing:
     def __init__(self, maker: Maker) -> None:
         self.maker = maker
@@ -161,7 +164,7 @@ class Slicing:
         self._check_review(item)
         name = item.result["filename"]
         if gcode and name.endswith(".3mf"):
-            with toolpaths.plate(item.data, name) as (source, length):
+            with toolpaths.plate(item.data, name, toolpath.MAX_UNPACKED) as (source, length):
                 yield name.removesuffix(".3mf"), source, length
         else:
             with BytesIO(item.data) as source:
@@ -364,7 +367,7 @@ class Slicing:
                     raise MakerError(422, "slice_layout", "Choose an installed slicer to arrange objects.")
                 if external and not self.maker.slicers.native(setup["slicer"]):
                     raise agent.changed()
-                with self.maker.slicers.open(setup["slicer"], design, native_only=external) as session:
+                with self.maker.slicers.open(setup["slicer"], design, native_only=external, waits=0 if one else LOOKS) as session:
                     progress.ends = session.close
                     if one:
                         one.session = session
@@ -391,7 +394,7 @@ class Slicing:
                 return self.outputs.publish(result)
             except (MakerError, OSError) as exc:
                 if one:
-                    return {"supports": None, "later": one.later}
+                    return {"supports": None, "later": one.later or (isinstance(exc, MakerError) and exc.code == "slicer_busy")}
                 if isinstance(exc, MakerError):
                     raise
                 raise MakerError(422, "slice_failed", "The slicer could not read or save the plate. Try again.") from exc

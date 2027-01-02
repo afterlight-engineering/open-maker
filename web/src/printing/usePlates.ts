@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ask } from "../api/client";
 import { arrange } from "./arrange";
 import { said } from "../state";
+import { whenAvailable } from "./usePrinting";
 
 type Size = [number, number, number];
 type Placement = { name: string; plate: number; center: Size; axes: number[]; size?: Size; offset?: [number, number] };
@@ -44,23 +45,31 @@ interface Plate {
 
 type Listing = { plates: Plate[]; nozzle?: number; arrangement?: Arrangement };
 
+/** So long a size may still change, for example while an arrow key is held, before the server is asked for plates again. */
+const SETTLES = 200;
+
 export function usePlates(settings: object | null, paused: boolean) {
   const query = settings && JSON.stringify(settings);
-  const [result, setResult] = useState<Listing & { query: string; selected?: Plate; problem?: string }>();
+  const [result, setResult] = useState<Listing & { query: string; selected?: Plate; problem?: string; failed?: boolean }>();
+  const asked = useRef(false);
   const current = query && result?.query === query ? result : undefined;
   useEffect(() => {
     if (!query || paused || current) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void ask<Listing>("/api/printing/plates", JSON.parse(query), signal).then((listing) => {
-      const { plates } = listing;
-      if (!signal.aborted) setResult({ query, ...listing, selected: plates[0], problem: plates.length ? "" : "No parts fit on this printer." });
-    }).catch((error: unknown) => { if (!signal.aborted) setResult({ query, plates: [], problem: said(error) }); });
-    return () => controller.abort();
+    const timer = window.setTimeout(() => {
+      asked.current = true;
+      void whenAvailable(() => ask<Listing>("/api/printing/plates", JSON.parse(query), signal), signal).then((listing) => {
+        const { plates } = listing;
+        if (!signal.aborted) setResult({ query, ...listing, selected: plates[0], problem: plates.length ? "" : "No parts fit on this printer." });
+      }).catch((error: unknown) => { if (!signal.aborted) setResult({ query, plates: [], problem: said(error), failed: true }); });
+    }, asked.current ? SETTLES : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, paused, current]);
   return {
     nozzle: current?.nozzle, loading: !!query && !paused && !current, problem: current?.problem, plates: current?.plates, selected: current?.selected,
     arrangement: current?.arrangement,
+    retry: current?.failed ? () => setResult(undefined) : undefined,
     choose: useCallback((plate: number) => {
       if (current) setResult({ ...current, selected: current.plates.find((one) => one.plate === plate) });
     }, [current]),

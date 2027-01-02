@@ -55,6 +55,7 @@ export function FileCheck({ slice, note, retry, provider }: {
     unexpected_support: "Support paths were found with supports turned off.",
     layer_count: `Expected ${slice.layers} layers, found ${report.layers}.`,
     layer_spacing: `Measured ${report.layer_step_mm} mm between layers. Check the layer height.`,
+    too_large: "This file is too large to compare it with the settings.",
     settings_missing: "Some settings couldn’t be compared.",
     layers_missing: "No layer markers found.",
     spacing_unknown: "Couldn’t confirm a uniform layer height.",

@@ -74,6 +74,7 @@ class Registry:
         self._builtins = discover() if discover else builtins or {}
         self._active: dict[str, Session | None] = {}
         self._lock = threading.Lock()
+        self._free = threading.Condition(self._lock)
         self._closed = False
         plugins.printing_changed = self.changed
 
@@ -101,10 +102,13 @@ class Registry:
         return listed + [{"id": name, "allowed": item.allowed} for name, item in self._plugins.printing().items() if name not in builtins]
 
     @contextmanager
-    def open(self, name: str, design: Design | None = None, *, native_only: bool = False) -> Iterator[Session]:
+    def open(self, name: str, design: Design | None = None, *, native_only: bool = False, waits: float = 0) -> Iterator[Session]:
+        """``waits``: so many seconds for somebody who only looks at this slicer at the moment, such as another window that asks its version."""
+
         if not isinstance(name, str):
             raise MakerError(422, "choose_slicer", "Choose a slicer.")
         with self._lock:
+            self._free.wait_for(lambda: self._closed or name not in self._active, waits)
             if self._closed:
                 raise Unseen()
             if name in self._active:
@@ -150,6 +154,7 @@ class Registry:
             finally:
                 with self._lock:
                     del self._active[name]
+                    self._free.notify_all()
 
     def changed(self, name: str) -> None:
         with self._lock:
@@ -160,6 +165,7 @@ class Registry:
     def close(self) -> None:
         with self._lock:
             self._closed = True
+            self._free.notify_all()
             sessions = [active for active in self._active.values() if active]
         for session in sessions:
             session.close()

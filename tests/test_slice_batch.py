@@ -24,6 +24,7 @@ from test_slicing_plates import bridge
 from open_maker.engine import Drawing
 from open_maker.engine.errors import MakerError
 from open_maker.engine.geometry import binary_stl
+from open_maker.printing import toolpaths
 from open_maker.printing.jobs import Artifacts
 from open_maker.printing.registry import Registry
 from open_maker.printing.saved import SavedSlice
@@ -481,6 +482,29 @@ def test_temporary_design_folder_does_not_clear_the_usual_one(maker: Maker, engi
         temporary.folder.close()
         temporary.slicing.close()
         temporary.engine.close()
+
+
+def test_a_file_that_is_too_large_to_compare_is_still_a_file(maker: Maker, engine: Plates, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(toolpaths, "MAX_BYTES", 300)
+    made = sliced(maker)
+    assert made["saved"] and made["readback"]["status"] == "incomplete" and made["readback"]["issues"] == ["too_large"]
+    with maker.slicing.download(made["job"], gcode=True) as (name, file, _):
+        assert name.endswith(".gcode") and CODE in file.read()
+    with pytest.raises(MakerError, match="too large to preview"):
+        maker.slicing.preview(made["job"], None)
+
+
+@pytest.mark.parametrize("damage", ["{", "[]", '{"archive": true}'])
+def test_after_a_damaged_receipt_slices_are_saved_again(maker: Maker, engine: Plates, damage: str) -> None:
+    first = sliced(maker)
+    folder, = maker.designs.folder.glob("*/1")
+    saved, (receipt,) = (folder / "sliced.gcode.3mf").read_bytes(), maker.settings.folder.glob("slices/*/latest.json")
+    receipt.write_text(damage, encoding="utf-8")
+    again = maker.post(f"{PRINT}/slice", {"design": first["design"], "number": 1, "process": {"wall_loops": 5}})
+    assert again["saved"] and (folder / "sliced.gcode.3mf").read_bytes() != saved
+    kept, = folder.glob("sliced.before-*.gcode.3mf")  # nobody can say any more whose that was
+    assert kept.read_bytes() == saved
+    assert maker.post(f"{PRINT}/status", {"design": first["design"], "number": 1, "saved": again["saved"]})["state"] == "done"
 
 
 def test_sweep_leaves_unrelated_files_and_damaged_receipts_alone(maker: Maker, engine: Plates) -> None:

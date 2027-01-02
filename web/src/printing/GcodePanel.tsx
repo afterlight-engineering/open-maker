@@ -26,10 +26,11 @@ interface Props {
   commands: Command[] | undefined;
   segment: number;
   error: string | undefined;
+  retry?: () => void;
   close: () => void;
 }
 
-export function GcodePanel({ layer, commands: full, segment, error, move, pending = false, ending, close }: Props) {
+export function GcodePanel({ layer, commands: full, segment, error, retry, move, pending = false, ending, close }: Props) {
   const commands = ending?.moves ?? full;
   const index = ending ? ending.moves.length - 1 : pending ? -1 : commandAt(commands ?? [], segment);
   const count = commands?.length ?? 0;
@@ -73,7 +74,7 @@ export function GcodePanel({ layer, commands: full, segment, error, move, pendin
           <span>{line}</span><code>{text}</code>
         </li>;
       })}
-    </ol> : <p className="hint">{error || (commands ? "No moves on this layer." : "Reading G-code…")}</p>}
+    </ol> : <p className="hint">{error ? <>{error} {retry && <button type="button" className="link" onClick={retry}>Try again</button>}</> : commands ? "No moves on this layer." : "Reading G-code…"}</p>}
     <label className="slice-progress">
       <span><b>Move in layer {layer}</b><output aria-hidden="true">{pending && !ending ? "…" : `${position} / ${total}`}</output></span>
       <Slider min={0} max={total} value={position} aria-label={`Move in layer ${layer}`}

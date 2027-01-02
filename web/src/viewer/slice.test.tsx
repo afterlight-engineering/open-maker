@@ -206,6 +206,19 @@ it.each(["unknown_slice", "slice_preview"])("reports only an expired job to the 
   expect(onExpired).toHaveBeenCalledTimes(code === "unknown_slice" ? 1 : 0);
 });
 
+it("loads the layers again when somebody asks for it, and not by itself", async () => {
+  const layers = [0.2, 0.4].map((height) => ({ height, paths: {}, moves: [] }));
+  const asked = vi.fn(async () => Response.json({ ok: false, error: { code: "slice_preview", message: "Preview unavailable" } }, { status: 409 }));
+  vi.stubGlobal("fetch", asked);
+  render(<Stage {...stage} sliced={{ job: "one", plate: [200, 200, 200] }} />);
+  const again = await screen.findByRole("button", { name: "Try again" });
+  expect(asked).toHaveBeenCalledOnce();
+  asked.mockImplementation(async () => Response.json({ ok: true, data: { layers } }));
+  fireEvent.click(again);
+  expect(await screen.findByRole("slider", { name: "Layer" })).toHaveValue("2");
+  expect(asked).toHaveBeenCalledTimes(2);
+});
+
 it("restores the inspected layer when returning to a plate in the same batch", async () => {
   const layers = [0.2, 0.4, 0.6].map((height) => ({ height, paths: {}, moves: [] }));
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, data: { layers } })));

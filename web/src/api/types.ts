@@ -112,7 +112,7 @@ export type ListedPrinter = Printer & {
 };
 
 /** One from the list, one by its size, or none: for a design that means the one for all designs again. */
-export type PrinterWanted = { name: string } | Printer | { size: number[]; enclosed?: boolean } | { none: true };
+export type PrinterWanted = { name: string } | Printer | { size: number[] } | { none: true };
 
 export interface FoundInSlicers {
   found: (Printer & { slicer: string })[];

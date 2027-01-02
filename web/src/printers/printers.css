@@ -8,4 +8,3 @@
 .my-printer .found { display: flex; align-items: center; justify-content: space-between; gap: var(--x12); margin-bottom: var(--x8); }
 .my-printer .one-line input { width: 100%; }
 
-.printer-enclosure { display: flex; align-items: center; gap: var(--x6); width: fit-content; margin-top: var(--x8); }

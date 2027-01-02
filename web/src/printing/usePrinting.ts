@@ -188,7 +188,7 @@ export function usePrinting(design: string, number: number, colour: string, cata
     } catch (error) {
       if (!signal.aborted) {
         if (tracking.current) forgetSlice(design, number, tracking.current);
-        setProblem(!native && error instanceof Trouble && error.code === "plugin_refused"
+        setProblem(!native && error instanceof Trouble && error.code === "printing_plugin_refused"
           ? "Choose a matching printer and filament profile in the slicer, then try again." : said(error));
         setStep("settings");
       }

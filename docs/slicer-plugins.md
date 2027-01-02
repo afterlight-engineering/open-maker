@@ -58,7 +58,7 @@ The [local slicing API](local-slicing.md) accepts a saved design and plate numbe
 
    Write the output on each call. Open Maker rejects an unchanged file left in the job folder by an earlier slice. The file must be nonempty, have at least one layer and report no more time for supports than for the whole print. The adapter is responsible for the contents and the settings actually used. A model 3MF and a sliced 3MF are different files.
 
-Use MCP structured content, wrapping a scalar in `{"value": ...}`, or one text item containing JSON. A call times out after ten seconds. Open Maker never retries a failed call automatically.
+Use MCP structured content, wrapping a scalar in `{"value": ...}`, or one text item containing JSON. A call times out after ten seconds, and `slice` after five minutes. Open Maker never retries a failed call automatically.
 
 ## Try the contract
 

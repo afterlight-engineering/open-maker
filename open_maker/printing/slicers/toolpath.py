@@ -11,7 +11,7 @@ from ...engine.errors import MakerError
 GCODE = "Metadata/plate_1.gcode"
 MAX_LINE = 64 * 1024
 MAX_UNPACKED = 512 * 1024**2
-SECONDS = 60
+SECONDS = 60  # and one more for each million bytes: a slow computer reads two or three in that time
 
 _LABEL = re.compile(rb"; start printing object, unique label id: ([0-9]{1,20})")
 _ORCA = re.compile(rb"; printing object .+ id:([0-9]+) copy 0")
@@ -34,7 +34,7 @@ def check_archive(archive: ZipFile) -> None:
 def verify(archive: ZipFile, expected: int, layers: int, cancelled: Callable[[], bool]) -> None:
     """Count only objects that actually receive extrusion, never purge lines or labels alone."""
     check_archive(archive)
-    deadline = time.monotonic() + SECONDS
+    deadline = time.monotonic() + SECONDS + archive.getinfo(GCODE).file_size / 1e6
     # This is the slicer's file-format checksum, used only to detect incomplete exports.
     digest = hashlib.md5(usedforsecurity=False)
     seen: dict[str, set[int]] = {}

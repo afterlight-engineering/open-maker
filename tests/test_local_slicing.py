@@ -252,6 +252,28 @@ def test_a_comparison_of_supports_gives_way_to_whoever_wants_the_slicer(maker: M
     assert maker.post("/api/check/supports", {**request, "slicer": "OrcaSlicer"})["supports"]["seconds"] == 120  # that it was ended is not kept
 
 
+def test_a_comparison_comes_back_later_while_somebody_looks_at_the_slicer(maker: Maker, engine: Local) -> None:
+    """Another window asks for its version, outside the queue. A slice waits for that, and this one doesn't hold up anybody."""
+
+    request = {**a_bridge(maker), "slicer": "OrcaSlicer"}
+    with maker.slicers.open("OrcaSlicer"):
+        begun = time.monotonic()
+        assert maker.post("/api/check/supports", request) == {"supports": None, "later": True}
+        assert time.monotonic() - begun < 2 and not engine.runs
+    assert maker.post("/api/check/supports", request)["supports"]["seconds"] == 120
+
+
+def test_a_slice_that_was_left_makes_room_for_a_comparison(maker: Maker, engine: Local) -> None:
+    request = {**a_bridge(maker), "slicer": "OrcaSlicer"}
+    engine.release.clear()
+    left = maker.post("/api/printing/slice", {**request, "background": True})
+    until(lambda: len(engine.runs) == 1)
+    measured = maker.post("/api/check/supports", {**request, "background": True})
+    maker.post("/api/printing/leave", left)
+    until(lambda: not maker.slicing.jobs.busy)
+    assert maker.post("/api/printing/status", measured)["result"]["supports"]["seconds"] == 120
+
+
 def test_comparisons_don_t_queue_and_a_failure_is_not_tried_again(maker: Maker, engine: Local) -> None:
     request = {**a_bridge(maker), "slicer": "OrcaSlicer"}
     engine.release.clear()

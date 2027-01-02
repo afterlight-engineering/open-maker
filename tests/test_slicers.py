@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -13,9 +14,11 @@ from test_printers import A1, MINI, SATURN
 
 from open_maker.engine.errors import MakerError
 from open_maker.printers import printer
+from open_maker.printing import tools
 from open_maker.printing.plugs import declaration
 from open_maker.printing.registry import Registry
 from open_maker.printing.sockets import Slice, Use
+from open_maker.printing.stdio import Client
 from open_maker.server import Maker
 
 NAME = "test-slicer"
@@ -77,6 +80,23 @@ def test_only_explicit_local_calls_start_an_approved_slicer(maker: Maker, ask: A
         assert result["file"].read_bytes() == b"Fixture slice" and result["grams"] == 1.2
     assert (installed / "log").read_text().splitlines() == ["info", "info", "choose", "run"]
     assert ask("/api/printing/send", {})[0] == 404
+
+
+def test_only_slicing_may_take_long(maker: Maker, installed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tools, "Client", partial(Client, timeout=1.5))
+    peer = installed / "peer.py"
+    slow = peer.read_text(encoding="utf-8").replace('result = {"structuredContent": {"file"', 'import time; time.sleep(2.5); result = {"structuredContent": {"file"')
+    allow(maker.plugins, NAME)
+    maker.post("/api/printer", {"name": A1})
+    model = tmp_path / "design.3mf"
+    model.write_bytes(b"Fixture model")
+    peer.write_text(slow, encoding="utf-8")
+    with maker.slicers.open(NAME) as session:
+        assert session.slice(model, "PLA", "every_day", supports=True, brim=False)["grams"] == 1.2
+    monkeypatch.setattr(tools, "SLICE_SECONDS", 1)
+    (tmp_path / "slice.3mf").unlink()
+    with maker.slicers.open(NAME) as session, pytest.raises(MakerError, match="see the slicer"):
+        session.slice(model, "PLA", "every_day", supports=True, brim=False)
 
 
 @pytest.mark.parametrize("change", ["command", "calls", "remove_manifest"])
