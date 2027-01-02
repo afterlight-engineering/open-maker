@@ -1,9 +1,11 @@
 # Can Open Maker still install the slicers and the AIs of other makers (open_maker/installs)? Their files and installers change without
-# us, so once a week all of them are really installed, on computers of GitHub's. It also says when a slicer has a newer version:
+# us, so once a week all of them are really installed, on computers of GitHub's, and in each pull request that changes how. It also says when a slicer has a newer version:
 # then `uv run python tools/installs.py --write` takes it, and a person looks at it, tries it and sends it in a pull request.
 name: Programs
 
 on:
+  pull_request:
+    paths: ["open_maker/installs/**", "open_maker/printing/slicers/bambu.py", "tools/installs.py", ".github/workflows/programs.yml"]
   schedule:
     - cron: "47 3 * * 2" # Tuesdays, 9:17 in India
   workflow_dispatch:
@@ -42,6 +44,7 @@ jobs:
 
   newest:
     name: The newest versions
+    if: github.event_name != 'pull_request' # a newer one is no fault of the change
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
