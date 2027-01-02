@@ -11,8 +11,9 @@ from __future__ import annotations
 import contextlib
 import os
 import queue
+import re
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from functools import partial
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
@@ -20,6 +21,7 @@ from urllib.parse import urlsplit
 from ..engine.errors import MakerError
 from ..plugins import Plugins
 from ..settings import Settings
+from ..spot import Picture
 from ..turn import Turn
 from ..words import understood, whole
 from . import instructions
@@ -28,6 +30,9 @@ from .models import How, from_openai
 USUAL = "https://api.openai.com/v1"  # where OpenAI itself answers
 MAX_STEPS = 24
 AGAIN_AFTER = (1.0, 5.0)  # seconds, when the AI was busy or nobody reached it
+ABOUT_PICTURES = re.compile(r"image|picture|vision|multi.?modal|mmproj", re.IGNORECASE)
+UNSEEN = "The AI didn't take the pictures, so it goes on without them"
+NOT_SEEN = "(There is a picture here that you can't see. Go by the sizes and by `check`. If the person sent it, tell them that you can't see it.)"
 MAX_ANSWER = 4_000_000  # at most so many characters taken from an address: nothing longer is an answer that can be kept here
 
 
@@ -37,6 +42,10 @@ class _Again(Exception):
     def __init__(self, why: MakerError) -> None:
         super().__init__(str(why))
         self.why = why
+
+
+class _NoPictures(_Again):
+    """Perhaps it was the pictures: the same question goes out once more without them, at once."""
 
 
 class _Ended(NamedTuple):
@@ -128,16 +137,27 @@ class OpenAI:
         for _step in range(MAX_STEPS):
             if turn.stopped:
                 return
-            answer = self._answer(turn, model, messages, tools)
+            try:
+                answer = self._answer(turn, model, messages, tools)
+            except _NoPictures:
+                messages = [_in_words(one) for one in messages]
+                if all(line["says"] != UNSEEN for line in turn.lines):
+                    turn.line(UNSEEN, "done")
+                answer = self._answer(turn, model, messages, tools)
             if turn.stopped:
                 return
             if answer.finish == "length":
                 raise MakerError(502, "cut_off", f"{self._name()}'s answer reached its longest length before it was finished, so nothing of it was used. Ask for less at once.")
             if answer.calls and tools:
                 messages.append({"role": "assistant", "content": answer.text, "tool_calls": answer.calls})
+                shown: list[dict[str, Any]] = []
                 for call in answer.calls:
-                    back = whole(turn.use(call["function"]["name"], self._given(call["function"]["arguments"])).text)
-                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": back})
+                    back = turn.use(call["function"]["name"], self._given(call["function"]["arguments"]))
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": whole(back.text)})
+                    if back.picture:
+                        shown += _shown(f"(This picture came back from `{call['function']['name']}`, and not from the person.)", back.picture)
+                if shown:  # behind all the results: a tool can only answer in words here, and nothing may stand between two of them
+                    messages.append({"role": "user", "content": shown})
                 if not turn.questions:
                     continue
             return  # it said what it wanted, or asked the person something, and the message is over
@@ -151,6 +171,12 @@ class OpenAI:
 
         import httpx2
 
+        def refused(status: int, says: str) -> MakerError | _Again:
+            why = _refused(status, says, self._name(), self.key() or "")
+            if not _without_sight(status, says) or not any(_has_pictures(one) for one in messages):
+                return why
+            return _NoPictures(why.why if isinstance(why, _Again) else why)
+
         for pause in (*AGAIN_AFTER, None):
             if turn.stopped:
                 return _Ended("", "", [])
@@ -163,8 +189,8 @@ class OpenAI:
                     ) as answer:
                         turn.on_stop(partial(_hang_up, answer))
                         if answer.status_code != 200:
-                            raise _refused(answer.status_code, _says(next(answer.iter_bytes(MAX_ANSWER), b"")), self._name(), self.key() or "")  # its beginning only: the reason fits before the cap
-                        _listen(answer.iter_lines(), turn, came)
+                            raise refused(answer.status_code, _says(next(answer.iter_bytes(MAX_ANSWER), b"")))  # its beginning only: the reason fits before the cap
+                        _listen(answer.iter_lines(), turn, came, refused)
                         came.put(_STOP)
                 except Exception as exc:  # noqa: BLE001 - raised again where it belongs
                     came.put(exc)
@@ -185,6 +211,8 @@ class OpenAI:
                 if isinstance(found, BaseException):
                     if turn.stopped:
                         return answer
+                    if isinstance(found, _NoPictures) and not streamed:
+                        raise found
                     if isinstance(found, _Again) and not streamed:
                         if pause is not None:  # nothing of it reached the page, so the same question can go out again
                             again = found
@@ -268,13 +296,36 @@ def _user(turn: Turn) -> dict[str, Any]:
     if context := turn.context(whole=True):
         parts.append({"type": "text", "text": context})
     for says, picture in turn.pictures():
-        parts.append({"type": "text", "text": says})
-        parts.append({"type": "image_url", "image_url": {"url": f"data:{picture.media_type};base64,{picture.data}"}})
+        parts += _shown(says, picture)
     parts.append({"type": "text", "text": turn.message})
-    return {"role": "user", "content": parts}
+    message = {"role": "user", "content": parts}
+    return message if _has_pictures(message) else _in_words(message)  # some take nothing but plain words there
 
 
-def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any]) -> None:
+def _shown(says: str, picture: Picture) -> list[dict[str, Any]]:
+    return [{"type": "text", "text": says}, {"type": "image_url", "image_url": {"url": f"data:{picture.media_type};base64,{picture.data}"}}]
+
+
+def _has_pictures(message: dict[str, Any]) -> bool:
+    return isinstance(message["content"], list) and any("image_url" in part for part in message["content"])
+
+
+def _in_words(message: dict[str, Any]) -> dict[str, Any]:
+    """The same message for a model that can't see."""
+
+    if not isinstance(message["content"], list):
+        return message
+    return {**message, "content": "\n\n".join(part.get("text", NOT_SEEN) for part in message["content"])}
+
+
+def _without_sight(status: int, says: str) -> bool:
+    """Whether it may take the question without its pictures. Everybody says that in other words, and some only say that the question is wrong. What is
+    about the key, the credit or a limit is not meant."""
+
+    return 400 <= status < 500 and status not in (401, 402, 403, 408, 429) or status >= 500 and bool(ABOUT_PICTURES.search(says))
+
+
+def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any], refused: Callable[[int, str], MakerError | _Again]) -> None:
     """The pieces of one answer, until the end. What it says goes to the page at once; what it wants to use is collected."""
 
     text, calls, finish, took = "", {}, "", 0
@@ -294,7 +345,7 @@ def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any]) -> N
         if not isinstance(piece, dict):
             continue
         if message := piece.get("error"):  # some addresses say their grief in the middle of a 200
-            raise _refused(500, _says(message), "The AI", "")
+            raise refused(500, _says(message))
         for choice in piece.get("choices") or ():
             if not isinstance(choice, dict):
                 continue
@@ -318,7 +369,7 @@ def _listen(lines: Iterator[str], turn: Turn, came: queue.SimpleQueue[Any]) -> N
     came.put((finish, text, [one for _, one in sorted(calls.items()) if one["id"] or one["function"]["name"]]))
 
 
-def _refused(status: int, says: str, name: str, key: str) -> Exception:
+def _refused(status: int, says: str, name: str, key: str) -> MakerError | _Again:
     """What it answered, in words that say what to do. The key never stands in them."""
 
     says = (says.replace(key, "…") if key and key in says else says)[:300]

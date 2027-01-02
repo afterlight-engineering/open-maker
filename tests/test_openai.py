@@ -24,7 +24,7 @@ from open_maker.engine.errors import MakerError
 from open_maker.plugins import Plugins
 from open_maker.settings import Settings
 from open_maker.turn import Answer as Answer_
-from open_maker.turn import Turn
+from open_maker.turn import Picture, Turn
 
 KEY = "sk-this-one-is-made-up"
 
@@ -196,6 +196,60 @@ def test_tools_are_offered_and_one_is_run_and_answered(stand: Stand, begun: tupl
     assert calls == [("draw", {"size": 10})]
     back = [one for one in stand.given[1]["messages"] if one["role"] == "tool"]
     assert back == [{"role": "tool", "tool_call_id": "c1", "content": "Drawn."}] and "".join(turn.said) == "Ready."
+
+
+SEEN = Answer_("Version 1, from four sides.", picture=Picture("image/png", "QUJD"))
+
+
+def test_it_sees_the_picture_of_what_it_drew(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    two = [*call("look"), {"choices": [{"delta": {"tool_calls": [{"index": 1, "id": "c2", "function": {"name": "check", "arguments": "{}"}}]}}]}]
+    stand.first, stand.answers = [(200, two)], (200, chunks("It looks right."))
+    monkeypatch.setattr(begun[1], "use", lambda name, _given: SEEN if name == "look" else Answer_("[]"))
+    begun[0].work(begun[1], How(model="a-model"))
+    *_, asked, one, other, picture = stand.given[1]["messages"]
+    assert [asked["role"], one["tool_call_id"], other["tool_call_id"]] == ["assistant", "c1", "c2"]  # all the results right behind the question for them
+    assert one["content"] == SEEN.text and picture["role"] == "user" and "`look`" in picture["content"][0]["text"]
+    assert picture["content"][1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUJD"}}
+
+
+@pytest.mark.parametrize(
+    "refuses",
+    [
+        (400, {"error": {"message": "Model does not support images. Please use a model that does."}}),
+        (404, {"error": {"message": "No endpoints found that support image input"}}),
+        (422, {"detail": "messages[3].content must be a string"}),
+        (500, {"error": {"message": "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj"}}),
+        (200, {"error": {"message": "This model has no vision."}}),
+    ],
+)
+def test_a_model_that_sees_nothing_goes_on_without_the_pictures(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch, refuses: Any) -> None:
+    key, turn = begun
+    monkeypatch.setattr(turn, "use", lambda *_: SEEN)
+    monkeypatch.setattr(turn, "pictures", lambda: [("Their photo:", Picture("image/jpeg", "REVG"))])
+    stand.first, stand.answers = [refuses, (200, call("look")), refuses], (200, chunks("Made without looking."))
+    key.work(turn, How(model="a-model"))
+    given = [json.dumps(one["messages"]) for one in stand.given]
+    assert ["image_url" in one for one in given] == [True, False, True, False] and not any("REVG" in one for one in given[1:])
+    assert "Their photo:" in given[1] and "tell them that you can't see it" in given[1] and all(isinstance(one["content"], str) for one in stand.given[3]["messages"])
+    assert "".join(turn.said) == "Made without looking."
+    assert [line["says"] for line in turn.lines].count(openai_api.UNSEEN) == 1  # the person knows, and reads it once
+
+
+@pytest.mark.parametrize(("status", "code"), [(401, "key_refused"), (429, "key_limit"), (500, "api_busy")])
+def test_what_is_not_about_pictures_is_not_asked_again_without_them(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch, status: int, code: str) -> None:
+    monkeypatch.setattr(begun[1], "pictures", lambda: [("Their photo:", Picture("image/jpeg", "REVG"))])
+    stand.answers = (status, {"error": {"message": "No"}})
+    with pytest.raises(MakerError) as seen:
+        begun[0].work(begun[1], How(model="a-model"))
+    assert seen.value.code == code and all("image_url" in json.dumps(one) for one in stand.given)
+
+
+def test_when_it_was_not_the_pictures_the_person_reads_what_it_was(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(begun[1], "pictures", lambda: [("Their photo:", Picture("image/jpeg", "REVG"))])
+    stand.first, stand.answers = [(400, {"error": "Too long"})], (400, {"error": "Still too long"})
+    with pytest.raises(MakerError, match="It says: Still too long"):
+        begun[0].work(begun[1], How(model="a-model"))
+    assert len(stand.given) == 2
 
 
 def test_what_it_says_comes_to_the_page_piece_by_piece(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
