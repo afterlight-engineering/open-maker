@@ -4,9 +4,11 @@ The requests are real ones, only the AI is a small server in its place."""
 from __future__ import annotations
 
 import contextlib
+import gzip
 import json
 import threading
 import time
+import tracemalloc
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -44,6 +46,8 @@ class Stand(ThreadingHTTPServer):
     given: list[dict[str, Any]]
     paths: list[str]
     wait: str | None = None
+    zips = False  # many servers do that with a longer answer, as the client says that it can unpack one
+    packet = b""  # sent as it is, whatever was asked
 
 
 class Answer(BaseHTTPRequestHandler):
@@ -71,13 +75,16 @@ class Answer(BaseHTTPRequestHandler):
 
     def _send(self, status: int, body: Any, stream: bool = False) -> None:
         says = json.dumps(body) if not stream else (f"data: {json.dumps(body)}\n\n" if isinstance(body, dict) else "".join(f"data: {json.dumps(one)}\n\n" for one in body) + "data: [DONE]\n\n")
+        sent = self.server.packet or (gzip.compress(says.encode()) if self.server.zips else says.encode())
         self.send_response(status)
+        if self.server.zips:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
         if self.server.wait:
             self.send_header("retry-after", self.server.wait)
-        self.send_header("Content-Length", str(len(says.encode())))
+        self.send_header("Content-Length", str(len(sent)))
         self.end_headers()
-        self.wfile.write(says.encode())
+        self.wfile.write(sent)
         self.wfile.flush()
 
 
@@ -85,7 +92,7 @@ class Answer(BaseHTTPRequestHandler):
 def standing() -> Iterator[Stand]:
     server = Stand(("127.0.0.1", 0), Answer)
     server.asked, server.given, server.paths, server.first, server.daemon_threads = [], [], [], [], True
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     yield server
     server.shutdown()
     server.server_close()
@@ -209,6 +216,29 @@ def test_the_models_come_from_the_address_itself(stand: Stand, begun: tuple[Open
     found = begun[0].models()
     assert [one["id"] for one in found] == ["", "gpt-one", "gpt-two"]
     assert stand.paths == ["/models"] and stand.asked == [f"Bearer {KEY}"]
+
+
+def test_a_packed_answer_is_read_like_any_other(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    stand.zips, stand.gets = True, (200, {"data": [{"id": "gpt-one"}]})
+    assert [one["id"] for one in begun[0].models()] == ["", "gpt-one"]
+    stand.answers = (400, {"error": {"message": f"the model is asleep, {KEY}"}})
+    with pytest.raises(MakerError, match="It says: the model is asleep, …"):
+        begun[0].work(begun[1], How(model="gpt-one"))
+    stand.answers = (200, chunks("Here", " it is."))
+    begun[0].work(begun[1], How(model="gpt-one"))
+    assert "".join(begun[1].said) == "Here it is."
+
+
+def test_a_small_packet_that_unpacks_to_a_huge_one_is_not_unpacked_to_its_end(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:
+    """60 MB out of 60 KB. Nothing of it is a list of models, and no more of it is kept than the limit."""
+
+    stand.zips, stand.packet = True, gzip.compress(b'{"data": [{"id": "gpt-one"}], "more": "' + b" " * 60_000_000 + b'"}')
+    tracemalloc.start()
+    try:
+        assert begun[0].models() == []
+        assert tracemalloc.get_traced_memory()[1] < 5 * openai_api.MAX_ANSWER
+    finally:
+        tracemalloc.stop()
 
 
 def test_an_empty_address_list_is_not_a_crash(stand: Stand, begun: tuple[OpenAI, Turn]) -> None:

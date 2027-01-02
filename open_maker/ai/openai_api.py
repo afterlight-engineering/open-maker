@@ -163,7 +163,7 @@ class OpenAI:
                     ) as answer:
                         turn.on_stop(partial(_hang_up, answer))
                         if answer.status_code != 200:
-                            raise _refused(answer.status_code, _says(next(answer.iter_raw(MAX_ANSWER + 1), b"")), self._name(), self.key() or "")  # its beginning only: the reason fits before the cap
+                            raise _refused(answer.status_code, _says(next(answer.iter_bytes(MAX_ANSWER), b"")), self._name(), self.key() or "")  # its beginning only: the reason fits before the cap
                         _listen(answer.iter_lines(), turn, came)
                         came.put(_STOP)
                 except Exception as exc:  # noqa: BLE001 - raised again where it belongs
@@ -203,7 +203,7 @@ class OpenAI:
 
         with httpx2.stream("GET", f"{self.base()}{path}", headers=self._headers(), timeout=15.0) as answer:
             answer.raise_for_status()
-            says = next(answer.iter_raw(MAX_ANSWER + 1), b"")
+            says = next(answer.iter_bytes(MAX_ANSWER), b"")  # unpacked, and no more of it than that
         return understood(says.decode("utf-8", "replace"))
 
     def _headers(self) -> dict[str, str]:
