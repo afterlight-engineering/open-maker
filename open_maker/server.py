@@ -428,6 +428,8 @@ class Maker:
             return {"ais": self.ais.describe()}
         if path == "/api/ai/look":
             if given.get("credits") is not True:
+                if isinstance(ask := given.get("ask"), str):
+                    self.ais.anew(ask)  # somebody pressed a button and wants to know now, not in ten minutes
                 self.ais.look()
             if self.ais.included:
                 if hosted.on():

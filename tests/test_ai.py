@@ -548,6 +548,21 @@ def test_one_ai_that_fails_is_no_harm_to_the_others(ask: Ask, tmp_path: Path, mo
     assert not any(one.get("asking") for one in ask("/api/health")[1]["data"]["ais"])
 
 
+def test_new_models_come_as_soon_as_somebody_asks(ask: Ask, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, maker: Maker) -> None:
+    standing_in("codex", tmp_path, monkeypatch)
+    assert told(ask, "codex")["models"][0]["name"] == "Fast one"
+    monkeypatch.setattr(maker.ais.all["codex"], "models", lambda: [{"id": "", "name": "New one", "about": "", "older": False, "thinking": []}])
+    assert told(ask, "codex")["models"][0]["name"] == "Fast one"  # its ten minutes have not come round
+    (asked,) = [one for one in ask("/api/ai/look", {"ask": "codex"})[1]["data"]["ais"] if one["id"] == "codex"]
+    assert asked["models"][0]["name"] == "New one"  # but a pressed button is answered right away, this one only
+
+
+def test_an_address_without_http_beginning_is_not_saved(ask: Ask, maker: Maker) -> None:
+    status, said = ask("/api/ai", {"id": "openai", "base": "127.0.0.1:11434/v1"})
+    assert status == 422 and said["error"]["code"] == "bad_setting"
+    assert maker.settings.get("openai_base") is None  # and nothing half-typed slipped in that would answer at another maker's place
+
+
 @pytest.mark.parametrize("windows", [True, False])
 def test_on_windows_what_an_agent_started_is_ended_while_the_agent_is_there(monkeypatch: pytest.MonkeyPatch, windows: bool) -> None:
     happened: list[Any] = []
