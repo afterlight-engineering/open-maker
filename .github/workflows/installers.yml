@@ -1,0 +1,65 @@
+# Puts the installers for Windows and Linux into a release that isn't published yet: the files that GitHub made and tried itself, from the
+# checks of its pull request. So whoever makes the release doesn't have to fetch half a gigabyte and send it back.
+#
+# It decides nothing. Which files belong to a version stands on its signed list, and whoever makes the release compares what lies here with
+# that list before publishing. So a wrong file can come into a draft, and never to anybody.
+name: Installers for a release
+run-name: Installers of ${{ inputs.run }} into ${{ inputs.tag }} # whoever makes the release finds its run by this
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The number of the run that made and tried them
+        type: string
+        required: true
+      tag:
+        description: The release, like v0.2.0. It has to be a draft
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: installers-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  put:
+    name: Into the draft
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read # the files of the run
+      contents: write # the draft
+    defaults:
+      run:
+        shell: bash # so that a step ends when something before a | fails
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: It is a draft, and the run is one of our checks
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::It wants the number of a run, and a tag like v0.2.0."; exit 1; }
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "::error::$TAG isn't a draft."; exit 1; }
+          said=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '[.path, .event, .conclusion, .head_repository.full_name] | join(" ")')
+          [ "$said" = ".github/workflows/ci.yml pull_request success $GH_REPO" ] || { echo "::error::That run is something else: $said"; exit 1; }
+      - name: The files, each as its test left it
+        run: |
+          mkdir out
+          for one in windows:exe linux:deb; do
+            from=${one%:*} kind=${one#*:}
+            gh run download "$RUN" --name "$from" --dir "$from"
+            file=$(ls "$from"/Open-Maker-"${TAG#v}"-*."$kind")
+            echo "$(tr 'A-F' 'a-f' < "$from/tested.sha256" | tr -d '\r\n')  $file" | sha256sum --check --strict
+            cp "$file" out/
+            cp "$file" "out/Open-Maker.$kind" # the name that the buttons in the README lead to
+          done
+      - name: Into the draft, if it still is one
+        run: |
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "::error::$TAG isn't a draft any more."; exit 1; }
+          gh release upload "$TAG" out/* --clobber
