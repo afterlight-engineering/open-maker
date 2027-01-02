@@ -35,17 +35,17 @@
 
 **Choose Open Maker as your provider** to use your credits. You can enter your email and a one-time code here, or sign in with Google in your browser. It works on our server: what you write, the files and pictures you add, the design you're working on with its chat, and what your AI should always know go there, and on to the maker of the model that answers. All your other designs stay on your computer. Your sign-in stays in the Mac keychain, Windows Credential Manager or the Linux desktop keyring. On Linux, the app uses secret-tool. If the store is unavailable, you sign in again when you reopen Open Maker. It's only good for this AI, and you can take it back on your account page. [Our privacy page](https://open-maker.app/privacy) says how we treat what you send.
 
-**Any other AI has its own connection.** If you use your own Anthropic API key, Open Maker sends your messages to Anthropic with it. To show you which models you can choose from, Open Maker starts the AI on your computer and asks it. The AI may then check with the company behind it, but nothing you wrote is sent along.
+**Any other AI has its own connection.** If you use the Anthropic API, Open Maker sends your messages to Anthropic with your own API key. If you set up an OpenAI-compatible API, your messages and its API key go to that base URL and nowhere else. When you write the base URL of another server there, the API key from before is forgotten. A base URL with http:// only works for this computer and your own network, because anybody on the way could read along. An `OPENAI_API_KEY` that the Terminal knows is for the base URL in `OPENAI_BASE_URL`. Without that one it is for OpenAI, once you have saved OpenAI's base URL in the settings. To show you which models you can choose from, Open Maker starts the AI on your computer and asks it, or asks the base URL you wrote. The AI may then check with the company behind it, but nothing you wrote is sent along.
 
 ### When it looks something up on the web
 
 ![A stand for an iPhone 17 Pro. The chat says which size it used, and lists the search and the websites it came from](made/see-search.webp)
 
-**Claude Code, Codex and Claude with your own API key can search the web** in Open Maker, for a bulb that you can buy or the size of a phone. Don't want that? Switch it off under *Settings*, *Your AI*. Then they are started without the web. If one is at work just then, Codex and Claude with your own API key are stopped at once. Claude Code finishes its answer, and gets no further search and no further page, also when you had just been asked about one. The switch is for these three. OpenCode, Cursor and other agents can have web tools of their own. They ask you before they use them, unless you allowed them in their own settings.
+**Claude Code, Codex and the Anthropic API can search the web** in Open Maker, for a bulb that you can buy or the size of a phone. Don't want that? Switch it off under *Settings*, *Your AI*. Then they are started without the web. If one is at work just then, Codex and the Anthropic API are stopped at once. Claude Code finishes its answer, and gets no further search and no further page, also when you had just been asked about one. The switch is for these three. An OpenAI-compatible API gets no way to search from us. OpenCode, Cursor and other agents can have web tools of their own. They ask you before they use them, unless you allowed them in their own settings.
 
 **The chat shows all of it,** under *Looked up on the web*: the words of each search, the pages it came from, and for Claude Code the whole address of each page that it opened and what it wanted to know from it. More than three fold up behind the answer, and one press opens them again. This is who learns what:
 
-| Who | With Claude Code | With Codex | With your own API key |
+| Who | With Claude Code | With Codex | With the Anthropic API |
 | --- | --- | --- | --- |
 | The company behind the AI | Anthropic: the words of each search, each page it opens, and what it wants to know from that page. Claude Code also asks Anthropic whether that website is known to be harmful | OpenAI: the words of each search, and each page it reads | Anthropic: the words of each search |
 | A search service | The words of each search. Anthropic passes them on | OpenAI says that Codex searches a copy of the web that OpenAI keeps. It doesn't say who helps with that | The words of each search. Anthropic passes them on |
@@ -53,9 +53,9 @@
 | The website of a page | Your internet address, which page was opened, and that a program of Claude did it. Your computer opens the page | Nothing, as OpenAI describes it. Codex reads the page in that copy | Nothing. No page is opened |
 | We | Nothing | Nothing | Nothing |
 
-**With your own API key, a search costs money:** Anthropic takes one US cent for each, and what it brings back counts as text that Claude reads. A message has at most five, and Anthropic refuses the sixth.
+**With the Anthropic API, a search costs money:** Anthropic takes one US cent for each, and what it brings back counts as text that Claude reads. A message has at most five, and Anthropic refuses the sixth.
 
-**Your AI chooses the words of a search.** It knows what you wrote to it, also under *What my AI should always know*, and what is in your files. It's told to search for the thing alone, for nothing out of your files, and for nothing that you said about yourself, except your country when you want to buy something. An AI can get that wrong, so words of yours can be in a search. They go to the company of your AI, which has them already, and to its search service. So you are asked before a search in the designs that the next list names: by Claude Code once for each message, and with Codex or your own API key once for a design, until you close Open Maker or add something to it. In every other design you aren't asked.
+**Your AI chooses the words of a search.** It knows what you wrote to it, also under *What my AI should always know*, and what is in your files. It's told to search for the thing alone, for nothing out of your files, and for nothing that you said about yourself, except your country when you want to buy something. An AI can get that wrong, so words of yours can be in a search. They go to the company of your AI, which has them already, and to its search service. So you are asked before a search in the designs that the next list names: by Claude Code once for each message, and with Codex or the Anthropic API once for a design, until you close Open Maker or add something to it. In every other design you aren't asked.
 
 **You are asked before a search, and by Claude Code before it opens a website, too,** when something else has come into the design, or when you have written something under *What my AI should always know*. One yes counts for this website until the answer is finished. That goes for a design:
 
@@ -65,7 +65,7 @@
 - that comes from somebody else, or whose program or chat was changed outside Open Maker
 - that is from before Open Maker 0.3.0, because we can't know any more what came into it
 
-Web pages that your AI has read and the pages of plugins don't count here. In a design with nothing but your own words it searches and opens a page without asking. Codex and your own API key open none.
+Web pages that your AI has read and the pages of plugins don't count here. In a design with nothing but your own words it searches and opens a page without asking. Codex and the Anthropic API open none.
 
 **While you allow a plugin's programs,** Claude Code asks you before the first search of each message, too, and Codex doesn't search. Those programs run with your rights, and a text from the web could talk your AI into using them.
 

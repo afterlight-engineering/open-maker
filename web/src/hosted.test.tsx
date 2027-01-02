@@ -20,7 +20,7 @@ vi.mock("./viewer/Stage", () => ({ Stage: () => null })); // jsdom has no WebGL
 const OF_A_COMPUTER = /this computer|your computer|Finder|Explorer|Terminal|Updates|Another agent|website/i;
 const model = (id: string, name: string) => ({ id, name, about: "", older: false, thinking: ["low", "medium", "high"] });
 const ai: AboutAI = { included: true, id: "api-key", name: "Open Maker", chosen: true, state: "ready", says: "It is included.", model: "", thinking: "medium", models: [model("", "Claude One"), model("one", "Claude One")] };
-const theirs: AboutAI = { ...ai, included: false, name: "Your own API key", can_forget: true, get: "https://example.com/keys" };
+const theirs: AboutAI = { ...ai, included: false, name: "Anthropic API", can_forget: true, get: "https://example.com/keys" };
 const health = {
   hosted: true, own_key: false, account: { out: "/design/-/you" }, left: { share: 0.62, pots: [{ name: "Claude", left: 62, of: 100 }], over: [] }, ais: [ai], facings: {}, version: "0.1.6", source: "https://example.com/code", draws: true, why_not: null, designs_folder: "", knows: "", knows_chars: 2000, message_chars: 4000,
   designs: { folder: "", there: true, count: 0, moving: null, note: null }, takes: { files: 8, bytes: {}, kinds: {}, folder: false }, print_page: null, examples: [], examples_state: "missing", examples_on: true,

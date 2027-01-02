@@ -12,6 +12,7 @@ import { YourAI } from "./components/YourAI";
 import { colourOf, paint } from "./lib/colours";
 import { ago, fileName, ideasIn, measures, onStep, unitOf } from "./lib/words";
 import { NO_TRAIL, walk } from "./lib/trail";
+import { besideTheSwitch, onTheWeb } from "./shell/words";
 import { heard, type Now } from "./state";
 
 const design: Design = { id: "tray-1", title: "Tray", made_at: "", shown: 1, versions: [{ number: 1, why: "First", made_at: "" }] };
@@ -178,6 +179,19 @@ describe("the box", () => {
     await userEvent.click(screen.getByRole("button", { name: "MiniMax-M4" }));
     expect(does.change).toHaveBeenCalledExactlyOnceWith({ id: "claude-code", model: "minimax/m4" });
     expect(does.test).not.toHaveBeenCalled();
+  });
+
+  it("asks an OpenAI-compatible API for its models the moment its list is opened, and nobody else", async () => {
+    const ones = [model("", "Llama Swap/Model One"), model("llama-swap/one", "Llama Swap/Model One"), model("llama-swap/two", "Llama Swap/Model Two")];
+    const own = { ...ai, id: "openai", name: "OpenAI-compatible API", models: ones };
+    const { rerender } = render(<Box {...nothing} health={{ ...health, ais: [own, codex] }} />);
+    await userEvent.click(pickModel());
+    expect(does.look).toHaveBeenCalledExactlyOnceWith("openai"); // it asks its base URL once, on this press, and the answer fills the open list
+    expect(screen.getByText("The first on its list")).toBeVisible(); // and its maker has recommended nothing
+    expect(within(screen.getByRole("button", { name: "Your AI" })).getByText("OpenAI-compatible").tagName).toBe("EM"); // which the narrow chat hides, so that its model can be read
+    rerender(<Box {...nothing} health={{ ...health, ais: [{ ...ai, models: ones }, codex] }} />);
+    await userEvent.click(pickModel());
+    expect(does.look).toHaveBeenCalledExactlyOnceWith("openai"); // another AI writes its own list, so its ten minutes stay
   });
 
   it("shows the models as their maker names them, the older ones on request, and how hard this one can think", async () => {
@@ -432,7 +446,7 @@ describe("having it printed", () => {
 
 describe("the AIs in the settings", () => {
   const away: AboutAI = { ...codex, id: "goose", name: "Goose", state: "missing", tried: false, get: "https://example.com/goose" };
-  const key: AboutAI = { ...codex, id: "api-key", name: "Your own API key", state: "no_key", says: "Needs a key." };
+  const key: AboutAI = { ...codex, id: "api-key", name: "Anthropic API", state: "no_key", says: "Needs a key." };
 
   it("say of each one what is true, and what one can do", async () => {
     const works: AboutAI = { ...ai, version: "2.1", worked_at: new Date().toISOString(), models: [model("", "Opus 5.6", { thinking: ["low", "high"] })] };
@@ -464,7 +478,7 @@ describe("the AIs in the settings", () => {
     expect(screen.getByRole("checkbox", { name: /Let it look/ })).not.toBeChecked();
     expect(screen.getByText(/programs of a plugin, it doesn’t search/)).toBeVisible();
     rerender(<YourAI health={{ ...health, ais: [{ ...claude, chosen: false }, its, { ...codex, id: "cursor", name: "Cursor", chosen: true }], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
-    expect(screen.getByText(/This switch is for Claude Code, Codex and your own API key. Cursor can have web tools of its own. It asks you before/)).toBeVisible();
+    expect(screen.getByText(/This switch is for Claude Code, Codex and the Anthropic API. Cursor can have web tools of its own. It asks you before/)).toBeVisible();
     rerender(<YourAI health={{ ...health, ais: [{ ...key, chosen: true }], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
     expect(screen.getByText(/Anthropic doesn’t let Claude search the web with this key/)).toBeVisible();
     rerender(<YourAI health={{ ...health, ais: [{ ...key, chosen: true, looks_up: true }], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={onLooksUp} />);
@@ -483,6 +497,42 @@ describe("the AIs in the settings", () => {
     expect(does.change).toHaveBeenCalledExactlyOnceWith({ id: "api-key", api_key: "sk-test" });
     await waitFor(() => expect(does.test).toHaveBeenCalledExactlyOnceWith("api-key"));
     expect(screen.queryByLabelText("Key from Anthropic")).toBeNull();
+  });
+
+  const own: AboutAI = { ...codex, id: "openai", name: "OpenAI-compatible API", state: "no_key", base: "https://api.openai.com/v1" };
+
+  it("take a base URL and its API key together, so that the key goes to no other server", async () => {
+    render(<YourAI health={{ ...health, ais: [own], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Set it up" }));
+    const field = screen.getByLabelText("Base URL");
+    expect(field).toHaveFocus();
+    await userEvent.clear(field);
+    await userEvent.type(field, "https://ai.example.com/v1");
+    expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
+    await userEvent.type(screen.getByLabelText("API key"), "sk-test{Enter}"); // and nobody pressed Save at the base URL
+    expect(does.change).toHaveBeenCalledExactlyOnceWith({ id: "openai", base: "https://ai.example.com/v1", api_key: "sk-test" });
+    await waitFor(() => expect(does.test).toHaveBeenCalledExactlyOnceWith("openai"));
+    expect(screen.queryByLabelText("API key")).toBeNull();
+  });
+
+  it("say beside a base URL why it can't be used, and keep what was typed", async () => {
+    does.change.mockRejectedValueOnce(new Error("Begin this base URL with https://."));
+    render(<YourAI health={{ ...health, ais: [own], looks_up: true }} does={does} onChanged={vi.fn()} onLooksUp={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Set it up" }));
+    const field = screen.getByLabelText("Base URL");
+    await userEvent.clear(field);
+    await userEvent.type(field, "http://ai.example.com/v1{Enter}");
+    expect(field.closest("form")).toContainElement(await screen.findByRole("alert"));
+    expect(field).toHaveValue("http://ai.example.com/v1");
+    expect(does.test).not.toHaveBeenCalled();
+  });
+
+  it("say of an OpenAI-compatible API that it can't search the web here", () => {
+    const ais = [{ ...own, state: "ready" as const, chosen: true }];
+    for (const says of [besideTheSwitch(ais), onTheWeb(ais)]) {
+      expect(says).toContain("no way to search the web");
+      expect(says).not.toContain("It asks you");
+    }
   });
 });
 

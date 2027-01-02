@@ -352,7 +352,7 @@ def test_a_key_of_ones_own_is_refused_unless_the_server_allows_it(front: Front, 
     assert ask("/api/ai", {"api_key": THEIRS})[0] == 200
     say(ask)  # what is free doesn't matter now
     ((it), now) = health(ask)["ais"][0], health(ask)
-    assert (it["name"], it["can_forget"], now["own_key"]) == ("Your own API key", True, True) and "left" not in now
+    assert (it["name"], it["can_forget"], now["own_key"]) == ("Anthropic API", True, True) and "left" not in now
     assert {key for _, key in front.asked} == {THEIRS}
     assert ask("/api/ai", {"api_key": ""})[1]["data"]["ais"][0]["name"] == "Open Maker"
 

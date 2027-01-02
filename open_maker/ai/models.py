@@ -91,6 +91,17 @@ def usual_level(levels: Iterable[str]) -> str:
     return "medium" if "medium" in steps else steps[len(steps) // 2] if steps else ""
 
 
+def from_openai(rows: Iterable[Any]) -> list[dict[str, Any]]:
+    """Those that an OpenAI-compatible address lists itself. Many write their own names, so they are kept; the first is the one that works when none is chosen."""
+
+    found, seen = [], set()
+    for row in rows:
+        if isinstance(row, dict) and isinstance(id_ := row.get("id"), str) and id_ and len(id_) <= 400 and id_ not in seen:  # one line at most, like what one can type in
+            seen.add(id_)
+            found.append(model(id_, readable(id_)))
+    return [{**found[0], "id": ""}, *found][:MOST] if found else []
+
+
 def from_anthropic(rows: Iterable[Any], usual: str) -> list[dict[str, Any]]:
     """Those of its list that think the way Open Maker asks for, and see pictures. The newest come first there."""
 

@@ -24,18 +24,21 @@ interface PickModelProps {
   only?: "thinking" | undefined;
   /** Then how hard it thinks stands in the same list, under the models. */
   onThinking?: (level: string) => void;
+  /** Ask an OpenAI-compatible API for its models right away, rather than waiting out its ten minutes. */
+  onLook?: () => void;
   backTo?: RefObject<HTMLElement | null>;
   opener?: RefObject<HTMLButtonElement | null>;
 }
 
 /** Which of its models. The names come from the AI itself, with their version. */
-export function PickModel({ ai, onModel, only, onThinking, backTo, opener }: PickModelProps) {
+export function PickModel({ ai, onModel, only, onThinking, onLook, backTo, opener }: PickModelProps) {
   const [typed, setTyped] = useState("");
   const [older, setOlder] = useState(false);
   const usual = ai.models?.find((one) => !one.id);
   const models = ai.models?.filter((one) => one.id && !isUsual(one, usual)) ?? [];
   const now = modelOf(ai);
   const hosted = useHosted();
+  const why = ai.id === "openai" ? "The first on its list" : hosted ? "Recommended" : `Recommended by ${ai.name}`; // a mere list recommends nothing
   const choice = !only && (!hosted || models.length > 0); // with one model there is nothing to choose but how hard it thinks
   const wanted = typed.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = models.filter(({ id, name }) => wanted.every((word) => `${id} ${name}`.toLowerCase().includes(word)));
@@ -62,7 +65,7 @@ export function PickModel({ ai, onModel, only, onThinking, backTo, opener }: Pic
       listClass="models"
       label={choice ? "The model" : "Thinking"}
       more={choice ? "Some answer faster, some think longer" : "How long it thinks before it draws"}
-      onOpen={() => { setTyped(""); setOlder(false); }}
+      onOpen={() => { setTyped(""); setOlder(false); onLook?.(); }}
       button={<><span>{choice ? short(now?.name ?? "") || "Default" : "Thinking"}{ai.thinking ? <em>, {levelOf(ai.thinking).toLowerCase()}</em> : null}</span> <Icon name="down" size="small" /></>}
     >
       {(close) => (
@@ -71,7 +74,7 @@ export function PickModel({ ai, onModel, only, onThinking, backTo, opener }: Pic
             <input value={typed} placeholder={models.length ? "Search a model" : "Write a model’s name"} aria-label={models.length ? "Search a model" : "A model’s name"} spellCheck={false} autoComplete="off" onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && typed.trim()) { event.preventDefault(); pick(shown[0]?.id ?? typed.trim(), close); } }} />
           ) : null}
           {choice ? <div className="rows-that-scroll">
-            {usual && !wanted.length ? row(usual, usual.name ? (hosted ? "Recommended" : `Recommended by ${ai.name}`) : ai.asking ? `Asking ${ai.name} for its models` : "As you set it up there", close) : null}
+            {usual && !wanted.length ? row(usual, usual.name ? why : ai.asking ? `Asking ${ai.name} for its models` : "As you set it up there", close) : null}
             {[...new Set(shown.map(({ name }) => makerOf(name)))].map((who) => (
               <div key={who} role="group" aria-label={who || undefined}>
                 {who ? <p>{who}</p> : null}

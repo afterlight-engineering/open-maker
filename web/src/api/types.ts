@@ -319,6 +319,8 @@ export interface AboutAI {
   models?: Model[];
   command?: string;
   can_forget?: boolean;
+  /** The base URL of an OpenAI-compatible API. */
+  base?: string;
   /** Ours: on a server, or Open Maker in the app, where one signs in to it. */
   included?: boolean;
 }
