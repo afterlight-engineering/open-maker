@@ -24,7 +24,7 @@ from ..plugins import Plugins
 from ..settings import Settings
 from ..spot import Picture
 from ..turn import Turn
-from ..words import understood, whole
+from ..words import understood
 from . import instructions
 from .looking_up import leads_out
 from .models import How, from_openai
@@ -128,7 +128,7 @@ class OpenAI:
             raise MakerError(409, "key_refused", "There is something in this key that no key has, such as a space or “…”. Copy it once more, and only the key.")
         knows = "" if turn.system_prompt else turn.designs.knows()
         told = turn.system_prompt or instructions(self.plugins, knows)
-        messages: list[dict[str, Any]] = [{"role": "system", "content": whole(told)}, _user(turn)]
+        messages: list[dict[str, Any]] = [{"role": "system", "content": told}, _user(turn)]
         try:
             self._steps(turn, how.model or self._usual(turn), messages)
         except httpx2.RequestError as exc:
@@ -171,7 +171,7 @@ class OpenAI:
                 shown: list[dict[str, Any]] = []
                 for call in answer.calls:
                     back = turn.use(call["function"]["name"], self._given(call["function"]["arguments"]))
-                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": whole(back.text)})
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": back.text})
                     if back.picture:
                         shown += _shown(f"(This picture came back from `{call['function']['name']}`, and not from the person.)", back.picture)
                 if shown:  # behind all the results: a tool can only answer in words here, and nothing may stand between two of them

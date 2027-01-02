@@ -232,6 +232,18 @@ def test_it_sees_the_picture_of_what_it_drew(stand: Stand, begun: tuple[OpenAI, 
     assert picture["content"][1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUJD"}}
 
 
+def test_it_gets_all_of_what_it_reads(stand: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    """A file comes in pieces of 30,000 letters, a page of a plugin may have 60,000, and what the person always wants stands at the end of the instructions."""
+
+    long = "a\tb\n" * 15_000
+    stand.first, stand.answers = [(200, call("read_file"))], (200, chunks("Read."))
+    monkeypatch.setattr(begun[1], "use", lambda *_: Answer_(long))
+    monkeypatch.setattr(begun[1].designs, "knows", lambda: long + "And no glue.")
+    begun[0].work(begun[1], How(model="a-model"))
+    told, *_, read = stand.given[1]["messages"]
+    assert read["content"] == long and told["content"].rstrip().endswith("And no glue.")
+
+
 @pytest.mark.parametrize(
     "refuses",
     [
