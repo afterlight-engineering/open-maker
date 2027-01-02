@@ -99,3 +99,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0 # it is packed already
+      # The same without the file itself. That is all that signing needs: tools/release.py --leave-installers.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-checksum
+          path: |
+            out/tested.sha256
+            out/latest
+            out/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14

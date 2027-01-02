@@ -56,6 +56,7 @@ PACKAGE, PACKED = "desktop/package.json", "desktop/electron-builder.yml"
 WINDOW, WINDOW_WITH = ("desktop/src", "desktop/resources", PACKED, "desktop/signed.yml"), ("electron", "electron-builder", "esbuild")  # what the window is made of, and with
 CALLED = {MAC: "Open-Maker-{}-mac-arm64.dmg", WINDOWS: "Open-Maker-{}-windows-x64.exe", LINUX: "Open-Maker-{}-linux-amd64.deb"}  # and what each is called in a release
 BY_GITHUB = {WINDOWS: ("windows", "installer for Windows"), LINUX: ("linux", "package for Linux")}  # under which name it lies in the run, and what it is
+NOTED = "tested.sha256"  # the checksum that the test of an app noted before it tried it
 SIGNED_BY = re.compile(r"^  signed_by='(.*)'$", re.MULTILINE)
 
 
@@ -75,6 +76,7 @@ def main() -> None:
     parser.add_argument("--tried", metavar="SHA256", help="the checksum of the installer for Windows that somebody tried on a real computer, or ci for the one that GitHub's test installed")
     parser.add_argument("--tried-linux", metavar="SHA256", help="the checksum of the package for Linux that somebody tried on a real computer, or ci for the one that GitHub's test installed")
     parser.add_argument("--approval-helper", type=Path, help="a program that asks somebody to approve exactly this build, and then gives the passphrase to ssh-add")
+    parser.add_argument("--leave-installers", action="store_true", help="with --approval-helper: fetch only the checksums of the two apps, and leave the apps at GitHub. Then installers.yml has to put them into the release")
     parser.add_argument("--without-linux", action="store_true", help="with Windows and without Linux. Its download leads nowhere then")
     parser.add_argument("--only-mac", action="store_true", help="without Windows and Linux. The button in the README leads nowhere then")
     parser.add_argument("--code", type=Path, metavar="FOLDER", help="what GitHub makes the two of: the code and a list that nobody has signed, into this folder")
@@ -96,6 +98,8 @@ def main() -> None:
         raise SystemExit("Say which installer for Windows goes along, with --run and --tried. Or say --only-mac: then the button for Windows leads nowhere.")
     if given.run and given.without_linux == bool(given.tried_linux):
         raise SystemExit("Say which package for Linux goes along, with --tried-linux. Or say --without-linux: then its download leads nowhere.")
+    if given.leave_installers and not given.approval_helper:
+        raise SystemExit("--leave-installers goes with --approval-helper. Otherwise the apps for Windows and Linux would be missing in what is published by hand.")
     if given.number:
         notes(ROOT, given.version)
         set_number(ROOT, given.version)
@@ -118,7 +122,7 @@ def main() -> None:
         raise SystemExit(f"The code doesn't say {given.version} yet. That comes to `main` with a pull request: uv run python tools/release.py {given.version} --number")
     with tempfile.TemporaryDirectory(prefix="open-maker-apps-") as empty:
         wanted = {WINDOWS: given.tried or "", **({LINUX: given.tried_linux} if given.tried_linux else {})} if given.run else {}
-        apps = {which: made_by_github(given.run, tried.lower(), given.version, ROOT, Path(empty), which) for which, tried in wanted.items()}
+        apps = {which: made_by_github(given.run, tried.lower(), given.version, ROOT, Path(empty), which, leave=given.leave_installers) for which, tried in wanted.items()}
         numbers = {of_the_same_code(app, given.version, ROOT, which) for which, app in apps.items()} or {time.gmtime()}
         if len(numbers) > 1:
             raise SystemExit("The apps for Windows and Linux have two different numbers, so they are not of one run. Nothing was done.")
@@ -129,7 +133,7 @@ def main() -> None:
         if given.approval_helper:
             if set(apps) != {WINDOWS, LINUX}:
                 raise SystemExit("Automatic approval needs both tested installers.")
-            approved = {app.name: checksum(app) for app in apps.values()}
+            approved = {app.name: checksum_of(app) for app in apps.values()}
             head = run("git", "rev-parse", "HEAD")
             build = " ".join([given.version, head, given.run, approved[apps[WINDOWS].name], approved[apps[LINUX].name]])
             what_is_left_to_test(checked(ROOT))
@@ -180,12 +184,13 @@ def make(version: str, what: list[str], out: Path, first: bool, signed_by: str, 
             print("Making the app")
             show("sh", "desktop/release.sh", str(made))
             show("uv", "run", "python", "tools/in_the_apps.py", str(ROOT / "desktop" / "release.noindex" / "mac-arm64" / "Open Maker.app"))  # nothing in it that nobody knows of
-            for app in apps.values():
+            here = {which: app for which, app in apps.items() if app.is_file()}  # the others stayed at GitHub
+            for app in here.values():
                 shutil.copy(app, made)
             if commit:
                 still(commit, ROOT)  # the app for the Mac was made of this folder in the meantime
-            sign_list(version, what, public, made, at, opened, approved=approved, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
-            under_one_name(version, made, MAC, *apps)
+            sign_list(version, what, public, made, at, opened, approved=approved, elsewhere={app.name: checksum_of(app) for which, app in apps.items() if which not in here}, window=json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["window"])
+            under_one_name(version, made, MAC, *here)
         print("Installing it once, in a folder of its own")
         try_it(made, Path(held) / "home")
         out.parent.mkdir(exist_ok=True)
@@ -440,8 +445,8 @@ def developer_id(root: Path) -> str:
     return found[1]
 
 
-def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time, opened: dict[str, str] | None = None, window: int = 0, *, approved: dict[str, str] | None = None) -> None:
-    """The list names every file that lies there by now, so the app can trust it as well.
+def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: time.struct_time, opened: dict[str, str] | None = None, window: int = 0, *, approved: dict[str, str] | None = None, elsewhere: dict[str, str] | None = None) -> None:
+    """The list names every file that lies there by now, so the app can trust it as well. And those that lie ``elsewhere``, with their checksums.
 
     ``window``: the number of the app's window (desktop/package.json). Only when that is higher does somebody's app fetch the new one.
     """
@@ -449,7 +454,7 @@ def sign_list(version: str, what: list[str], key: Path | None, out: Path, at: ti
     for signed in (out / "latest", out / "latest.sig"):
         signed.unlink(missing_ok=True)
     archive = out / f"open-maker-{version}.tar.gz"
-    hashes = {file.name: checksum(file) for file in sorted(out.iterdir())}
+    hashes = dict(sorted({**(elsewhere or {}), **{file.name: checksum(file) for file in out.iterdir()}}.items()))
     if approved and not approved.items() <= hashes.items():
         raise SystemExit("A tested installer changed after approval. Nothing will be signed for publication.")
     lines = [
@@ -475,9 +480,11 @@ def ask_github(where: str) -> dict[str, Any]:
         raise SystemExit(f"GitHub could not be asked about {where}, so nothing was done. Look whether you are online and signed in: gh auth status") from exc
 
 
-def made_by_github(number: str, tried: str, version: str, root: Path, into: Path, which: str = WINDOWS) -> Path:
+def made_by_github(number: str, tried: str, version: str, root: Path, into: Path, which: str = WINDOWS, *, leave: bool = False) -> Path:
     """The app of that run for Windows or Linux, in an empty folder. The run has to be ours, green, and of exactly the files that are here, the app's
-    own included: those aren't in the archive that lies beside the installer. And it has to be the file that somebody tried."""
+    own included: those aren't in the archive that lies beside the installer. And it has to be the file that somebody tried.
+
+    With ``leave`` the app itself stays at GitHub. What comes is what lies beside it, and the checksum that its test noted."""
 
     if not number.isdigit() or (tried != "ci" and not re.fullmatch(r"[0-9a-f]{64}", tried)):
         raise SystemExit("--run takes the number of a run on GitHub, and --tried and --tried-linux the SHA-256 of the file that somebody tried, 64 letters long.")
@@ -500,14 +507,16 @@ def made_by_github(number: str, tried: str, version: str, root: Path, into: Path
         tested = [job["conclusion"] for job in jobs if job["name"] == f"Installer for {name.title()} / made and tried"]
         if tested != ["success"]:
             raise SystemExit(f"The installation test for {name} did not pass.")
-    print(f"Fetching the {what}, some hundred megabytes")
-    show("gh", "run", "download", number, "--repo", REPO, "--name", name, "--dir", str(into / name))
+    print(f"Fetching the checksum of the {what}" if leave else f"Fetching the {what}, some hundred megabytes")
+    show("gh", "run", "download", number, "--repo", REPO, "--name", f"{name}-checksum" if leave else name, "--dir", str(into / name))
     app = into / name / CALLED[which].format(version)
+    receipt = app.parent / NOTED
+    if (tried == "ci" or leave) and (not receipt.is_file() or receipt.is_symlink() or not re.fullmatch(r"[0-9a-f]{64}", noted(receipt))):
+        raise SystemExit(f"The installation test for {name} left no checksum.")
     if tried == "ci":
-        receipt = app.parent / "tested.sha256"
-        if not receipt.is_file() or receipt.is_symlink():
-            raise SystemExit(f"The installation test for {name} left no checksum.")
-        tried = receipt.read_text(encoding="ascii").strip().lower()
+        tried = noted(receipt)
+    if leave and not app.exists() and noted(receipt) == tried:
+        return app
     if not app.is_file() or app.is_symlink() or checksum(app) != tried:
         raise SystemExit(f"The {what} of this run is not the file that somebody tried. Nothing was done.")
     return app
@@ -519,7 +528,8 @@ def of_the_same_code(app: Path, version: str, root: Path, which: str = WINDOWS) 
     that is here."""
 
     beside, called = app.parent, CALLED[which].format(version)
-    if app.name != called or not all((beside / name).is_file() for name in (called, "latest", f"open-maker-{version}.tar.gz")):
+    itself = called if app.is_file() else NOTED  # it may have stayed at GitHub
+    if app.name != called or not all((beside / name).is_file() for name in (itself, "latest", f"open-maker-{version}.tar.gz")):
         raise SystemExit(f"What GitHub made has to be {called}, with two files beside it.")
     with tempfile.TemporaryDirectory() as name:
         pack(root, version, [], None, Path(name))
@@ -541,6 +551,16 @@ def under_one_name(version: str, made: Path, *names: str) -> None:
         if not app.is_file():
             raise SystemExit(f"{app.name} is missing, so the button in the README would lead nowhere. No release was made.")
         os.link(app, made / always)
+
+
+def noted(receipt: Path) -> str:
+    return receipt.read_text(encoding="ascii").strip().lower()
+
+
+def checksum_of(app: Path) -> str:
+    """Also when the app itself stayed at GitHub: then it is what its test noted there."""
+
+    return checksum(app) if app.is_file() else noted(app.parent / NOTED)
 
 
 def checksum(file: Path) -> str:
