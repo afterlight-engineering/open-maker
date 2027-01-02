@@ -157,14 +157,14 @@ class InstalledSlicer:
             output.seek(0)
             help_text = output.read(_VERSION_LIMIT).decode("utf-8", "replace")
             said = f"{self.name} ended with {status}. {help_text[-500:].strip() or (log.read_text(encoding='utf-8', errors='replace')[-500:] if log and log.is_file() else 'It said nothing.')}"
-            if windows_exe and status == 0 and not help_text.strip():
+            brand = r"OrcaSlicer" if self.name == "OrcaSlicer" else r"Bambu ?Studio"
+            found = re.search(brand + r"[ -]+(?:version +)?v?([0-9]+(?:\.[0-9]+){1,4}[-+a-z0-9.]*)", help_text, re.I)
+            if found and _VERSION.fullmatch(found[1]):
+                return found[1]
+            if windows_exe and status == 0:  # it says nothing, or on a computer without a graphics card only something about that
                 version = (_orca_log_version(log) if log else "") or _windows_version(program)
                 if _VERSION.fullmatch(version):
                     return version
-        brand = r"OrcaSlicer" if self.name == "OrcaSlicer" else r"Bambu ?Studio"
-        found = re.search(brand + r"[ -]+(?:version +)?v?([0-9]+(?:\.[0-9]+){1,4}[-+a-z0-9.]*)", help_text, re.I)
-        if found and _VERSION.fullmatch(found[1]):
-            return found[1]
         raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.", traceback=said)
 
     def model(self, printer: str) -> catalog.Model:

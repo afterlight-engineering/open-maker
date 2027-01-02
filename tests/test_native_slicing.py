@@ -185,7 +185,24 @@ def test_windows_orca_reads_its_private_log_only_when_silent(tmp_path: Path, mon
     assert len(folders) == 2 and folders[0] != folders[1] and not any(folder.exists() for folder in folders)
 
 
-@pytest.mark.parametrize("problem", ["missing", "failed", "unrelated", "invalid", "conflicting", "oversized", "linked", "noisy"])
+def test_windows_orca_without_a_graphics_card_still_says_its_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On a server, in a virtual computer or over Remote Desktop it ends well, and speaks of nothing but graphics."""
+
+    installed = bambu.InstalledSlicer("OrcaSlicer", [str(tmp_path / "orca-slicer.exe")], tmp_path)
+    running = bambu.Running()
+
+    def run(args: list[str], _work: Path, output) -> int:
+        output.write(b"System OpenGL library released\n\nLoading MESA OpenGL library: C:\\x\\mesa\\opengl32.dll\n\nMESA OpenGL library was not loaded\n")
+        Path(args[args.index("--logfile") + 1]).write_bytes(b"cli mode, Current OrcaSlicer Version 2.5.4\n")
+        return 0
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(running, "run", run)
+    monkeypatch.setattr(bambu, "_windows_version", lambda path: "")
+    assert installed.version(running) == "2.5.4"
+
+
+@pytest.mark.parametrize("problem", ["missing", "failed", "unrelated", "invalid", "conflicting", "oversized", "linked"])
 def test_unreliable_orca_log_cannot_supply_a_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str) -> None:
     installed = bambu.InstalledSlicer("OrcaSlicer", [str(tmp_path / "orca-slicer.exe")], tmp_path)
     running = bambu.Running()
@@ -193,8 +210,6 @@ def test_unreliable_orca_log_cannot_supply_a_version(tmp_path: Path, monkeypatch
 
     def run(args: list[str], work: Path, output) -> int:
         log = Path(args[args.index("--logfile") + 1])
-        if problem == "noisy":
-            output.write(b"Unexpected help output")
         if problem == "linked":
             other = work / "other.log"
             other.write_bytes(valid)

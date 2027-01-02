@@ -3,7 +3,7 @@ its checksum.
 
     uv run python tools/installs.py           compares the list with the newest releases, and ends with 1 when it is another one
     uv run python tools/installs.py --write   writes the new one. Look at it, try it, and send it in a pull request
-    uv run python tools/installs.py --try     installs all of it for real and removes the slicers again. Only for a computer of GitHub's:
+    uv run python tools/installs.py --try     installs all of it for real, slices something, and removes the slicers again. Only for a computer of GitHub's:
                                               the AIs stay, because their own installers put them there
 
 GitHub says the checksum of each file, and for Node.js its makers do. A release has to be a week old, as for every package of ours.
@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from open_maker import github
+from open_maker.__main__ import TRIAL
 from open_maker.ai.known import agents
 from open_maker.engine.errors import MakerError
 from open_maker.jobs import Job
@@ -29,6 +30,7 @@ from open_maker.server import Maker
 
 LIST = Path(__file__).resolve().parents[1] / "open_maker" / "installs" / "catalog.json"
 A_WEEK = datetime.timedelta(days=7)
+PRINTER = "Bambu Lab A1"  # both slicers know it
 PROGRAMS: list[dict[str, Any]] = [
     {
         "id": "orcaslicer", "name": "OrcaSlicer", "kind": "slicer", "page": "https://www.orcaslicer.com", "repo": "OrcaSlicer/OrcaSlicer",
@@ -118,6 +120,19 @@ def node(today: datetime.datetime) -> dict[str, Any]:
     raise SystemExit("Node.js has no version that can be taken. Look at https://nodejs.org")
 
 
+def slices(maker: Maker, slicer: str) -> str:
+    """A small block, through all of Open Maker: it is drawn in the locked box, and the slicer makes G-code of it."""
+
+    design = maker.designs.new("Trial")
+    maker.designs.add(design, maker.engine.draw(TRIAL), "Trial")
+    maker.slicers.installed()
+    maker.post("/api/printer", {"name": PRINTER})
+    asked = {"design": design.id, "number": 1, "slicer": slicer, "printer": PRINTER, "material": "PLA"}
+    asked["filament_profile"] = next(one["name"] for one in maker.post("/api/printing/filaments", asked)["filaments"] if one["material"] == "PLA")
+    done = maker.post("/api/printing/slice", asked)
+    return f"{done['layers']} layers, {done['grams']} g"
+
+
 def try_all() -> None:
     """As a person would: one after the other, and each has to be there and say its version."""
 
@@ -155,10 +170,16 @@ def try_all() -> None:
                 if now["job"] or not now["here"]:
                     failed.append(f"{one['name']}: {(now['job'] or {}).get('says', 'it is not here')}")
                 elif now["ours"]:
+                    if one["kind"] == "slicer":
+                        try:
+                            print(f"  sliced: {slices(maker, one['name'])}", flush=True)
+                        except MakerError as exc:
+                            failed.append(f"{one['name']} doesn't slice: {exc}")
                     installs.remove(one["id"])
                     if over(one["id"])["ours"]:
                         failed.append(f"{one['name']} could not be removed")
         finally:
+            maker.slicing.close()
             maker.engine.close()
             maker.folder.close()
     if failed:
