@@ -142,6 +142,7 @@ class InstalledSlicer:
             status = running.run([*args, "--help"], Path(folder), output)
             output.seek(0)
             help_text = output.read(_VERSION_LIMIT).decode("utf-8", "replace")
+            said = f"{self.name} ended with {status}. {help_text[-500:].strip() or (log.read_text(encoding='utf-8', errors='replace')[-500:] if log and log.is_file() else 'It said nothing.')}"
             if windows_exe and status == 0 and not help_text.strip():
                 version = (_orca_log_version(log) if log else "") or _windows_version(program)
                 if _VERSION.fullmatch(version):
@@ -150,7 +151,7 @@ class InstalledSlicer:
         found = re.search(brand + r"[ -]+(?:version +)?v?([0-9]+(?:\.[0-9]+){1,4}[-+a-z0-9.]*)", help_text, re.I)
         if found and _VERSION.fullmatch(found[1]):
             return found[1]
-        raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.")
+        raise MakerError(422, "slicer_version", "Open Maker couldn't read the slicer's version. Check the installed slicer.", traceback=said)
 
     def model(self, printer: str) -> catalog.Model:
         model = catalog.installed(self).get(printer)

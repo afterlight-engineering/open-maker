@@ -94,7 +94,8 @@ def _nowhere_else(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for name in ("PROGRAMFILES", "PROGRAMFILES(X86)"):
         monkeypatch.setenv(name, str(tmp_path / "Program Files"))
     if sys.platform == "darwin":
-        monkeypatch.setattr(installs.os, "access", lambda *_: False)  # so it goes into their own Applications
+        may = os.access  # all of Python asks it, so only the one answer is another one
+        monkeypatch.setattr(installs.os, "access", lambda path, *how, **more: str(path) != "/Applications" and may(path, *how, **more))  # so it goes into their own Applications
         monkeypatch.setattr(mac, "verify", lambda *_: None)  # only the makers can sign it
         monkeypatch.setattr(mac, "sandbox", lambda *_: [])  # the stand-in is a script, and its Python lies where a slicer may not read
         found = bambu._candidates

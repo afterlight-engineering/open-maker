@@ -294,6 +294,7 @@ def _starts(one: dict[str, Any], folder: Path, job: Job) -> None:
             bambu.in_folder(name, folder).version(running, by_starting=True)
     except MakerError as exc:
         job.go_on()
+        print(f"[open-maker] {exc.traceback or exc}", file=sys.stderr, flush=True)  # for whoever wants to know why
         needs = "On Ubuntu, sudo apt install libopengl0 libsm6 libwebkit2gtk-4.1-0 brings what it lacks most often." if LINUX and one["kind"] == "slicer" else "Its own page says what it needs."
         raise MakerError(422, "does_not_start", f"{name} doesn't start on this computer, so it was not installed. {needs}") from exc
     finally:
