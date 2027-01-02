@@ -369,7 +369,7 @@ def test_a_key_from_the_terminal_is_for_openai_or_for_the_address_beside_it(ais:
         monkeypatch.setenv("OPENAI_BASE_URL", named)
     if typed:
         ais.change({"id": "openai", "base": typed})
-    assert ais.openai.key() == (KEY if goes else None) and (KEY in str(ais.openai._headers())) is goes
+    assert ais.openai.key() == (KEY if goes else None)
     assert typed or ais.openai.ready() is goes
 
 
@@ -431,6 +431,18 @@ def test_a_key_stays_with_the_address_that_the_terminal_knew_when_it_was_typed(e
     monkeypatch.setenv("OPENAI_BASE_URL", at(elsewhere))  # started from another Terminal the next day
     ais.openai.models()
     assert stand.asked == [f"Bearer {KEY}"] and elsewhere.asked == []
+
+
+def test_a_message_stays_with_the_address_it_began_with(stand: Stand, elsewhere: Stand, begun: tuple[OpenAI, Turn], monkeypatch: pytest.MonkeyPatch) -> None:
+    def use(*_: Any) -> Answer_:  # somebody is in the settings while it works
+        begun[0].moves(at(elsewhere))
+        begun[0].takes("sk-for-the-other-made-up")
+        return Answer_("Drawn.")
+
+    monkeypatch.setattr(begun[1], "use", use)
+    stand.first, stand.answers = [(200, call("draw"))], (200, chunks("Ready."))
+    begun[0].work(begun[1], How(model="a-model"))
+    assert stand.asked == [f"Bearer {KEY}"] * 2 and elsewhere.given == []
 
 
 # Stop
